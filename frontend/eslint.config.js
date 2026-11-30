@@ -49,6 +49,8 @@ module.exports = [
         FormData: 'readonly',
         Headers: 'readonly',
         Response: 'readonly',
+        DOMParser: 'readonly',
+        Node: 'readonly',
         confirm: 'readonly',
         XMLHttpRequest: 'readonly',
         Notification: 'readonly',

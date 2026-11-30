@@ -40,6 +40,9 @@ import BeneficiariesPage from "@/pages/BeneficiariesPage";
 import AffiliatePage from "@/pages/AffiliatePage";
 import AdminPage from "@/pages/AdminPage";
 import LeadsAccessPage from "@/pages/LeadsAccessPage";
+import LeadsInboxPage from "@/pages/LeadsInboxPage";
+import LeadsEmailMessagePage from "@/pages/LeadsEmailMessagePage";
+import LeadsEmailComposePage from "@/pages/LeadsEmailComposePage";
 import StatsPage from "@/pages/StatsPage";
 import StateCompliancePage from "@/pages/StateCompliancePage";
 import MeetingAgenda from "@/pages/MeetingAgenda";
@@ -551,6 +554,27 @@ const AppRouter = () => {
         <ProtectedRoute>
           <LeadsGate>
             <LeadsAccessPage />
+          </LeadsGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/leads/inbox" element={
+        <ProtectedRoute>
+          <LeadsGate>
+            <LeadsInboxPage />
+          </LeadsGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/leads/inbox/message/:uid" element={
+        <ProtectedRoute>
+          <LeadsGate>
+            <LeadsEmailMessagePage />
+          </LeadsGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/leads/inbox/compose" element={
+        <ProtectedRoute>
+          <LeadsGate>
+            <LeadsEmailComposePage />
           </LeadsGate>
         </ProtectedRoute>
       } />

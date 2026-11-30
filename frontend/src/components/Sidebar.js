@@ -46,7 +46,8 @@ import {
   FileText,
   Target,
   KeyRound,
-  Building2
+  Building2,
+  Mail,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -496,15 +497,26 @@ const NavList = ({
 
     {/* Leads link - visible to leads users. Appears next to Admin/Stats */}
     {user?.is_leads_user && (
-      <StaffLink
-        to="/leads"
-        label="Leads"
-        badge="staff"
-        icon={Target}
-        pathname={pathname}
-        onClick={onLinkClick}
-        testId="nav-leads"
-      />
+      <>
+        <StaffLink
+          to="/leads"
+          label="Leads"
+          badge="staff"
+          icon={Target}
+          pathname={pathname}
+          onClick={onLinkClick}
+          testId="nav-leads"
+        />
+        <StaffLink
+          to="/leads/inbox"
+          label="Inbox"
+          badge="staff"
+          icon={Mail}
+          pathname={pathname}
+          onClick={onLinkClick}
+          testId="nav-inbox"
+        />
+      </>
     )}
   </>
 );

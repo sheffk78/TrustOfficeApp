@@ -14,9 +14,11 @@ logger = logging.getLogger(__name__)
 
 # Configuration
 POSTMARK_SERVER_TOKEN = os.environ.get('POSTMARK_SERVER_TOKEN', '')
-FROM_EMAIL = os.environ.get('POSTMARK_FROM_EMAIL', 'no-reply@contact.trustoffice.app')
-FROM_NAME = os.environ.get('POSTMARK_FROM_NAME', 'TrustOffice')
-APP_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+FROM_EMAIL = os.environ.get('POSTMARK_FROM_EMAIL', 'no-reply@contact.trustoffice.app') or 'no-reply@contact.trustoffice.app'
+FROM_NAME = os.environ.get('POSTMARK_FROM_NAME', 'TrustOffice') or 'TrustOffice'
+APP_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
+if APP_URL:
+    APP_URL = APP_URL.rstrip('/')
 
 
 class EmailService:
@@ -58,7 +60,8 @@ class EmailService:
         tag: str = None,
         metadata: Dict[str, str] = None,
         track_opens: bool = True,
-        cc_email: str = None
+        cc_email: str = None,
+        from_addr: str = None
     ) -> Dict[str, Any]:
         """
         Send a single email via Postmark.
@@ -73,6 +76,7 @@ class EmailService:
             metadata: Custom metadata (max 10 fields)
             track_opens: Whether to track email opens
             cc_email: Comma/semicolon-separated CC address(es) (optional)
+            from_addr: Optional explicit From address; defaults to POSTMARK_FROM_EMAIL
             
         Returns:
             Dict with message_id and status
@@ -87,7 +91,7 @@ class EmailService:
             
             # Build payload
             payload = {
-                "From": self._get_from_address(),
+                "From": from_addr or self._get_from_address(),
                 "To": to_address,
                 "Subject": subject,
                 "HtmlBody": html_body,
