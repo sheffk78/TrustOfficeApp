@@ -774,6 +774,23 @@ export default function SettingsPage() {
       }
 
       const updatedTrust = await response.json();
+      // FIX 3 hardening: merge the persisted response back into the form state
+      // immediately, so a stale selectedTrust or a future re-sync effect cannot
+      // overwrite the just-saved values before the UI repaints.
+      setTrustData(prev => ({
+        ...prev,
+        name: updatedTrust.name ?? prev.name,
+        start_date: updatedTrust.start_date ?? prev.start_date,
+        successor_trustee_name: updatedTrust.successor_trustee_name ?? prev.successor_trustee_name,
+        successor_trustee_email: updatedTrust.successor_trustee_email ?? prev.successor_trustee_email,
+        successor_trustee_phone: updatedTrust.successor_trustee_phone ?? prev.successor_trustee_phone,
+        successor_trustee_relationship: updatedTrust.successor_trustee_relationship ?? prev.successor_trustee_relationship,
+        successor_trustee_notes: updatedTrust.successor_trustee_notes ?? prev.successor_trustee_notes,
+        secondary_successor_trustee_name: updatedTrust.secondary_successor_trustee_name ?? prev.secondary_successor_trustee_name,
+        secondary_successor_trustee_email: updatedTrust.secondary_successor_trustee_email ?? prev.secondary_successor_trustee_email,
+        secondary_successor_trustee_phone: updatedTrust.secondary_successor_trustee_phone ?? prev.secondary_successor_trustee_phone,
+        secondary_successor_trustee_relationship: updatedTrust.secondary_successor_trustee_relationship ?? prev.secondary_successor_trustee_relationship,
+      }));
       setSelectedTrust(updatedTrust);
       await loadTrusts();
       toast.success('Trust updated');
