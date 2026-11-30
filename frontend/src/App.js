@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { OrgViewBanner } from "@/components/OrgViewBanner";
 import { UpgradeBar } from "@/components/UpgradeBar";
+import { ExtensionWarningBanner } from "@/components/ExtensionWarningBanner";
 import { SupportWidget } from "@/components/SupportWidget";
 import { AssistantFab } from "@/components/AssistantFab";
 import { PageHelpProvider } from "@/context/PageHelpContext";
@@ -614,6 +615,7 @@ function App() {
           <PageHelpProvider>
             <UpgradeModalProvider>
               <ErrorBoundary>
+                <ExtensionWarningBanner />
                 <UpgradeBar />
                 <ImpersonationBanner />
                 <OrgViewBanner />

@@ -9,6 +9,8 @@ import { showError, reportErrorToBackend } from '@/utils/errors';
 import { is2faChallenge, login2fa, get2faRateLimitMessage, get2faAttemptsRemaining } from '@/utils/twoFactor';
 import { use2faLockout, formatLockout } from '@/hooks/use2faLockout';
 import { pickWpRef } from '@/utils/wingpointConnect';
+import { detectExtensionInterference } from '@/utils/extensionDetect';
+import { ExtensionWarningBanner } from '@/components/ExtensionWarningBanner';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, X, Shield } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
@@ -341,6 +343,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex" data-testid="login-page">
+      {detectExtensionInterference() && <ExtensionWarningBanner />}
       {/* Skip-to-content link for keyboard / screen-reader users */}
       <a
         href="#main-content"

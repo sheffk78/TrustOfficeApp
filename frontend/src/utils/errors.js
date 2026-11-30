@@ -464,7 +464,19 @@ export function installGlobalErrorHandlers() {
     // MongoDB for the audit trail but DO NOT fire the Discord alert pipeline.
     const isNoise = _isNoiseRejection(reason, stack);
 
-    if (!isNoise) {
+    if (isNoise) {
+      // Surface extension interference for the warning banner without changing
+      // reporting behavior. The flag is read by detectExtensionInterference().
+      if (
+        stack &&
+        typeof stack === 'string' &&
+        (stack.includes('chrome-extension://') ||
+          stack.includes('moz-extension://') ||
+          stack.includes('safari-web-extension://'))
+      ) {
+        window.__kitExtensionNoiseSeen = true;
+      }
+    } else {
       // Report to /api/report-error (Discord alert pipeline)
       reportErrorToBackend(reason, {
         operation: 'unhandled_promise_rejection',
