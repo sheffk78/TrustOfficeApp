@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import LeadTriageView from '@/components/LeadTriageView';
-import { LEAD_STAGE_FILTERS, getLeadStageBadgeClass, getScoreColorClass, getResourceWord, formatCallOutcome } from './helpers';
+import { LEAD_STAGE_FILTERS, getLeadStageBadgeClass, getScoreColorClass, getResourceWord, formatCallOutcome, getLinkedInSearchUrl } from './helpers';
 import { getPaginationPages } from './pagination';
 
 export function LeadsTab({
@@ -167,21 +167,23 @@ export function LeadsTab({
                           )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          {lead.linkedin_url ? (
-                            <a
-                              href={lead.linkedin_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#0A66C2] text-white hover:opacity-80 transition-opacity"
-                              title={`LinkedIn: ${lead.linkedin_url}`}
-                              aria-label={`${lead.name || lead.email} on LinkedIn`}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <LinkedInIcon />
-                            </a>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
+                          {(() => {
+                            const li = getLinkedInSearchUrl(lead);
+                            if (!li) return <span className="text-muted-foreground">—</span>;
+                            return (
+                              <a
+                                href={li}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#0A66C2] text-white hover:opacity-80 transition-opacity"
+                                title={lead.linkedin_url ? `LinkedIn: ${lead.linkedin_url}` : `Find ${lead.name || lead.email} on LinkedIn`}
+                                aria-label={`${lead.name || lead.email} on LinkedIn`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <LinkedInIcon />
+                              </a>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-3">
                           <Badge className={getLeadStageBadgeClass(lead.stage)}>

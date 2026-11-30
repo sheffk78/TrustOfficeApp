@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { getLinkedInSearchUrl } from './helpers';
 import { Target, Activity, RefreshCw, MessageSquare, Crown, BarChart3, Building2, FileText, DollarSign, LogIn, Gift, XCircle, Trash2, AlertTriangle, CheckCircle, Calendar } from 'lucide-react';
 const LinkedInIcon = ({ className = 'w-3.5 h-3.5' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -36,13 +37,16 @@ export function LeadDetailDialog({
                 · <a href={`tel:${selectedLead.phone}`} className="underline hover:text-navy dark:hover:text-white" title="Click to call">{selectedLead.phone}</a>
               </span>
             )}
-            {selectedLead?.linkedin_url && (
-              <span className="ml-2">
-                · <a href={selectedLead.linkedin_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline hover:text-navy dark:hover:text-white" title="Open LinkedIn profile">
-                  <LinkedInIcon className="w-3.5 h-3.5 inline" /> LinkedIn
-                </a>
-              </span>
-            )}
+            {(() => {
+              const li = getLinkedInSearchUrl(selectedLead);
+              return li ? (
+                <span className="ml-2">
+                  · <a href={li} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline hover:text-navy dark:hover:text-white" title={selectedLead.linkedin_url ? 'Open LinkedIn profile' : `Find ${selectedLead.name || selectedLead.email} on LinkedIn`}>
+                    <LinkedInIcon className="w-3.5 h-3.5 inline" /> {selectedLead.linkedin_url ? 'LinkedIn' : 'Find on LinkedIn'}
+                  </a>
+                </span>
+              ) : null;
+            })()}
           </DialogDescription>
         </DialogHeader>
 

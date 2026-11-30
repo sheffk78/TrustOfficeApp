@@ -146,3 +146,13 @@ export const FUNNEL_STAGES = [
   { key: 'converted', label: 'Converted', color: 'bg-success' },
   { key: 'lost', label: 'Lost', color: 'bg-error' },
 ];
+
+// LinkedIn lookup for sales outreach (Marty Jensen, 2026-11-30): TrustOffice leads
+// almost never have a stored linkedin_url, so this builds a prefilled people-search
+// URL from what we DO store. Human-click only — no LinkedIn automation (UA §8.2).
+export function getLinkedInSearchUrl(lead) {
+  if (lead.linkedin_url) return lead.linkedin_url;
+  const parts = [lead.name, lead.job_title, lead.city].filter(Boolean).join(' ').trim();
+  if (!parts) return null;
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(parts)}`;
+}
