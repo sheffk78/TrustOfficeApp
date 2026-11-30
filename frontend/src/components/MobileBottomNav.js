@@ -143,7 +143,10 @@ export const MobileBottomNav = () => {
   const { selectedTrust, user } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const isAdmin = user?.is_admin || user?.email?.toLowerCase() === 'contact@trustoffice.app';
-  const moreNavGroups = isAdmin ? [...BASE_MORE_NAV_GROUPS, ADMIN_NAV_GROUP] : BASE_MORE_NAV_GROUPS;
+  const isLeadsUser = user?.is_leads_user || user?.is_admin;
+  const moreNavGroups = (isAdmin || isLeadsUser)
+    ? [...BASE_MORE_NAV_GROUPS, ADMIN_NAV_GROUP]
+    : BASE_MORE_NAV_GROUPS;
   const [openMenu, setOpenMenu] = useState(null); // 'Money' | '__more__' | null
   const menuRef = useRef(null);
   const moreSheetRef = useRef(null);
