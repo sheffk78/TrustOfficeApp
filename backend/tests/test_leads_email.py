@@ -33,18 +33,57 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import database
+import dependencies
 import routes.leads_email as leads_email_mod
+import routers.leads as leads_router_mod
 from models_email import MessageBrief
 
 SERVICE_KEY = "test-service-key-1234"
 AUTH_SERVICE = {"X-Service-Key": SERVICE_KEY}
 
-db = database.db
+DB_NAME = os.environ["DB_NAME"]
+
+
+@pytest_asyncio.fixture
+async def hermetic_db():
+    """Provide an isolated mongomock DB and force the JWT secret used by auth.
+
+    Earlier test modules (e.g. tests/test_class_member_dashboard.py) set
+    ``os.environ["JWT_SECRET"]`` at module import time and import
+    ``dependencies`` before this file runs.  Because ``dependencies.py`` reads
+    ``JWT_SECRET`` once at import time, those earlier modules leave the global
+    auth secret set to a value different from the one used to sign our test
+    bearer tokens.  They also leave ``database.db`` pointing at a real-motor
+    client bound to a different event loop / DB name.
+
+    This fixture replaces the module-level ``db`` references that the request
+    path actually uses with a fresh mongomock database, and forces the auth
+    secret to our expected value for the duration of each test.
+    """
+    mock_client = mongomock_motor.AsyncMongoMockClient()
+    mock_db = mock_client[DB_NAME]
+
+    # Modules whose `db` binding must be swapped for this test's request path.
+    targets = (database, dependencies, leads_email_mod, leads_router_mod)
+    saved = {}
+    for mod in targets:
+        saved[mod] = getattr(mod, "db", None)
+        mod.db = mock_db
+
+    saved_jwt_secret = getattr(dependencies, "JWT_SECRET", None)
+    dependencies.JWT_SECRET = os.environ["JWT_SECRET"]
+
+    yield mock_db
+
+    for mod in targets:
+        mod.db = saved[mod]
+    dependencies.JWT_SECRET = saved_jwt_secret
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def clean_db():
+async def clean_db(hermetic_db):
     """Fresh collections around every test."""
+    db = hermetic_db
     for coll in ("leads", "lead_activities", "users", "user_sessions"):
         await db[coll].delete_many({})
     yield
@@ -53,7 +92,7 @@ async def clean_db():
 
 
 @pytest.fixture
-def client():
+def client(hermetic_db):
     app = FastAPI()
     app.include_router(leads_email_mod.router, prefix="/api")
     return TestClient(app)
@@ -66,7 +105,7 @@ async def _make_user(
     is_admin: bool = False,
     is_leads_user: bool = False,
 ):
-    await db.users.insert_one({
+    await database.db.users.insert_one({
         "user_id": user_id,
         "email": email,
         "name": "Test User",
@@ -285,7 +324,7 @@ class TestLeadEnrichment:
 
     @pytest.mark.asyncio
     async def test_enrichment_matches_known_lead(self, client):
-        await db.leads.insert_one({
+        await database.db.leads.insert_one({
             "lead_id": "lead_matched",
             "email": "known.lead@example.com",
             "name": "Known Lead",
@@ -293,7 +332,7 @@ class TestLeadEnrichment:
             "stage": "new",
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
-        lead_doc = await db.leads.find_one({"lead_id": "lead_matched"})
+        lead_doc = await database.db.leads.find_one({"lead_id": "lead_matched"})
         expected_id = str(lead_doc["_id"])
 
         conn = MagicMock()
@@ -372,7 +411,7 @@ class TestReply:
     @pytest.mark.asyncio
     async def test_reply_writes_activity_on_linked_lead(self, client):
         oid = ObjectId()
-        await db.leads.insert_one({
+        await database.db.leads.insert_one({
             "lead_id": "lead_reply",
             "email": "reply.from@example.com",
             "name": "Reply Lead",
@@ -423,7 +462,7 @@ class TestReply:
         assert r.json()["success"] is True
 
         acts = [
-            a async for a in db.lead_activities.find({"lead_id": "lead_reply"})
+            a async for a in database.db.lead_activities.find({"lead_id": "lead_reply"})
         ]
         assert len(acts) == 1
         assert acts[0]["action_type"] == "email_reply"
@@ -442,7 +481,7 @@ class TestCompose:
 
     @pytest.mark.asyncio
     async def test_compose_logs_activity_for_known_lead(self, client):
-        await db.leads.insert_one({
+        await database.db.leads.insert_one({
             "lead_id": "lead_compose",
             "email": "compose.to@example.com",
             "name": "Compose Lead",
@@ -471,7 +510,7 @@ class TestCompose:
         assert r.json()["success"] is True
 
         acts = [
-            a async for a in db.lead_activities.find({"lead_id": "lead_compose"})
+            a async for a in database.db.lead_activities.find({"lead_id": "lead_compose"})
         ]
         assert len(acts) == 1
         assert acts[0]["action_type"] == "email_sent"
