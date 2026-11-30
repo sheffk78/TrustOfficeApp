@@ -119,7 +119,13 @@ const ChatPanel = ({
     ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
   }, []);
 
-  const handleSend = () => {
+  const handleSend = (e) => {
+    // Defensive: block any third-party script (compromised affiliate/tracking)
+    // from turning the Send button into a navigation trigger.
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     const text = input.trim();
     if (!text || loading) return;
     setInput('');
@@ -133,7 +139,8 @@ const ChatPanel = ({
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      e.stopPropagation();
+      handleSend(e);
     }
   };
 
@@ -312,7 +319,33 @@ const ChatPanel = ({
       )}
 
       {/* Input bar — always visible */}
-      <div className="chat-input-bar">
+      <div
+        className="chat-input-bar"
+        onClickCapture={(e) => {
+          // Harden against third-party scripts that attach link/form behavior
+          // to the chat input area. If a click target is an anchor or submits
+          // to an external origin, cancel it before navigation happens.
+          const target = e.target;
+          const closestAnchor = target?.closest?.('a[href]');
+          if (closestAnchor) {
+            const href = closestAnchor.getAttribute('href') || '';
+            try {
+              const url = new URL(href, window.location.href);
+              if (url.origin !== window.location.origin) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            } catch {
+              // malformed URL — let browser handle naturally
+            }
+          }
+          // Prevent any submit button inside the input bar from submitting a form
+          if (target?.type === 'submit' || target?.closest?.('button[type="submit"]')) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+      >
         <div className="chat-input-wrapper max-w-3xl mx-auto w-full flex items-end gap-2">
           {/* Paperclip — opens file upload card */}
           <button
@@ -350,7 +383,9 @@ const ChatPanel = ({
             </button>
           ) : (
             <button
+              type="button"
               onClick={handleSend}
+              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
               disabled={!input.trim() || loading}
               className="btn-primary p-2 flex-shrink-0 mb-1"
               title="Send message"
