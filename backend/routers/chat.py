@@ -3032,20 +3032,33 @@ async def _chat_stream_generator(
         except Exception as usage_err:
             logger.warning(f"chat usage recording failed (non-fatal): {usage_err}")
 
-        # 8. Determine caveat
+        # 8. Determine caveat and generate action card BEFORE the done event.
+        # The done event is the single signal the frontend uses to finalize the
+        # assistant message, so the action card must ride on it. Previously it was
+        # emitted only as a separate 'action_card' SSE event that the hook's
+        # createStreamEventHandler did not handle, so cards silently disappeared
+        # (QA FIX 1, 2026-11-30).
         caveat = None
+        action_card = None
         action_def = get_action(intent) if intent else None
         if action_def and action_def.get("requires_write"):
             caveat = "This proposed action should be reviewed with your legal or tax professional before execution."
+            try:
+                action_card = await generate_action_card(
+                    intent, entities, message, trust_context, full_response_text
+                )
+            except Exception as e:
+                logger.warning(f"Action card generation failed: {e}")
 
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
         # the same guarded text is what gets persisted below.
         guarded_response_text, capability_flagged = apply_capability_guard(full_response_text)
 
-        # 9. Send done event immediately — user sees response is complete
+        # 9. Send done event — carries the finalized text, action card, and
+        # citation metadata so the frontend can render the card immediately.
         yield await _sse_event("done", {
-            "action_card": None,
+            "action_card": action_card,
             "citation_note": citation_note,
             "unknown_note": unknown_note,
             "caveat": caveat,
@@ -3056,23 +3069,6 @@ async def _chat_stream_generator(
         # the assistant cannot back. Replace the streamed text in place.
         if capability_flagged:
             yield await _sse_event("corrected", {"content": guarded_response_text})
-
-        # 10. Generate action card lazily (after done event) and send as separate event
-        action_card = None
-        try:
-            action_def_check = get_action(intent) if intent else None
-            if action_def_check and action_def_check.get("requires_write"):
-                action_card = await generate_action_card(
-                    intent, entities, message, trust_context, full_response_text
-                )
-                if action_card:
-                    # Send the action card as a separate SSE event so the
-                    # frontend can render it without blocking the done event.
-                    yield await _sse_event("action_card", {
-                        "action_card": action_card,
-                    })
-        except Exception as e:
-            logger.warning(f"Action card generation failed: {e}")
 
         # 11. Save messages to DB
         user_msg_doc = ChatMessage(role="user", content=message)
