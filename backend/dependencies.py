@@ -1399,6 +1399,23 @@ async def auto_update_onboarding(user_id: str, trust_id: str):
 
 async def create_initial_governance_tasks(trust_id: str, user_id: str):
     """Seed a new trust with default governance tasks"""
+    # 2026-11-30 PHASE 0 HALT (JOB: TO-HEALTH-SCORE-RESEARCH):
+    # Auto-seeding these 4 types with no preconditions produced 309 active
+    # nonsense prompts in prod (72% of all active tasks): annual re-valuation
+    # on trusts with no Schedule A assets, compensation review with no comp
+    # plan, annual review on 7-day-old trusts, etc. Full evidence:
+    # workspace SYSTEM/reports/2026-11-30-health-score/ (council-reviewed).
+    # Flag OFF = halt seeding; ON = legacy behavior. Default ON keeps every
+    # existing caller + test environment unchanged until prod env flips it.
+    import os
+    _gov_seed_defaults = os.environ.get("GOVERNANCE_SEED_DEFAULTS", "1").strip().lower()
+    if _gov_seed_defaults in ("0", "false", "no", "off"):
+        logger.info(
+            "governance seed halt: GOVERNANCE_SEED_DEFAULTS off - skipped "
+            f"default governance task seeding for trust {trust_id}"
+        )
+        return
+
     now = datetime.now(timezone.utc)
 
     # Calculate annual review due date from the trust's formation/start date.
