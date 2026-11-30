@@ -368,7 +368,7 @@ class SubscriptionMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         
         # Skip subscription check for fully exempt paths or external API (auth via API key)
-        if path in SUBSCRIPTION_EXEMPT_PATHS or path.startswith("/api/external/") or path.startswith("/api/admin/notifications/") or not path.startswith("/api/"):
+        if path in SUBSCRIPTION_EXEMPT_PATHS or path.startswith("/api/external/") or path.startswith("/api/admin/notifications/") or path.startswith("/api/admin/leads") or not path.startswith("/api/"):
             return await call_next(request)
 
         # MCP bridge: agent tokens carry their own subscription gate — the token
