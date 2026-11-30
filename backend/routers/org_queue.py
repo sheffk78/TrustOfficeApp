@@ -16,6 +16,7 @@ from dependencies import get_current_user
 from database import db
 
 from .orgs import _toggle_institution, _level_rank, _trustee_display_name, _my_memberships
+from services.tasks_lifecycle import active_governance_query, is_task_active, is_task_complete, log_false_suppression
 
 router = APIRouter(tags=["org-console"])
 
@@ -92,13 +93,13 @@ async def _overview_rows(tids, level_by_trust, today, week):
     overdue: dict = {}
     upcoming: dict = {}
     async for row in db.governance_tasks.aggregate([
-        {"$match": {"trust_id": {"$in": tids}, "$or": [{"completed_at": {"$exists": False}}, {"completed_at": None}], "due_date": {"$lt": today}}},
+        {"$match": {"trust_id": {"$in": tids}, **active_governance_query(), "due_date": {"$lt": today}}},
         {"$group": {"_id": "$trust_id", "n": {"$sum": 1}}},
     ]):
         overdue[row["_id"]] = row["n"]
     quarter_end = (datetime.now(timezone.utc) + timedelta(days=92)).strftime("%Y-%m-%d")
     async for row in db.governance_tasks.aggregate([
-        {"$match": {"trust_id": {"$in": tids}, "$or": [{"completed_at": {"$exists": False}}, {"completed_at": None}], "due_date": {"$gte": today, "$lte": quarter_end}}},
+        {"$match": {"trust_id": {"$in": tids}, **active_governance_query(), "due_date": {"$gte": today, "$lte": quarter_end}}},
         {"$group": {"_id": "$trust_id", "earliest": {"$min": "$due_date"}}},
     ]):
         upcoming[row["_id"]] = row["earliest"]
@@ -186,7 +187,7 @@ async def org_queue(
     items = []
     if tids:
         async for row in db.governance_tasks.aggregate([
-            {"$match": {"trust_id": {"$in": tids}, "$or": [{"completed_at": {"$exists": False}}, {"completed_at": None}]}},
+            {"$match": {"trust_id": {"$in": tids}, **active_governance_query()}},
             {"$addFields": {"_bucket": {
                 "$cond": [{"$lt": ["$due_date", today]}, 0,
                 {"$cond": [{"$lte": ["$due_date", week]}, 1,
@@ -246,7 +247,7 @@ async def org_queue_complete(task_id: str, user: dict = Depends(get_current_user
     })
     if not grant or _level_rank(grant.get("level", "viewer")) < _level_rank("preparer"):
         raise HTTPException(status_code=403, detail={"code": "preparer_required"})
-    if task.get("completed_at"):
+    if is_task_complete(task):
         return {"task_id": task_id, "status": "already_completed", "completed_via": "org_queue"}
 
     import uuid
@@ -283,7 +284,7 @@ async def org_queue_complete(task_id: str, user: dict = Depends(get_current_user
         existing_future = await db.governance_tasks.count_documents({
             "trust_id": task["trust_id"],
             "task_type": task_type,
-            "completed_at": None,
+            **active_governance_query(),
             "due_date": {"$gte": next_due},
         })
         if existing_future == 0:
@@ -344,7 +345,7 @@ async def org_firm_calendar(
     async for row in db.governance_tasks.aggregate([
         {"$match": {
             "trust_id": {"$in": tids},
-            "$or": [{"completed_at": {"$exists": False}}, {"completed_at": None}],
+            **active_governance_query(),
             "due_date": {"$gte": today, "$lte": quarter_end},
         }},
         {"$sort": {"due_date": 1}},

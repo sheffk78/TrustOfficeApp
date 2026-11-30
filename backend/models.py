@@ -1330,6 +1330,21 @@ class GovernanceInsight(BaseModel):
     action_label: str
     points: int = 15
 
+class WhyNotApplicableCreate(BaseModel):
+    """Record a user's "Not applicable" feedback for a governance prompt."""
+    trust_id: str
+    criterion_name: str
+    reason_code: str
+    note: Optional[str] = None
+
+class WhyNotApplicableResponse(BaseModel):
+    feedback_id: str
+    user_id: str
+    trust_id: str
+    criterion_name: str
+    reason_code: str
+    created_at: str
+
 class DismissedInsightCreate(BaseModel):
     trust_id: str
     criterion_name: str

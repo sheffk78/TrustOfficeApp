@@ -10,6 +10,7 @@ from datetime import datetime, date
 from database import db
 from dependencies import get_current_user
 from utils.tax_calendar_math import _days_remaining, filter_income_tax_entries as _filter_exempt_tax
+from services.tasks_lifecycle import is_task_complete
 
 # Income-tax deadline types, mirrored for exempt-trust filtering in the feed.
 _INCOME_TAX_TYPES = {
@@ -200,7 +201,7 @@ def _build_governance_event(task: dict, trust_map: dict) -> dict:
     """Convert a governance task into a calendar event dict."""
     due_date = task.get("due_date", "")
     task_type = task.get("task_type", "")
-    is_completed = bool(task.get("completed_at"))
+    is_completed = is_task_complete(task)
     dr = _days_remaining(due_date) if due_date else 999
 
     return {

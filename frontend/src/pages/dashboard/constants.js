@@ -111,8 +111,19 @@ export function getStatusBadgeClass(status) {
 export function getOnboardingProgress(onboarding, selectedTrust) {
   if (!onboarding) return { nextStep: null, completed: 0, total: 9, allSteps: [] };
 
+  // WingPoint-provisioned trusts arrive with known-at-provision facts. Surface
+  // those steps as completed without fabricating data that isn't present.
+  const isWingPoint = selectedTrust?.source === 'wingpoint' || selectedTrust?.wingpoint_ref;
+  const wingpointTrustDoc = isWingPoint && (
+    selectedTrust?.has_declaration ||
+    selectedTrust?.has_certification ||
+    selectedTrust?.has_binder_kit ||
+    onboarding?.trust_doc_uploaded
+  );
+  const wingpointEin = isWingPoint && (selectedTrust?.ein || onboarding?.ein_entered);
+
   const steps = [
-    { id: 'trust_doc', label: 'Add your trust document', done: onboarding.trust_doc_uploaded, action: '/vault', priority: 1, field: 'trust_doc_uploaded' },
+    { id: 'trust_doc', label: 'Add your trust document', done: onboarding.trust_doc_uploaded || wingpointTrustDoc, action: '/vault', priority: 1, field: 'trust_doc_uploaded' },
     { id: 'beneficiaries', label: 'Add beneficiaries', done: onboarding.beneficiaries_added, action: '/beneficiaries', priority: 2, field: 'beneficiaries_added' },
     // Trust protector is optional and can be explicitly deferred. The
     // canonical setup step is complete once successor-trustee setup is done.
@@ -122,7 +133,7 @@ export function getOnboardingProgress(onboarding, selectedTrust) {
     { id: 'ein_doc', label: 'Add EIN letter to vault', done: onboarding.ein_doc_uploaded, action: '/vault', priority: 6, field: 'ein_doc_uploaded' },
     { id: 'formation_date', label: 'Add formation date', done: onboarding.formation_date_added, action: '/settings#formation-date', priority: 7, field: 'formation_date_added' },
     { id: 'backup_connect', label: 'Connect your off-site backup', done: onboarding.backup_connected, action: '/vault?tab=backup', priority: 7, field: 'backup_connected' },
-    { id: 'ein', label: 'Enter your EIN', done: onboarding.ein_entered, action: '/settings#ein', priority: 8, field: 'ein_entered' },
+    { id: 'ein', label: 'Enter your EIN', done: onboarding.ein_entered || wingpointEin, action: '/settings#ein', priority: 8, field: 'ein_entered' },
     { id: 'calendar', label: 'Review your tax calendar', done: onboarding.calendar_set || selectedTrust?.benevolence_enabled, action: '/calendar', priority: 9, field: 'calendar_set' },
   ];
 
@@ -162,6 +173,7 @@ export function computeNextAction(taxDeadlines, onboardingProgress, insights) {
   if (topInsight) return {
     title: topInsight.title || topInsight.description,
     action: topInsight.action_path || '/governance',
+    criterion_name: topInsight.criterion_name,
     cta: 'Fix this',
     context: `+${topInsight.points || 0} health points`,
     variant: 'insight'

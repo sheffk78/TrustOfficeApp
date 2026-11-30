@@ -1,7 +1,40 @@
 import { useNavigate, Link } from 'react-router-dom';
+import { useState } from 'react';
 import { Sparkles, AlertCircle, ArrowRight, ChevronRight, X, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { INSIGHT_ICONS } from './constants';
+import { fetchWithAuth } from '@/utils/api';
+import { toast } from 'sonner';
+
+/**
+ * Mark a governance prompt as Not Applicable and remove it from the list.
+ */
+function useMarkNotApplicable(trustId) {
+  const mark = async (insight, onSuccess) => {
+    if (!trustId || !insight?.criterion_name) return;
+    try {
+      const res = await fetchWithAuth('/insights/why-not-applicable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trust_id: trustId,
+          criterion_name: insight.criterion_name,
+          reason_code: insight.reason_code || 'does_not_apply_to_trust_type',
+        }),
+      });
+      if (res.ok) {
+        toast.success('Marked as not applicable');
+        onSuccess?.();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.detail || 'Could not mark as not applicable');
+      }
+    } catch (e) {
+      toast.error('Could not mark as not applicable');
+    }
+  };
+  return mark;
+}
 
 // Priority ordering for insight types (error > warning > info)
 const TYPE_PRIORITY = { error: 0, warning: 1, info: 2 };
@@ -52,18 +85,21 @@ function getInsightVariantClass(type) {
  * the same recommendation twice, we skip the insight whose action_path matches
  * nextAction.action and surface the next ones (2nd, 3rd) here instead.
  */
-export function DashboardTodaysFocus({ insights, healthScore, dismissInsight, nextAction }) {
+export function DashboardTodaysFocus({ insights, healthScore, dismissInsight, nextAction, trustId }) {
   const navigate = useNavigate();
+  const [marking, setMarking] = useState({});
+  const markNotApplicable = useMarkNotApplicable(trustId);
 
   if (!insights || insights.length === 0) return null;
 
   const sortedInsights = sortInsightsByPriority(insights);
 
   // If the Do This Next hero is already featuring a governance insight, skip
-  // that insight here so the user sees the NEXT recommendation, not a repeat.
-  const heroInsightAction = nextAction?.variant === 'insight' ? nextAction.action : null;
-  const dedupedInsights = heroInsightAction
-    ? sortedInsights.filter(i => i.action_path !== heroInsightAction)
+  // ONLY that exact insight here. We match by criterion_name so two different
+  // insights that happen to share the same action_path don't hide each other.
+  const heroInsightName = nextAction?.variant === 'insight' ? nextAction.criterion_name : null;
+  const dedupedInsights = heroInsightName
+    ? sortedInsights.filter(i => i.criterion_name !== heroInsightName)
     : sortedInsights;
 
   // Nothing left after dedup — the hero covers the only actionable insight.
@@ -134,6 +170,21 @@ export function DashboardTodaysFocus({ insights, healthScore, dismissInsight, ne
                   data-testid={`insight-dismiss-${index}`}
                 >
                   <X className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => {
+                    setMarking(m => ({ ...m, [index]: true }));
+                    markNotApplicable(insight, () => {
+                      setMarking(m => ({ ...m, [index]: false }));
+                      dismissInsight(insight.criterion_name);
+                    });
+                  }}
+                  disabled={marking[index]}
+                  className="text-muted-foreground hover:text-warning transition-colors p-1 text-[10px] font-mono uppercase tracking-wider"
+                  title="Not applicable to my trust"
+                  data-testid={`insight-na-${index}`}
+                >
+                  N/A
                 </button>
                 <Button
                   onClick={() => navigate(insight.action_path)}

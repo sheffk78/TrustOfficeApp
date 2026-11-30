@@ -182,6 +182,7 @@ export default function DashboardPage() {
             showWpWelcome={showWpWelcome}
             goToTrustDocsFromWp={() => goToTrustDocsFromWp(navigate)}
             dismissWpWelcome={dismissWpWelcome}
+            onboardingProgress={onboardingProgress}
           />
 
           {/* Page Header (shared component) */}
@@ -287,6 +288,7 @@ export default function DashboardPage() {
                     healthScore={healthScore}
                     dismissInsight={dismissInsight}
                     nextAction={nextAction}
+                    trustId={selectedTrust?.trust_id}
                   />
 
                   <DashboardWeeklyBriefing
