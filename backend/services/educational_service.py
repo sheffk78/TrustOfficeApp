@@ -32,14 +32,14 @@ _WINGPOINT_RESOURCES = {
         {
             "title": "Revocable Living Trust Guide",
             "description": "Complete guide to administering a revocable living trust, including funding, management, and distribution.",
-            "url": "https://wingpoint.com/kb/revocable-living-trust-guide",
+            "url": "https://wingpointtrust.com/kb/revocable-living-trust-guide",
             "type": "article",
             "relevance": "trust_type",
         },
         {
             "title": "Successor Trustee Checklist",
             "description": "Step-by-step checklist for successor trustees taking over a revocable living trust.",
-            "url": "https://wingpoint.com/kb/successor-trustee-checklist",
+            "url": "https://wingpointtrust.com/kb/successor-trustee-checklist",
             "type": "guide",
             "relevance": "trust_type",
         },
@@ -48,14 +48,14 @@ _WINGPOINT_RESOURCES = {
         {
             "title": "Irrevocable Trust Administration",
             "description": "Key differences in administering irrevocable trusts — tax filings, distribution standards, and fiduciary duties.",
-            "url": "https://wingpoint.com/kb/irrevocable-trust-administration",
+            "url": "https://wingpointtrust.com/kb/irrevocable-trust-administration",
             "type": "article",
             "relevance": "trust_type",
         },
         {
             "title": "HEMS Distribution Standard Explained",
             "description": "Understanding Health, Education, Maintenance, and Support distribution standards for irrevocable trusts.",
-            "url": "https://wingpoint.com/kb/hems-distribution-standard",
+            "url": "https://wingpointtrust.com/kb/hems-distribution-standard",
             "type": "guide",
             "relevance": "trust_type",
         },
@@ -64,7 +64,7 @@ _WINGPOINT_RESOURCES = {
         {
             "title": "Special Needs Trust Administration",
             "description": "Administering a special needs trust without jeopardizing government benefits — SSI, Medicaid, and SSDI rules.",
-            "url": "https://wingpoint.com/kb/special-needs-trust-guide",
+            "url": "https://wingpointtrust.com/kb/special-needs-trust-guide",
             "type": "article",
             "relevance": "trust_type",
         },
@@ -73,7 +73,7 @@ _WINGPOINT_RESOURCES = {
         {
             "title": "Charitable Trust Compliance",
             "description": "Annual compliance requirements for charitable remainder and charitable lead trusts.",
-            "url": "https://wingpoint.com/kb/charitable-trust-compliance",
+            "url": "https://wingpointtrust.com/kb/charitable-trust-compliance",
             "type": "article",
             "relevance": "trust_type",
         },
@@ -85,14 +85,14 @@ _DEFAULT_WINGPOINT_RESOURCES = [
     {
         "title": "Trust Administration Fundamentals",
         "description": "Core concepts every trustee should understand — fiduciary duty, record-keeping, and beneficiary communication.",
-        "url": "https://wingpoint.com/kb/trust-administration-fundamentals",
+        "url": "https://wingpointtrust.com/kb/trust-administration-fundamentals",
         "type": "article",
         "relevance": "general",
     },
     {
         "title": "Trust Tax Filing Calendar",
         "description": "Key dates and deadlines for trust tax filings including Form 1041 and Schedule K-1.",
-        "url": "https://wingpoint.com/kb/trust-tax-calendar",
+        "url": "https://wingpointtrust.com/kb/trust-tax-calendar",
         "type": "guide",
         "relevance": "general",
     },
