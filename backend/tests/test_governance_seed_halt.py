@@ -34,12 +34,26 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 import database  # noqa: E402  (imports AFTER the mongomock patch)
+import dependencies  # noqa: E402
 
 
 @pytest.fixture
-def gov_db():
-    """The mongomock database the seeder itself writes through."""
-    return database.db
+def gov_db(monkeypatch):
+    """Fresh mongomock bound to BOTH bindings the seeder can see.
+
+    dependencies.py does `from database import db` at import time, so the
+    seeder resolves tasks through dependencies.db (module global), not
+    database.db. Full-tree runs (run_ci_unit.py) contain suites that rebind
+    database.db to a real motor client mid-run (e.g. test_class_member_
+    mutations.py via REAL_MOTOR_CLIENT_CLASS), which makes an import-time
+    mongomock binding order-dependent. Patching both names per-test with
+    monkeypatch makes these tests immune to any earlier suite's rebinding.
+    """
+    client = mongomock_motor.AsyncMongoMockClient()
+    fresh = client["trustoffice"]
+    monkeypatch.setattr(database, "db", fresh, raising=True)
+    monkeypatch.setattr(dependencies, "db", fresh, raising=False)
+    return fresh
 
 
 @pytest.fixture
