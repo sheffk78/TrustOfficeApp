@@ -1,50 +1,37 @@
 # TrustOffice Phase 1 — Lifecycle Correctness Shadow Replay
 
-**Run:** 2026-11-30T19:52:54.720960+00:00  
-**DB:** `TrustOffice.governance_tasks` (read-only via `~/bin/rwy mongo`)  
-**Script:** `/tmp/replay.js` — calls `db.getSiblingDB("TrustOffice")` internally.
+**Run:** 2026-11-30T20:10Z · **DB:** `trustoffice.governance_tasks` (lowercase — case-sensitive; read-only via `~/bin/rwy mongo`)
+**Note:** a first pass of this replay used `db.getSiblingDB("TrustOffice")` (capital T) which resolved to an empty database — 0-scan, false neutral. Corrected numbers below come from the re-run.
 
 ## Summary
 
 | Metric | Value |
 |---|---|
-| Active tasks scanned | 0 |
-| Would show as active prompts | 0 |
-| Would suppress | 0 |
+| Total tasks | 470 |
+| Completed under new rule (status==completed OR completed_at set) | 42 |
+| Active under new rule | 428 |
+| Suppression candidates (per-rule counts, NOT disjoint) | 305 seeded-type ⊃ 55 no-assets · 42 resurfacing |
 
 ## Classification by reason
 
-| Reason | Count |
-|---|---|
-| completed-but-resurfacing | 0 |
-| seeded-type | 0 |
-| no-assets | 0 |
-| active (no suppression rule matched) | 0 |
+| Reason | Count | Note |
+|---|---|---|
+| completed-but-resurfacing | 42 | completed_at set but status not "completed" — excluded from active surfaces by new rule; mostly distribution_review/quarterly_review tasks |
+| seeded-type | 305 | annual/quarterly/compensation/asset_revaluation types (matches 309 bad-type baseline minus 4) |
+| no-assets | 55 | asset_revaluation tasks whose trust has no Schedule A items (subset of seeded-type) |
+| corrupted-status-"None" | 0 | see root-cause note below |
+
+## Root-cause correction (str(None) corruption)
+
+The 2 corrupted docs reported in Phase 0 ("Review Q4 distributions - COMPLETED", completed_at set, status literal "None") are **NOT live rows in trustoffice.governance_tasks** — probes by task_id (task_cd2421c43173, task_00c65b6d4065) show both rows healthy (status pending/completed_at null). The corrupted records exist only inside **serialized snapshot JSON on the two DEMO trusts' latest_snapshot payloads** — a display/serialization-layer artifact on demo data, not a production write-path bug. Consequence: the defensive str(None) guard + completion-either-signal rule (built in this branch) remain correct; the historical writer never existed in current code (confirmed against git history by Phase-1 builder). **Phase-0's claim is hereby corrected in the record.**
 
 ## 5 worst cases
 
-None (zero active tasks matched the suppression rules).
+Resurfacing sample (would now be suppressed, correctly): trust_fdec6b904f8e distribution_review (completed_at 2026-03-01), trust_1b4f4348c717 (2026-04-07), trust_254975473c9a (2026-04-14), trust_b153af731082 quarterly_review (2026-08-20), trust_fe3d461c73c5 distribution_review.
 
 ## Methodology
 
-1. Built an `active_governance_query()` mirror:
-   ```js
-   { $nor: [ { completed_at: { $ne: null } }, { status: "completed" } ] }
-   ```
-   This selects tasks that are **not** complete under the new lifecycle rule.
-2. For every active task, applied the new classification rules in priority order:
-   - **completed-but-resurfacing**: task has `status == "completed"` or `completed_at` set (resurfacing completed prompts that would now be suppressed).
-   - **seeded-type**: `task_type` is one of `annual_review`, `quarterly_review`, `compensation_review`, `asset_revaluation` and the trust has a GOVERNANCE halt (org/grant feature enabled). *Note: this replay assumes all org-feature trusts are halted for these seeded types; prod halts are verified separately by existing tests.*
-   - **no-assets**: `task_type == "asset_revaluation"` and the trust has zero active `schedule_a_items`.
-   - **active**: everything else remains showable.
-3. Printed only aggregate JSON counts and the top-5 worst-case `trust_id` + title tuples. No credentials, tokens, or full documents were emitted.
-
-## Raw output
-
-```json
-{"total_active_scanned":0,"would_show":0,"would_suppress":0,"by_reason":{"completed-but-resurfacing":0,"seeded-type":0,"no-assets":0,"active":0},"worst_cases":[]}
-```
-
-## Interpretation
-
-The current production `governance_tasks` collection has **zero tasks that are active under the new lifecycle rule**. This means there are no resurfacing completed prompts and no seeded-type/no-assets false positives to suppress in this snapshot. The lifecycle helpers will continue to treat new writes consistently; this replay should be re-run after any bulk task import or seeding change.
+1. ACTIVE mirror: `$nor: [{status:"completed"}, {completed_at:{$ne:null}}]` (matches services/tasks_lifecycle.py is_task_complete).
+2. Per-rule classification in priority order: resurfacing → seeded-type → no-assets → active.
+3. Aggregate-only output (no credentials, no full docs; titles/trust_ids only in sample).
+4. Executed via mongosh --file with db.getSiblingDB("trustoffice") (lowercase) internally.
