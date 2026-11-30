@@ -201,6 +201,16 @@ const isOnboardingExemptOrgRoute = (pathname) =>
 const shouldRedirectToOnboarding = ({ user, trustsLoading, trusts, isOnboarding, isAdmin, skipOnboarding, pathname }) =>
   user && !trustsLoading && trusts && trusts.length === 0 && !isOnboarding && !isAdmin && !skipOnboarding && !isOnboardingExemptOrgRoute(pathname);
 
+// Leads gate: redirect non-leads/non-admin users away from /leads.
+const LeadsGate = ({ children }) => {
+  const { isLeadsUser } = useAuth();
+  const location = useLocation();
+  if (!isLeadsUser) {
+    return <Navigate to="/dashboard" state={{ from: location }} replace />;
+  }
+  return children;
+};
+
 // Protected Route with Subscription Gate (for routes that require active subscription)
 const SubscriptionProtectedRoute = ({ children }) => {
   return (
@@ -539,7 +549,9 @@ const AppRouter = () => {
       {/* Leads area - accessible to leads users and admins */}
       <Route path="/leads" element={
         <ProtectedRoute>
-          <LeadsAccessPage />
+          <LeadsGate>
+            <LeadsAccessPage />
+          </LeadsGate>
         </ProtectedRoute>
       } />
       {/* Stats dashboard - accessible to stats users and admins */}
