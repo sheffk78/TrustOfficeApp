@@ -14,9 +14,20 @@ logger = logging.getLogger(__name__)
 
 # Configuration
 POSTMARK_SERVER_TOKEN = os.environ.get('POSTMARK_SERVER_TOKEN', '')
-FROM_EMAIL = os.environ.get('POSTMARK_FROM_EMAIL', 'no-reply@contact.trustoffice.app')
-FROM_NAME = os.environ.get('POSTMARK_FROM_NAME', 'TrustOffice')
-APP_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+FROM_EMAIL = os.environ.get('POSTMARK_FROM_EMAIL', 'no-reply@contact.trustoffice.app') or 'no-reply@contact.trustoffice.app'
+FROM_NAME = os.environ.get('POSTMARK_FROM_NAME', 'TrustOffice') or 'TrustOffice'
+
+# Direct-SMTP fallback (own mail server) — used when Postmark rejects a send
+# (e.g. suppressed recipient after a hard bounce). Keeps transactional mail
+# flowing instead of silently dropping it.
+SMTP_FALLBACK_HOST = os.environ.get('SMTP_FALLBACK_HOST', 'mail.agentictrust.app')
+SMTP_FALLBACK_PORT = int(os.environ.get('SMTP_FALLBACK_PORT', '587'))
+SMTP_FALLBACK_USER = os.environ.get('SMTP_FALLBACK_USER', '')
+SMTP_FALLBACK_PASSWORD = os.environ.get('SMTP_FALLBACK_PASSWORD', '')
+SMTP_FALLBACK_FROM = os.environ.get('SMTP_FALLBACK_FROM', 'contact@trustoffice.app')
+APP_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
+if APP_URL:
+    APP_URL = APP_URL.rstrip('/')
 
 
 class EmailService:
@@ -58,7 +69,8 @@ class EmailService:
         tag: str = None,
         metadata: Dict[str, str] = None,
         track_opens: bool = True,
-        cc_email: str = None
+        cc_email: str = None,
+        from_addr: str = None
     ) -> Dict[str, Any]:
         """
         Send a single email via Postmark.
@@ -73,6 +85,7 @@ class EmailService:
             metadata: Custom metadata (max 10 fields)
             track_opens: Whether to track email opens
             cc_email: Comma/semicolon-separated CC address(es) (optional)
+            from_addr: Optional explicit From address; defaults to POSTMARK_FROM_EMAIL
             
         Returns:
             Dict with message_id and status
@@ -87,7 +100,7 @@ class EmailService:
             
             # Build payload
             payload = {
-                "From": self._get_from_address(),
+                "From": from_addr or self._get_from_address(),
                 "To": to_address,
                 "Subject": subject,
                 "HtmlBody": html_body,
@@ -132,7 +145,64 @@ class EmailService:
             
         except Exception as e:
             logger.error(f"Failed to send email: {str(e)}", extra={"to": to_email, "subject": subject})
+            # Fallback: own mail server direct SMTP. Keeps mail flowing when
+            # Postmark refuses (suppression, hard bounce, transient API fail).
+            fb = await self._send_via_smtp_fallback(
+                to_email=to_email, to_name=to_name, subject=subject,
+                html_body=html_body, text_body=text_body, cc_email=cc_email,
+                from_addr=from_addr)
+            if fb.get("status") == "sent":
+                return fb
             return {"status": "failed", "error": str(e)}
+
+    async def _send_via_smtp_fallback(
+        self,
+        to_email: str,
+        subject: str,
+        html_body: str,
+        text_body: str = None,
+        to_name: str = None,
+        cc_email: str = None,
+        from_addr: str = None,
+    ) -> Dict[str, Any]:
+        """Direct-SMTP send through our own mail server (Postmark bypass)."""
+        if not SMTP_FALLBACK_USER or not SMTP_FALLBACK_PASSWORD:
+            return {"status": "skipped_fallback", "reason": "smtp_fallback_not_configured"}
+        try:
+            import smtplib
+            from email.mime.multipart import MIMEMultipart
+            from email.mime.text import MIMEText
+            from email.utils import formatdate, make_msgid
+            import anyio
+
+            def _send():
+                msg = MIMEMultipart('alternative')
+                msg['Subject'] = subject
+                msg['From'] = f"{FROM_NAME} <{from_addr or SMTP_FALLBACK_FROM}>"
+                msg['To'] = f"{to_name} <{to_email}>" if to_name else to_email
+                msg['Date'] = formatdate()
+                msg['Message-ID'] = make_msgid(domain='trustoffice.app')
+                if cc_email:
+                    parts = [p.strip() for p in cc_email.replace(";", ",").split(",") if p.strip()]
+                    msg['Cc'] = ", ".join(parts)
+                msg.attach(MIMEText(text_body or html_body, 'plain'))
+                msg.attach(MIMEText(html_body, 'html'))
+                sm = smtplib.SMTP(SMTP_FALLBACK_HOST, SMTP_FALLBACK_PORT, timeout=30)
+                try:
+                    sm.starttls()
+                    sm.login(SMTP_FALLBACK_USER, SMTP_FALLBACK_PASSWORD)
+                    recipients = [to_email] + ([p.strip() for p in msg['Cc'].split(',')] if msg.get('Cc') else [])
+                    sm.sendmail(from_addr or SMTP_FALLBACK_FROM, recipients, msg.as_string())
+                finally:
+                    sm.quit()
+
+            await anyio.to_thread.run_sync(_send)
+            logger.info("Email sent via SMTP fallback",
+                        extra={"to": to_email, "subject": subject})
+            return {"status": "sent", "message_id": None, "via": "smtp_fallback"}
+        except Exception as fe:
+            logger.error(f"SMTP fallback failed: {str(fe)}", extra={"to": to_email})
+            return {"status": "fallback_failed", "error": str(fe)}
     
     async def send_templated_email(
         self,

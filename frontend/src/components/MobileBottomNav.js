@@ -38,6 +38,7 @@ import {
   Library,
   FileText,
   FilePlus,
+  Mail,
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
@@ -134,6 +135,7 @@ const ADMIN_NAV_GROUP = {
   groupLabel: 'Admin',
   items: [
     { path: '/leads', icon: Target, label: 'Leads' },
+    { path: '/leads/inbox', icon: Mail, label: 'Inbox' },
     { path: '/admin', icon: Shield, label: 'Admin Panel' },
   ],
 };

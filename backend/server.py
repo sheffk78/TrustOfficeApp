@@ -608,6 +608,8 @@ app.include_router(external_trust_docs_router)
 app.include_router(courses_router, prefix="/api")
 # Lead management (admin)
 app.include_router(leads_router, prefix="/api")
+from routes.leads_email import router as leads_email_router
+app.include_router(leads_email_router, prefix="/api")
 # Client conversation history & CRM notes (Kit / admin access)
 app.include_router(client_notes_router, prefix="/api")
 # Knowledge Base / Resource Hub
