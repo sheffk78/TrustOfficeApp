@@ -122,6 +122,32 @@ export default function GovernancePage() {
     }
   };
 
+  // Mark a prompt/risk finding as not applicable, recording the reason for analytics.
+  const markNotApplicable = async (risk, reasonCode = 'does_not_apply_to_trust_type') => {
+    if (!selectedTrust) return;
+    try {
+      const response = await fetchWithAuth('/insights/why-not-applicable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trust_id: selectedTrust.trust_id,
+          criterion_name: `risk:${risk.type}`,
+          reason_code: reasonCode,
+        })
+      });
+      const data = await response.json();
+      if (response.ok) {
+        toast.success('Marked as not applicable');
+        await loadGovernanceData();
+      } else {
+        showError(toast, new Error(data.detail || 'Failed to mark not applicable'), { operation: 'na', page: 'Governance' });
+      }
+    } catch (error) {
+      console.error('Failed to mark not applicable:', error);
+      showError(toast, error, { operation: 'na', page: 'Governance' });
+    }
+  };
+
   const getScoreColor = (score) => {
     if (score >= 85) return 'text-success';
     if (score >= 65) return 'text-warning';
@@ -576,6 +602,14 @@ export default function GovernancePage() {
                             data-testid={`dismiss-risk-${risk.type}`}
                           >
                             Dismiss
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => markNotApplicable(risk, 'does_not_apply_to_trust_type')}
+                            className="text-muted-foreground hover:text-warning text-sm font-mono uppercase tracking-wider"
+                            data-testid={`na-risk-${risk.type}`}
+                          >
+                            N/A
                           </button>
                         </div>
                       </div>

@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 import uuid
+import logging
 
 from database import db
 from dependencies import (
@@ -14,12 +15,19 @@ from models import (
     HealthScoreResponse, HealthScoreCriterion, HealthColor,
     OnboardingState, GovernanceInsight, DashboardStats,
     DashboardResponse, DashboardSubscriptionState,
-    DismissedInsightCreate, DismissedInsightResponse, InsightResolveRequest
+    DismissedInsightCreate, DismissedInsightResponse, InsightResolveRequest,
+    WhyNotApplicableCreate, WhyNotApplicableResponse,
+)
+from services.tasks_lifecycle import (
+    active_governance_query, is_task_active, is_task_complete,
+    validate_status_write, log_false_suppression, task_completion_reason,
 )
 from routers.tasks import CHECKLIST_TEMPLATES
 from services.risk_gathering import gather_risk_findings, compute_risk_penalty
 
 router = APIRouter(tags=["governance"])
+
+logger = logging.getLogger(__name__)
 
 
 # ==================== CRITERIA CONFIG ====================
@@ -170,7 +178,7 @@ async def ensure_transaction_review_task(trust_id: str, user_id: str):
                 "due_date": due.isoformat(),
                 "description": "Monthly Transaction Classification Review — classify any untagged imported transactions and review separation alerts",
                 "checklist_items": checklist_items,
-                "status": "pending",
+                "status": validate_status_write("pending"),
                 "completed_at": None,
                 "created_at": now.isoformat()
             })
@@ -297,12 +305,13 @@ async def _gather_score_data(trust_id: str, user_id: str, use_cache: bool = Fals
 
     total_tasks = await db.governance_tasks.count_documents({
         "trust_id": trust_id,
-        "user_id": user_id
+        "user_id": user_id,
+        **active_governance_query(),
     })
     overdue_tasks = await db.governance_tasks.count_documents({
         "trust_id": trust_id,
         "user_id": user_id,
-        "completed_at": None,
+        **active_governance_query(),
         "due_date": {"$lt": now.isoformat()}
     })
 
@@ -333,7 +342,7 @@ async def _gather_score_data(trust_id: str, user_id: str, use_cache: bool = Fals
         "trust_id": trust_id,
         "user_id": user_id,
         "task_type": "annual_review",
-        "completed_at": None
+        **active_governance_query(),
     }, {"_id": 0})
 
     trust_doc_for_created = await db.trusts.find_one({"trust_id": trust_id}, {"_id": 0, "created_at": 1})
@@ -1100,7 +1109,7 @@ async def get_dashboard_stats(trust_id: str, user_id: str) -> DashboardStats:
     pending_reviews = await db.governance_tasks.count_documents({
         "trust_id": trust_id,
         "user_id": user_id,
-        "completed_at": None
+        **active_governance_query(),
     })
     
     total_distributions = await db.distribution_records.count_documents({
@@ -1804,3 +1813,70 @@ async def restore_insight(
         "criterion_name": criterion_name,
         "restored": True
     }
+
+
+@router.post("/insights/why-not-applicable", response_model=WhyNotApplicableResponse)
+async def why_not_applicable(
+    req: WhyNotApplicableCreate,
+    user: dict = Depends(require_write_access)
+):
+    """Record a user's 'Not applicable' feedback for a governance prompt.
+
+    Writes an audit row with the reason code so we can learn which prompts
+    are mismatched to the trust's real situation.
+    """
+    trust_id = req.trust_id
+    criterion_name = req.criterion_name
+    user_id = user["user_id"]
+
+    trust = await db.trusts.find_one(
+        {"trust_id": trust_id, "user_id": user_id},
+        {"_id": 0, "trust_id": 1}
+    )
+    if not trust:
+        raise HTTPException(status_code=404, detail="Trust not found")
+
+    ALLOWED_REASON_CODES = {
+        "no_relevant_assets",
+        "no_compensation_plan",
+        "no_distributions",
+        "no_transactions",
+        "not_yet_due",
+        "already_handled_outside_app",
+        "does_not_apply_to_trust_type",
+        "other",
+    }
+    reason = (req.reason_code or "").strip().lower()
+    if reason not in ALLOWED_REASON_CODES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid reason_code. Allowed: {', '.join(sorted(ALLOWED_REASON_CODES))}"
+        )
+
+    now = datetime.now(timezone.utc).isoformat()
+    feedback_id = f"na_{uuid.uuid4().hex[:12]}"
+    record = {
+        "feedback_id": feedback_id,
+        "user_id": user_id,
+        "trust_id": trust_id,
+        "criterion_name": criterion_name,
+        "reason_code": reason,
+        "note": (req.note or "").strip()[:500],
+        "source": "user_prompt_card",
+        "created_at": now,
+    }
+    await db.governance_na_feedback.insert_one(record)
+
+    logger.info(
+        "governance_na_feedback: user=%s trust=%s criterion=%s reason=%s",
+        user_id, trust_id, criterion_name, reason
+    )
+
+    return WhyNotApplicableResponse(
+        feedback_id=feedback_id,
+        user_id=user_id,
+        trust_id=trust_id,
+        criterion_name=criterion_name,
+        reason_code=reason,
+        created_at=now,
+    )
