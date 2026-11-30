@@ -370,11 +370,18 @@ function _isThirdPartyScriptError(event) {
  * real unhandledRejection events in the page but carry no actionable in-app
  * signal — paging the team on them is a false alarm every time.
  *
+ * Stack-based detection added for extension-patched fetch rejections. A
+ * rejection whose stack originates in browser extension code (e.g. Instant Data
+ * Scraper patching window.fetch, failing with 'TypeError: Failed to fetch') is
+ * not a TrustOffice bug; suppressing it kills the false 'Network error — check
+ * your internet connection' Discord alerts and does not affect genuine app-origin
+ * network errors, whose stacks contain only app frames.
+ *
  * Distinct from _isThirdPartyScriptError (cross-origin "Script error."); this
  * covers unhandled promise rejections, which surface different messages and
  * never throw a cross-origin "Script error.".
  */
-function _isNoiseRejection(reason) {
+export function _isNoiseRejection(reason, stack = null) {
   const msg =
     (reason && reason.message) ||
     (typeof reason === 'string' && reason) ||
@@ -393,6 +400,20 @@ function _isNoiseRejection(reason) {
 
   // Generic content-script / ad-blocker injection noise
   if (/content script|adblock|webRequest|loading script/i.test(msg)) {
+    return true;
+  }
+
+  // A rejection whose stack originates in browser extension code (e.g. Instant
+  // Data Scraper patching window.fetch, failing with 'TypeError: Failed to
+  // fetch') is not a TrustOffice bug; suppressing it kills the false 'Network
+  // error — check your internet connection' Discord alerts and does not affect
+  // genuine app-origin network errors, whose stacks contain only app frames.
+  const st = (typeof stack === 'string' && stack) || '';
+  if (
+    st.includes('chrome-extension://') ||
+    st.includes('moz-extension://') ||
+    st.includes('safari-web-extension://')
+  ) {
     return true;
   }
 
@@ -441,7 +462,7 @@ export function installGlobalErrorHandlers() {
     // Browser-extension / crawler artifacts ("Error: loading script",
     // chrome.runtime, Googlebot, scanners) are NOT our bugs. Log them to
     // MongoDB for the audit trail but DO NOT fire the Discord alert pipeline.
-    const isNoise = _isNoiseRejection(reason);
+    const isNoise = _isNoiseRejection(reason, stack);
 
     if (!isNoise) {
       // Report to /api/report-error (Discord alert pipeline)
