@@ -129,7 +129,8 @@ def seeded(monkeypatch):
             "beneficiaries": [],
         }
 
-    async def fake_generate_action_card(intent, entities, user_message, trust_context, assistant_text):
+    async def fake_generate_action_card(intent, entities, user_message, trust_context,
+                                       assistant_text, user_id=None, trust_id=None):
         return {
             "type": "beneficiary_preview",
             "data": {
