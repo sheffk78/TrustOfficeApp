@@ -81,9 +81,13 @@ async def test_login_hint_with_explicit_minor_severity_stores_info(clean_db):
 
 @pytest.mark.asyncio
 async def test_login_error_not_over_suppressed(clean_db):
+    """The generic 'Google OAuth consent failed' frontend report with empty
+    context is now classified as unverifiable-empty-context (info severity,
+    stored, no Discord alert) — but other login errors with context still
+    alert normally."""
     import error_alerting
 
-    await error_alerting.report_error(
+    result = await error_alerting.report_error(
         source="frontend",
         error_type="login",
         error_message="Google OAuth consent failed",
@@ -91,4 +95,28 @@ async def test_login_error_not_over_suppressed(clean_db):
 
     doc = await db.error_logs.find_one({})
     assert doc is not None
+    assert doc["metadata"]["severity"] == "info"
+    assert doc["metadata"].get("suppression_reason") == "unverifiable-empty-context"
+    assert result.get("unverifiable") is True
+    assert result["alerted"] is False
+
+
+@pytest.mark.asyncio
+async def test_login_error_with_context_still_alerts(clean_db):
+    """A login error that carries any context must NOT be over-suppressed."""
+    import error_alerting
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Google OAuth consent failed",
+        request_path="/login",
+        traceback_str="Error: popup_closed",
+    )
+
+    doc = await db.error_logs.find_one({})
+    assert doc is not None
     assert doc["metadata"]["severity"] != "info"
+    assert doc["metadata"].get("suppression_reason") is None
+    assert result.get("unverifiable") is None
+    assert result["alerted"] is True
