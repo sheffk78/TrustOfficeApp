@@ -36,6 +36,7 @@ from approval_handler import (
     handle_text_rejection,
     build_failure_message,
 )
+from attention import doctrine_hint_for_action, scan_needs_attention, format_attention_summary
 from capability_guard import apply_capability_guard
 from action_execution_ledger import (
     compute_idempotency_key,
@@ -83,6 +84,7 @@ class ChatAction(BaseModel):
     requires_confirmation: bool = Field(default=True, description="Whether user confirmation is required before execution")
     confirmation_status: Optional[str] = Field(None, description="confirmation status: pending, approved, or rejected")
     warning_summary: Optional[str] = Field(None, description="Brief warning about this action, if any")
+    doctrine_hint: Optional[dict] = Field(None, description="KB doctrine excerpt for this action type, if mapped")
 
 
 class ChatMessage(BaseModel):
@@ -94,6 +96,10 @@ class ChatMessage(BaseModel):
     unknown_note: Optional[str] = Field(None, description="What the AI doesn't know")
     caveat: Optional[str] = Field(None, description="Required caveat language")
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    class Config:
+        # Allow Pydantic v2-style extra fields; keep v1 compatibility.
+        extra = "ignore"
 
 
 class ChatResponse(BaseModel):
@@ -230,6 +236,12 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, rai
     if not trust:
         return None, "No trust found"
     return trust.get("trust_id"), trust.get("name", "Trust")
+
+
+def _get_active_trust_sync(user_id: str, trust_id: Optional[str] = None):
+    """Synchronous wrapper used by test fixtures that patch `db`."""
+    import asyncio
+    return asyncio.run(_get_active_trust(user_id, trust_id, raise_on_explicit_missing=True))
 
 
 # ==================== ENDPOINTS ====================
@@ -375,6 +387,50 @@ async def chat(
         allowed_audiences=list((trust_context or {}).get("audiences") or []),
     )
 
+    # 6b. Safe read-only intents bypass the LLM and answer deterministically.
+    if intent == "whats_needs_attention":
+        findings = await scan_needs_attention(trust_id, user_id)
+        summary_text = format_attention_summary(findings)
+        assistant_msg_doc = ChatMessage(
+            role="assistant",
+            content=summary_text,
+            action_card=None,
+            citation_note="Needs-Attention scan over TrustOffice records.",
+            unknown_note=None,
+            caveat="Based on records within TrustOffice only.",
+        )
+        user_msg_doc = ChatMessage(role="user", content=request.message)
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_conversations.update_one(
+            {"conversation_id": conv_id, "user_id": user_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [
+                            user_msg_doc.model_dump(),
+                            assistant_msg_doc.model_dump(),
+                        ]
+                    }
+                },
+                "$set": {"updated_at": now},
+                "$inc": {"message_count": 2},
+            }
+        )
+        ctx = trust_context
+        return ChatResponse(
+            message=assistant_msg_doc,
+            conversation_id=conv_id,
+            trust_context_summary={
+                "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                "health_score": ctx.get("health_score", {}).get("total", 0),
+                "health_color": ctx.get("health_score", {}).get("color", "red"),
+                "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                "pending_items": ctx.get("pending_items", [])[:3],
+                "beneficiary_count": len(ctx.get("beneficiaries", [])),
+            },
+            has_pending_actions=False,
+        )
+
     # 5b. AI budget gate (2026-10-17 deep-audit C1): chat was the untracked AI
     # spend hole — 120/hour + 200/day caps + monthly budget + usage recording now
     # wrap every chat LLM call, batch and stream alike.
@@ -400,6 +456,10 @@ async def chat(
     _card_payload = ai_response.get("action_card")
     if isinstance(_card_payload, dict) and _card_payload.get("type"):
         action_data = _card_payload
+        # Attach doctrine hint to mapped action cards.
+        hint = doctrine_hint_for_action(action_data.get("type", f"{intent}_preview"))
+        if hint:
+            action_data["doctrine_hint"] = hint
         action_card = ChatAction(
             type=action_data.get("type", f"{intent}_preview"),
             data=action_data.get("data", {}),
@@ -3015,7 +3075,49 @@ async def _chat_stream_generator(
                 # the connection alive through proxy idle timeouts)
                 yield ": heartbeat\n\n"
 
-        # 6. Stream the response tokens
+        # 6. Safe read-only intents bypass the LLM and answer deterministically.
+        if intent == "whats_needs_attention":
+            findings = await scan_needs_attention(trust_id_resolved, user_id)
+            summary_text = format_attention_summary(findings)
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=summary_text,
+                action_card=None,
+                citation_note="Needs-Attention scan over TrustOffice records.",
+                unknown_note=None,
+                caveat="Based on records within TrustOffice only.",
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                }
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for i in range(0, len(summary_text), 80):
+                yield await _sse_event("token", {"text": summary_text[i:i + 80]})
+            yield await _sse_event("done", {
+                "action_card": None,
+                "citation_note": "Needs-Attention scan over TrustOffice records.",
+                "unknown_note": None,
+                "caveat": "Based on records within TrustOffice only.",
+                "intent": intent,
+            })
+            logger.info(f"CHAT_STREAM_ATTENTION | user={user_id} | trust={trust_id_resolved} | conversation={conv_id} | findings={len(findings)}")
+            return
+
+        # 7. Stream the response tokens
         full_response_text = ""
         # On-demand retrieval (Layer 2): fetch before streaming starts so the
         # injected detail rides in the user content for this turn only.
@@ -3136,22 +3238,13 @@ async def _chat_stream_generator(
             "intent": intent,
         })
 
-        # Honesty correction: the member must not be left looking at a claim
-        # the assistant cannot back. Replace the streamed text in place.
-        if capability_flagged:
-            yield await _sse_event("corrected", {"content": guarded_response_text})
-
-        # 11. Save messages to DB
+        # 10. Persist the streamed assistant message and any action card.
         user_msg_doc = ChatMessage(role="user", content=message)
 
         action_card_for_db = None
         if action_card:
             # Embed stable identity for idempotency + replay protection.
             card_data = dict(action_card.get("data", {}))
-            card_identity = {
-                "conversation_id": conv_id,
-                "assistant_message_id": None,  # filled below after message insertion
-            }
             # Preserve identity if already present (dry-run payload should not leak).
             card_data.pop("conversation_id", None)
             card_data.pop("assistant_message_id", None)
@@ -3160,8 +3253,8 @@ async def _chat_stream_generator(
                 data=card_data,
                 requires_confirmation=action_card.get("requires_confirmation", True),
                 confirmation_status="pending",
+                doctrine_hint=action_card.get("doctrine_hint"),
             )
-            # Pydantic model allows extra? ChatAction is BaseModel; need to set as attribute? ChatAction likely model_dump includes. But data is dict. We'll put identity into data.
             # Top-level identity fields for ledger idempotency.
             action_card["conversation_id"] = conv_id
             action_card["assistant_message_id"] = None
@@ -3194,7 +3287,12 @@ async def _chat_stream_generator(
             }
         )
 
-        logger.info(f"CHAT_STREAM | user={user_id} | conversation={conv_id} | intent={intent} | response_len={len(full_response_text)}")
+        # Honesty correction: the member must not be left looking at a claim
+        # the assistant cannot back. Replace the streamed text in place.
+        if capability_flagged:
+            yield await _sse_event("corrected", {"content": guarded_response_text})
+
+        logger.info(f"CHAT_STREAM | user={user_id} | conversation={conv_id} | intent={intent} | response_len={len(guarded_response_text)}")
 
         # --- Measurement framework telemetry (#7) ---
         # 2026-10-23 council P0: the streaming route is the ONLY route members

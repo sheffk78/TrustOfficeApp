@@ -382,6 +382,13 @@ ACTION_REGISTRY = {
         "description": "Fiduciary concern or distress — provide reassurance and guidance",
         "fields": [],
     },
+    "whats_needs_attention": {
+        "type": "needs_attention_summary",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Return a quick deterministic scan of what needs attention for this trust",
+        "fields": [],
+    },
 }
 
 
