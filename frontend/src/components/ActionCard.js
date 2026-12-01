@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState, useContext } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw } from 'lucide-react';
+import { AuthContext } from '@/context/AuthContext';
+import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw, ArrowRightLeft } from 'lucide-react';
 
 const TYPE_CONFIG = {
   minutes_preview: { icon: FileText, label: 'Minutes', color: 'bg-navy/10 text-navy' },
@@ -31,6 +32,7 @@ const TYPE_CONFIG = {
   successor_trustee: { icon: Users, label: 'Successor Trustee', color: 'bg-navy/10 text-navy' },
   settings_update: { icon: Building2, label: 'Trust Profile', color: 'bg-navy/10 text-navy' },
   bank_account: { icon: Building2, label: 'Bank Account', color: 'bg-blue-500/10 text-blue-600' },
+  switch_trust: { icon: ArrowRightLeft, label: 'Switch Trust', color: 'bg-gold/10 text-gold' },
 };
 
 const FIELD_LABELS = {
@@ -129,9 +131,13 @@ function getRecordRoute(card, recordId) {
 }
 
 const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) => {
+  const auth = useContext(AuthContext);
+  const setActiveTrust = auth?.setActiveTrust;
+  const [switchReceipt, setSwitchReceipt] = useState(null);
   const config = TYPE_CONFIG[card.type] || TYPE_CONFIG.minutes;
   const Icon = config.icon;
-  const isDisabled = disabled || card.status === 'approved' || card.status === 'discarded';
+  const isSwitchTrust = card.type === 'switch_trust';
+  const isDisabled = disabled || card.status === 'approved' || card.status === 'discarded' || switchReceipt;
   const isApproved = card.status === 'approved';
   const isDiscarded = card.status === 'discarded';
   const isExecuting = card.executing;
@@ -345,16 +351,34 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
         </div>
       )}
 
+      {/* Switch trust inline receipt */}
+      {isSwitchTrust && switchReceipt && (
+        <div className="p-3 mb-3 border bg-emerald-50 border-emerald-200">
+          <p className="font-mono text-xs text-emerald-700">{switchReceipt}</p>
+        </div>
+      )}
+
       {/* Action buttons */}
       {!isDisabled && !isExecuting && (
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-navy/10 btn-group-mobile">
           <button
-            onClick={() => onApprove?.(card)}
+            onClick={() => {
+              if (isSwitchTrust) {
+                const targetId = card.data?.target_trust_id || card.payload?.target_trust_id;
+                if (targetId) {
+                  setActiveTrust(targetId);
+                  setSwitchReceipt(`Now working in ${card.data?.target_trust_name || card.payload?.target_trust_name || 'the selected trust'}.`);
+                }
+                return;
+              }
+              onApprove?.(card);
+            }}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-gold/10 text-gold border border-gold/30 hover:bg-gold hover:text-navy transition-colors min-h-[40px]"
-            title="Approve and create record"
+            title={isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Approve and create record'}
+            data-testid={isSwitchTrust ? 'switch-trust-approve' : 'action-confirm'}
           >
             <Check className="w-4 h-4" />
-            Confirm
+            {isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Confirm'}
           </button>
           <button
             onClick={() => onEdit?.(card)}

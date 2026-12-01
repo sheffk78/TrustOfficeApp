@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 const COLLAPSED_KEY = 'trust_assistant_snapshot_collapsed';
 
 const TrustAssistantPage = () => {
-  const { selectedTrust } = useAuth();
+  const { activeTrust, activeTrustId } = useAuth();
   const [searchParams] = useSearchParams();
   const sentPrompts = useRef(new Set());
 
@@ -83,18 +83,18 @@ const TrustAssistantPage = () => {
       sentPrompts.current.add(prompt);
       sendMessage(prompt, conversationId, messages, () => {
         fetchConversations();
-      }, selectedTrust?.trust_id);
+      }, activeTrustId || activeTrust?.trust_id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, loading, sendMessage, conversationId, fetchConversations, selectedTrust]);
+  }, [searchParams, loading, sendMessage, conversationId, fetchConversations, activeTrust]);
 
   // Handle sending a message through the chat
   const handleSendMessage = useCallback(async (text) => {
     await sendMessage(text, conversationId, messages, () => {
       // Refresh conversation list after streaming completes
       fetchConversations();
-    }, selectedTrust?.trust_id);
-  }, [sendMessage, conversationId, messages, fetchConversations, selectedTrust]);
+    }, activeTrustId || activeTrust?.trust_id);
+  }, [sendMessage, conversationId, messages, fetchConversations, activeTrust]);
 
   // Show toast when the backend auto-threads into a new conversation
   useEffect(() => {
@@ -335,9 +335,9 @@ const TrustAssistantPage = () => {
               onActionRetry={handleActionRetry}
               onVideoClick={handleVideoClick}
               loadingConversation={loadingConversation}
-              trustId={selectedTrust?.trust_id}
+              trustId={activeTrustId || activeTrust?.trust_id}
               onFileUploaded={handleFileUploaded}
-              activeTrust={selectedTrust}
+              activeTrust={activeTrust}
             />
           </div>
         </div>

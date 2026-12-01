@@ -526,7 +526,7 @@ const NavList = ({
 export const Sidebar = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, trusts: allTrusts, selectedTrust, setSelectedTrust, logout } = useAuth();
+  const { user, trusts: allTrusts, activeTrust, activeTrustId, setActiveTrust, setSelectedTrust, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef(null);
 
@@ -605,8 +605,8 @@ export const Sidebar = () => {
         {trusts.length > 0 && (
           <TrustSelector
             trusts={trusts}
-            selectedTrust={selectedTrust}
-            onSelect={setSelectedTrust}
+            selectedTrust={activeTrust}
+            onSelect={(trust) => { setActiveTrust(trust.trust_id); setSelectedTrust(trust); }}
           />
         )}
 
@@ -614,7 +614,7 @@ export const Sidebar = () => {
         <nav ref={navRef} onScroll={handleNavScroll} className="flex-1 py-4 overflow-y-auto">
           <NavList
             pathname={location.pathname}
-            selectedTrust={selectedTrust}
+            selectedTrust={activeTrust}
             expandedGroups={expandedGroups}
             toggleGroup={toggleGroup}
             onLinkClick={handleLinkClick}
