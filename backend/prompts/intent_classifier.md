@@ -36,6 +36,7 @@ Given a user message in a trust administration context, classify it into exactly
 | `create_entity` | "Add a holding LLC", "I need to set up an operating LLC", "Add an entity to my trust", "Create a new structure", "Add an LLC under my trust", "Add TRUE JOY BIRTHING LLC as an entity", "Register my LLC with EIN 12-3456789" | Create a new entity (Trust, Holding LLC, or Operating LLC) in the Structures section |
 | `general_chat` | "Hello", "Thanks", "What can you do?", "Tell me a joke" | Greeting, casual, off-topic |
 | `emergency` | "I'm worried I messed up", "I think I missed a deadline", "I need help urgently" | Distress, concern, anxiety about trust duties |
+| `whats_needs_attention` | "what needs attention", "quick scan", "what am i missing", "catch me up" | Quick deterministic scan of trust gaps |
 
 | `check_amendment_preconditions` | "Can I amend my trust?", "What would it take to amend?", "Amendment requirements", "Before I amend" | Review what the documents on file say about amendment prerequisites (read-only) |
 | `log_distribution_minutes` | "Document the distribution in the minutes", "Add minutes for the distribution", "Record the distribution in our meeting minutes" | Draft minutes linked to an existing distribution record (write, with duplicate guard) |

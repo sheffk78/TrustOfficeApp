@@ -18,6 +18,7 @@ from action_registry import (
     requires_confirmation,
     get_required_fields,
 )
+from attention import doctrine_hint_for_action, scan_needs_attention, format_attention_summary
 from database import db
 
 logger = logging.getLogger(__name__)
@@ -306,6 +307,10 @@ ACTION_INTENTS = {
     "log_distribution_minutes",
 }
 ESCALATION_INTENTS = ACTION_INTENTS | {"ask_knowledge", "emergency"}
+# SAFE read-only intents: no approval card, no confirmation.
+SAFE_INTENTS = {"switch_trust", "ask_knowledge", "check_deadlines", "health_check",
+                "recommend_action", "review_document", "check_amendment_preconditions",
+                "run_minutes_cadence", "whats_needs_attention"}
 
 # --------------------------------------------------------------------------- #
 # Retrieval-ranked knowledge slice (P2a, 2026-10-23)
@@ -363,6 +368,7 @@ INTENT_CONCEPTS = {
     "review_document": ("document", "review", "vault"),
     "upload_document": ("document", "vault"),
     "emergency": ("crisis", "escalation", "urgent"),
+    "whats_needs_attention": ("attention", "scan", "missing", "catch up"),
 }
 
 
@@ -1226,7 +1232,7 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
     general questions. This saves 8+ DB round-trips per message.
     """
     # Intents that need full context — action-oriented or health-checking.
-    LIGHTWEIGHT_INTENTS = {"ask_knowledge", "general_chat", "emergency"}
+    LIGHTWEIGHT_INTENTS = {"ask_knowledge", "general_chat", "emergency", "whats_needs_attention"}
     lightweight = intent in LIGHTWEIGHT_INTENTS
 
     context = {}
@@ -2814,11 +2820,18 @@ async def generate_action_card(
     if dry_run_result:
         card_data["dry_run_result"] = dry_run_result
 
-    return {
+    card = {
         "type": card_type,
         "data": card_data,
         "requires_confirmation": action_def.get("confirmation_required", True),
     }
+
+    # Attach a doctrine hint to mapped action cards.
+    hint = doctrine_hint_for_action(card_type)
+    if hint:
+        card["doctrine_hint"] = hint
+
+    return card
 
 
 def _map_card_type_to_endpoint(card_type: str) -> Optional[str]:
