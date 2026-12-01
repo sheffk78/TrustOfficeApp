@@ -205,14 +205,22 @@ async def _get_or_create_conversation(
     return new_id, True
 
 
-async def _get_active_trust(user_id: str, trust_id: Optional[str] = None) -> tuple[Optional[str], str]:
-    """Get the active trust ID and name. Uses specified trust or user's most recent."""
+async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, raise_on_explicit_missing: bool = False) -> tuple[Optional[str], str]:
+    """Get the active trust ID and name. Uses specified trust or user's most recent.
+
+    If ``raise_on_explicit_missing`` is True and the caller passed an explicit
+    trust_id that the user does NOT own, raise HTTPException(403). When False,
+    the legacy silent fallback to the user's most recent trust is preserved.
+    """
     trust = None
-    if trust_id:
+    explicit = bool(trust_id)
+    if explicit:
         trust = await db.trusts.find_one(
             {"trust_id": trust_id, "user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1}
         )
+        if not trust and raise_on_explicit_missing:
+            raise HTTPException(status_code=403, detail="Trust not found in your account.")
     if not trust:
         trust = await db.trusts.find_one(
             {"user_id": user_id},
@@ -241,7 +249,7 @@ async def chat(
     user_id = user["user_id"]
     start_time = datetime.now(timezone.utc)
 
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id)
+    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
 
@@ -261,7 +269,7 @@ async def chat(
         logger.warning("Repository AI quota check failed (non-fatal)", exc_info=True)
 
     # 1. Get active trust
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id)
+    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
 
@@ -2476,6 +2484,18 @@ async def _execute_approved_action(
     }
     card_type = TYPE_ALIASES.get(card_type, card_type)
     
+    # switch_trust is a SAFE, client-side-only intent. No server-side write.
+    if card_type == "switch_trust":
+        return await _record_and_return({
+            "success": True,
+            "applied": False,
+            "client_side": True,
+            "target_trust_id": action_data.get("target_trust_id"),
+            "target_trust_name": action_data.get("target_trust_name"),
+            "endpoint": "switch_trust",
+            "message": f"Switching to {action_data.get('target_trust_name', 'the selected trust')}...",
+        })
+
     mapping = ACTION_EXECUTION_MAP.get(card_type)
 
     if not mapping:
@@ -2859,7 +2879,11 @@ async def _chat_stream_generator(
     stream_start_time = datetime.now(timezone.utc)
     try:
         # 1. Get active trust
-        trust_id_resolved, trust_name = await _get_active_trust(user_id, trust_id)
+        try:
+            trust_id_resolved, trust_name = await _get_active_trust(user_id, trust_id, raise_on_explicit_missing=True)
+        except HTTPException as exc:
+            yield await _sse_event("error", {"message": exc.detail, "status_code": exc.status_code})
+            return
         if not trust_id_resolved:
             yield await _sse_event("error", {"message": "No trust found. Create a trust first to use the Trust Assistant."})
             return

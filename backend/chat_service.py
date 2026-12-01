@@ -1255,6 +1255,31 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
             "benevolence_enabled": bool(trust.get("benevolence_enabled", False)),
             "tax_status": trust.get("tax_status", "private"),
         }
+        # Multi-trust orientation (2026-12-01): the active trust identity and
+        # a capped roster of the user's other non-demo trusts ride in the context
+        # so the system prompt can instruct the model to stay scoped and to ask
+        # before switching context.
+        context["active_trust"] = {
+            "trust_id": trust.get("trust_id"),
+            "name": trust.get("name", "Unknown Trust"),
+            "type": trust.get("trust_type", ""),
+        }
+        try:
+            roster_cursor = db.trusts.find(
+                {"user_id": user_id, "is_demo": {"$ne": True}},
+                {"_id": 0, "trust_id": 1, "name": 1, "trust_type": 1},
+            ).sort("created_at", -1).limit(12)
+            roster = [
+                {"trust_id": t.get("trust_id"), "name": t.get("name", ""), "type": t.get("trust_type", "")}
+                async for t in roster_cursor
+            ]
+            context["trust_roster"] = [
+                r for r in roster
+                if r.get("trust_id") and r["trust_id"] != trust.get("trust_id")
+            ][:11]
+        except Exception as e:
+            logger.warning(f"trust roster lookup failed for {user_id}: {e}")
+            context["trust_roster"] = []
         # Provenance surface (2026-10-30): audiences is the KNOWLEDGE
         # allowlist, derived ONLY from the trust's own provenance markers —
         # never from request data. A WP-provisioned trust grants the
@@ -1263,6 +1288,8 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
         context["audiences"] = ["wingpoint"] if is_wp_trust else []
     else:
         context["trust"] = {"name": "Unknown Trust"}
+        context["active_trust"] = None
+        context["trust_roster"] = []
         context["audiences"] = []
 
     # 1a. Plan persona (Phase B #4, council 2026-10-30): execution-forward for
@@ -2536,7 +2563,23 @@ Use the minutes_cadence block: last-minutes date, type, days-since, and the stat
 The member wants the minutes book to document an existing distribution. Use the distributions context to find the distribution they mean (ID, date, amount, beneficiary). The card you describe is type `distribution_minutes_preview` with fields: distribution_id, meeting_date, participants, decisions (optional). Say plainly: minutes will be drafted as a DRAFT linked to that distribution. The system enforces a duplicate guard - if minutes already exist for that distribution, nothing is created twice.
 """
 
+    active = (ctx.get("active_trust") or {}) if ctx else {}
+    roster = (ctx.get("trust_roster") or []) if ctx else []
+    active_name = active.get("name", "Trust")
+    active_id = active.get("trust_id", "")
+    roster_lines = "; ".join(
+        f"{r.get('name', '')} (id: {r.get('trust_id', '')})"
+        for r in roster
+        if r.get("name") and r.get("trust_id")
+    ) if roster else "(no other non-demo trusts on file)"
+    orientation_block = f"""## ACTIVE-TRUST ORIENTATION
+ACTIVE TRUST: '{active_name}' (id: {active_id})
+SAME-ACCOUNT TRUST ROSTER: {roster_lines}
+You are scoped to the ACTIVE TRUST. When the user references a trust by a different name than the active one, assume they may have switched context: ask ONE short clarifying question or offer to switch via a switch_trust action card — never silently answer with the active trust's data. Never mix data across trusts in one answer. You may state the roster (names/types only) of the user's other trusts, but details and any actions require switching first. When offering a switch, emit a switch_trust action card rather than instructing the user to navigate."""
+
     shared_header = f"""{system_prompt_base}
+
+{orientation_block}
 
 {brief['text']}
 
