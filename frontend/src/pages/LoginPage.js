@@ -282,8 +282,14 @@ export default function LoginPage() {
       setLoginError(friendlyMsg);
       toast.error(friendlyMsg);
       // Expected checkout-first/no-password flow returned by auth.py passwordless hint;
-      // this fingerprint has paged repeatedly on prior days.
-      const isExpectedAuthFlow = rawMsg.includes('no password is set yet') || /forgot password/i.test(rawMsg);
+      // this fingerprint has paged repeatedly on prior days. OAuth popup outcomes
+      // (popup_closed* / popup_blocked* — Google Identity Services codes) and the old
+      // bundle's consent-layer wrapper are user cancellations, not app bugs — they
+      // must never reach the error-report pipeline (Jeff directive 2026-12-01).
+      const isExpectedAuthFlow =
+        rawMsg.includes('no password is set yet') ||
+        /forgot password/i.test(rawMsg) ||
+        /popup_closed|popup_blocked|oauth consent failed/i.test(rawMsg);
       // Report login errors to backend (except invalid credentials / expected flow)
       if (!rawMsg.includes('401') && !rawMsg.toLowerCase().includes('invalid credentials') && !isExpectedAuthFlow) {
         reportErrorToBackend(error, { operation: 'login', page: 'Login' });

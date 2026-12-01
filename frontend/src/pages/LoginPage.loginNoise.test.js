@@ -72,7 +72,7 @@ describe('LoginPage', () => {
 
   test('unexpected error IS reported', async () => {
     const STATUS = 500
-    const DETAIL = 'Google OAuth consent failed'
+    const DETAIL = 'Database connection failed'
 
     class FakeXHR {
       open() {}
@@ -99,6 +99,40 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(reportErrorToBackend).toHaveBeenCalled()
+    })
+  })
+
+  test('OAuth popup cancellation is NOT reported (2026-12-01 noise fix)', async () => {
+    // Stale-bundle consent wrapper: "Google OAuth consent failed" is a user
+    // popup dismissal, not an app bug — must never reach the error pipeline.
+    const STATUS = 500
+    const DETAIL = 'Google OAuth consent failed'
+
+    class FakeXHR {
+      open() {}
+      setRequestHeader() {}
+      send() {
+        this.readyState = 4
+        this.status = STATUS
+        this.responseText = JSON.stringify({ detail: DETAIL })
+        if (this.onreadystatechange) this.onreadystatechange()
+      }
+    }
+
+    global.XMLHttpRequest = FakeXHR
+
+    render(<LoginPage />)
+
+    const emailInput = screen.getByTestId('email-input')
+    const passwordInput = screen.getByTestId('password-input')
+    const form = emailInput.closest('form')
+
+    fireEvent.input(emailInput, { target: { value: 'user@example.com' } })
+    fireEvent.input(passwordInput, { target: { value: 'password123' } })
+    fireEvent.submit(form)
+
+    await waitFor(() => {
+      expect(reportErrorToBackend).not.toHaveBeenCalled()
     })
   })
 })

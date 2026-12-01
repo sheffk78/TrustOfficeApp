@@ -92,3 +92,34 @@ async def test_login_error_not_over_suppressed(clean_db):
     doc = await db.error_logs.find_one({})
     assert doc is not None
     assert doc["metadata"]["severity"] != "info"
+
+
+@pytest.mark.asyncio
+async def test_oauth_popup_noise_stored_but_never_alerts(clean_db):
+    """2026-12-01: benign Google OAuth popup cancellations (stale bundles report
+    them as 'Google OAuth consent failed' + stack 'Error: popup_closed', 4+ alerts
+    in one day) must be stored for forensics but never page Discord — both via
+    the message label and via the traceback code."""
+    import error_alerting
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Google OAuth consent failed",
+        traceback_str="Error: popup_closed",
+        request_path="/login",
+    )
+    doc = await db.error_logs.find_one({})
+    assert doc is not None  # still stored for forensics
+    assert result["alerted"] is False
+    assert result["duplicate"] is False
+
+    # Stack-only variant (wrapper label absent from the message) also gated.
+    result2 = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Sign-in failed",
+        traceback_str="Error: popup_closed_by_user\n    at main.js",
+        request_path="/login",
+    )
+    assert result2["alerted"] is False

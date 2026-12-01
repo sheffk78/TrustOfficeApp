@@ -447,10 +447,24 @@ async def report_error(
         "content script",
         "adblock",
         "webRequest",
+        # 2026-12-01 (Jeff: "if the error is not an issue, stop notifying"):
+        # Google OAuth popup cancellations fired 4+ identical benign alerts in
+        # one day. Stale cached bundles report them as the wrapper label in the
+        # message ("Google OAuth consent failed") with the GIS code in the
+        # stack ("Error: popup_closed"). Expected user states — log + store,
+        # never page Discord.
+        "popup_closed",
+        "popup_blocked",
+        "google oauth consent failed",
     )
-    if source == "frontend" and error_message:
-        msg_lower = error_message.lower()
-        if any(p.lower() in msg_lower for p in _NOISE_PATTERNS):
+    if source == "frontend":
+        msg_lower = (error_message or "").lower()
+        tb_lower = (traceback_str or "").lower()
+        # Scan the stack too: stale bundles put the popup code in the traceback
+        # while the human-facing label rides in the message.
+        if any(p.lower() in msg_lower for p in _NOISE_PATTERNS) or any(
+            p in tb_lower for p in ("popup_closed", "popup_blocked")
+        ):
             alert = False
     tb_first_line = ""
     if traceback_str:
