@@ -42,10 +42,10 @@ const PROVIDERS = [
 export default function KeyCustodySuggestionCard() {
   return (
     <div
-      className="mt-6 p-6 bg-[#F5F5F7] border border-navy/20"
+      className="mt-6 p-6 bg-paper border border-navy/20"
       data-testid="key-custody-suggestion"
     >
-      <span className="inline-flex items-center gap-1.5 border border-gold/50 bg-gold/5 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.2em] text-gold">
+      <span className="inline-flex items-center gap-1.5 border border-gold/50 bg-gold/5 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.2em] text-navy">
         Suggestion — Key Custody
       </span>
       <h3 className="font-serif text-xl text-navy mt-3 mb-2.5">

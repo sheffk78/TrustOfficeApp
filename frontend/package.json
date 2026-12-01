@@ -64,9 +64,10 @@
   "scripts": {
     "start": "craco start",
     "build": "npm run lint && craco build",
-    "lint": "eslint src --max-warnings 0",
+    "lint": "eslint src --max-warnings 0 && python3 scripts/ui-consistency-scan.py",
     "test": "craco test",
-    "serve": "serve -s build -l ${PORT:-3000}"
+    "serve": "serve -s build -l ${PORT:-3000}",
+    "test:dark": "playwright test test/darkmode-contrast.spec.js"
   },
   "jest": {
     "moduleNameMapper": {

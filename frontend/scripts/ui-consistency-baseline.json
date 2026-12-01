@@ -1,0 +1,83 @@
+{
+  "generated": "",
+  "note": "Baseline for ui-consistency-scan.py. New violations not in this list fail the gate.",
+  "violations": [
+    {
+      "relative_path": "src/App.css",
+      "line": 60,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy);",
+      "selectors": [
+        "@media (max-width: 768px)"
+      ]
+    },
+    {
+      "relative_path": "src/App.css",
+      "line": 397,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy);",
+      "selectors": [
+        ".mobile-fab svg"
+      ]
+    },
+    {
+      "relative_path": "src/App.css",
+      "line": 490,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy) !important;",
+      "selectors": [
+        "@media (max-width: 768px)"
+      ]
+    },
+    {
+      "relative_path": "src/App.css",
+      "line": 758,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy);",
+      "selectors": [
+        ".mobile-more-overlay"
+      ]
+    },
+    {
+      "relative_path": "src/App.css",
+      "line": 829,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy);",
+      "selectors": [
+        ".mobile-more-grid"
+      ]
+    },
+    {
+      "relative_path": "src/index.css",
+      "line": 113,
+      "rule": "(?<![-\\w])color:\\s*#010079",
+      "match": "color: #010079",
+      "line_content": "color: #010079 !important;",
+      "selectors": [
+        "@layer utilities"
+      ]
+    },
+    {
+      "relative_path": "src/index.css",
+      "line": 271,
+      "rule": "(?<![-\\w])color:\\s*var\\(--navy\\)",
+      "match": "color: var(--navy)",
+      "line_content": "color: var(--navy);",
+      "selectors": [
+        ".btn-gold:hover"
+      ]
+    },
+    {
+      "relative_path": "src/components/Sidebar.js",
+      "line": 316,
+      "rule": "text-\\[#010079\\]",
+      "match": "text-[#010079]",
+      "line_content": "<span className=\"font-serif font-bold text-[#010079]\">"
+    }
+  ]
+}
