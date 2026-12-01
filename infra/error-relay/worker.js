@@ -85,6 +85,12 @@ async function handleReport(request, webhookUrl) {
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
+  const stackStr = (report.stack_trace || "") + "";
+  if (/(?:chrome|moz|safari-web)-extension:\/\//.test(stackStr)) {
+    return new Response(JSON.stringify({ ok: true, filtered: "extension" }), {
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   if (!report || !report.message) {
     return new Response("Missing required fields", { status: 400 });
   }
@@ -123,7 +129,7 @@ __name(handleReport, "handleReport");
 function serveCaptureJs() {
   const js = `
 // Auto-init error capture \u2014 loaded from the relay worker
-const RELAY_URL = "https://error-relay.kit.workers.dev/report";
+const RELAY_URL = (typeof self !== "undefined" && self.location && self.location.origin ? self.location.origin : "https://error-relay.jeff-43f.workers.dev") + "/report";
 let SESSION_ID = ""; try { SESSION_ID = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8); } catch {}
 let lastSent = 0; const SEEN = new Map(); const WINDOW_MS = 15000; const DEDUPE_MS = 300000;
 function send(brand, type, e) {

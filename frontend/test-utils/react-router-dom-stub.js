@@ -14,4 +14,5 @@ export const useSearchParams = () => [new URLSearchParams(), noop];
 export const useLocation = () => ({ pathname: '/', search: '' });
 export const Routes = ({ children }) => <>{children}</>;
 export const Route = () => null;
+export const MemoryRouter = ({ children }) => <>{children}</>;
 export default {};

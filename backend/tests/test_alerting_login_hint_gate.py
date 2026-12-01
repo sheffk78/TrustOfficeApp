@@ -1,8 +1,9 @@
 """Tests for the login-hint severity gate in error_alerting.
 
 This file verifies that the special "account ready but no password set"
-login hint is routed with severity "info", while ordinary login errors
-still receive a non-info severity.
+login hint is routed with severity "info". Since 2026-12-01 (Jeff: mute the
+recurring login alert type), ALL frontend/login reports are muted — stored
+in error_logs, never paged to Discord, never dispatched to the Hermes agent.
 """
 
 import os
@@ -81,9 +82,13 @@ async def test_login_hint_with_explicit_minor_severity_stores_info(clean_db):
 
 @pytest.mark.asyncio
 async def test_login_error_not_over_suppressed(clean_db):
+    """The generic 'Google OAuth consent failed' frontend report with empty
+    context is now classified as unverifiable-empty-context (info severity,
+    stored, no Discord alert) — but other login errors with context still
+    alert normally."""
     import error_alerting
 
-    await error_alerting.report_error(
+    result = await error_alerting.report_error(
         source="frontend",
         error_type="login",
         error_message="Google OAuth consent failed",
@@ -91,4 +96,71 @@ async def test_login_error_not_over_suppressed(clean_db):
 
     doc = await db.error_logs.find_one({})
     assert doc is not None
-    assert doc["metadata"]["severity"] != "info"
+    assert doc["metadata"]["severity"] == "info"
+    assert doc["metadata"].get("suppression_reason") in (
+        "unverifiable-empty-context", "frontend-login-type-mute"
+    )
+    assert result.get("unverifiable") is True
+    assert result["alerted"] is False
+
+
+@pytest.mark.asyncio
+async def test_frontend_login_type_never_alerts(clean_db):
+    """2026-12-01 (Jeff: mute the recurring login alert type): a rich-context
+    frontend/login report STILL never pages Discord or triggers the Hermes
+    agent — stored for forensics with the mute marker, severity info."""
+    import error_alerting
+
+    calls = []
+
+    async def _spy_hermes(payload):
+        calls.append("hermes")
+        return True
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Invalid email or password",
+        request_path="/login",
+        traceback_str="Error: auth failed at providers.js:42",
+    )
+    doc = await db.error_logs.find_one({})
+    assert doc is not None  # still stored for forensics
+    assert doc["metadata"]["severity"] == "info"
+    assert doc["metadata"].get("suppression_reason") == "frontend-login-type-mute"
+    assert result["alerted"] is False
+    assert result.get("duplicate") is False
+    assert "hermes" not in calls  # agent never dispatched
+
+
+@pytest.mark.asyncio
+async def test_oauth_popup_noise_stored_but_never_alerts(clean_db):
+    """2026-12-01: benign Google OAuth popup cancellations (stale bundles report
+    them as 'Google OAuth consent failed' + stack 'Error: popup_closed', 4+ alerts
+    in one day) must be stored for forensics but never page Discord — both via
+    the message label and via the traceback code."""
+    import error_alerting
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Google OAuth consent failed",
+        traceback_str="Error: popup_closed",
+        request_path="/login",
+    )
+    doc = await db.error_logs.find_one({})
+    assert doc is not None  # still stored for forensics
+    assert result["alerted"] is False
+    assert result["duplicate"] is False
+
+    # Stack-only variant (wrapper label absent from the message) also gated.
+    result2 = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Sign-in failed",
+        traceback_str="Error: popup_closed_by_user\n    at main.js",
+        request_path="/login",
+    )
+    assert result2["alerted"] is False
+
+

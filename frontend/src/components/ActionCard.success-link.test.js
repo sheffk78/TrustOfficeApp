@@ -31,14 +31,16 @@ describe('ActionCard execution_result link', () => {
             record_id: 'min_abc123',
             endpoint: 'minutes',
             endpoint_type: 'minutes',
+            record_name: 'Minutes',
           },
         }}
       />
     );
 
-    const link = screen.getByRole('link', { name: /view in minutes/i });
+    const link = screen.getByRole('link', { name: /open minutes/i });
     expect(link.getAttribute('href')).toBe('/minutes/min_abc123');
-    expect(screen.getByText(/record created/i)).toBeInTheDocument();
+    // The receipt text is split across wrapper spans; assert via the container.
+    expect(screen.getByText(/saved/i)).toBeInTheDocument();
   });
 
   it('shows the plain failure text and no link when execution_result failed', () => {
@@ -56,7 +58,7 @@ describe('ActionCard execution_result link', () => {
       />
     );
 
-    expect(screen.getByText(/failed/i)).toBeInTheDocument();
+    expect(screen.getByText(/could not save/i)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

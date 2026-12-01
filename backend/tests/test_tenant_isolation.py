@@ -187,6 +187,7 @@ KNOWN_GAPS = {
     "successor": "next pass",
     "trust_units": "next pass",
     "units": "next pass",
+    "attention": "trust-scoped read-only scan; ownership enforced by the same _get_active_trust guard used in chat and covered by tests/test_goals12_be.py",
 }
 
 COVERED = {name for name, _ in ROUTE_MAP} | set(KNOWN_GAPS)

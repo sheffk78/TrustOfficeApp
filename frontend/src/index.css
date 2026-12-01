@@ -1166,8 +1166,122 @@
   border-top-left-radius: 2px !important;
 }
 
+/* Action card brand frame */
 .action-card {
   composes: card-trust;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Gold left accent bar */
+.action-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--gold);
+}
+
+/* Irreversible variant: red left accent + red border */
+.action-card-irreversible::before {
+  background: #ef4444;
+}
+
+.action-card-irreversible {
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.dark .action-card-irreversible {
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* Executing state overlay */
+.action-card-executing .action-card-data {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+/* Focus-visible ring for action buttons */
+.action-card button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.action-card-irreversible button:focus-visible {
+  outline-color: #ef4444;
+}
+
+/* Corner marks — four L-shaped brackets, 24×24, stroke 2px, inset 8px */
+.action-card .corner-mark {
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+}
+
+.action-card .corner-mark::before,
+.action-card .corner-mark::after {
+  content: '';
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-color: var(--gold);
+}
+
+.action-card .corner-mark::before {
+  top: 0;
+  left: 0;
+  border-top: 2px solid;
+  border-left: 2px solid;
+}
+
+.action-card .corner-mark::after {
+  bottom: 0;
+  right: 0;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+}
+
+/* Corner marks: top-right and bottom-left */
+.action-card .corner-mark span,
+.action-card .corner-mark .corner-bracket-tr,
+.action-card .corner-mark .corner-bracket-bl {
+  display: none;
+}
+
+.action-card .corner-mark {
+  background-image:
+    linear-gradient(to right, var(--gold) 2px, transparent 2px),
+    linear-gradient(to right, var(--gold) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--gold) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--gold) 2px, transparent 2px);
+  background-size: 24px 2px, 24px 2px, 2px 24px, 2px 24px;
+  background-position: top left, bottom right, top left, bottom right;
+  background-repeat: no-repeat;
+}
+
+/* Override global corner-mark border hack for action-card corner marks */
+.action-card .corner-mark::before,
+.action-card .corner-mark::after {
+  border: none;
+  width: auto;
+  height: auto;
+}
+
+/* Dark mode corner marks stay gold (already set by --gold) */
+.dark .action-card .corner-mark {
+  background-image:
+    linear-gradient(to right, var(--gold) 2px, transparent 2px),
+    linear-gradient(to right, var(--gold) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--gold) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--gold) 2px, transparent 2px);
+}
+
+/* Ensure dark mode general .corner-mark overrides don't hit action-card */
+.dark .action-card .corner-mark::before,
+.dark .action-card .corner-mark::after {
+  border-color: transparent;
 }
 
 .quick-chips {

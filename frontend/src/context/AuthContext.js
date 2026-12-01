@@ -12,6 +12,7 @@ const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffic
 const API = `${BACKEND_URL}/api`;
 
 const AuthContext = createContext(null);
+export { AuthContext };
 
 const PRIMARY_ADMIN_EMAIL = 'contact@trustoffice.app';
 
@@ -133,6 +134,8 @@ const useAuthActions = ({
   setUser,
   setTrusts,
   setSelectedTrust,
+  setActiveTrustId,
+  user,
   loadTrustsInternal,
 }) => {
   const login = useCallback(async (email, password) => {
@@ -193,13 +196,18 @@ const useAuthActions = ({
 
     localStorage.removeItem('auth_token');
     localStorage.removeItem('selected_trust_id');
+    const userId = user?.id || user?.user_id || user?.email;
+    if (userId) {
+      localStorage.removeItem(`activeTrustId_${userId}`);
+    }
     // Session hygiene (2026-10-02): an org-view session (banner + selection)
     // must not survive logout in this tab.
     sessionStorage.removeItem('org_view_data');
     setUser(null);
     setTrusts([]);
     setSelectedTrust(null);
-  }, [setUser, setTrusts, setSelectedTrust]);
+    setActiveTrustId(null);
+  }, [setUser, setTrusts, setSelectedTrust, user]);
 
   const exchangeAuthCode = useCallback(async (code) => {
     // Security: Exchange one-time authorization code for JWT.
@@ -432,7 +440,7 @@ const useSubscriptionState = ({ setSubscription, setSubscriptionExpired, setIsRe
 // ─── useTrustsLoader: extracted from AuthProvider ───────────────────
 // Encapsulates trust loading + selection persistence.
 
-const useTrustsLoader = ({ setTrusts, setTrustsLoading, setSelectedTrust, selectedTrust }) => {
+const useTrustsLoader = ({ setTrusts, setTrustsLoading, setSelectedTrust, selectedTrust, user }) => {
   const loadTrustsInternal = useCallback(async (forceSelectNew = false) => {
     setTrustsLoading(true);
 
@@ -507,6 +515,12 @@ const useTrustsLoader = ({ setTrusts, setTrustsLoading, setSelectedTrust, select
             const firstReal = data.find(t => t.is_demo !== true && t.isDemo !== true);
             setSelectedTrust(storedTrust || firstReal || data[0]);
             if (storedTrust) localStorage.setItem('selected_trust_id', storedTrust.trust_id);
+
+            // Sync multi-trust active id to the chosen selection.
+            const userId = user?.id || user?.user_id || user?.email;
+            if (userId) {
+              localStorage.setItem(`activeTrustId_${userId}`, storedTrust ? storedTrust.trust_id : (firstReal?.trust_id || data[0]?.trust_id));
+            }
           }
         }
       } else {
@@ -678,6 +692,7 @@ export const AuthProvider = ({ children }) => {
   const [trusts, setTrusts] = useState([]);
   const [trustsLoading, setTrustsLoading] = useState(true);
   const [selectedTrust, setSelectedTrust] = useState(null);
+  const [activeTrustId, setActiveTrustId] = useState(null);
   const [subscription, setSubscription] = useState(null);
   const [subscriptionExpired, setSubscriptionExpired] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false);
@@ -690,7 +705,7 @@ export const AuthProvider = ({ children }) => {
 
   // Trusts loader (depends on selectedTrust)
   const { loadTrustsInternal, loadTrusts } = useTrustsLoader({
-    setTrusts, setTrustsLoading, setSelectedTrust, selectedTrust,
+    setTrusts, setTrustsLoading, setSelectedTrust, selectedTrust, user,
   });
 
   // Auth check (depends on user + loaders)
@@ -704,6 +719,8 @@ export const AuthProvider = ({ children }) => {
     setUser,
     setTrusts,
     setSelectedTrust,
+    setActiveTrustId,
+    user,
     loadTrustsInternal,
   });
 
@@ -787,6 +804,39 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // Multi-trust active trust ID: persisted per user so refreshes / new tabs
+  // return to the same working trust.
+  const setActiveTrust = useCallback((id) => {
+    setActiveTrustId(id);
+    const userId = user?.id || user?.user_id || user?.email;
+    if (userId) {
+      localStorage.setItem(`activeTrustId_${userId}`, id || '');
+    }
+  }, [user]);
+
+  // Reconcile active trust when trust list loads / changes.
+  useEffect(() => {
+    if (!trusts.length) {
+      setActiveTrustId(null);
+      return;
+    }
+    const userId = user?.id || user?.user_id || user?.email;
+    const storedId = userId ? localStorage.getItem(`activeTrustId_${userId}`) : null;
+    const match = storedId ? trusts.find(t => t.trust_id === storedId) : null;
+    if (match) {
+      setActiveTrustId(match.trust_id);
+    } else {
+      // Persisted id missing from list -> fall back to first trust.
+      const fallback = trusts[0];
+      setActiveTrustId(fallback ? fallback.trust_id : null);
+      if (userId && fallback) {
+        localStorage.setItem(`activeTrustId_${userId}`, fallback.trust_id);
+      }
+    }
+  }, [trusts, user]);
+
+  const activeTrust = trusts.find(t => t.trust_id === activeTrustId) || trusts[0] || null;
+
   const value = {
     user,
     setUser,
@@ -797,6 +847,9 @@ export const AuthProvider = ({ children }) => {
     trustsLoading,
     selectedTrust,
     setSelectedTrust: selectTrust,
+    activeTrustId,
+    activeTrust,
+    setActiveTrust,
     subscription,
     subscriptionExpired,
     isReadOnly,

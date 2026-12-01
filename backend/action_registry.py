@@ -357,6 +357,17 @@ ACTION_REGISTRY = {
             {"name": "manager_names", "type": "string", "required": False, "description": "Names of managers ( for LLC entities)"},
         ],
     },
+    "switch_trust": {
+        "type": "switch_trust",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Offer to switch the active trust context for this conversation",
+        "api_endpoint": "client-side only",
+        "fields": [
+            {"name": "target_trust_id", "type": "string", "required": True, "description": "Trust ID to switch to"},
+            {"name": "target_trust_name", "type": "string", "required": True, "description": "Name of the target trust"},
+        ],
+    },
     "general_chat": {
         "type": "general_response",
         "requires_write": False,
@@ -369,6 +380,13 @@ ACTION_REGISTRY = {
         "requires_write": False,
         "confirmation_required": False,
         "description": "Fiduciary concern or distress — provide reassurance and guidance",
+        "fields": [],
+    },
+    "whats_needs_attention": {
+        "type": "needs_attention_summary",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Return a quick deterministic scan of what needs attention for this trust",
         "fields": [],
     },
 }

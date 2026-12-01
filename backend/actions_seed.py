@@ -370,6 +370,7 @@ ENDPOINT_TO_ACTION = {
     "alert_dismiss": "dismiss-alert",
     "class_beneficiary": "add-class-beneficiary",
     "class_beneficiary_removal": "remove-class-beneficiary",
+    "switch_trust": "switch-trust",
 }
 
 CHAT_INTENT_ACTIONS = ENDPOINT_TO_ACTION
@@ -1704,4 +1705,30 @@ async def _chat_class_beneficiary_removal(params: dict, ctx: ActionContext) -> d
         return {"success": False, "error": e.detail}
     except Exception as e:
         return {"success": False, "error": f"Failed to remove class beneficiary: {str(e)}"}
+
+
+@action(
+    name="switch-trust",
+    description='Offer to switch the active trust context for this conversation.',
+    write=False,
+    trust_scoped=True,
+    surfaces=("chat",),
+    fields=[
+        F("target_trust_id", "string", required=True),
+        F("target_trust_name", "string", required=True),
+    ],
+)
+async def _chat_switch_trust(params: dict, ctx: ActionContext) -> dict:
+    """Chat intent 'switch_trust': client-side context switch only."""
+    # Ownership of the target is verified by the action layer before this handler
+    # runs (trust_scoped=True). No server-side state change: the frontend applies
+    # the switch by re-calling chat with the new trust_id.
+    return {
+        "success": True,
+        "applied": False,
+        "client_side": True,
+        "target_trust_id": params.get("target_trust_id"),
+        "target_trust_name": params.get("target_trust_name"),
+        "endpoint": "switch_trust",
+    }
 

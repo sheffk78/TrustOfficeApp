@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 const COLLAPSED_KEY = 'trust_assistant_snapshot_collapsed';
 
 const TrustAssistantPage = () => {
-  const { selectedTrust } = useAuth();
+  const { activeTrust, activeTrustId } = useAuth();
   const [searchParams] = useSearchParams();
   const sentPrompts = useRef(new Set());
 
@@ -83,18 +83,18 @@ const TrustAssistantPage = () => {
       sentPrompts.current.add(prompt);
       sendMessage(prompt, conversationId, messages, () => {
         fetchConversations();
-      }, selectedTrust?.trust_id);
+      }, activeTrustId || activeTrust?.trust_id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, loading, sendMessage, conversationId, fetchConversations, selectedTrust]);
+  }, [searchParams, loading, sendMessage, conversationId, fetchConversations, activeTrust]);
 
   // Handle sending a message through the chat
   const handleSendMessage = useCallback(async (text) => {
     await sendMessage(text, conversationId, messages, () => {
       // Refresh conversation list after streaming completes
       fetchConversations();
-    }, selectedTrust?.trust_id);
-  }, [sendMessage, conversationId, messages, fetchConversations, selectedTrust]);
+    }, activeTrustId || activeTrust?.trust_id);
+  }, [sendMessage, conversationId, messages, fetchConversations, activeTrust]);
 
   // Show toast when the backend auto-threads into a new conversation
   useEffect(() => {
@@ -157,6 +157,35 @@ const TrustAssistantPage = () => {
     } catch (err) {
       console.error('[TrustAssistant] Action approve error:', err);
       toast.error('Failed to approve action: ' + (err.message || 'Please try again'));
+    }
+  }, [confirmAction, conversationId, setMessages]);
+
+  // Handle action retry — same as approve, called from failure receipt block
+  const handleActionRetry = useCallback(async (card) => {
+    if (!conversationId || card.message_index == null) {
+      console.warn('[TrustAssistant] Cannot retry: missing conversationId or message_index');
+      return;
+    }
+    try {
+      const result = await confirmAction(conversationId, card.message_index, 'approve');
+      setMessages(prev => prev.map((msg, idx) => {
+        if (idx !== card.message_index) return msg;
+        return {
+          ...msg,
+          action_cards: (msg.action_cards || []).map(ac =>
+            ac.id === card.id
+              ? {
+                  ...ac,
+                  status: 'approved',
+                  execution_result: result?.execution_result || null,
+                }
+              : ac
+          ),
+        };
+      }));
+    } catch (err) {
+      console.error('[TrustAssistant] Action retry error:', err);
+      toast.error('Failed to retry action: ' + (err.message || 'Please try again'));
     }
   }, [confirmAction, conversationId, setMessages]);
 
@@ -303,11 +332,12 @@ const TrustAssistantPage = () => {
               onActionApprove={handleActionApprove}
               onActionEdit={handleActionEdit}
               onActionDiscard={handleActionDiscard}
+              onActionRetry={handleActionRetry}
               onVideoClick={handleVideoClick}
               loadingConversation={loadingConversation}
-              trustId={selectedTrust?.trust_id}
+              trustId={activeTrustId || activeTrust?.trust_id}
               onFileUploaded={handleFileUploaded}
-              activeTrust={selectedTrust}
+              activeTrust={activeTrust}
             />
           </div>
         </div>

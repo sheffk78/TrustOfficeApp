@@ -250,13 +250,42 @@
   
   /* Stack buttons on mobile */
   .btn-group-mobile {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
     gap: 8px;
   }
-  
+
   .btn-group-mobile > button,
   .btn-group-mobile > a {
-    width: 100%;
+    flex: 1;
+    min-width: 100px;
+    width: auto;
+  }
+
+  /* Inside action cards, keep buttons in a row until very narrow screens */
+  .action-card .btn-group-mobile {
+    flex-direction: row !important;
+    flex-wrap: wrap;
+  }
+
+  .action-card .btn-group-mobile > button,
+  .action-card .btn-group-mobile > a {
+    flex: 1 1 100px !important;
+    min-width: 100px !important;
+    width: auto !important;
+  }
+
+  @media (max-width: 360px) {
+    .action-card .btn-group-mobile {
+      flex-direction: column !important;
+    }
+
+    .action-card .btn-group-mobile > button,
+    .action-card .btn-group-mobile > a {
+      flex: none !important;
+      width: 100% !important;
+      min-width: auto !important;
+    }
   }
 }
 

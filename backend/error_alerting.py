@@ -160,6 +160,29 @@ def _is_local_dev_traceback(stack_trace: str) -> bool:
     return any(sign in stack_trace for sign in _LOCAL_PATH_SIGNS)
 
 
+def _is_unverifiable_report(
+    traceback_str: Optional[str],
+    request_path: Optional[str],
+    user_id: Optional[str],
+    bundle_hash: str,
+) -> bool:
+    """True when an error report cannot be tied to any deployable context.
+
+    Suppression rule (fail-closed): ALL four of stack trace, URL/path,
+    user_id, and bundle_hash must be missing/empty. Any one of them present
+    means the report is debuggable or attributable and must alert normally.
+
+    Examples that MUST still alert:
+      - stack && url present (bundle_hash anything)
+      - bundle_hash empty but stack+url present (debuggable)
+      - user_id present with empty bundle_hash (attributable logged-in session)
+    """
+    return all(
+        not (v or "").strip()
+        for v in (traceback_str, request_path, user_id, bundle_hash)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Transient Mongo connection-blip suppression (2026-11-26)
 # ---------------------------------------------------------------------------
@@ -447,10 +470,24 @@ async def report_error(
         "content script",
         "adblock",
         "webRequest",
+        # 2026-12-01 (Jeff: "if the error is not an issue, stop notifying"):
+        # Google OAuth popup cancellations fired 4+ identical benign alerts in
+        # one day. Stale cached bundles report them as the wrapper label in the
+        # message ("Google OAuth consent failed") with the GIS code in the
+        # stack ("Error: popup_closed"). Expected user states — log + store,
+        # never page Discord.
+        "popup_closed",
+        "popup_blocked",
+        "google oauth consent failed",
     )
-    if source == "frontend" and error_message:
-        msg_lower = error_message.lower()
-        if any(p.lower() in msg_lower for p in _NOISE_PATTERNS):
+    if source == "frontend":
+        msg_lower = (error_message or "").lower()
+        tb_lower = (traceback_str or "").lower()
+        # Scan the stack too: stale bundles put the popup code in the traceback
+        # while the human-facing label rides in the message.
+        if any(p.lower() in msg_lower for p in _NOISE_PATTERNS) or any(
+            p in tb_lower for p in ("popup_closed", "popup_blocked")
+        ):
             alert = False
     tb_first_line = ""
     if traceback_str:
@@ -460,6 +497,8 @@ async def report_error(
                 tb_first_line = line.strip()
                 break
     fp = _fingerprint(error_type, request_path or "", tb_first_line)
+
+    _ctx = extra_context or {}
 
     # --- Severity gate: info-severity reports are expected user flows ---
     # (e.g. an expired session hitting /auth/me on a protected page). They are
@@ -489,6 +528,44 @@ async def report_error(
         or _LOGIN_PW_HINT
     )
 
+    # --- Frontend login-type mute (2026-12-01, Jeff: "turn that error type
+    # off — don't let it keep webhooking in") ---
+    # Every frontend/login report is a client-side auth flow (bad creds,
+    # expired session, OAuth popup states). Each one used to page Discord AND
+    # auto-trigger a Hermes agent investigation; on 2026-12-01 alone they
+    # interrupted active work 7+ times with verdicts of "benign / no fix".
+    # Policy: the login TYPE on frontend source is muted — still logged and
+    # stored in error_logs for forensics/autofix, severity marked info, never
+    # paged to Discord, never dispatched to the Hermes agent. Server-side
+    # login/auth failures keep their own alerting (source != frontend).
+    _FRONTEND_LOGIN_TYPE_MUTE = source == "frontend" and error_type == "login"
+    if _FRONTEND_LOGIN_TYPE_MUTE:
+        is_info = True
+        _ctx.setdefault("severity", "info")
+        _ctx.setdefault("suppression_reason", "frontend-login-type-mute")
+
+    # --- Unverifiable report gate (2026-11-30)
+    # Frontend reports with no stack, no URL/path, no user_id, and no bundle_hash
+    # cannot be tied to a deployed bundle or localized. Owner rule: unverifiable
+    # client reports -> suppress Discord paging, store as info-severity with
+    # suppression marker. Fail-closed: ALL four must be empty; any present field
+    # keeps normal alerting. Server-source reports keep their own dedicated gates
+    # (e.g. transient Mongo blip) and are NOT classified here.
+    bundle_hash_for_gate = _extract_bundle_hash(traceback_str or "")
+    is_unverifiable = (
+        source == "frontend"
+        and _is_unverifiable_report(
+            traceback_str=traceback_str,
+            request_path=request_path,
+            user_id=user_id,
+            bundle_hash=bundle_hash_for_gate,
+        )
+    )
+    if is_unverifiable:
+        is_info = True
+        _ctx.setdefault("severity", "info")
+        _ctx.setdefault("suppression_reason", "unverifiable-empty-context")
+
     # --- Log with full context (always, even if deduped) ---
     log_lines = [
         f"[{source}] {error_type}: {error_message}",
@@ -514,7 +591,6 @@ async def report_error(
     # Every report_error() call writes to error_logs so the orchestrator can
     # poll it.  Deduped errors still get stored (with resolved=False) so the
     # loop sees them; the dedupe below only gates the Discord alert.
-    _ctx = extra_context or {}
     error_doc = {
         "error_id": f"err_{uuid.uuid4().hex[:12]}",
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -565,6 +641,19 @@ async def report_error(
         return {"alerted": False, "duplicate": True, "fingerprint": fp}
 
     # --- Send Discord alert ---
+    if is_unverifiable:
+        logger.info(
+            f"Suppressed unverifiable error report (fingerprint={fp[:8]}) "
+            "— empty stack/url/user_id/bundle_hash; stored in error_logs"
+        )
+        return {
+            "alerted": False,
+            "duplicate": False,
+            "fingerprint": fp,
+            "unverifiable": True,
+            "severity": "info",
+        }
+
     if not alert:
         return {"alerted": False, "duplicate": False, "fingerprint": fp}
 

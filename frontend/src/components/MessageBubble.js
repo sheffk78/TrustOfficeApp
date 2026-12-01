@@ -93,10 +93,25 @@ const Avatar = ({ role }) => {
   );
 };
 
-const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard, onVideoClick }) => {
+// Phrases that indicate the assistant expected an action card to be present.
+const CARD_APPROVAL_PHRASES = [
+  /approve the card below/i,
+  /confirm the card below/i,
+  /review the card below/i,
+  /the card below/i,
+];
+
+function messageClaimsCardApproval(content) {
+  if (!content) return false;
+  return CARD_APPROVAL_PHRASES.some((re) => re.test(content));
+}
+
+const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard, onActionRetry, onVideoClick }) => {
   const isUser = message.role === 'user';
   const [citationsExpanded, setCitationsExpanded] = useState(false);
   const isStreaming = message.isStreaming;
+  const hasActionCards = (message.action_cards?.length || 0) > 0;
+  const missingCard = !isUser && !isStreaming && messageClaimsCardApproval(message.content) && !hasActionCards;
 
   return (
     <div className={`chat-message-row ${isUser ? 'chat-message-user' : 'chat-message-ai'}`}>
@@ -113,12 +128,23 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
             </div>
           ) : (
             <>
-              <div className="markdown-body text-sm leading-relaxed text-foreground">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                  {message.content || ''}
-                </ReactMarkdown>
-                {isStreaming && <TypingCursor />}
-              </div>
+              {missingCard ? (
+                <div className="chat-error-banner !border-0 !bg-warning/5 !text-warning !items-start"
+                  data-testid="chat-missing-card-error"
+                >
+                  <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+                  <p className="font-mono text-xs text-warning">
+                    The action card didn't load, so nothing was changed. You can make this change from the relevant page, or send your request again.
+                  </p>
+                </div>
+              ) : (
+                <div className="markdown-body text-sm leading-relaxed text-foreground">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                    {message.content || ''}
+                  </ReactMarkdown>
+                  {isStreaming && <TypingCursor />}
+                </div>
+              )}
               {/* Show subtle "generating..." indicator when streaming and no content yet */}
               {isStreaming && !message.content && (
                 <div className="flex items-center gap-1.5 py-1">
@@ -132,8 +158,13 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
         </div>
 
         {/* Action cards */}
-        {message.action_cards?.length > 0 && !isStreaming && (
-          <div className="mt-3 space-y-2">
+        {hasActionCards && !isStreaming && (
+          <div className="mt-3 space-y-3" data-testid="action-cards-container">
+            {message.action_cards.length > 1 && (
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                {message.action_cards.length} actions require approval
+              </p>
+            )}
             {message.action_cards.map((card, i) => (
               <ActionCard
                 key={card.id || `action-${i}`}
@@ -141,6 +172,7 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                 onApprove={onActionApprove}
                 onEdit={onActionEdit}
                 onDiscard={onActionDiscard}
+                onRetry={onActionRetry}
                 disabled={card.status === 'approved' || card.status === 'discarded'}
               />
             ))}

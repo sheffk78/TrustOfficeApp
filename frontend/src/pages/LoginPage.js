@@ -9,6 +9,8 @@ import { showError, reportErrorToBackend } from '@/utils/errors';
 import { is2faChallenge, login2fa, get2faRateLimitMessage, get2faAttemptsRemaining } from '@/utils/twoFactor';
 import { use2faLockout, formatLockout } from '@/hooks/use2faLockout';
 import { pickWpRef } from '@/utils/wingpointConnect';
+import { detectExtensionInterference } from '@/utils/extensionDetect';
+import { ExtensionWarningBanner } from '@/components/ExtensionWarningBanner';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, X, Shield } from 'lucide-react';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
@@ -280,8 +282,14 @@ export default function LoginPage() {
       setLoginError(friendlyMsg);
       toast.error(friendlyMsg);
       // Expected checkout-first/no-password flow returned by auth.py passwordless hint;
-      // this fingerprint has paged repeatedly on prior days.
-      const isExpectedAuthFlow = rawMsg.includes('no password is set yet') || /forgot password/i.test(rawMsg);
+      // this fingerprint has paged repeatedly on prior days. OAuth popup outcomes
+      // (popup_closed* / popup_blocked* — Google Identity Services codes) and the old
+      // bundle's consent-layer wrapper are user cancellations, not app bugs — they
+      // must never reach the error-report pipeline (Jeff directive 2026-12-01).
+      const isExpectedAuthFlow =
+        rawMsg.includes('no password is set yet') ||
+        /forgot password/i.test(rawMsg) ||
+        /popup_closed|popup_blocked|oauth consent failed/i.test(rawMsg);
       // Report login errors to backend (except invalid credentials / expected flow)
       if (!rawMsg.includes('401') && !rawMsg.toLowerCase().includes('invalid credentials') && !isExpectedAuthFlow) {
         reportErrorToBackend(error, { operation: 'login', page: 'Login' });
@@ -341,6 +349,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex" data-testid="login-page">
+      {detectExtensionInterference() && <ExtensionWarningBanner />}
       {/* Skip-to-content link for keyboard / screen-reader users */}
       <a
         href="#main-content"

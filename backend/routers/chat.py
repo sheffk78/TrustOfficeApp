@@ -36,7 +36,14 @@ from approval_handler import (
     handle_text_rejection,
     build_failure_message,
 )
+from attention import doctrine_hint_for_action, scan_needs_attention, format_attention_summary
 from capability_guard import apply_capability_guard
+from action_execution_ledger import (
+    compute_idempotency_key,
+    get_ledger_record,
+    record_execution_pending,
+    record_execution_outcome,
+)
 
 router = APIRouter(prefix="/ai", tags=["ai", "chat"])
 logger = logging.getLogger(__name__)
@@ -77,6 +84,7 @@ class ChatAction(BaseModel):
     requires_confirmation: bool = Field(default=True, description="Whether user confirmation is required before execution")
     confirmation_status: Optional[str] = Field(None, description="confirmation status: pending, approved, or rejected")
     warning_summary: Optional[str] = Field(None, description="Brief warning about this action, if any")
+    doctrine_hint: Optional[dict] = Field(None, description="KB doctrine excerpt for this action type, if mapped")
 
 
 class ChatMessage(BaseModel):
@@ -88,6 +96,10 @@ class ChatMessage(BaseModel):
     unknown_note: Optional[str] = Field(None, description="What the AI doesn't know")
     caveat: Optional[str] = Field(None, description="Required caveat language")
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    class Config:
+        # Allow Pydantic v2-style extra fields; keep v1 compatibility.
+        extra = "ignore"
 
 
 class ChatResponse(BaseModel):
@@ -199,14 +211,22 @@ async def _get_or_create_conversation(
     return new_id, True
 
 
-async def _get_active_trust(user_id: str, trust_id: Optional[str] = None) -> tuple[Optional[str], str]:
-    """Get the active trust ID and name. Uses specified trust or user's most recent."""
+async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, raise_on_explicit_missing: bool = False) -> tuple[Optional[str], str]:
+    """Get the active trust ID and name. Uses specified trust or user's most recent.
+
+    If ``raise_on_explicit_missing`` is True and the caller passed an explicit
+    trust_id that the user does NOT own, raise HTTPException(403). When False,
+    the legacy silent fallback to the user's most recent trust is preserved.
+    """
     trust = None
-    if trust_id:
+    explicit = bool(trust_id)
+    if explicit:
         trust = await db.trusts.find_one(
             {"trust_id": trust_id, "user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1}
         )
+        if not trust and raise_on_explicit_missing:
+            raise HTTPException(status_code=403, detail="Trust not found in your account.")
     if not trust:
         trust = await db.trusts.find_one(
             {"user_id": user_id},
@@ -216,6 +236,12 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None) -> tup
     if not trust:
         return None, "No trust found"
     return trust.get("trust_id"), trust.get("name", "Trust")
+
+
+def _get_active_trust_sync(user_id: str, trust_id: Optional[str] = None):
+    """Synchronous wrapper used by test fixtures that patch `db`."""
+    import asyncio
+    return asyncio.run(_get_active_trust(user_id, trust_id, raise_on_explicit_missing=True))
 
 
 # ==================== ENDPOINTS ====================
@@ -235,7 +261,7 @@ async def chat(
     user_id = user["user_id"]
     start_time = datetime.now(timezone.utc)
 
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id)
+    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
 
@@ -255,7 +281,7 @@ async def chat(
         logger.warning("Repository AI quota check failed (non-fatal)", exc_info=True)
 
     # 1. Get active trust
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id)
+    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
 
@@ -361,6 +387,50 @@ async def chat(
         allowed_audiences=list((trust_context or {}).get("audiences") or []),
     )
 
+    # 6b. Safe read-only intents bypass the LLM and answer deterministically.
+    if intent == "whats_needs_attention":
+        findings = await scan_needs_attention(trust_id, user_id)
+        summary_text = format_attention_summary(findings)
+        assistant_msg_doc = ChatMessage(
+            role="assistant",
+            content=summary_text,
+            action_card=None,
+            citation_note="Needs-Attention scan over TrustOffice records.",
+            unknown_note=None,
+            caveat="Based on records within TrustOffice only.",
+        )
+        user_msg_doc = ChatMessage(role="user", content=request.message)
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_conversations.update_one(
+            {"conversation_id": conv_id, "user_id": user_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [
+                            user_msg_doc.model_dump(),
+                            assistant_msg_doc.model_dump(),
+                        ]
+                    }
+                },
+                "$set": {"updated_at": now},
+                "$inc": {"message_count": 2},
+            }
+        )
+        ctx = trust_context
+        return ChatResponse(
+            message=assistant_msg_doc,
+            conversation_id=conv_id,
+            trust_context_summary={
+                "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                "health_score": ctx.get("health_score", {}).get("total", 0),
+                "health_color": ctx.get("health_score", {}).get("color", "red"),
+                "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                "pending_items": ctx.get("pending_items", [])[:3],
+                "beneficiary_count": len(ctx.get("beneficiaries", [])),
+            },
+            has_pending_actions=False,
+        )
+
     # 5b. AI budget gate (2026-10-17 deep-audit C1): chat was the untracked AI
     # spend hole — 120/hour + 200/day caps + monthly budget + usage recording now
     # wrap every chat LLM call, batch and stream alike.
@@ -386,6 +456,10 @@ async def chat(
     _card_payload = ai_response.get("action_card")
     if isinstance(_card_payload, dict) and _card_payload.get("type"):
         action_data = _card_payload
+        # Attach doctrine hint to mapped action cards.
+        hint = doctrine_hint_for_action(action_data.get("type", f"{intent}_preview"))
+        if hint:
+            action_data["doctrine_hint"] = hint
         action_card = ChatAction(
             type=action_data.get("type", f"{intent}_preview"),
             data=action_data.get("data", {}),
@@ -2394,12 +2468,49 @@ async def _execute_approved_action(
     """
     card_type = action_card.get("type", "")
     action_data = action_card.get("data", {})
-    
+
+    # Stable idempotency key (council-required): never message_index.
+    # conversation_id and assistant_message_id are taken from the action card
+    # envelope when the caller provides them; otherwise they are None.
+    conversation_id = action_card.get("conversation_id")
+    assistant_message_id = action_card.get("assistant_message_id")
+    idempotency_key = compute_idempotency_key(
+        conversation_id=conversation_id or "",
+        assistant_message_id=assistant_message_id,
+        action_type=card_type,
+        payload=action_data,
+    )
+
     # Write-access gate: check subscription state before executing any action
     sub_state = await get_subscription_state(user_id)
     if sub_state.is_read_only:
         return {"success": False, "error": "Read-only mode: your subscription does not allow write actions."}
-    
+
+    # Idempotency check BEFORE executing. A completed ledger row means this
+    # exact action was already executed; replay returns the stored result.
+    existing_ledger = await get_ledger_record(idempotency_key)
+    if existing_ledger and existing_ledger.get("status") == "completed":
+        stored = existing_ledger.get("verification_result") or {}
+        stored["idempotency_key"] = idempotency_key
+        stored["replay"] = True
+        return stored
+
+    # Record a pending execution row to prevent racing duplicate writes.
+    await record_execution_pending(
+        conversation_id=conversation_id or "",
+        assistant_message_id=assistant_message_id,
+        action_type=card_type,
+        payload=action_data,
+    )
+
+    async def _record_and_return(result: dict) -> dict:
+        """Persist verification_result to ledger and mark success/failed."""
+        success = bool(result.get("success"))
+        await record_execution_outcome(idempotency_key, success, result)
+        if success:
+            result["idempotency_key"] = idempotency_key
+        return result
+
     # Normalize: intent classifier sends log_minutes → log_minutes_preview
     TYPE_ALIASES = {
         "log_minutes_preview": "minutes_preview",
@@ -2433,10 +2544,22 @@ async def _execute_approved_action(
     }
     card_type = TYPE_ALIASES.get(card_type, card_type)
     
+    # switch_trust is a SAFE, client-side-only intent. No server-side write.
+    if card_type == "switch_trust":
+        return await _record_and_return({
+            "success": True,
+            "applied": False,
+            "client_side": True,
+            "target_trust_id": action_data.get("target_trust_id"),
+            "target_trust_name": action_data.get("target_trust_name"),
+            "endpoint": "switch_trust",
+            "message": f"Switching to {action_data.get('target_trust_name', 'the selected trust')}...",
+        })
+
     mapping = ACTION_EXECUTION_MAP.get(card_type)
 
     if not mapping:
-        return {"success": False, "error": f"Unknown action type: {card_type}"}
+        return await _record_and_return({"success": False, "error": f"Unknown action type: {card_type}"})
 
     endpoint_type = mapping["endpoint_type"]
     field_map = mapping["field_map"]
@@ -2555,7 +2678,8 @@ async def _execute_approved_action(
             return result
 
         result = await _run_distribution_minutes()
-        return await _verified(result, retry=_run_distribution_minutes)
+        verified = await _verified(result, retry=_run_distribution_minutes)
+        return await _record_and_return(verified)
 
     if endpoint_type == "minutes":
         # Chat minutes cards carry participants_text / decisions_text and
@@ -2569,15 +2693,16 @@ async def _execute_approved_action(
             result = await _run_minutes()
         except Exception as e:
             logger.error(f"Action execution error: {type(e).__name__}: {e}")
-            return {"success": False, "error": str(e)}
-        return await _verified(result, retry=_run_minutes)
+            return await _record_and_return({"success": False, "error": str(e)})
+        verified = await _verified(result, retry=_run_minutes)
+        return await _record_and_return(verified)
 
     from actions_seed import get_chat_intent_action
     from action_layer import call_action
 
     action_name = get_chat_intent_action(endpoint_type)
     if not action_name:
-        return {"success": False, "error": f"Unhandled endpoint type: {endpoint_type}"}
+        return await _record_and_return({"success": False, "error": f"Unhandled endpoint type: {endpoint_type}"})
 
     # Coerce card values to the action's declared field types: cards are
     # LLM-shaped and sometimes carry lists where the handler expects a
@@ -2622,7 +2747,8 @@ async def _execute_approved_action(
         logger.error(f"Action execution error (action_layer): {action_name}: {detail}")
         return {"success": False, "error": detail}
 
-    return await _verified(await _run_action_layer(), retry=_run_action_layer)
+    verified = await _verified(await _run_action_layer(), retry=_run_action_layer)
+    return await _record_and_return(verified)
 
 
 @router.post("/chat/actions/{conversation_id}/{message_index}/confirm")
@@ -2813,7 +2939,11 @@ async def _chat_stream_generator(
     stream_start_time = datetime.now(timezone.utc)
     try:
         # 1. Get active trust
-        trust_id_resolved, trust_name = await _get_active_trust(user_id, trust_id)
+        try:
+            trust_id_resolved, trust_name = await _get_active_trust(user_id, trust_id, raise_on_explicit_missing=True)
+        except HTTPException as exc:
+            yield await _sse_event("error", {"message": exc.detail, "status_code": exc.status_code})
+            return
         if not trust_id_resolved:
             yield await _sse_event("error", {"message": "No trust found. Create a trust first to use the Trust Assistant."})
             return
@@ -2945,7 +3075,49 @@ async def _chat_stream_generator(
                 # the connection alive through proxy idle timeouts)
                 yield ": heartbeat\n\n"
 
-        # 6. Stream the response tokens
+        # 6. Safe read-only intents bypass the LLM and answer deterministically.
+        if intent == "whats_needs_attention":
+            findings = await scan_needs_attention(trust_id_resolved, user_id)
+            summary_text = format_attention_summary(findings)
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=summary_text,
+                action_card=None,
+                citation_note="Needs-Attention scan over TrustOffice records.",
+                unknown_note=None,
+                caveat="Based on records within TrustOffice only.",
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                }
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for i in range(0, len(summary_text), 80):
+                yield await _sse_event("token", {"text": summary_text[i:i + 80]})
+            yield await _sse_event("done", {
+                "action_card": None,
+                "citation_note": "Needs-Attention scan over TrustOffice records.",
+                "unknown_note": None,
+                "caveat": "Based on records within TrustOffice only.",
+                "intent": intent,
+            })
+            logger.info(f"CHAT_STREAM_ATTENTION | user={user_id} | trust={trust_id_resolved} | conversation={conv_id} | findings={len(findings)}")
+            return
+
+        # 7. Stream the response tokens
         full_response_text = ""
         # On-demand retrieval (Layer 2): fetch before streaming starts so the
         # injected detail rides in the user content for this turn only.
@@ -3032,59 +3204,62 @@ async def _chat_stream_generator(
         except Exception as usage_err:
             logger.warning(f"chat usage recording failed (non-fatal): {usage_err}")
 
-        # 8. Determine caveat
+        # 8. Determine caveat and generate action card BEFORE the done event.
+        # The done event is the single signal the frontend uses to finalize the
+        # assistant message, so the action card must ride on it. Previously it was
+        # emitted only as a separate 'action_card' SSE event that the hook's
+        # createStreamEventHandler did not handle, so cards silently disappeared
+        # (QA FIX 1, 2026-11-30).
         caveat = None
+        action_card = None
         action_def = get_action(intent) if intent else None
         if action_def and action_def.get("requires_write"):
             caveat = "This proposed action should be reviewed with your legal or tax professional before execution."
+            try:
+                action_card = await generate_action_card(
+                    intent, entities, message, trust_context, full_response_text,
+                    user_id=user_id, trust_id=trust_id_resolved,
+                )
+            except Exception as e:
+                logger.warning(f"Action card generation failed: {e}")
 
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
         # the same guarded text is what gets persisted below.
         guarded_response_text, capability_flagged = apply_capability_guard(full_response_text)
 
-        # 9. Send done event immediately — user sees response is complete
+        # 9. Send done event — carries the finalized text, action card, and
+        # citation metadata so the frontend can render the card immediately.
         yield await _sse_event("done", {
-            "action_card": None,
+            "action_card": action_card,
             "citation_note": citation_note,
             "unknown_note": unknown_note,
             "caveat": caveat,
             "intent": intent,
         })
 
-        # Honesty correction: the member must not be left looking at a claim
-        # the assistant cannot back. Replace the streamed text in place.
-        if capability_flagged:
-            yield await _sse_event("corrected", {"content": guarded_response_text})
-
-        # 10. Generate action card lazily (after done event) and send as separate event
-        action_card = None
-        try:
-            action_def_check = get_action(intent) if intent else None
-            if action_def_check and action_def_check.get("requires_write"):
-                action_card = await generate_action_card(
-                    intent, entities, message, trust_context, full_response_text
-                )
-                if action_card:
-                    # Send the action card as a separate SSE event so the
-                    # frontend can render it without blocking the done event.
-                    yield await _sse_event("action_card", {
-                        "action_card": action_card,
-                    })
-        except Exception as e:
-            logger.warning(f"Action card generation failed: {e}")
-
-        # 11. Save messages to DB
+        # 10. Persist the streamed assistant message and any action card.
         user_msg_doc = ChatMessage(role="user", content=message)
 
         action_card_for_db = None
         if action_card:
+            # Embed stable identity for idempotency + replay protection.
+            card_data = dict(action_card.get("data", {}))
+            # Preserve identity if already present (dry-run payload should not leak).
+            card_data.pop("conversation_id", None)
+            card_data.pop("assistant_message_id", None)
             action_card_for_db = ChatAction(
                 type=action_card.get("type", f"{intent}_preview"),
-                data=action_card.get("data", {}),
+                data=card_data,
                 requires_confirmation=action_card.get("requires_confirmation", True),
                 confirmation_status="pending",
+                doctrine_hint=action_card.get("doctrine_hint"),
             )
+            # Top-level identity fields for ledger idempotency.
+            action_card["conversation_id"] = conv_id
+            action_card["assistant_message_id"] = None
+            action_card_for_db.data["conversation_id"] = conv_id
+            action_card_for_db.data["assistant_message_id"] = None
 
         assistant_msg_doc = ChatMessage(
             role="assistant",
@@ -3112,7 +3287,12 @@ async def _chat_stream_generator(
             }
         )
 
-        logger.info(f"CHAT_STREAM | user={user_id} | conversation={conv_id} | intent={intent} | response_len={len(full_response_text)}")
+        # Honesty correction: the member must not be left looking at a claim
+        # the assistant cannot back. Replace the streamed text in place.
+        if capability_flagged:
+            yield await _sse_event("corrected", {"content": guarded_response_text})
+
+        logger.info(f"CHAT_STREAM | user={user_id} | conversation={conv_id} | intent={intent} | response_len={len(guarded_response_text)}")
 
         # --- Measurement framework telemetry (#7) ---
         # 2026-10-23 council P0: the streaming route is the ONLY route members

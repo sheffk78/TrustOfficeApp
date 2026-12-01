@@ -132,6 +132,7 @@ from routers.messaging import router as messaging_router
 from routers.notifications import router as notifications_router
 from routers.assessments import router as assessments_router
 from routers.chat import router as chat_router  # Trust Assistant
+from routers.attention import router as attention_router  # Needs-Attention scan
 from routers.performance import router as performance_router
 from routers.trust_doc_analysis import router as trust_doc_analysis_router
 from routers.marketing_expenses import router as marketing_expenses_router
@@ -621,6 +622,8 @@ app.include_router(notifications_router, prefix="/api")
 app.include_router(assessments_router, prefix="/api")
 # Trust Assistant conversational AI
 app.include_router(chat_router, prefix="/api")
+# Needs-Attention deterministic trust health scan
+app.include_router(attention_router, prefix="/api")
 # Trust Document Intelligence — AI extraction from trust documents
 app.include_router(trust_doc_analysis_router, prefix="/api")
 # Marketing Expenses — categorized spend tracking for investor/stats dashboard
@@ -1009,6 +1012,12 @@ async def startup_event():
         await db.trust_document_analysis.create_index("analysis_id", unique=True)
         await db.trust_document_analysis.create_index([("trust_id", 1), ("created_at", -1)])
         await db.trust_document_analysis.create_index("vault_document_id")
+
+        # Action execution ledger indexes (idempotency + replay protection)
+        await db.action_executions.create_index("execution_id", unique=True)
+        await db.action_executions.create_index("idempotency_key", unique=True)
+        await db.action_executions.create_index([("conversation_id", 1), ("action_type", 1)])
+        await db.action_executions.create_index([("trust_id", 1), ("user_id", 1), ("created_at", -1)])
 
         # Fiduciary assessment indexes
         await db.fiduciary_assessments.create_index("email")
