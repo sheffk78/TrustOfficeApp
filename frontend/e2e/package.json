@@ -1,0 +1,13 @@
+{
+  "name": "trustoffice-e2e-darkmode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-contained Playwright + axe-core dark-mode contrast suite. Kept out of the app package.json on purpose: Railway build image is Node-only and the app build must stay lean. One-time setup: npm install && npx playwright install chromium. Run: npx playwright test.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.1"
+  }
+}

@@ -83,7 +83,11 @@ module.exports = {
         // --paper is defined in BOTH :root (#F5F5F7) and .dark (#1e293b) in src/index.css.
         // Plain bg-paper usage is safe (no opacity modifiers on bg-paper anywhere in src).
         paper: "var(--paper)",
-        "subtle-bg": "#F9FAFB",
+        // 2026-12-01 darkmode audit (axe finding): subtle-bg must flip with theme.
+        // --subtle-bg is defined in BOTH :root (#F9FAFB) and .dark (#0f172a) in index.css.
+        // Note: Tailwind silently drops opacity modifiers (bg-subtle-bg/50) on var() colors —
+        // acceptable: dark mode gets opaque #0f172a (full contrast) instead of a light island.
+        "subtle-bg": "var(--subtle-bg)",
         success: "#059669",
         warning: "#D97706",
         error: "#DC2626",

@@ -112,6 +112,22 @@
 .dark [class*="bg-gold"][class*="text-navy"] {
     color: #010079 !important;
 }
+/* 2026-12-01 darkmode axe finding: the substring match above fires on
+   TRANSLUCENT gold (bg-gold/5) over dark surfaces, where "gold bg" is really
+   the dark page color — painting navy text invisible at ~1.3:1 (live axe hit:
+   /register pricing-table th). Enumerated LOW opacities only re-flip to gold
+   text (7.9-8.4:1 on dark); HIGH opacities (/60-/90) keep gold-dominant
+   backgrounds where navy stays readable, so they are deliberately excluded.
+   Known residual: elements mixing base low-opacity gold with hover:opaque
+   gold get gold-on-gold during hover (static analysis cannot see active
+   state) — tracked as a follow-up to replace the attribute heuristic with
+   per-component classes. */
+.dark [class*="bg-gold/5"][class*="text-navy"],
+.dark [class*="bg-gold/1"][class*="text-navy"],
+.dark [class*="bg-gold/2"][class*="text-navy"],
+.dark [class*="bg-gold/3"][class*="text-navy"] {
+    color: var(--gold, #D5AD36) !important;
+}
 
 @layer utilities {
     .rounded-none {
