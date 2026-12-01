@@ -24,8 +24,11 @@ import { WINGPOINT_TIER, TRUSTEE_TIER } from './pricingConfig';
 //                     the card is grayed out and the button is disabled.
 
 // ── Trustee option card ─────────────────────────────────────
-function TrusteeOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, userTrustCount }) {
-  const [period, setPeriod] = useState('annual');
+// period/setPeriod are OWNED BY THE PARENT (billing period is a single
+// shared choice across both cards — Jeff 2026-12-01: "if they're showing
+// monthly, both should show monthly"). A card-level toggle click flips
+// BOTH cards because they render from the same state.
+function TrusteeOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, userTrustCount, period, setPeriod }) {
   const monthlyEquivalent = period === 'annual' ? (TRUSTEE_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : TRUSTEE_TIER.monthly;
 
 // 2026-10-03 trust-count gate fix: backend rejects checkout when
@@ -137,8 +140,7 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
 }
 
 // ── WingPoint plan option card ───────────────────
-function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef }) {
-  const [period, setPeriod] = useState('annual');
+function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, period, setPeriod }) {
   const monthlyEquivalent = period === 'annual' ? (WINGPOINT_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : WINGPOINT_TIER.monthly;
 
   return (
@@ -236,6 +238,9 @@ export default function WingPointPlanCard({
   registerCardRef,
   userTrustCount,
 }) {
+  // ONE billing period for the whole purchase section (Jeff 2026-12-01):
+  // both cards render the same period, so the comparison is apples-to-apples.
+  const [period, setPeriod] = useState('annual');
   return (
     <div className="mb-8" data-testid="wingpoint-purchase-section">
       <div className="flex items-center gap-2 mb-1">
@@ -251,12 +256,16 @@ export default function WingPointPlanCard({
           isTargetPlan={isTargetPlan === true || isTargetPlan === 'trustee'}
           cardRef={registerCardRef ? registerCardRef('trustee') : undefined}
           userTrustCount={userTrustCount}
+          period={period}
+          setPeriod={setPeriod}
         />
         <WingPointOptionCard
           onSubscribe={onSubscribe}
           processing={processing}
           isTargetPlan={isTargetPlan === true || isTargetPlan === 'wingpoint'}
           cardRef={registerCardRef ? registerCardRef('wingpoint') : undefined}
+          period={period}
+          setPeriod={setPeriod}
         />
       </div>
     </div>
