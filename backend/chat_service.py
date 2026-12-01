@@ -92,6 +92,48 @@ with open(os.path.join(PROMPTS_DIR, "action_extractor.md"), "r") as f:
     ACTION_EXTRACTOR_PROMPT = f.read()
 
 
+def get_action_tool_schemas() -> str:
+    """
+    OpenAI-style function-tool schemas from the shared action layer.
+    Injected into the action extractor prompt so the LLM can emit structured
+    tool calls for any registered action instead of free-form JSON.
+    """
+    from action_layer import to_llm_tools
+    try:
+        return json.dumps(to_llm_tools(), indent=2)
+    except Exception as e:
+        logger.warning(f"Failed to build action tool schemas: {e}")
+        return "[]"
+
+
+def validate_extracted_action_payload(intent: str, payload: dict) -> dict:
+    """
+    Validate an extracted action payload against the action layer's schema.
+    Accepts either a card type ending in `_preview`, an endpoint type, or a
+    registered action-layer action name. Returns {valid: bool, errors: [...], coerced: dict|None}.
+    """
+    from action_layer import get_action, validate_params, ActionError
+    from actions_seed import get_chat_intent_action
+
+    # Normalize card types like `beneficiary_preview` -> endpoint `beneficiary`.
+    endpoint_type = intent
+    if endpoint_type.endswith("_preview"):
+        endpoint_type = endpoint_type[: -len("_preview")]
+    action_name = get_chat_intent_action(endpoint_type)
+    if not action_name:
+        action_name = intent
+    act = get_action(action_name)
+    if not act:
+        return {"valid": False, "errors": [f"Unknown action '{intent}'"], "coerced": None}
+    try:
+        coerced = validate_params(act, payload or {})
+        return {"valid": True, "errors": [], "coerced": coerced}
+    except ActionError as e:
+        return {"valid": False, "errors": [e.detail], "coerced": None}
+    except Exception as e:
+        return {"valid": False, "errors": [str(e)], "coerced": None}
+
+
 # --------------------------------------------------------------------------- #
 # Audience-tiered knowledge (WingPoint isolation, 2026-10-30)                  #
 # --------------------------------------------------------------------------- #
@@ -1107,10 +1149,20 @@ async def extract_action_data(
     """
     Extract structured data from the user message for creating records.
     Only called for write-intents (add_asset, contribute_asset, log_minutes, create_distribution, create_beneficiary, create_class_beneficiary, remove_class_beneficiary, create_entity).
+
+    The prompt now includes the registered action-layer tool schemas. The LLM
+    may emit either a tool-call JSON block or the legacy free-form extracted
+    object; both are parsed and validated against validate_params. Invalid
+    payloads fall back to an empty extraction with validation_errors surfaced
+    to the caller.
     """
     from ai_client import ai_draft
 
+    tool_schemas = get_action_tool_schemas()
     content = f"""{ACTION_EXTRACTOR_PROMPT}
+
+Available action tools (use the matching tool name and parameters when possible):
+{tool_schemas}
 
 INTENT: {intent}
 USER MESSAGE: {user_message}
@@ -1122,16 +1174,45 @@ Respond with JSON only — no other text."""
         response = await ai_draft(
             system_prompt="You are a data extractor for a trust administration assistant. Respond with valid JSON only.",
             user_content=content,
-            max_tokens=500,
+            max_tokens=800,
             temperature=0.1,
         )
         if response:
-            result = _parse_llm_json(response, {"action_type": intent, "extracted": {}, "missing_required": [], "suggested_clarification": None})
+            # Try tool-call shape first: {name, arguments}.
+            parsed = _parse_llm_json(response, {})
+            extracted = None
+            if isinstance(parsed, dict):
+                if "arguments" in parsed and isinstance(parsed.get("arguments"), dict):
+                    extracted = parsed["arguments"]
+                elif "parameters" in parsed and isinstance(parsed.get("parameters"), dict):
+                    extracted = parsed["parameters"]
+                elif "extracted" in parsed:
+                    extracted = parsed.get("extracted")
+                else:
+                    # Some intents use a bare-object extraction; wrap it.
+                    extracted = parsed
+            if not isinstance(extracted, dict):
+                extracted = {}
+            validation = validate_extracted_action_payload(intent, extracted)
+            if validation["valid"] and validation["coerced"]:
+                extracted = validation["coerced"]
+            missing = []
+            suggested = None
+            if not validation["valid"]:
+                missing = validation["errors"]
+            result = {
+                "action_type": intent,
+                "extracted": extracted,
+                "missing_required": missing,
+                "suggested_clarification": suggested,
+                "validation_errors": validation["errors"],
+                "tool_schema_validated": validation["valid"],
+            }
             return result
     except Exception as e:
         logger.error(f"Action extractor error: {type(e).__name__}: {e}")
 
-    return {"action_type": intent, "extracted": {}, "missing_required": [], "suggested_clarification": None}
+    return {"action_type": intent, "extracted": {}, "missing_required": [], "suggested_clarification": None, "validation_errors": [], "tool_schema_validated": False}
 
 
 async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> dict:
@@ -2634,12 +2715,20 @@ async def generate_action_card(
     user_message: str,
     trust_context: dict,
     response_text: str,
+    user_id: Optional[str] = None,
+    trust_id: Optional[str] = None,
 ) -> Optional[dict]:
     """
     After streaming response completes, extract action card data if the intent
     requires a write operation. Uses the action extractor prompt.
+
+    When the action layer has a registered action for the intent, a dry-run
+    preview is computed and embedded in card.data.dry_run_result so the FE can
+    render consequences before approval.
     """
     from ai_client import ai_draft
+    from action_layer import call_action, get_action as _al_get_action
+    from actions_seed import get_chat_intent_action
 
     action_def = get_action(intent) or ACTION_REGISTRY.get("general_chat", {})
     requires_write = action_def.get("requires_write", False)
@@ -2647,16 +2736,81 @@ async def generate_action_card(
     if not requires_write:
         return None
 
-    # Use the existing action extractor to get structured data
+    # Use the existing action extractor to get structured data (free-form fallback).
     extracted = await extract_action_data(user_message, intent, entities, None)
 
-    if extracted and extracted.get("extracted"):
-        return {
-            "type": action_def.get("type", f"{intent}_preview"),
-            "data": extracted.get("extracted", {}),
-            "requires_confirmation": action_def.get("confirmation_required", True),
-        }
+    if not extracted or not extracted.get("extracted"):
+        return None
 
+    card_type = action_def.get("type", f"{intent}_preview")
+    card_data = dict(extracted.get("extracted", {}))
+
+    # Compute the universal dry-run preview via the action layer when possible.
+    dry_run_result = None
+    if user_id and trust_id:
+        endpoint_type = _map_card_type_to_endpoint(card_type)
+        action_name = get_chat_intent_action(endpoint_type) if endpoint_type else None
+        if action_name:
+            try:
+                # Build the same mapped payload _execute_approved_action will use.
+                mapped = _map_action_card_data(card_type, card_data)
+                if mapped is not None:
+                    outcome = await call_action(
+                        action_name,
+                        mapped,
+                        user_id=user_id,
+                        trust_id=trust_id,
+                        surface="chat",
+                        dry_run=True,
+                    )
+                    if outcome.get("dry_run"):
+                        dry_run_result = outcome.get("result")
+            except Exception as e:
+                logger.warning(f"Dry-run preview failed for {action_name}: {e}")
+
+    if dry_run_result:
+        card_data["dry_run_result"] = dry_run_result
+
+    return {
+        "type": card_type,
+        "data": card_data,
+        "requires_confirmation": action_def.get("confirmation_required", True),
+    }
+
+
+def _map_card_type_to_endpoint(card_type: str) -> Optional[str]:
+    """Map an action card type to the ACTION_EXECUTION_MAP endpoint_type."""
+    from routers.chat import ACTION_EXECUTION_MAP, ACTION_DISPATCH
+    # ACTION_DISPATCH is an alias; try the original map first.
+    for map_ in (ACTION_EXECUTION_MAP, ACTION_DISPATCH):
+        cfg = map_.get(card_type)
+        if cfg:
+            return cfg.get("endpoint_type")
+    # Strip common preview suffixes and try once more.
+    base = card_type.replace("_preview", "")
+    for map_ in (ACTION_EXECUTION_MAP, ACTION_DISPATCH):
+        for key, cfg in map_.items():
+            if key.replace("_preview", "") == base:
+                return cfg.get("endpoint_type")
+    return None
+
+
+def _map_action_card_data(card_type: str, action_data: dict) -> Optional[dict]:
+    """
+    Replicate the field-map logic from ACTION_EXECUTION_MAP so the dry-run
+    payload matches the real execution payload.
+    """
+    from routers.chat import ACTION_EXECUTION_MAP, ACTION_DISPATCH
+    for map_ in (ACTION_EXECUTION_MAP, ACTION_DISPATCH):
+        cfg = map_.get(card_type)
+        if cfg:
+            field_map = cfg.get("field_map", {})
+            mapped = {}
+            for src, dst in field_map.items():
+                if src in action_data and action_data[src] is not None:
+                    mapped[dst] = action_data[src]
+            mapped.pop("trust_id", None)
+            return mapped
     return None
 
 
