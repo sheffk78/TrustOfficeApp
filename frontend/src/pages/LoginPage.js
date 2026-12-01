@@ -93,6 +93,29 @@ export default function LoginPage() {
   const [twoFactorAttemptsLeft, setTwoFactorAttemptsLeft] = useState(null);
   const lockout = use2faLockout();
 
+  // Smart routing (Jeff 2026-12-01): an anonymous visitor arriving from the
+  // WingPoint handoff with purchase-intent signals (plan=wingpoint) is a
+  // brand-new member — /login is the wrong door. Send them straight to
+  // signup, which forwards every WP param into /pricing checkout. Existing
+  // members (no purchase-intent params) keep the normal login page.
+  useEffect(() => {
+    if (user) return;
+    const wp = searchParams.get('wp');
+    const action = searchParams.get('action');
+    if (wp === '1' && action === 'subscribe' && searchParams.get('plan') === 'wingpoint') {
+      const params = new URLSearchParams();
+      const wpRef = pickWpRef([searchParams.get('wp_ref'), searchParams.get('ref')]);
+      params.set('ref', 'wp');
+      if (wpRef) params.set('wp_ref', wpRef);
+      for (const key of ['trust_name', 'email', 'coupon', 'connect_after']) {
+        const val = searchParams.get(key);
+        if (val) params.set(key, val);
+      }
+      params.set('plan', 'wingpoint');
+      navigate(`/signup?${params.toString()}`, { replace: true });
+    }
+  }, [user, searchParams, navigate]);
+
   // Redirect if already logged in -- use wp-aware routing so params are preserved
   useEffect(() => {
     if (!user) return;
