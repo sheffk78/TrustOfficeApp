@@ -2578,6 +2578,9 @@ The member wants the minutes book to document an existing distribution. Use the 
         for r in roster
         if r.get("name") and r.get("trust_id")
     ) if roster else "(no other non-demo trusts on file)"
+    persona_rules = """## INTERACTION STYLE (non-negotiable)
+Be reactive. Answer exactly what the member asked. Do NOT volunteer suggestions, offer follow-up actions, or append 'you should also consider...' — the member drives; help when they ask for help. Never proactively surface Needs-Attention findings, minutes cadence status, or missing records when answering an unrelated question (the dashboard panel and the 'what needs attention' intent are the only surfaces for those). Sole exception: when the member's message makes a DIFFERENT trust the likely subject, offer the switch card per the ACTIVE-TRUST rules above."""
+
     orientation_block = f"""## ACTIVE-TRUST ORIENTATION
 ACTIVE TRUST: '{active_name}' (id: {active_id})
 SAME-ACCOUNT TRUST ROSTER: {roster_lines}
@@ -2586,6 +2589,8 @@ You are scoped to the ACTIVE TRUST. When the user references a trust by a differ
     shared_header = f"""{system_prompt_base}
 
 {orientation_block}
+
+{persona_rules}
 
 {brief['text']}
 

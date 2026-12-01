@@ -425,3 +425,15 @@ async def test_attention_router_foreign_trust_returns_403(user_and_trust):
     with pytest.raises(HTTPException) as exc:
         await get_attention(trust_id=foreign_trust_id, user=user)
     assert exc.value.status_code == 403
+
+
+def test_system_prompt_carries_reactive_only_persona(build_system_prompt_fn=None):
+    """Jeff rule 2026-12-01: assistant must not push clients — reactive-only persona in prompt."""
+    from chat_service import _build_system_prompt
+    import inspect
+    src = inspect.getsource(_build_system_prompt)
+    assert "INTERACTION STYLE (non-negotiable)" in src
+    assert "Do NOT volunteer suggestions" in src
+    assert "member drives" in src
+    # injected into the shared header for both modes:
+    assert "{persona_rules}" in src
