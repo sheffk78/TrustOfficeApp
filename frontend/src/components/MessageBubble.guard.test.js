@@ -38,8 +38,8 @@ describe('MessageBubble no-card guard', () => {
 
     expect(screen.queryByText(/approve the card below/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-missing-card-error')).toBeInTheDocument();
-    expect(screen.getByText(/the approval card failed to load/i)).toBeInTheDocument();
-    expect(screen.getByText(/it was NOT executed/i)).toBeInTheDocument();
+    expect(screen.getByText(/the action card didn't load/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing was changed/i)).toBeInTheDocument();
   });
 
   it('does not trigger the guard when action cards are present', () => {

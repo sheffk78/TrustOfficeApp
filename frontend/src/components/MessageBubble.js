@@ -134,7 +134,7 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                 >
                   <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
                   <p className="font-mono text-xs text-warning">
-                    The assistant attempted an action but the approval card failed to load. It was NOT executed. Use the relevant page to make this change, or try again.
+                    The action card didn't load, so nothing was changed. You can make this change from the relevant page, or send your request again.
                   </p>
                 </div>
               ) : (
@@ -159,7 +159,12 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
 
         {/* Action cards */}
         {hasActionCards && !isStreaming && (
-          <div className="mt-3 space-y-2" data-testid="action-cards-container">
+          <div className="mt-3 space-y-3" data-testid="action-cards-container">
+            {message.action_cards.length > 1 && (
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                {message.action_cards.length} actions require approval
+              </p>
+            )}
             {message.action_cards.map((card, i) => (
               <ActionCard
                 key={card.id || `action-${i}`}

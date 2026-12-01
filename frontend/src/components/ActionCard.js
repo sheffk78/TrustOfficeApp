@@ -1,29 +1,29 @@
 import React, { useState, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '@/context/AuthContext';
-import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw, ArrowRightLeft } from 'lucide-react';
+import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw, ArrowRightLeft, ArrowRight } from 'lucide-react';
 
 const TYPE_CONFIG = {
   minutes_preview: { icon: FileText, label: 'Minutes', color: 'bg-navy/10 text-navy' },
   distribution_preview: { icon: DollarSign, label: 'Distribution', color: 'bg-gold/10 text-gold' },
-  asset_preview: { icon: Building2, label: 'Asset', color: 'bg-blue-500/10 text-blue-600' },
-  beneficiary_preview: { icon: Users, label: 'Beneficiary', color: 'bg-emerald-500/10 text-emerald-600' },
-  certificate_preview: { icon: Mail, label: 'Certificate Email', color: 'bg-emerald-500/10 text-emerald-600' },
-  class_beneficiary_preview: { icon: UsersRound, label: 'Class Beneficiary', color: 'bg-purple-500/10 text-purple-600' },
+  asset_preview: { icon: Building2, label: 'Asset', color: 'bg-navy/10 text-navy' },
+  beneficiary_preview: { icon: Users, label: 'Beneficiary', color: 'bg-navy/10 text-navy' },
+  certificate_preview: { icon: Mail, label: 'Certificate Email', color: 'bg-navy/10 text-navy' },
+  class_beneficiary_preview: { icon: UsersRound, label: 'Class Beneficiary', color: 'bg-navy/10 text-navy' },
   class_beneficiary_removal_preview: { icon: UsersRound, label: 'Remove Class', color: 'bg-red-500/10 text-red-600' },
   document_upload_preview: { icon: FolderOpen, label: 'Vault Upload', color: 'bg-navy/10 text-navy' },
-  compensation_plan_preview: { icon: Receipt, label: 'Comp Plan', color: 'bg-emerald-500/10 text-emerald-600' },
-  compensation_payment_preview: { icon: DollarSign, label: 'Payment', color: 'bg-emerald-500/10 text-emerald-600' },
-  investment_preview: { icon: TrendingUp, label: 'Investment', color: 'bg-blue-500/10 text-blue-600' },
+  compensation_plan_preview: { icon: Receipt, label: 'Comp Plan', color: 'bg-navy/10 text-navy' },
+  compensation_payment_preview: { icon: DollarSign, label: 'Payment', color: 'bg-gold/10 text-gold' },
+  investment_preview: { icon: TrendingUp, label: 'Investment', color: 'bg-navy/10 text-navy' },
   trustee_role_preview: { icon: Users, label: 'Trustee Role', color: 'bg-navy/10 text-navy' },
   successor_trustee_preview: { icon: Users, label: 'Successor Trustee', color: 'bg-navy/10 text-navy' },
   settings_update_preview: { icon: Building2, label: 'Trust Profile', color: 'bg-navy/10 text-navy' },
-  bank_account_preview: { icon: Building2, label: 'Bank Account', color: 'bg-blue-500/10 text-blue-600' },
+  bank_account_preview: { icon: Building2, label: 'Bank Account', color: 'bg-navy/10 text-navy' },
   // Also support short names
   minutes: { icon: FileText, label: 'Minutes', color: 'bg-navy/10 text-navy' },
   distribution: { icon: DollarSign, label: 'Distribution', color: 'bg-gold/10 text-gold' },
-  asset: { icon: Building2, label: 'Asset', color: 'bg-blue-500/10 text-blue-600' },
-  beneficiary: { icon: Users, label: 'Beneficiary', color: 'bg-emerald-500/10 text-emerald-600' },
+  asset: { icon: Building2, label: 'Asset', color: 'bg-navy/10 text-navy' },
+  beneficiary: { icon: Users, label: 'Beneficiary', color: 'bg-navy/10 text-navy' },
   document_upload: { icon: FolderOpen, label: 'Vault Upload', color: 'bg-navy/10 text-navy' },
   beneficiary_removal: { icon: Users, label: 'Remove Beneficiary', color: 'bg-red-500/10 text-red-600' },
   distribution_cancel: { icon: DollarSign, label: 'Cancel Distribution', color: 'bg-red-500/10 text-red-600' },
@@ -31,8 +31,30 @@ const TYPE_CONFIG = {
   trustee_role: { icon: Users, label: 'Trustee Role', color: 'bg-navy/10 text-navy' },
   successor_trustee: { icon: Users, label: 'Successor Trustee', color: 'bg-navy/10 text-navy' },
   settings_update: { icon: Building2, label: 'Trust Profile', color: 'bg-navy/10 text-navy' },
-  bank_account: { icon: Building2, label: 'Bank Account', color: 'bg-blue-500/10 text-blue-600' },
+  bank_account: { icon: Building2, label: 'Bank Account', color: 'bg-navy/10 text-navy' },
   switch_trust: { icon: ArrowRightLeft, label: 'Switch Trust', color: 'bg-gold/10 text-gold' },
+};
+
+const GERUND_MAP = {
+  minutes_preview: 'Saving',
+  minutes: 'Saving',
+  settings_update_preview: 'Saving',
+  settings_update: 'Saving',
+  compensation_plan_preview: 'Saving',
+  compensation_plan: 'Saving',
+  bank_account_preview: 'Opening',
+  bank_account: 'Opening',
+  document_upload_preview: 'Uploading',
+  document_upload: 'Uploading',
+};
+
+const IRREVERSIBLE_VERB = {
+  beneficiary_removal_preview: 'remove',
+  beneficiary_removal: 'remove',
+  class_beneficiary_removal_preview: 'remove',
+  class_beneficiary_removal: 'remove',
+  distribution_cancel_preview: 'cancel',
+  distribution_cancel: 'cancel',
 };
 
 const FIELD_LABELS = {
@@ -101,6 +123,16 @@ function getFieldLabel(key) {
   return FIELD_LABELS[key] || key.replace(/_/g, ' ');
 }
 
+function getExecutingText(type, config) {
+  const gerund = GERUND_MAP[type] || 'Creating';
+  return `${gerund} ${config.label}…`;
+}
+
+function getIrreversibleLabel(type) {
+  const verb = IRREVERSIBLE_VERB[type];
+  return verb ? `Confirm and ${verb}` : 'Confirm and apply';
+}
+
 // Render helper: value display for mono rows
 function displayValue(value) {
   if (value === undefined || value === null) return '—';
@@ -134,6 +166,7 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
   const auth = useContext(AuthContext);
   const setActiveTrust = auth?.setActiveTrust;
   const [switchReceipt, setSwitchReceipt] = useState(null);
+  const [intentChecked, setIntentChecked] = useState(false);
   const config = TYPE_CONFIG[card.type] || TYPE_CONFIG.minutes;
   const Icon = config.icon;
   const isSwitchTrust = card.type === 'switch_trust';
@@ -158,8 +191,117 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
     card.type === 'class_beneficiary_removal_preview' ||
     card.type === 'class_beneficiary_removal';
 
+  const irreversibleWarningId = `irreversible-warning-${card.id || 'no-id'}`;
+  const confirmLabel = isIrreversible ? getIrreversibleLabel(card.type) : 'Confirm';
+  const confirmAriaLabel = isSwitchTrust
+    ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}`
+    : `Approve ${card.title || config.label}`;
+
+  const dataSection = (
+    <>
+      {/* Data summary */}
+      <div className="mb-3 action-card-data">
+        {card.title && (
+          <p className="font-serif font-semibold text-sm text-foreground mb-1">{card.title}</p>
+        )}
+        {card.summary && (
+          <p className="font-mono text-xs text-muted-foreground leading-relaxed line-clamp-3" title={card.summary.trim()}>
+            {card.summary.trim()}
+          </p>
+        )}
+        {card.amount && (
+          <p className="font-mono text-sm font-medium text-foreground mt-1">
+            {typeof card.amount === 'number' ? `$${card.amount.toLocaleString()}` : card.amount}
+          </p>
+        )}
+        {/* Show extracted data fields if no summary */}
+        {!card.summary && card.data && Object.keys(card.data).length > 0 && (
+          <div className="mt-2 space-y-1">
+            {Object.entries(card.data)
+              .filter(([key]) => key !== 'dry_run_result')
+              .slice(0, 5)
+              .map(([key, value]) => {
+                const label = getFieldLabel(key);
+                return (
+                  <div key={key} className="flex items-baseline gap-2">
+                    <span
+                      className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[100px] max-w-[40%] overflow-hidden text-ellipsis whitespace-nowrap"
+                      title={label}
+                    >
+                      {label}
+                    </span>
+                    <span className="font-mono text-xs text-foreground">
+                      {displayValue(value)}
+                    </span>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
+
+      {/* Dry-run / diff-before-approve block */}
+      {showDryRun && (
+        <div className="border border-navy/10 bg-navy/[0.02] p-3 mb-3 action-card-data">
+          <p className="font-mono text-[10px] uppercase tracking-wider text-navy mb-2">What will change</p>
+
+          {hasDiff && (
+            <div className="space-y-1 mb-2">
+              {dryRun.diff.map((item, i) => (
+                <div key={i} className="grid grid-cols-[minmax(100px,40%)_auto_1fr] items-baseline gap-2">
+                  <span
+                    className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap"
+                    title={item.field ? getFieldLabel(item.field) : 'Change'}
+                  >
+                    {item.field ? getFieldLabel(item.field) : 'Change'}
+                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs text-muted-foreground line-through truncate">
+                      {displayValue(item.before)}
+                    </span>
+                    <ArrowRight className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+                    <span className="font-mono text-xs text-foreground truncate">
+                      {displayValue(item.after)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {hasSideEffects && (
+            <div className="space-y-1 mb-2">
+              {dryRun.side_effects.map((effect, i) => (
+                <div key={i} className="grid grid-cols-[minmax(100px,40%)_1fr] items-start gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap">
+                    {i === 0 ? 'Also changes' : ''}
+                  </span>
+                  <span className="font-mono text-xs text-foreground">{displayValue(effect)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {dryRun.expected_record_id && (
+            <div className="grid grid-cols-[minmax(100px,40%)_1fr] items-baseline gap-2 mb-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Record ID</span>
+              <span className="font-mono text-xs text-foreground">{dryRun.expected_record_id}</span>
+            </div>
+          )}
+
+          {dryRun.would_succeed === false && (
+            <div className="grid grid-cols-[minmax(100px,40%)_1fr] items-baseline gap-2 mb-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Status</span>
+              <span className="font-mono text-xs text-error">Cannot proceed</span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div className="action-card card-trust relative">
+    <div className={`action-card card-trust relative ${isIrreversible ? 'action-card-irreversible' : ''} ${isExecuting ? 'action-card-executing' : ''}`}>
       {/* Corner marks */}
       <div className="corner-mark" />
 
@@ -182,90 +324,7 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
         )}
       </div>
 
-      {/* Data summary */}
-      <div className="mb-3">
-        {card.title && (
-          <p className="font-serif font-semibold text-sm text-foreground mb-1">{card.title}</p>
-        )}
-        {card.summary && (
-          <p className="font-mono text-xs text-muted-foreground leading-relaxed">{card.summary}</p>
-        )}
-        {card.amount && (
-          <p className="font-mono text-sm font-medium text-foreground mt-1">
-            {typeof card.amount === 'number' ? `$${card.amount.toLocaleString()}` : card.amount}
-          </p>
-        )}
-        {/* Show extracted data fields if no summary */}
-        {!card.summary && card.data && Object.keys(card.data).length > 0 && (
-          <div className="mt-2 space-y-1">
-            {Object.entries(card.data)
-              .filter(([key]) => key !== 'dry_run_result')
-              .slice(0, 5)
-              .map(([key, value]) => (
-                <div key={key} className="flex items-baseline gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[80px]">
-                    {getFieldLabel(key)}
-                  </span>
-                  <span className="font-mono text-xs text-foreground">
-                    {displayValue(value)}
-                  </span>
-                </div>
-              ))}
-          </div>
-        )}
-      </div>
-
-      {/* Dry-run / diff-before-approve block */}
-      {showDryRun && (
-        <div className="border border-navy/10 bg-navy/[0.02] p-3 mb-3">
-          <p className="font-mono text-[10px] uppercase tracking-wider text-navy mb-2">What will change</p>
-
-          {hasDiff && (
-            <div className="space-y-1 mb-2">
-              {dryRun.diff.map((item, i) => (
-                <div key={i} className="flex items-baseline gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[80px]">
-                    {item.field ? getFieldLabel(item.field) : 'Change'}
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground line-through">
-                    {displayValue(item.before)}
-                  </span>
-                  <span className="font-mono text-xs text-foreground">
-                    {displayValue(item.after)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {hasSideEffects && (
-            <div className="space-y-1 mb-2">
-              {dryRun.side_effects.map((effect, i) => (
-                <div key={i} className="flex items-start gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[80px]">
-                    {i === 0 ? 'Side Effects' : ''}
-                  </span>
-                  <span className="font-mono text-xs text-foreground">{displayValue(effect)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {dryRun.expected_record_id && (
-            <div className="flex items-baseline gap-2 mb-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[80px]">Record ID</span>
-              <span className="font-mono text-xs text-foreground">{dryRun.expected_record_id}</span>
-            </div>
-          )}
-
-          {dryRun.would_succeed === false && (
-            <div className="flex items-baseline gap-2 mb-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground min-w-[80px]">Will Succeed</span>
-              <span className="font-mono text-xs text-error">No</span>
-            </div>
-          )}
-        </div>
-      )}
+      {dataSection}
 
       {/* Validation errors — visible warning banner (reuses warning token) */}
       {hasValidationErrors && (
@@ -281,13 +340,25 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
         </div>
       )}
 
-      {/* Irreversible disclosure — existing warning banner, single Confirm flow */}
+      {/* Irreversible disclosure — intent-check friction */}
       {isIrreversible && (
-        <div className="bg-warning/5 border border-warning/20 p-3 mb-3 flex items-start gap-2">
+        <div id={irreversibleWarningId} className="bg-warning/5 border border-warning/20 p-3 mb-3 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
-          <p className="font-mono text-xs text-warning">
-            This action is irreversible. Once confirmed, the change cannot be undone through Trust Assistant.
-          </p>
+          <div className="flex-1 space-y-1">
+            <p className="font-mono text-xs text-warning">
+              This action cannot be undone. Confirm only if you intend to make this change.
+            </p>
+            <label className="flex items-start gap-2 pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={intentChecked}
+                onChange={(e) => setIntentChecked(e.target.checked)}
+                data-testid="irreversible-intent-checkbox"
+              />
+              <span className="font-mono text-[11px] text-foreground">I understand this cannot be undone</span>
+            </label>
+          </div>
         </div>
       )}
 
@@ -303,15 +374,20 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
       {card.execution_result && (
         <div className={`p-3 mb-3 border ${
           card.execution_result.success
-            ? 'bg-emerald-50 border-emerald-200'
+            ? 'bg-navy/5 border-navy/20'
             : 'bg-warning/5 border-warning/20'
         }`}>
           <p className={`font-mono text-xs ${
-            card.execution_result.success ? 'text-emerald-700' : 'text-warning'
+            card.execution_result.success ? 'text-navy' : 'text-warning'
           }`}>
             {card.execution_result.success
-              ? `✓ ${card.execution_result.record_name || 'Record'} created`
-              : `✗ Failed: ${card.execution_result.error || 'Unknown error'}`
+              ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-gold" />
+                  {card.execution_result.record_name || 'Record'} saved
+                </span>
+              )
+              : `Could not save: ${card.execution_result.error || 'unknown error'}`
             }
           </p>
           {card.execution_result.success && (
@@ -324,7 +400,7 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
                     className="inline-flex items-center gap-1 mt-1.5 text-gold hover:underline font-mono text-xs"
                   >
                     <FileText className="w-3 h-3" />
-                    View {card.execution_result.record_name || 'record'}
+                    Open {card.execution_result.record_name || 'record'}
                   </Link>
                 ) : null;
               })()}
@@ -344,7 +420,7 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
                 className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider bg-warning/5 text-warning border border-warning/20 hover:bg-warning hover:text-white transition-colors"
               >
                 <RotateCcw className="w-3 h-3" />
-                Retry
+                Try again
               </button>
             </div>
           )}
@@ -373,25 +449,34 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
               }
               onApprove?.(card);
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-gold/10 text-gold border border-gold/30 hover:bg-gold hover:text-navy transition-colors min-h-[40px]"
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[40px] transition-colors flex-1 min-w-[100px] ${
+              isIrreversible
+                ? 'bg-gold text-navy border-gold hover:bg-gold/90'
+                : 'bg-gold text-navy border-gold hover:bg-gold/90'
+            }`}
             title={isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Approve and create record'}
+            aria-label={confirmAriaLabel}
+            aria-describedby={isIrreversible ? irreversibleWarningId : undefined}
             data-testid={isSwitchTrust ? 'switch-trust-approve' : 'action-confirm'}
+            disabled={isIrreversible && !intentChecked}
           >
             <Check className="w-4 h-4" />
-            {isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Confirm'}
+            {isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : confirmLabel}
           </button>
           <button
             onClick={() => onEdit?.(card)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 transition-colors min-h-[40px]"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 transition-colors min-h-[40px] flex-1 min-w-[100px]"
             title="Edit details"
+            aria-label={`Edit ${card.title || config.label}`}
           >
             <Pencil className="w-4 h-4" />
             Edit
           </button>
           <button
             onClick={() => onDiscard?.(card)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-warning/5 text-warning border border-warning/20 hover:bg-warning hover:text-white transition-colors min-h-[40px]"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-warning/5 text-warning border border-warning/20 hover:bg-warning hover:text-white transition-colors min-h-[40px] flex-1 min-w-[100px]"
             title="Discard"
+            aria-label={`Discard ${card.title || config.label}`}
           >
             <X className="w-4 h-4" />
             Discard
@@ -403,7 +488,7 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
       {isExecuting && (
         <div className="flex items-center gap-2 pt-2 border-t border-navy/10">
           <Loader2 className="w-4 h-4 animate-spin text-gold" />
-          <span className="font-mono text-xs text-muted-foreground">Creating record...</span>
+          <span className="font-mono text-xs text-muted-foreground">{getExecutingText(card.type, config)}</span>
         </div>
       )}
     </div>

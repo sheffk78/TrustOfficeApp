@@ -65,7 +65,7 @@ describe('MessageBubble with action cards', () => {
     expect(screen.getByText('Add Beneficiary: Maya Addison')).toBeInTheDocument();
 
     // Confirm button is available for pending cards.
-    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    const confirmBtn = screen.getByTestId('action-confirm');
     expect(confirmBtn).toBeInTheDocument();
 
     fireEvent.click(confirmBtn);

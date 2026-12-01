@@ -116,7 +116,7 @@ describe('ActionCard irreversible disclosure', () => {
         }}
       />
     );
-    expect(screen.getByText(/this action is irreversible/i)).toBeInTheDocument();
+    expect(screen.getByText(/this action cannot be undone/i)).toBeInTheDocument();
   });
 
   it.each([
@@ -133,10 +133,11 @@ describe('ActionCard irreversible disclosure', () => {
         }}
       />
     );
-    expect(screen.getByText(/this action is irreversible/i)).toBeInTheDocument();
+    expect(screen.getByText(/this action cannot be undone/i)).toBeInTheDocument();
   });
 
-  it('keeps the single Confirm button for irreversible actions', () => {
+  it('requires intent check before confirming irreversible actions', () => {
+    const onApprove = jest.fn();
     render(
       <ActionCard
         card={{
@@ -144,10 +145,17 @@ describe('ActionCard irreversible disclosure', () => {
           type: 'beneficiary_removal_preview',
           data: {},
         }}
+        onApprove={onApprove}
       />
     );
-    expect(screen.getByRole('button', { name: /confirm/i })).toBeInTheDocument();
-    expect(screen.queryByText(/are you sure you want to proceed/i)).not.toBeInTheDocument();
+    const confirmBtn = screen.getByTestId('action-confirm');
+    expect(confirmBtn.textContent).toMatch(/confirm and remove/i);
+    expect(confirmBtn).toBeDisabled();
+    const checkbox = screen.getByTestId('irreversible-intent-checkbox');
+    fireEvent.click(checkbox);
+    expect(confirmBtn).toBeEnabled();
+    fireEvent.click(confirmBtn);
+    expect(onApprove).toHaveBeenCalled();
   });
 });
 
@@ -167,8 +175,9 @@ describe('ActionCard receipt block', () => {
       />
     );
 
-    expect(screen.getByText(/distribution to maya created/i)).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /view distribution to maya/i });
+    // The receipt text is split across wrapper spans; assert the saved text.
+    expect(screen.getByText(/saved/i)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /open distribution to maya/i });
     expect(link.getAttribute('href')).toBe('/distributions');
   });
 
@@ -191,7 +200,7 @@ describe('ActionCard receipt block', () => {
     );
 
     const editBtn = screen.getByRole('button', { name: /edit/i });
-    const retryBtn = screen.getByRole('button', { name: /retry/i });
+    const retryBtn = screen.getByRole('button', { name: /try again/i });
     expect(editBtn).toBeInTheDocument();
     expect(retryBtn).toBeInTheDocument();
 
