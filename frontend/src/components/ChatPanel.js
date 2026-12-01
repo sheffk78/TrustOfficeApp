@@ -396,6 +396,13 @@ const ChatPanel = ({
           )}
         </div>
       </div>
+
+      {/* Legal disclaimer — persistent, single line under the input */}
+      <div className="py-2 px-4 text-center">
+        <p className="font-mono text-[10px] text-muted-foreground/60 leading-relaxed">
+          Trust Assistant is not a lawyer or CPA. For legal or tax decisions, consult a professional.
+        </p>
+      </div>
     </div>
   );
 };
