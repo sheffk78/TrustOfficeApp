@@ -148,8 +148,9 @@ export default function PricingPage() {
   // up front, 2026-10-28 Jeff: "show the monthly up front with the 20%
   // discount on annual" — annual is the cross-sell, not the default)
   const [wingPointPeriod, setWingPointPeriod] = useState('monthly');
-  // Trustee card in the WingPoint section has its own toggle (defaults to monthly)
-  const [trusteePeriod, setTrusteePeriod] = useState('monthly');
+  const setTrusteePeriod = setWingPointPeriod; // ONE shared period for both WP cards (Jeff 2026-12-01)
+  // Trustee card in the WingPoint section shares the WingPoint card's period state
+  const trusteePeriod = wingPointPeriod;
   
   // Get coupon from URL if present
   const couponCode = searchParams.get('coupon') || searchParams.get('promo');
