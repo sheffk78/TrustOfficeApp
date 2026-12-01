@@ -189,12 +189,13 @@ def patched_db(mongo_client, monkeypatch_module):
     import exec_hardening
     import approval_handler
     import utils.audit
+    import action_execution_ledger
 
     fake = _AsyncDatabase(mongo_client["test_ta_honesty_days"])
     for mod in (
         database, routers.chat, routers.minutes, routers.alerts,
         routers.governance, routers.schedule_a, dependencies, actions_seed,
-        exec_hardening, approval_handler, utils.audit,
+        exec_hardening, approval_handler, utils.audit, action_execution_ledger,
     ):
         monkeypatch_module.setattr(mod, "db", fake, raising=False)
     return fake
@@ -222,6 +223,7 @@ def seeded(patched_db, mongo_client):
     client_db.trusts.drop()
     client_db.subscriptions.drop()
     client_db.minutes_records.drop()
+    client_db.action_executions.drop()
     client_db.dismissed_insights.drop()
     client_db.audit_logs.drop()
     client_db.separation_alerts.drop()
