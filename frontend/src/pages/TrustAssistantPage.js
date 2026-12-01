@@ -160,6 +160,35 @@ const TrustAssistantPage = () => {
     }
   }, [confirmAction, conversationId, setMessages]);
 
+  // Handle action retry — same as approve, called from failure receipt block
+  const handleActionRetry = useCallback(async (card) => {
+    if (!conversationId || card.message_index == null) {
+      console.warn('[TrustAssistant] Cannot retry: missing conversationId or message_index');
+      return;
+    }
+    try {
+      const result = await confirmAction(conversationId, card.message_index, 'approve');
+      setMessages(prev => prev.map((msg, idx) => {
+        if (idx !== card.message_index) return msg;
+        return {
+          ...msg,
+          action_cards: (msg.action_cards || []).map(ac =>
+            ac.id === card.id
+              ? {
+                  ...ac,
+                  status: 'approved',
+                  execution_result: result?.execution_result || null,
+                }
+              : ac
+          ),
+        };
+      }));
+    } catch (err) {
+      console.error('[TrustAssistant] Action retry error:', err);
+      toast.error('Failed to retry action: ' + (err.message || 'Please try again'));
+    }
+  }, [confirmAction, conversationId, setMessages]);
+
   // Handle action edit — opens the edit modal
   const handleActionEdit = useCallback((card) => {
     setEditingCard(card);
@@ -303,6 +332,7 @@ const TrustAssistantPage = () => {
               onActionApprove={handleActionApprove}
               onActionEdit={handleActionEdit}
               onActionDiscard={handleActionDiscard}
+              onActionRetry={handleActionRetry}
               onVideoClick={handleVideoClick}
               loadingConversation={loadingConversation}
               trustId={selectedTrust?.trust_id}

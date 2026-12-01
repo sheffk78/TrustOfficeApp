@@ -25,7 +25,7 @@ jest.mock('react-markdown', () => {
 jest.mock('remark-gfm', () => ({}));
 
 describe('MessageBubble with action cards', () => {
-  it('renders an add-beneficiary action card and calls onActionApprove when Approve is clicked', () => {
+  it('renders an add-beneficiary action card and calls onActionApprove when Confirm is clicked', () => {
     const onActionApprove = jest.fn();
     const message = {
       role: 'assistant',
@@ -64,11 +64,11 @@ describe('MessageBubble with action cards', () => {
     // The action card title and data surface.
     expect(screen.getByText('Add Beneficiary: Maya Addison')).toBeInTheDocument();
 
-    // Approve button is available for pending cards.
-    const approveBtn = screen.getByRole('button', { name: /approve/i });
-    expect(approveBtn).toBeInTheDocument();
+    // Confirm button is available for pending cards.
+    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    expect(confirmBtn).toBeInTheDocument();
 
-    fireEvent.click(approveBtn);
+    fireEvent.click(confirmBtn);
     expect(onActionApprove).toHaveBeenCalledTimes(1);
     expect(onActionApprove).toHaveBeenCalledWith(message.action_cards[0]);
   });
@@ -95,6 +95,6 @@ describe('MessageBubble with action cards', () => {
     render(<MessageBubble message={message} />);
 
     expect(screen.queryByText(/Add Beneficiary/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /approve/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument();
   });
 });
