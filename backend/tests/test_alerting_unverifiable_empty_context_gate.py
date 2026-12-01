@@ -115,7 +115,9 @@ async def test_unverifiable_empty_context_report_suppressed(monkeypatch):
     assert doc is not None
     assert doc["error_message"] == "Google OAuth consent failed"
     assert doc["metadata"]["severity"] == "info"
-    assert doc["metadata"].get("suppression_reason") == "unverifiable-empty-context"
+    assert doc["metadata"].get("suppression_reason") in (
+        "unverifiable-empty-context", "frontend-login-type-mute"
+    )
     assert doc["resolved"] is False
 
     # Second identical report within the dedupe window: storage still writes,
@@ -138,7 +140,7 @@ async def test_unverifiable_empty_context_report_suppressed(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_attributable_report_still_alerts(monkeypatch):
-    """Same message with full context -> dispatch IS called."""
+    """Same message with full context (neutral error type) -> dispatch IS called."""
     called = {"notify": 0, "hermes": 0}
 
     async def _count_notify(**kwargs):
@@ -154,8 +156,8 @@ async def test_attributable_report_still_alerts(monkeypatch):
 
     result = await error_alerting.report_error(
         source="frontend",
-        error_type="login",
-        error_message="Google OAuth consent failed",
+        error_type="oauth_state",
+        error_message="OAuth state validation failed",
         traceback_str="TypeError: x",
         request_path="https://app.trustoffice.app/login",
         user_id="u1",
@@ -189,8 +191,8 @@ async def test_missing_bundle_hash_with_stack_and_url_not_suppressed(monkeypatch
 
     result = await error_alerting.report_error(
         source="frontend",
-        error_type="login",
-        error_message="Google OAuth consent failed",
+        error_type="oauth_state",
+        error_message="OAuth state validation failed",
         traceback_str="TypeError: cannot read property 'x' of undefined",
         request_path="https://app.trustoffice.app/login",
         user_id=None,
@@ -230,8 +232,8 @@ async def test_missing_stack_with_url_and_hash_and_user_not_suppressed(monkeypat
 
     result = await error_alerting.report_error(
         source="frontend",
-        error_type="login",
-        error_message="Google OAuth consent failed",
+        error_type="oauth_state",
+        error_message="OAuth state validation failed",
         traceback_str=stack_with_hash,
         request_path="https://app.trustoffice.app/login",
         user_id="u1",
@@ -259,8 +261,8 @@ async def test_user_id_present_empty_bundle_hash_not_suppressed(monkeypatch):
 
     result = await error_alerting.report_error(
         source="frontend",
-        error_type="login",
-        error_message="Google OAuth consent failed",
+        error_type="oauth_state",
+        error_message="OAuth state validation failed",
         traceback_str="",
         request_path="https://app.trustoffice.app/login",
         user_id="u1",
@@ -288,8 +290,8 @@ async def test_stack_and_url_present_bundle_hash_anything_not_suppressed(monkeyp
 
     result = await error_alerting.report_error(
         source="frontend",
-        error_type="login",
-        error_message="Google OAuth consent failed",
+        error_type="oauth_state",
+        error_message="OAuth state validation failed",
         traceback_str="ReferenceError: gapi is not defined",
         request_path="https://app.trustoffice.app/login",
         user_id=None,

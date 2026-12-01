@@ -528,6 +528,22 @@ async def report_error(
         or _LOGIN_PW_HINT
     )
 
+    # --- Frontend login-type mute (2026-12-01, Jeff: "turn that error type
+    # off — don't let it keep webhooking in") ---
+    # Every frontend/login report is a client-side auth flow (bad creds,
+    # expired session, OAuth popup states). Each one used to page Discord AND
+    # auto-trigger a Hermes agent investigation; on 2026-12-01 alone they
+    # interrupted active work 7+ times with verdicts of "benign / no fix".
+    # Policy: the login TYPE on frontend source is muted — still logged and
+    # stored in error_logs for forensics/autofix, severity marked info, never
+    # paged to Discord, never dispatched to the Hermes agent. Server-side
+    # login/auth failures keep their own alerting (source != frontend).
+    _FRONTEND_LOGIN_TYPE_MUTE = source == "frontend" and error_type == "login"
+    if _FRONTEND_LOGIN_TYPE_MUTE:
+        is_info = True
+        _ctx.setdefault("severity", "info")
+        _ctx.setdefault("suppression_reason", "frontend-login-type-mute")
+
     # --- Unverifiable report gate (2026-11-30)
     # Frontend reports with no stack, no URL/path, no user_id, and no bundle_hash
     # cannot be tied to a deployed bundle or localized. Owner rule: unverifiable
