@@ -79,7 +79,10 @@ module.exports = {
         },
         "background-light": "#F9FAFB",
         "background-paper": "#F5F5F7",
-        paper: "#F5F5F7",
+        // 2026-12-01 darkmode audit B2 root fix: paper must flip with theme.
+        // --paper is defined in BOTH :root (#F5F5F7) and .dark (#1e293b) in src/index.css.
+        // Plain bg-paper usage is safe (no opacity modifiers on bg-paper anywhere in src).
+        paper: "var(--paper)",
         "subtle-bg": "#F9FAFB",
         success: "#059669",
         warning: "#D97706",
