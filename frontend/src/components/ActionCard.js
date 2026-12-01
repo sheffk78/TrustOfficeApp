@@ -162,7 +162,48 @@ function getRecordRoute(card, recordId) {
   return null;
 }
 
-const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) => {
+function DoctrineBlock({ doctrine }) {
+  const [open, setOpen] = useState(false);
+  if (!doctrine || !doctrine.topic_id || !doctrine.text) return null;
+
+  const doctrineRoute = `/knowledge/${doctrine.topic_id}`;
+
+  return (
+    <div className="mb-3 border border-[#2a2a4a] bg-navy/[0.02]" data-testid="doctrine-block">
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between p-3 text-left"
+        aria-expanded={open}
+        aria-label={open ? 'Collapse doctrine hint' : 'Expand doctrine hint'}
+        data-testid="doctrine-toggle"
+      >
+        <span className="flex items-center gap-2 font-mono text-xs text-foreground">
+          <span className={`text-gold transition-transform ${open ? 'rotate-90' : ''}`} data-testid="doctrine-chevron">
+            ▶
+          </span>
+          Why this matters
+        </span>
+      </button>
+      {open && (
+        <div className="px-3 pb-3 border-t border-navy/10 pt-3" data-testid="doctrine-content">
+          {doctrine.title && (
+            <p className="font-serif font-medium text-sm text-foreground mb-1">{doctrine.title}</p>
+          )}
+          <p className="text-xs text-muted-foreground leading-relaxed mb-2">{doctrine.text}</p>
+          <a
+            href={doctrineRoute}
+            className="inline-flex items-center gap-1 text-xs text-gold hover:underline"
+            data-testid="doctrine-link"
+          >
+            View doctrine
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
   const auth = useContext(AuthContext);
   const setActiveTrust = auth?.setActiveTrust;
   const [switchReceipt, setSwitchReceipt] = useState(null);
@@ -436,52 +477,57 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
 
       {/* Action buttons */}
       {!isDisabled && !isExecuting && (
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-navy/10 btn-group-mobile">
-          <button
-            onClick={() => {
-              if (isSwitchTrust) {
-                const targetId = card.data?.target_trust_id || card.payload?.target_trust_id;
-                if (targetId) {
-                  setActiveTrust(targetId);
-                  setSwitchReceipt(`Now working in ${card.data?.target_trust_name || card.payload?.target_trust_name || 'the selected trust'}.`);
+        <>
+          {card.doctrine_hint && (
+            <DoctrineBlock doctrine={card.doctrine_hint} />
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-navy/10 btn-group-mobile">
+            <button
+              onClick={() => {
+                if (isSwitchTrust) {
+                  const targetId = card.data?.target_trust_id || card.payload?.target_trust_id;
+                  if (targetId) {
+                    setActiveTrust(targetId);
+                    setSwitchReceipt(`Now working in ${card.data?.target_trust_name || card.payload?.target_trust_name || 'the selected trust'}.`);
+                  }
+                  return;
                 }
-                return;
-              }
-              onApprove?.(card);
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[40px] transition-colors flex-1 min-w-[100px] ${
-              isIrreversible
-                ? 'bg-gold text-navy border-gold hover:bg-gold/90'
-                : 'bg-gold text-navy border-gold hover:bg-gold/90'
-            }`}
-            title={isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Approve and create record'}
-            aria-label={confirmAriaLabel}
-            aria-describedby={isIrreversible ? irreversibleWarningId : undefined}
-            data-testid={isSwitchTrust ? 'switch-trust-approve' : 'action-confirm'}
-            disabled={isIrreversible && !intentChecked}
-          >
-            <Check className="w-4 h-4" />
-            {isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : confirmLabel}
-          </button>
-          <button
-            onClick={() => onEdit?.(card)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 transition-colors min-h-[40px] flex-1 min-w-[100px]"
-            title="Edit details"
-            aria-label={`Edit ${card.title || config.label}`}
-          >
-            <Pencil className="w-4 h-4" />
-            Edit
-          </button>
-          <button
-            onClick={() => onDiscard?.(card)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-warning/5 text-warning border border-warning/20 hover:bg-warning hover:text-white transition-colors min-h-[40px] flex-1 min-w-[100px]"
-            title="Discard"
-            aria-label={`Discard ${card.title || config.label}`}
-          >
-            <X className="w-4 h-4" />
-            Discard
-          </button>
-        </div>
+                onApprove?.(card);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[40px] transition-colors flex-1 min-w-[100px] ${
+                isIrreversible
+                  ? 'bg-gold text-navy border-gold hover:bg-gold/90'
+                  : 'bg-gold text-navy border-gold hover:bg-gold/90'
+              }`}
+              title={isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : 'Approve and create record'}
+              aria-label={confirmAriaLabel}
+              aria-describedby={isIrreversible ? irreversibleWarningId : undefined}
+              data-testid={isSwitchTrust ? 'switch-trust-approve' : 'action-confirm'}
+              disabled={isIrreversible && !intentChecked}
+            >
+              <Check className="w-4 h-4" />
+              {isSwitchTrust ? `Switch to ${card.data?.target_trust_name || card.payload?.target_trust_name || 'selected trust'}` : confirmLabel}
+            </button>
+            <button
+              onClick={() => onEdit?.(card)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 transition-colors min-h-[40px] flex-1 min-w-[100px]"
+              title="Edit details"
+              aria-label={`Edit ${card.title || config.label}`}
+            >
+              <Pencil className="w-4 h-4" />
+              Edit
+            </button>
+            <button
+              onClick={() => onDiscard?.(card)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider bg-warning/5 text-warning border border-warning/20 hover:bg-warning hover:text-white transition-colors min-h-[40px] flex-1 min-w-[100px]"
+              title="Discard"
+              aria-label={`Discard ${card.title || config.label}`}
+            >
+              <X className="w-4 h-4" />
+              Discard
+            </button>
+          </div>
+        </>
       )}
 
       {/* Executing state */}
@@ -493,6 +539,6 @@ const ActionCard = ({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) =
       )}
     </div>
   );
-};
+}
 
 export default ActionCard;

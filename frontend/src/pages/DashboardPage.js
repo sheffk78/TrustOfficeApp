@@ -27,6 +27,7 @@ import { DashboardRecentActivity } from './dashboard/DashboardRecentActivity';
 import { ReviewPromptModal } from '@/components/ReviewPromptModal';
 import { FeedbackPromptModal } from '@/components/FeedbackPromptModal';
 import { getOnboardingProgress, computeNextAction } from './dashboard/constants';
+import AttentionPanel from '@/components/AttentionPanel';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -212,6 +213,8 @@ export default function DashboardPage() {
               <TrustManager embedded />
             </div>
           )}
+
+          <AttentionPanel />
 
           {loading ? (
             <div>
