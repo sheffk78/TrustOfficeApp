@@ -81,9 +81,13 @@ async def test_login_hint_with_explicit_minor_severity_stores_info(clean_db):
 
 @pytest.mark.asyncio
 async def test_login_error_not_over_suppressed(clean_db):
+    """The generic 'Google OAuth consent failed' frontend report with empty
+    context is now classified as unverifiable-empty-context (info severity,
+    stored, no Discord alert) — but other login errors with context still
+    alert normally."""
     import error_alerting
 
-    await error_alerting.report_error(
+    result = await error_alerting.report_error(
         source="frontend",
         error_type="login",
         error_message="Google OAuth consent failed",
@@ -91,7 +95,31 @@ async def test_login_error_not_over_suppressed(clean_db):
 
     doc = await db.error_logs.find_one({})
     assert doc is not None
+    assert doc["metadata"]["severity"] == "info"
+    assert doc["metadata"].get("suppression_reason") == "unverifiable-empty-context"
+    assert result.get("unverifiable") is True
+    assert result["alerted"] is False
+
+
+@pytest.mark.asyncio
+async def test_login_error_with_context_still_alerts(clean_db):
+    """A login error that carries any context must NOT be over-suppressed."""
+    import error_alerting
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Invalid email or password",
+        request_path="/login",
+        traceback_str="Error: auth failed at providers.js:42",
+    )
+
+    doc = await db.error_logs.find_one({})
+    assert doc is not None
     assert doc["metadata"]["severity"] != "info"
+    assert doc["metadata"].get("suppression_reason") is None
+    assert result.get("unverifiable") is None
+    assert result["alerted"] is True
 
 
 @pytest.mark.asyncio
@@ -123,3 +151,34 @@ async def test_oauth_popup_noise_stored_but_never_alerts(clean_db):
         request_path="/login",
     )
     assert result2["alerted"] is False
+
+
+@pytest.mark.asyncio
+async def test_frontend_login_type_never_alerts(clean_db):
+    """2026-12-01 (Jeff: mute the recurring login alert type): every
+    frontend/login report is a client-side auth flow noise class — stored for
+    forensics, severity downgraded to info, never paged to Discord and never
+    dispatched to the Hermes agent, regardless of payload richness."""
+    import error_alerting
+
+    calls = []
+
+    async def _spy_hermes(payload):
+        calls.append("hermes")
+        return True
+
+    result = await error_alerting.report_error(
+        source="frontend",
+        error_type="login",
+        error_message="Invalid email or password",
+        request_path="/login",
+        traceback_str="Error: auth failed at providers.js:42",
+    )
+    doc = await db.error_logs.find_one({})
+    assert doc is not None  # still stored for forensics
+    assert doc["metadata"]["severity"] == "info"
+    assert doc["metadata"].get("suppression_reason") == "frontend-login-type-mute"
+    assert result["alerted"] is False
+    assert result.get("duplicate") is False
+    assert "hermes" not in calls  # agent never dispatched
+

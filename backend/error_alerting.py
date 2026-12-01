@@ -160,6 +160,29 @@ def _is_local_dev_traceback(stack_trace: str) -> bool:
     return any(sign in stack_trace for sign in _LOCAL_PATH_SIGNS)
 
 
+def _is_unverifiable_report(
+    traceback_str: Optional[str],
+    request_path: Optional[str],
+    user_id: Optional[str],
+    bundle_hash: str,
+) -> bool:
+    """True when an error report cannot be tied to any deployable context.
+
+    Suppression rule (fail-closed): ALL four of stack trace, URL/path,
+    user_id, and bundle_hash must be missing/empty. Any one of them present
+    means the report is debuggable or attributable and must alert normally.
+
+    Examples that MUST still alert:
+      - stack && url present (bundle_hash anything)
+      - bundle_hash empty but stack+url present (debuggable)
+      - user_id present with empty bundle_hash (attributable logged-in session)
+    """
+    return all(
+        not (v or "").strip()
+        for v in (traceback_str, request_path, user_id, bundle_hash)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Transient Mongo connection-blip suppression (2026-11-26)
 # ---------------------------------------------------------------------------
@@ -475,6 +498,8 @@ async def report_error(
                 break
     fp = _fingerprint(error_type, request_path or "", tb_first_line)
 
+    _ctx = extra_context or {}
+
     # --- Severity gate: info-severity reports are expected user flows ---
     # (e.g. an expired session hitting /auth/me on a protected page). They are
     # still logged and stored in error_logs for the auto-fixer loop, but they
@@ -503,6 +528,28 @@ async def report_error(
         or _LOGIN_PW_HINT
     )
 
+    # --- Unverifiable report gate (2026-11-30)
+    # Frontend reports with no stack, no URL/path, no user_id, and no bundle_hash
+    # cannot be tied to a deployed bundle or localized. Owner rule: unverifiable
+    # client reports -> suppress Discord paging, store as info-severity with
+    # suppression marker. Fail-closed: ALL four must be empty; any present field
+    # keeps normal alerting. Server-source reports keep their own dedicated gates
+    # (e.g. transient Mongo blip) and are NOT classified here.
+    bundle_hash_for_gate = _extract_bundle_hash(traceback_str or "")
+    is_unverifiable = (
+        source == "frontend"
+        and _is_unverifiable_report(
+            traceback_str=traceback_str,
+            request_path=request_path,
+            user_id=user_id,
+            bundle_hash=bundle_hash_for_gate,
+        )
+    )
+    if is_unverifiable:
+        is_info = True
+        _ctx.setdefault("severity", "info")
+        _ctx.setdefault("suppression_reason", "unverifiable-empty-context")
+
     # --- Log with full context (always, even if deduped) ---
     log_lines = [
         f"[{source}] {error_type}: {error_message}",
@@ -528,7 +575,6 @@ async def report_error(
     # Every report_error() call writes to error_logs so the orchestrator can
     # poll it.  Deduped errors still get stored (with resolved=False) so the
     # loop sees them; the dedupe below only gates the Discord alert.
-    _ctx = extra_context or {}
     error_doc = {
         "error_id": f"err_{uuid.uuid4().hex[:12]}",
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -579,6 +625,19 @@ async def report_error(
         return {"alerted": False, "duplicate": True, "fingerprint": fp}
 
     # --- Send Discord alert ---
+    if is_unverifiable:
+        logger.info(
+            f"Suppressed unverifiable error report (fingerprint={fp[:8]}) "
+            "— empty stack/url/user_id/bundle_hash; stored in error_logs"
+        )
+        return {
+            "alerted": False,
+            "duplicate": False,
+            "fingerprint": fp,
+            "unverifiable": True,
+            "severity": "info",
+        }
+
     if not alert:
         return {"alerted": False, "duplicate": False, "fingerprint": fp}
 
