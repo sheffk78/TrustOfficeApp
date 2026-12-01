@@ -55,16 +55,58 @@ _CAPABILITY_CLAIMS = [
         r"[^.!?\n]{0,60}\b(?:the\s+)?alerts?\b",
         re.IGNORECASE,
     ),
+    # Completed write claims about beneficiaries / trustees / roles.
+    # These require a matching action_executions row; without it the claim is
+    # rewritten by apply_capability_guard.
+    re.compile(
+        r"\b(?:added|created|saved|updated|changed|removed|deleted)\b"
+        r"[^.!?\n]{0,60}\b(?:beneficiary|beneficiaries)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:added|created|saved|updated|changed|removed|deleted|appointed)\b"
+        r"[^.!?\n]{0,60}\b(?:successor\s+trustee|trustee\s+role|trustee)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:is|are)\s+(?:now\s+)?(?:a\s+)?(?:beneficiary|successor\s+trustee|trustee)\b",
+        re.IGNORECASE,
+    ),
 ]
 
-# The honest form. Names the real locations and the real path forward.
-_HONEST_FORM = (
-    "I can't move files into the Vault directly - the Vault holds documents "
-    "you upload, and Schedule A assets live on the Schedule A page "
-    "(/schedule-a). Nothing was changed. To add a document, upload it in the "
-    "Vault page; to record a Schedule A asset, approve an action card and "
-    "I'll create it."
-)
+# The honest forms. Each target gets a contextually accurate correction.
+_HONEST_FORMS = {
+    "default": (
+        "I can't move files into the Vault directly - the Vault holds documents "
+        "you upload, and Schedule A assets live on the Schedule A page "
+        "(/schedule-a). Nothing was changed. To add a document, upload it in the "
+        "Vault page; to record a Schedule A asset, approve an action card and "
+        "I'll create it."
+    ),
+    "beneficiary": (
+        "I haven't added or changed any beneficiary yet — that only happens "
+        "when you approve the action card below. Nothing was saved."
+    ),
+    "trustee": (
+        "I haven't updated any trustee or successor trustee yet — that only happens "
+        "when you approve the action card below. Nothing was saved."
+    ),
+    "alert": (
+        "I haven't cleared or resolved any alerts — that requires approving the "
+        "action card or dismissing the alert in the app. Nothing was changed."
+    ),
+}
+
+
+def _select_honest_form(text: str) -> str:
+    low = text.lower()
+    if "beneficiary" in low:
+        return _HONEST_FORMS["beneficiary"]
+    if "trustee" in low or "successor" in low or "role" in low:
+        return _HONEST_FORMS["trustee"]
+    if "alert" in low:
+        return _HONEST_FORMS["alert"]
+    return _HONEST_FORMS["default"]
 
 
 def capability_claim_detected(text: str) -> bool:
@@ -75,18 +117,43 @@ def capability_claim_detected(text: str) -> bool:
 
 
 def apply_capability_guard(
-    text: str, execution_result: dict | None = None
+    text: str,
+    execution_result: dict | None = None,
+    *,
+    conversation_id: str | None = None,
+    action_type: str | None = None,
+    action_data: dict | None = None,
 ) -> tuple[str, bool]:
     """Return ``(text, flagged)``.
 
     When ``execution_result`` is a successful envelope, the turn DID execute
     something, so a claim about it is legitimate and the text is untouched.
     Otherwise a detected claim is rewritten to the honest form.
+
+    For beneficiary/trustee/role completion claims, an async ledger check
+    is available via verify_claim_against_ledger() if a DB lookup is needed.
+    This sync guard is the fast path; callers that have the ledger row already
+    should pass it in ``execution_result``.
     """
     if not text:
         return text, False
     if execution_result and execution_result.get("success"):
         return text, False
     if capability_claim_detected(text):
-        return _HONEST_FORM, True
+        return _select_honest_form(text), True
     return text, False
+
+
+async def verify_claim_against_ledger(
+    conversation_id: str,
+    action_type: str,
+    action_data: dict,
+) -> bool:
+    """
+    True if a completed action_executions row exists for this exact claim.
+    Used after capability_claim_detected() to avoid rewriting legitimate
+    completion text when the ledger already verified the write.
+    """
+    from action_execution_ledger import find_execution_for_claim
+    row = await find_execution_for_claim(conversation_id, action_type, action_data or {})
+    return bool(row)

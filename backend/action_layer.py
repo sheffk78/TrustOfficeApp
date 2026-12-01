@@ -38,9 +38,13 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
+
+# Actions that implement native dry_run support in their handler.
+# All other actions get the generic pre-validation fallback.
+_NATIVE_DRY_RUN_ACTIONS: Set[str] = set()
 
 # ==================== FIELD SPEC ====================
 
@@ -306,6 +310,15 @@ def to_llm_tools() -> List[dict]:
     return [to_json_schema(a) for a in ACTIONS.values()]
 
 
+def register_native_dry_run(action_name: str) -> None:
+    """Mark an action as implementing its own dry_run=True branch."""
+    _NATIVE_DRY_RUN_ACTIONS.add(action_name)
+
+
+def has_native_dry_run(action_name: str) -> bool:
+    return action_name in _NATIVE_DRY_RUN_ACTIONS
+
+
 # ==================== EXECUTION ====================
 
 async def call_action(
@@ -316,6 +329,7 @@ async def call_action(
     user: Optional[dict] = None,
     surface: str = "ui",
     allow_unsafe: bool = False,
+    dry_run: bool = False,
 ) -> dict:
     """
     The ONE entry point every surface uses.
@@ -329,6 +343,20 @@ async def call_action(
       6. audit log + timing
     Returns a uniform envelope: {ok, action, duration_ms, result|error}.
     Handler dicts may include {"ok": False, "error": ...} to soft-fail.
+
+    ``dry_run=True`` returns a preview without writing. If the action handler
+    implements a native dry_run branch it is used; otherwise a generic
+    pre-validation wrapper runs schema/ownership/write-gate checks and a
+    best-effort existence probe to surface duplicates or missing prerequisites.
+    The dry-run envelope shape is always:
+    {
+      "would_succeed": bool,
+      "expected_record_id": str|null,
+      "validation_errors": [str],
+      "side_effects": [str],
+      "diff": [{"field", "before", "after"}],
+      "irreversible": bool,
+    }
     """
     from database import db
     from utils.audit import log_audit_event
@@ -349,6 +377,8 @@ async def call_action(
     try:
         params = validate_params(act, params or {})
     except ActionError as e:
+        if dry_run:
+            return _dry_run_error_envelope(name, e.detail)
         return {
             "ok": False,
             "action": name,
@@ -360,11 +390,15 @@ async def call_action(
     # belong to the caller. Trust-agnostic actions skip this check.
     if act.trust_scoped:
         if not trust_id:
+            if dry_run:
+                return _dry_run_error_envelope(name, "trust_id is required for this action")
             return {"ok": False, "action": name, "error": {"code": "action_forbidden", "detail": "trust_id is required for this action"}, "duration_ms": round((time.monotonic() - started) * 1000, 1)}
         owner = await db.trusts.find_one(
             {"trust_id": trust_id, "user_id": user_id}, {"_id": 1}
         )
         if not owner:
+            if dry_run:
+                return _dry_run_error_envelope(name, "Trust not found for this user")
             return {
                 "ok": False,
                 "action": name,
@@ -380,6 +414,8 @@ async def call_action(
 
         sub_state = await get_subscription_state(user_id)
         if sub_state.is_read_only:
+            if dry_run:
+                return _dry_run_error_envelope(name, "Read-only mode: your subscription does not allow write actions.")
             return {
                 "ok": False,
                 "action": name,
@@ -393,6 +429,37 @@ async def call_action(
         user=(user if user is not None else {}),
         surface=surface,
     )
+
+    if dry_run:
+        # Prefer native dry_run branch if the handler supports it.
+        if has_native_dry_run(name):
+            try:
+                result = await act.handler(params, ctx, dry_run=True)
+                result = result if isinstance(result, dict) else {"data": result}
+            except ActionError as e:
+                result = {"ok": False, "error": e.detail}
+            except Exception as e:  # noqa: BLE001
+                logger.exception(f"Action '{name}' native dry_run error")
+                result = {"ok": False, "error": f"Internal error: {type(e).__name__}"}
+            if not isinstance(result, dict):
+                result = {"data": result}
+            return {
+                "ok": bool(result.get("ok", True)),
+                "action": name,
+                "dry_run": True,
+                "result": {k: v for k, v in result.items() if k != "ok"},
+                "duration_ms": round((time.monotonic() - started) * 1000, 1),
+            }
+        # Generic pre-validation fallback.
+        dry = await _generic_dry_run(name, act, params, ctx)
+        return {
+            "ok": dry["would_succeed"],
+            "action": name,
+            "dry_run": True,
+            "result": dry,
+            "duration_ms": round((time.monotonic() - started) * 1000, 1),
+        }
+
     try:
         result = await act.handler(params, ctx)
         result = result if isinstance(result, dict) else {"data": result}
@@ -433,6 +500,182 @@ async def call_action(
         "duration_ms": duration_ms,
         "result": {k: v for k, v in result.items() if k != "ok"},
     }
+
+
+def _dry_run_error_envelope(action_name: str, error: str) -> dict:
+    """Dry-run result when validation/ownership/write-gate fails."""
+    from action_execution_ledger import build_dry_run_envelope
+    return {
+        "ok": False,
+        "action": action_name,
+        "dry_run": True,
+        "result": build_dry_run_envelope(
+            action_name=action_name,
+            action_type=action_name,
+            payload={},
+            would_succeed=False,
+            expected_record_id=None,
+            validation_errors=[error],
+            side_effects=[],
+            diff=[],
+            irreversible=False,
+        ),
+        "duration_ms": 0,
+    }
+
+
+async def _generic_dry_run(
+    name: str,
+    act: Action,
+    params: dict,
+    ctx: ActionContext,
+) -> dict:
+    """
+    Generic pre-validation dry-run fallback for actions without native support.
+
+    Runs the same schema validation, ownership, and write-gate checks that
+    real execution runs, then performs a lightweight existence probe where
+    the collection is obvious from the action name. The result is always the
+    standard dry-run envelope; it intentionally does not execute the handler.
+    """
+    from action_execution_ledger import build_dry_run_envelope
+    from database import db
+
+    validation_errors: list = []
+    side_effects: list = []
+    diff: list = []
+    expected_record_id: Optional[str] = None
+    would_succeed = True
+    irreversible = bool(act.write)
+
+    # Map obvious actions to a collection + natural-id field for duplicate probes.
+    _DUPE_PROBE = {
+        "create-distribution": ("distribution_records", "distribution_id"),
+        "create-beneficiary": ("trust_unit_certificates", "certificate_id"),
+        "add-schedule-a-asset": ("schedule_a_items", "item_id"),
+        "generate-minutes": ("minutes_records", "minutes_id"),
+        "create-governance-task": ("governance_tasks", "task_id"),
+        "create-transaction": ("transactions", "transaction_id"),
+        "create-entity": ("entities", "entity_id"),
+        "add-investment": ("investments", "investment_id"),
+        "create-compensation-plan": ("compensation_plans", "plan_id"),
+        "record-compensation-payment": ("compensation_payments", "payment_id"),
+        "upload-vault-document": ("vault_documents", "document_id"),
+    }
+
+    collection, id_field = _DUPE_PROBE.get(name, (None, None))
+    if collection and id_field and ctx.trust_id:
+        # Probe for an existing record that matches the payload's identifying field.
+        # We use a generic stable key derived from the action name + a few
+        # identifying payload fields to detect duplicate intent.
+        identifying = _identifying_payload_fields(name, params)
+        if identifying:
+            existing = await db[collection].find_one({
+                "trust_id": ctx.trust_id,
+                "user_id": ctx.user_id,
+                **identifying,
+            }, {"_id": 0, id_field: 1})
+            if existing:
+                expected_record_id = existing.get(id_field)
+                side_effects.append(f"A matching {name} record already exists ({id_field}={expected_record_id}); approving would reuse the existing record instead of creating a duplicate.")
+                would_succeed = False
+
+    # Build a simple diff for update-style actions.
+    if "update" in name or name in {"update-beneficiary", "update-schedule-a-asset", "update-trust-settings"}:
+        diff = await _preview_update_diff(name, params, ctx)
+        if diff:
+            side_effects.append("This action will update an existing record.")
+        else:
+            side_effects.append("This action will modify an existing record.")
+    elif act.write:
+        side_effects.append(f"This action will create a new {name.replace('-', ' ')} record.")
+
+    return build_dry_run_envelope(
+        action_name=name,
+        action_type=name,
+        payload=params,
+        would_succeed=would_succeed,
+        expected_record_id=expected_record_id,
+        validation_errors=validation_errors,
+        side_effects=side_effects,
+        diff=diff,
+        irreversible=irreversible,
+    )
+
+
+def _identifying_payload_fields(name: str, params: dict) -> dict:
+    """Return DB query filter fields for duplicate-intent detection."""
+    if name == "create-distribution":
+        return {"beneficiary_name": params.get("beneficiary_name")} if params.get("beneficiary_name") else {}
+    if name == "create-beneficiary":
+        return {"holder_name": params.get("holder_name")} if params.get("holder_name") else {}
+    if name == "add-schedule-a-asset":
+        return {"description": params.get("description")} if params.get("description") else {}
+    if name == "generate-minutes":
+        return {"minutes_type": params.get("minutes_type")} if params.get("minutes_type") else {}
+    if name == "create-governance-task":
+        return {"description": params.get("description")} if params.get("description") else {}
+    if name == "create-transaction":
+        return {"description": params.get("description")} if params.get("description") else {}
+    if name == "create-entity":
+        return {"name": params.get("name")} if params.get("name") else {}
+    if name == "add-investment":
+        return {"asset_name": params.get("asset_name")} if params.get("asset_name") else {}
+    if name == "create-compensation-plan":
+        return {"trustee_name": params.get("trustee_name")} if params.get("trustee_name") else {}
+    if name == "record-compensation-payment":
+        return {"trustee_name": params.get("trustee_name")} if params.get("trustee_name") else {}
+    if name == "upload-vault-document":
+        return {"title": params.get("title")} if params.get("title") else {}
+    return {}
+
+
+async def _preview_update_diff(name: str, params: dict, ctx: ActionContext) -> list:
+    """
+    Best-effort diff for update-style actions. Returns a list of
+    {field, before, after} dicts by reading the existing record.
+    """
+    from database import db
+
+    diff = []
+    if name == "update-beneficiary":
+        holder = params.get("holder_name")
+        if not holder or not ctx.trust_id:
+            return diff
+        existing = await db.trust_unit_certificates.find_one(
+            {"trust_id": ctx.trust_id, "user_id": ctx.user_id, "holder_name": holder},
+            {"_id": 0, "email": 1, "phone": 1, "units": 1},
+        )
+        if not existing:
+            return diff
+        for field, payload_key in [("email", "email"), ("phone", "phone"), ("units", "allocation_pct")]:
+            after = params.get(payload_key)
+            if after is not None:
+                diff.append({"field": field, "before": existing.get(field), "after": after})
+    elif name == "update-schedule-a-asset":
+        desc = params.get("asset_description")
+        if not desc or not ctx.trust_id:
+            return diff
+        existing = await db.schedule_a_items.find_one(
+            {"trust_id": ctx.trust_id, "user_id": ctx.user_id, "description": {"$regex": f".*{desc}.*", "$options": "i"}},
+            {"_id": 0, "approximate_value": 1, "description": 1},
+        )
+        if existing:
+            if params.get("new_value") is not None:
+                diff.append({"field": "approximate_value", "before": existing.get("approximate_value"), "after": params["new_value"]})
+            if params.get("new_description"):
+                diff.append({"field": "description", "before": existing.get("description"), "after": params["new_description"]})
+    elif name == "update-trust-settings":
+        if not ctx.trust_id:
+            return diff
+        existing = await db.trusts.find_one(
+            {"trust_id": ctx.trust_id, "user_id": ctx.user_id},
+            {"_id": 0, "name": 1, "start_date": 1, "jurisdiction": 1, "state_code": 1, "ein": 1},
+        )
+        if existing and params.get("field"):
+            field = params["field"]
+            diff.append({"field": field, "before": existing.get(field), "after": params.get("value")})
+    return diff
 
 
 def _redact_params(act: Action, params: dict) -> dict:

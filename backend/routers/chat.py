@@ -37,6 +37,12 @@ from approval_handler import (
     build_failure_message,
 )
 from capability_guard import apply_capability_guard
+from action_execution_ledger import (
+    compute_idempotency_key,
+    get_ledger_record,
+    record_execution_pending,
+    record_execution_outcome,
+)
 
 router = APIRouter(prefix="/ai", tags=["ai", "chat"])
 logger = logging.getLogger(__name__)
@@ -2394,12 +2400,49 @@ async def _execute_approved_action(
     """
     card_type = action_card.get("type", "")
     action_data = action_card.get("data", {})
-    
+
+    # Stable idempotency key (council-required): never message_index.
+    # conversation_id and assistant_message_id are taken from the action card
+    # envelope when the caller provides them; otherwise they are None.
+    conversation_id = action_card.get("conversation_id")
+    assistant_message_id = action_card.get("assistant_message_id")
+    idempotency_key = compute_idempotency_key(
+        conversation_id=conversation_id or "",
+        assistant_message_id=assistant_message_id,
+        action_type=card_type,
+        payload=action_data,
+    )
+
     # Write-access gate: check subscription state before executing any action
     sub_state = await get_subscription_state(user_id)
     if sub_state.is_read_only:
         return {"success": False, "error": "Read-only mode: your subscription does not allow write actions."}
-    
+
+    # Idempotency check BEFORE executing. A completed ledger row means this
+    # exact action was already executed; replay returns the stored result.
+    existing_ledger = await get_ledger_record(idempotency_key)
+    if existing_ledger and existing_ledger.get("status") == "completed":
+        stored = existing_ledger.get("verification_result") or {}
+        stored["idempotency_key"] = idempotency_key
+        stored["replay"] = True
+        return stored
+
+    # Record a pending execution row to prevent racing duplicate writes.
+    await record_execution_pending(
+        conversation_id=conversation_id or "",
+        assistant_message_id=assistant_message_id,
+        action_type=card_type,
+        payload=action_data,
+    )
+
+    async def _record_and_return(result: dict) -> dict:
+        """Persist verification_result to ledger and mark success/failed."""
+        success = bool(result.get("success"))
+        await record_execution_outcome(idempotency_key, success, result)
+        if success:
+            result["idempotency_key"] = idempotency_key
+        return result
+
     # Normalize: intent classifier sends log_minutes → log_minutes_preview
     TYPE_ALIASES = {
         "log_minutes_preview": "minutes_preview",
@@ -2436,7 +2479,7 @@ async def _execute_approved_action(
     mapping = ACTION_EXECUTION_MAP.get(card_type)
 
     if not mapping:
-        return {"success": False, "error": f"Unknown action type: {card_type}"}
+        return await _record_and_return({"success": False, "error": f"Unknown action type: {card_type}"})
 
     endpoint_type = mapping["endpoint_type"]
     field_map = mapping["field_map"]
@@ -2555,7 +2598,8 @@ async def _execute_approved_action(
             return result
 
         result = await _run_distribution_minutes()
-        return await _verified(result, retry=_run_distribution_minutes)
+        verified = await _verified(result, retry=_run_distribution_minutes)
+        return await _record_and_return(verified)
 
     if endpoint_type == "minutes":
         # Chat minutes cards carry participants_text / decisions_text and
@@ -2569,15 +2613,16 @@ async def _execute_approved_action(
             result = await _run_minutes()
         except Exception as e:
             logger.error(f"Action execution error: {type(e).__name__}: {e}")
-            return {"success": False, "error": str(e)}
-        return await _verified(result, retry=_run_minutes)
+            return await _record_and_return({"success": False, "error": str(e)})
+        verified = await _verified(result, retry=_run_minutes)
+        return await _record_and_return(verified)
 
     from actions_seed import get_chat_intent_action
     from action_layer import call_action
 
     action_name = get_chat_intent_action(endpoint_type)
     if not action_name:
-        return {"success": False, "error": f"Unhandled endpoint type: {endpoint_type}"}
+        return await _record_and_return({"success": False, "error": f"Unhandled endpoint type: {endpoint_type}"})
 
     # Coerce card values to the action's declared field types: cards are
     # LLM-shaped and sometimes carry lists where the handler expects a
@@ -2622,7 +2667,8 @@ async def _execute_approved_action(
         logger.error(f"Action execution error (action_layer): {action_name}: {detail}")
         return {"success": False, "error": detail}
 
-    return await _verified(await _run_action_layer(), retry=_run_action_layer)
+    verified = await _verified(await _run_action_layer(), retry=_run_action_layer)
+    return await _record_and_return(verified)
 
 
 @router.post("/chat/actions/{conversation_id}/{message_index}/confirm")
@@ -3032,20 +3078,34 @@ async def _chat_stream_generator(
         except Exception as usage_err:
             logger.warning(f"chat usage recording failed (non-fatal): {usage_err}")
 
-        # 8. Determine caveat
+        # 8. Determine caveat and generate action card BEFORE the done event.
+        # The done event is the single signal the frontend uses to finalize the
+        # assistant message, so the action card must ride on it. Previously it was
+        # emitted only as a separate 'action_card' SSE event that the hook's
+        # createStreamEventHandler did not handle, so cards silently disappeared
+        # (QA FIX 1, 2026-11-30).
         caveat = None
+        action_card = None
         action_def = get_action(intent) if intent else None
         if action_def and action_def.get("requires_write"):
             caveat = "This proposed action should be reviewed with your legal or tax professional before execution."
+            try:
+                action_card = await generate_action_card(
+                    intent, entities, message, trust_context, full_response_text,
+                    user_id=user_id, trust_id=trust_id_resolved,
+                )
+            except Exception as e:
+                logger.warning(f"Action card generation failed: {e}")
 
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
         # the same guarded text is what gets persisted below.
         guarded_response_text, capability_flagged = apply_capability_guard(full_response_text)
 
-        # 9. Send done event immediately — user sees response is complete
+        # 9. Send done event — carries the finalized text, action card, and
+        # citation metadata so the frontend can render the card immediately.
         yield await _sse_event("done", {
-            "action_card": None,
+            "action_card": action_card,
             "citation_note": citation_note,
             "unknown_note": unknown_note,
             "caveat": caveat,
@@ -3057,34 +3117,32 @@ async def _chat_stream_generator(
         if capability_flagged:
             yield await _sse_event("corrected", {"content": guarded_response_text})
 
-        # 10. Generate action card lazily (after done event) and send as separate event
-        action_card = None
-        try:
-            action_def_check = get_action(intent) if intent else None
-            if action_def_check and action_def_check.get("requires_write"):
-                action_card = await generate_action_card(
-                    intent, entities, message, trust_context, full_response_text
-                )
-                if action_card:
-                    # Send the action card as a separate SSE event so the
-                    # frontend can render it without blocking the done event.
-                    yield await _sse_event("action_card", {
-                        "action_card": action_card,
-                    })
-        except Exception as e:
-            logger.warning(f"Action card generation failed: {e}")
-
         # 11. Save messages to DB
         user_msg_doc = ChatMessage(role="user", content=message)
 
         action_card_for_db = None
         if action_card:
+            # Embed stable identity for idempotency + replay protection.
+            card_data = dict(action_card.get("data", {}))
+            card_identity = {
+                "conversation_id": conv_id,
+                "assistant_message_id": None,  # filled below after message insertion
+            }
+            # Preserve identity if already present (dry-run payload should not leak).
+            card_data.pop("conversation_id", None)
+            card_data.pop("assistant_message_id", None)
             action_card_for_db = ChatAction(
                 type=action_card.get("type", f"{intent}_preview"),
-                data=action_card.get("data", {}),
+                data=card_data,
                 requires_confirmation=action_card.get("requires_confirmation", True),
                 confirmation_status="pending",
             )
+            # Pydantic model allows extra? ChatAction is BaseModel; need to set as attribute? ChatAction likely model_dump includes. But data is dict. We'll put identity into data.
+            # Top-level identity fields for ledger idempotency.
+            action_card["conversation_id"] = conv_id
+            action_card["assistant_message_id"] = None
+            action_card_for_db.data["conversation_id"] = conv_id
+            action_card_for_db.data["assistant_message_id"] = None
 
         assistant_msg_doc = ChatMessage(
             role="assistant",

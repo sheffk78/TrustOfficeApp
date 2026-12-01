@@ -1010,6 +1010,12 @@ async def startup_event():
         await db.trust_document_analysis.create_index([("trust_id", 1), ("created_at", -1)])
         await db.trust_document_analysis.create_index("vault_document_id")
 
+        # Action execution ledger indexes (idempotency + replay protection)
+        await db.action_executions.create_index("execution_id", unique=True)
+        await db.action_executions.create_index("idempotency_key", unique=True)
+        await db.action_executions.create_index([("conversation_id", 1), ("action_type", 1)])
+        await db.action_executions.create_index([("trust_id", 1), ("user_id", 1), ("created_at", -1)])
+
         # Fiduciary assessment indexes
         await db.fiduciary_assessments.create_index("email")
         await db.fiduciary_assessments.create_index("assessment_id", unique=True)

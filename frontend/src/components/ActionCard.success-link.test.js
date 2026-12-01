@@ -31,14 +31,15 @@ describe('ActionCard execution_result link', () => {
             record_id: 'min_abc123',
             endpoint: 'minutes',
             endpoint_type: 'minutes',
+            record_name: 'Minutes',
           },
         }}
       />
     );
 
-    const link = screen.getByRole('link', { name: /view in minutes/i });
+    const link = screen.getByRole('link', { name: /view minutes/i });
     expect(link.getAttribute('href')).toBe('/minutes/min_abc123');
-    expect(screen.getByText(/record created/i)).toBeInTheDocument();
+    expect(screen.getByText(/minutes created/i)).toBeInTheDocument();
   });
 
   it('shows the plain failure text and no link when execution_result failed', () => {

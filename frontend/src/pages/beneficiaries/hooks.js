@@ -729,20 +729,19 @@ export function usePersonForm(selectedTrust, isReadOnly, showUpgradeModal, summa
       const relationship = personForm.relationship || '';
       const isCharity = relationship === 'Charity';
       const notesText = relationship ? `Relationship to grantor: ${relationship}` : '';
-      const response = await fetchWithAuth('/trust-units/certificates', {
+      // 2026-11-30 CHECK 6: the backend has a dedicated individual beneficiary
+      // POST at /beneficiaries/create. Wire the Add Beneficiary modal through it
+      // so the UI and the action-card approve path share the same surface.
+      const response = await fetchWithAuth('/beneficiaries/create', {
         method: 'POST',
         body: JSON.stringify({
           trust_id: selectedTrust.trust_id,
-          holder_name: personForm.name,
-          holder_identifier: null,
+          name: personForm.name,
           holder_type: isCharity ? 'charity' : 'individual',
           email: null,
           phone: null,
-          units: units,
-          issue_date: (() => {
-            const today = new Date();
-            return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-          })(),
+          allocation_pct: allocationMode === 'units' ? undefined : parseFloat(personForm.sharePercentage),
+          units: allocationMode === 'units' ? parseFloat(personForm.shareUnits) : undefined,
           notes: notesText || null,
         }),
       });
