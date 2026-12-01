@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { showError } from '../utils/errors';
 import { Lock, Eye, EyeOff, ArrowRight, CheckCircle, AlertTriangle, CreditCard, LayoutDashboard, BookOpen, Coins, Network, Scale, HeartPulse, Mail, LogIn, ChevronDown, ChevronUp } from 'lucide-react';
 
-const API = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
+const API = `${process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app'}/api`;
 
 const WINGPOINT_PLAN = {
   name: 'WingPoint Plan',

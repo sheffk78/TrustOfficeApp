@@ -1052,8 +1052,11 @@ async def _seed_trust_governance(
 
 async def _resolve_provision_plan(
     source_package: Optional[str], user_id: str,
+    plan_tier: Optional[str] = None,
 ) -> str:
     """Determine the preliminary plan for the set-password URL, adjusting for trust count."""
+    if plan_tier:
+        return plan_tier
     _prelim_plan = PACKAGE_TO_PLAN.get(source_package or "", "trustee")
     _prelim_limit = PLAN_TRUST_LIMITS.get(_prelim_plan, 1)
     if _prelim_limit != float('inf'):
@@ -1467,7 +1470,7 @@ async def provision_trustoffice(
     set_password_token, expires_at = await _reuse_or_generate_set_password_token(user_id, now)
 
     frontend_url = os.environ.get('FRONTEND_URL', 'https://app.trustoffice.app')
-    _prelim_plan = await _resolve_provision_plan(request.source_package, user_id)
+    _prelim_plan = await _resolve_provision_plan(request.source_package, user_id, request.plan_tier)
     set_password_url = _build_provision_set_password_url(
         frontend_url, set_password_token, request.coupon_code, _prelim_plan,
     )
@@ -1599,7 +1602,7 @@ async def _resend_activation(provision: dict, partner: dict) -> dict:
     coupon_code = provision.get("coupon_code") if provision else None
     coupon_param = f"&coupon={quote(coupon_code, safe='')}" if coupon_code else ""
     _source_pkg = provision.get("request_payload", {}).get("source_package") if provision else None
-    _resend_plan = PACKAGE_TO_PLAN.get(_source_pkg or "", "trustee")
+    _resend_plan = ((provision.get("request_payload", {}) or {}).get("plan_tier")) or PACKAGE_TO_PLAN.get(_source_pkg or "", "trustee")
     action_plan_param = f"&plan={_resend_plan}"
     set_password_url = f"{frontend_url}/wingpoint?action=set_password&token={set_password_token}{coupon_param}{action_plan_param}"
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
