@@ -68,3 +68,15 @@ jobs:
           JWT_SECRET: ci-only-not-a-real-secret
           CORS_ORIGINS: https://app.trustoffice.app
         run: python -m pytest tests/ ${{ steps.select.outputs.args }} -q -p no:cacheprovider
+
+      # TA reliability replay suite (PHASED-PLAN REV3 P0.2/P1.6): mongomock +
+      # stubbed LLM, no live Mongo/server needed. Opt-in flag matches the
+      # skip-guard in tests/replay/conftest.py.
+      - name: Run TA replay suite
+        working-directory: backend
+        env:
+          TA_REPLAY: "1"
+          MONGO_URL: mongodb://localhost:27999
+          DB_NAME: ta_replay_test
+          JWT_SECRET: ta-replay-test-secret
+        run: python -m pytest tests/replay -q -p no:cacheprovider
