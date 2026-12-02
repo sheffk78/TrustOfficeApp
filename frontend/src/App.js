@@ -9,6 +9,7 @@ import { ExtensionWarningBanner } from "@/components/ExtensionWarningBanner";
 import { SupportWidget } from "@/components/SupportWidget";
 import { AssistantFab } from "@/components/AssistantFab";
 import { PageHelpProvider } from "@/context/PageHelpContext";
+import { TrustAssistantMaintenanceProvider } from "@/context/TrustAssistantMaintenanceContext";
 import { captureUtmParams } from "@/utils/utm";
 import LoginPage from "@/pages/LoginPage";
 import SignUpPage from "@/pages/SignUpPage";
@@ -612,6 +613,10 @@ function App() {
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
+          {/* TA maintenance gate (2026-12-02): single shared fetch of
+              GET /api/config/public -- wraps PageHelpContext so help
+              registration can strip chat entry points too. */}
+          <TrustAssistantMaintenanceProvider>
           <PageHelpProvider>
             <UpgradeModalProvider>
               <ErrorBoundary>
@@ -626,6 +631,7 @@ function App() {
               </ErrorBoundary>
             </UpgradeModalProvider>
           </PageHelpProvider>
+          </TrustAssistantMaintenanceProvider>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>

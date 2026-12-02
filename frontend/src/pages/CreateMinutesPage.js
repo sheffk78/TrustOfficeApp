@@ -10,6 +10,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
@@ -185,6 +186,9 @@ const RESOLUTION_SUBTITLES = {
 
 export default function CreateMinutesPage() {
   const navigate = useNavigate();
+  // TA maintenance gate (2026-12-02): 'Ask Trust Assistant' buttons render
+  // disabled with the maintenance message while TA is down.
+  const { maintenance: taMaintenance, message: taMessage } = useTrustAssistantMaintenance();
   const [searchParams] = useSearchParams();
   const { selectedTrust, isReadOnly } = useAuth();
 
@@ -363,8 +367,11 @@ export default function CreateMinutesPage() {
                 <span className="font-semibold">Action from Money</span>{' '}
                 — This action is being drafted from Money. Ask Trust Assistant to complete it.
                 <button
-                  onClick={() => navigate('/trust-assistant?prompt=I+need+to+document+a+recent+meeting')}
-                  className="ml-1 text-gold hover:text-navy/60 font-semibold underline underline-offset-2"
+                  onClick={() => { if (!taMaintenance) navigate('/trust-assistant?prompt=I+need+to+document+a+recent+meeting'); }}
+                  disabled={taMaintenance}
+                  title={taMaintenance ? taMessage : undefined}
+                  className="ml-1 text-gold hover:text-navy/60 font-semibold underline underline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-disabled={taMaintenance}
                 >
                   Go to Trust Assistant →
                 </button>
@@ -428,8 +435,11 @@ export default function CreateMinutesPage() {
                 AI-Assisted
               </h2>
               <button
-                onClick={() => navigate('/trust-assistant?prompt=I+need+to+document+a+recent+meeting')}
-                className="card-trust group relative flex flex-col items-start gap-2 p-5 text-left transition-all hover:border-gold/50 hover:shadow-md w-full md:w-2/3 lg:w-1/2"
+                onClick={() => { if (!taMaintenance) navigate('/trust-assistant?prompt=I+need+to+document+a+recent+meeting'); }}
+                disabled={taMaintenance}
+                title={taMaintenance ? taMessage : undefined}
+                className="card-trust group relative flex flex-col items-start gap-2 p-5 text-left transition-all hover:border-gold/50 hover:shadow-md w-full md:w-2/3 lg:w-1/2 disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-disabled={taMaintenance}
               >
                 <div className="flex items-center gap-3 w-full">
                   <div className="flex-shrink-0 flex h-10 w-10 items-center justify-center rounded bg-gold/10 text-gold">

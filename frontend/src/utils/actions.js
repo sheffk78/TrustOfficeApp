@@ -19,6 +19,7 @@
  */
 
 import { getAuthHeaders, attemptSessionRefresh, handleRefreshFailure } from './api';
+import { isTaMaintenanceActive, TA_FALLBACK_MESSAGE } from './taMaintenance';
 
 const API_BASE = process.env.REACT_APP_BACKEND_URL
   ? `${process.env.REACT_APP_BACKEND_URL}/api`
@@ -52,6 +53,19 @@ const doActionPost = (name, params, { trustId, conversationId } = {}) =>
  * @returns {Promise<{ok: boolean, action: string, duration_ms: number, result?: object, error?: {code: string, detail: string}}>}
  */
 export async function callAction(name, params = {}, { trustId, conversationId } = {}) {
+  // TA maintenance gate (2026-12-02): chat-originated calls (anything
+  // carrying a conversationId -- the Trust Assistant approval pipeline)
+  // are blocked while Trust Assistant is under maintenance. Plain UI
+  // buttons (no conversationId) share this layer but are not Trust
+  // Assistant surfaces, so they keep working.
+  if (conversationId && isTaMaintenanceActive()) {
+    return {
+      ok: false,
+      action: name,
+      duration_ms: 0,
+      error: { code: 'maintenance', detail: TA_FALLBACK_MESSAGE },
+    };
+  }
   try {
     let response = await doActionPost(name, params, { trustId, conversationId });
 
