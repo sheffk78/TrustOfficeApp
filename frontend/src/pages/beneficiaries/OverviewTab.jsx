@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import { Button } from '@/components/ui/button';
 import {
   PieChart, Award, FileCheck, Users, Plus,
@@ -106,15 +106,15 @@ function HolderRow({ ben, index, expandedHolder, setExpandedHolder, openEditModa
             <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
               {ben.certificate_count} Certificate{ben.certificate_count !== 1 ? 's' : ''}
             </p>
-            <Link
-              to={`/trust-assistant?prompt=${encodeURIComponent(`Draft meeting minutes to add ${ben.holder_name} as a beneficiary.`)}`}
+            <AskTrustAssistantLink
+              prompt={`Draft meeting minutes to add ${ben.holder_name} as a beneficiary.`}
               className="inline-flex items-center gap-1 px-2 py-1 text-xs text-gold hover:bg-gold/10 transition-colors"
               title="Ask Trust Assistant to draft minutes"
               data-testid={`ta-add-beneficiary-${index}`}
             >
               <Bot className="w-3.5 h-3.5" />
               Draft Minutes
-            </Link>
+            </AskTrustAssistantLink>
           </div>
           <div className="space-y-2">
             {ben.certificates.map((cert) => {

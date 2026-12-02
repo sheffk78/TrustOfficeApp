@@ -9,6 +9,8 @@ import ActionEditModal from '@/components/ActionEditModal';
 import { useChatStream } from '@/hooks/useChatStream';
 import { useChatHistory } from '@/hooks/useChatHistory';
 import PageHeader from '@/components/PageHeader';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
+import { fetchTaMaintenance } from '@/utils/taMaintenance';
 import { toast } from 'sonner';
 
 const COLLAPSED_KEY = 'trust_assistant_snapshot_collapsed';
@@ -17,6 +19,9 @@ const TrustAssistantPage = () => {
   const { activeTrust, activeTrustId } = useAuth();
   const [searchParams] = useSearchParams();
   const sentPrompts = useRef(new Set());
+  // TA maintenance gate (2026-12-02): no new chat sessions can start while
+  // Trust Assistant is under maintenance. See utils/taMaintenance.js.
+  const { maintenance } = useTrustAssistantMaintenance();
 
   // Snapshot column collapse state — collapsed by default on revisit
   const [snapshotCollapsed, setSnapshotCollapsed] = useState(() => {
@@ -81,15 +86,27 @@ const TrustAssistantPage = () => {
     const prompt = searchParams.get('prompt');
     if (prompt && !sentPrompts.current.has(prompt) && !loading) {
       sentPrompts.current.add(prompt);
-      sendMessage(prompt, conversationId, messages, () => {
-        fetchConversations();
-      }, activeTrustId || activeTrust?.trust_id);
+      // Maintenance gate (2026-12-02): deep-link prompts must never race the
+      // config fetch. Wait for it to settle, then refuse to start a chat
+      // while Trust Assistant is under maintenance.
+      fetchTaMaintenance().then((cfg) => {
+        if (cfg.maintenance) return;
+        sendMessage(prompt, conversationId, messages, () => {
+          fetchConversations();
+        }, activeTrustId || activeTrust?.trust_id);
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, loading, sendMessage, conversationId, fetchConversations, activeTrust]);
 
   // Handle sending a message through the chat
   const handleSendMessage = useCallback(async (text) => {
+    // Maintenance gate (2026-12-02): wait for the config fetch to settle
+    // (single-flight, cached), then refuse to start or continue a chat
+    // while Trust Assistant is under maintenance. Nothing is dropped
+    // silently in the normal case -- the wait is a settled promise.
+    const cfg = await fetchTaMaintenance();
+    if (cfg.maintenance) return;
     await sendMessage(text, conversationId, messages, () => {
       // Refresh conversation list after streaming completes
       fetchConversations();
@@ -260,11 +277,13 @@ const TrustAssistantPage = () => {
 
   // Start a new chat — resets conversation state
   const handleNewChat = useCallback(() => {
+    // Maintenance gate (2026-12-02): no new chat sessions while TA is down.
+    if (maintenance) return;
     resetConversation();
     // Refocus the textarea
     const textarea = document.querySelector('.input-trust');
     if (textarea) textarea.focus();
-  }, [resetConversation]);
+  }, [resetConversation, maintenance]);
 
   // Handle file uploaded to vault from chat
   const handleFileUploaded = useCallback((result) => {
