@@ -41,8 +41,8 @@ export function LeadDetailDialog({
               const li = getLinkedInSearchUrl(selectedLead);
               return li ? (
                 <span className="ml-2">
-                  · <a href={li} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline hover:text-navy dark:hover:text-white" title={selectedLead.linkedin_url ? 'Open LinkedIn profile' : `Find ${selectedLead.name || selectedLead.email} on LinkedIn`}>
-                    <LinkedInIcon className="w-3.5 h-3.5 inline" /> {selectedLead.linkedin_url ? 'LinkedIn' : 'Find on LinkedIn'}
+                  · <a href={li} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline hover:text-navy dark:hover:text-white" title={selectedLead?.linkedin_url ? 'Open LinkedIn profile' : `Find ${selectedLead?.name || selectedLead?.email || 'lead'} on LinkedIn`}>
+                    <LinkedInIcon className="w-3.5 h-3.5 inline" /> {selectedLead?.linkedin_url ? 'LinkedIn' : 'Find on LinkedIn'}
                   </a>
                 </span>
               ) : null;
