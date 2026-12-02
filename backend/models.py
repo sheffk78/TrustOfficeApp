@@ -1998,6 +1998,8 @@ class ChatAction(BaseModel):
     requires_confirmation: bool = Field(default=True, description="Whether user confirmation is required before execution")
     confirmation_status: Optional[str] = Field(None, description="Status: pending, approved, rejected")
     warning_summary: Optional[str] = Field(None, description="Brief warning about this action, if any")
+    conversation_id: Optional[str] = Field(None, description="Stable conversation id for ledger idempotency")
+    assistant_message_id: Optional[str] = Field(None, description="Stable assistant message id for ledger idempotency")
 
 
 class ChatMessage(BaseModel):

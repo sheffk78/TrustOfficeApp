@@ -140,6 +140,25 @@ def apply_capability_guard(
     if execution_result and execution_result.get("success"):
         return text, False
     if capability_claim_detected(text):
+        # For claim classes backed by a ledger, try the async receipt check
+        # synchronously when possible.  This keeps the existing call sites
+        # sync-safe; callers running in an async context should call
+        # verify_claim_against_ledger themselves before invoking the guard.
+        if conversation_id and action_type and action_data is not None:
+            try:
+                import asyncio
+                row = asyncio.run(
+                    verify_claim_against_ledger(conversation_id, action_type, action_data)
+                )
+                if row:
+                    return text, False
+            except RuntimeError:
+                # Already inside an event loop: can't run nested. Fall back to
+                # honest form; async callers should pre-verify.
+                pass
+            except Exception:
+                # Any ledger lookup failure must not let a phantom claim through.
+                pass
         return _select_honest_form(text), True
     return text, False
 
