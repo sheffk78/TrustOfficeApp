@@ -244,7 +244,46 @@ def _get_active_trust_sync(user_id: str, trust_id: Optional[str] = None):
     return asyncio.run(_get_active_trust(user_id, trust_id, raise_on_explicit_missing=True))
 
 
+# De-wedge state tracker (append-only; per-process is sufficient because the
+# failure mode is repeated identical guard outcomes in a single conversation).
+_loop_tracker: dict | None = None
+_MAX_IDENTICAL_ATTEMPTS = 3
+
+
+def _update_loop_state(conversation_id: str, action_card: dict, honest_form: str) -> dict:
+    """
+    Append-only de-wedge detection.
+    Tracks the last guard outcome per (conversation, action_type) and returns
+    {'break': True, 'identical_count': N} when the same blocked claim/honest
+    form repeats MAX_IDENTICAL_ATTEMPTS times.  Normal single-pass turns are
+    unaffected.
+    """
+    from collections import defaultdict
+    global _loop_tracker
+    if _loop_tracker is None:
+        _loop_tracker = defaultdict(lambda: {"text": "", "count": 0})
+
+    key = (conversation_id, action_card.get("type", "unknown"))
+    prev = _loop_tracker[key]
+    if honest_form == prev["text"]:
+        prev["count"] = int(prev["count"]) + 1
+    else:
+        prev["text"] = honest_form
+        prev["count"] = 1
+
+    if int(prev["count"]) >= _MAX_IDENTICAL_ATTEMPTS:
+        return {"break": True, "identical_count": int(prev["count"]), "key": key}
+    return {"break": False, "identical_count": int(prev["count"]), "key": key}
+
+
 # ==================== ENDPOINTS ====================
+
+
+@router.get("/config/public")
+async def public_config():
+    """Public, unauthenticated config endpoint for the Trust Assistant."""
+    from ta_reliability_config import TAConfig
+    return TAConfig.public_snapshot()
 
 
 @router.post("/chat")
@@ -465,6 +504,8 @@ async def chat(
             data=action_data.get("data", {}),
             requires_confirmation=action_data.get("requires_confirmation", requires_confirmation(intent)),
             confirmation_status="pending",
+            conversation_id=conv_id,
+            assistant_message_id=None,
         )
 
     # 8. Save user message
@@ -477,8 +518,17 @@ async def chat(
     # Day-0 audit: no-fabricated-capability guard. Plain-text replies that
     # claim a vault/document/alert action with no execution_result in the
     # turn are rewritten to the honest form (see capability_guard.py).
+    # For non-streaming path we also consult the ledger if a claim is detected
+    # and this turn carries an action card, so legitimate post-approval claims
+    # survive the guard.
+    execution_result_for_guard = action_card.model_dump().get("execution_result") if action_card else None
+    card_for_guard = action_card.model_dump() if action_card else None
     assistant_text, _capability_flagged = apply_capability_guard(
-        ai_response.get("message", "I'm not sure how to respond. Could you rephrase that?")
+        ai_response.get("message", "I'm not sure how to respond. Could you rephrase that?"),
+        execution_result=execution_result_for_guard,
+        conversation_id=conv_id,
+        action_type=card_for_guard.get("type") if card_for_guard else None,
+        action_data=card_for_guard.get("data") if card_for_guard else None,
     )
     assistant_msg_doc = ChatMessage(
         role="assistant",
@@ -2486,6 +2536,16 @@ async def _execute_approved_action(
         payload=action_data,
     )
 
+    # Maintenance fail-closed gate: if the reliability program has TA under
+    # maintenance, refuse all action executions with the public message.
+    from ta_reliability_config import TAConfig
+    if TAConfig.MAINTENANCE_MODE:
+        return {
+            "success": False,
+            "error": TAConfig.MAINTENANCE_MESSAGE,
+            "maintenance": True,
+        }
+
     # Write-access gate: check subscription state before executing any action
     sub_state = await get_subscription_state(user_id)
     if sub_state.is_read_only:
@@ -2773,6 +2833,12 @@ async def confirm_action(
     For reject/edit, only the action card status is updated.
     """
     user_id = user["user_id"]
+
+    # Maintenance fail-closed gate: action execution endpoints refuse when TA
+    # is in maintenance mode. Chat read/list endpoints stay live.
+    from ta_reliability_config import TAConfig
+    if TAConfig.MAINTENANCE_MODE:
+        raise HTTPException(status_code=503, detail=TAConfig.MAINTENANCE_MESSAGE)
 
     conv = await db.chat_conversations.find_one(
         {"conversation_id": conversation_id, "user_id": user_id}
@@ -3231,7 +3297,78 @@ async def _chat_stream_generator(
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
         # the same guarded text is what gets persisted below.
-        guarded_response_text, capability_flagged = apply_capability_guard(full_response_text)
+        guarded_response_text, capability_flagged = apply_capability_guard(
+            full_response_text,
+            execution_result=action_card and action_card.get("execution_result"),
+            conversation_id=conv_id,
+            action_type=action_card.get("type") if action_card else None,
+            action_data=action_card.get("data") if action_card else None,
+        )
+
+        # If the guard rewrote a claim that has no ledger receipt, record the
+        # block in the execution ledger so the claim cannot be later presented
+        # as a success.
+        if capability_flagged and action_card:
+            _blocked_payload = {
+                "blocked_claim": full_response_text[:200],
+                "honest_form": guarded_response_text[:200],
+                "guard_fired": True,
+            }
+            _ledger_key = await record_execution_pending(
+                conversation_id=conv_id,
+                assistant_message_id=action_card.get("assistant_message_id"),
+                action_type=action_card.get("type", "unknown") or "unknown",
+                payload=_blocked_payload,
+            )
+            await record_execution_outcome(
+                _ledger_key,
+                success=False,
+                verification_result={
+                    "success": False,
+                    "error": "capability_guard_blocked",
+                    "blocked_claim": _blocked_payload["blocked_claim"],
+                    "maintenance": False,
+                },
+            )
+            # Telemetry for the guard fire is added below alongside telemetry fields.
+
+        # Apply the de-wedge guard. On repeated identical failed tool calls /
+        # repeated correction loops, break with a typed refusal and stop trying to
+        # execute the same broken action again for this turn. Append-only: we log
+        # the suppression but never replace the original guarded text.
+        if action_card and capability_flagged:
+            _loop_state = _update_loop_state(conv_id, action_card, guarded_response_text)
+            if _loop_state.get("break"):
+                guarded_response_text = (
+                    f"{guarded_response_text}\n\n"
+                    f"[System note: I stopped after {_loop_state['identical_count']} identical attempts. "
+                    f"Nothing further was attempted.]"
+                )
+                # Record the blocked loop so claims cannot be presented as success.
+                _loop_payload = {
+                    "blocked_claim": full_response_text[:200],
+                    "honest_form": guarded_response_text[:200],
+                    "guard_fired": True,
+                    "loop_broken": True,
+                    "identical_count": _loop_state["identical_count"],
+                }
+                _loop_key = await record_execution_pending(
+                    conversation_id=conv_id,
+                    assistant_message_id=action_card.get("assistant_message_id"),
+                    action_type=action_card.get("type", "unknown") or "unknown",
+                    payload=_loop_payload,
+                )
+                await record_execution_outcome(
+                    _loop_key,
+                    success=False,
+                    verification_result={
+                        "success": False,
+                        "error": "de_wedge_loop_broken",
+                        "blocked_claim": _loop_payload["blocked_claim"],
+                        "identical_count": _loop_state["identical_count"],
+                        "maintenance": False,
+                    },
+                )
 
         # 9. Send done event — carries the finalized text, action card, and
         # citation metadata so the frontend can render the card immediately.
@@ -3259,12 +3396,16 @@ async def _chat_stream_generator(
                 requires_confirmation=action_card.get("requires_confirmation", True),
                 confirmation_status="pending",
                 doctrine_hint=action_card.get("doctrine_hint"),
+                conversation_id=conv_id,
+                assistant_message_id=None,
             )
-            # Top-level identity fields for ledger idempotency.
+            # Top-level identity fields for ledger idempotency (already mirrored
+            # on the outgoing card above; this keeps card envelope and DB row in
+            # sync).  assistant_message_id is assigned after message persistence.
             action_card["conversation_id"] = conv_id
             action_card["assistant_message_id"] = None
-            action_card_for_db.data["conversation_id"] = conv_id
-            action_card_for_db.data["assistant_message_id"] = None
+            # We intentionally leave these OUT of card_data payload so the
+            # payload hash stays focused on the action semantics.
 
         assistant_msg_doc = ChatMessage(
             role="assistant",
@@ -3291,6 +3432,24 @@ async def _chat_stream_generator(
                 "$inc": {"message_count": 2},
             }
         )
+
+        # Back-fill assistant_message_id onto the persisted action card.
+        # The assistant message is the last element in the messages array.
+        if action_card_for_db:
+            assistant_message_index = await _get_assistant_message_index(conv_id, user_id)
+            if assistant_message_index is not None:
+                assistant_message_id = f"{conv_id}:{assistant_message_index}"
+                await db.chat_conversations.update_one(
+                    {"conversation_id": conv_id, "user_id": user_id},
+                    {"$set": {
+                        f"messages.{assistant_message_index}.action_card.assistant_message_id": assistant_message_id,
+                    }}
+                )
+                # Also mirror it on the in-memory card used by the caller.
+                if action_card is not None:
+                    action_card["assistant_message_id"] = assistant_message_id
+                if action_card_for_db is not None:
+                    setattr(action_card_for_db, "assistant_message_id", assistant_message_id)
 
         # Honesty correction: the member must not be left looking at a claim
         # the assistant cannot back. Replace the streamed text in place.
@@ -3322,6 +3481,9 @@ async def _chat_stream_generator(
                 "response_time_s": round(response_time, 2),
                 "has_action_card": action_card is not None,
                 "action_card_type": action_card.get("type") if action_card else None,
+                "capability_guard_flagged": bool(capability_flagged),
+                "capability_guard_honest_form": guarded_response_text if capability_flagged else None,
+                "maintenance_mode": False,
                 "is_first_message": is_first_message,
                 "health_score": health_total,
                 "message_length": len(message),
@@ -3334,6 +3496,25 @@ async def _chat_stream_generator(
     except Exception as e:
         logger.error(f"Chat stream error: {type(e).__name__}: {e}", exc_info=True)
         yield await _sse_event("error", {"message": "An error occurred while generating the response. Please try again."})
+
+
+async def _get_assistant_message_index(conversation_id: str, user_id: str) -> Optional[int]:
+    """Return the index of the most recent assistant message, or None."""
+    conv = await db.chat_conversations.find_one(
+        {"conversation_id": conversation_id, "user_id": user_id},
+        {"_id": 0, "messages": {"$slice": -1}},
+    )
+    if not conv or not conv.get("messages"):
+        return None
+    # The last message is the most recent; if it is an assistant message, that
+    # is the one we just inserted.
+    if conv["messages"][-1].get("role") == "assistant":
+        # Count total messages minus 1 to get its index in the full array.
+        total = await db.chat_conversations.count_documents(
+            {"conversation_id": conversation_id, "user_id": user_id},
+        )
+        return max(0, total - 1)
+    return None
 
 
 @router.get("/chat/conversations/{conversation_id}/latest")
