@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { safeFormatDate } from '@/utils/safeDate';
@@ -7,6 +6,7 @@ import {
 } from 'lucide-react';
 import AnalysisStatusBadge from '@/components/AnalysisStatusBadge';
 import BankStatementBadge from '@/components/BankStatementBadge';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import VaultPreviewModal from '@/components/vault/VaultPreviewModal';
 
 /**
@@ -114,16 +114,16 @@ export default function VaultDocumentCard({
           {safeFormatDate(doc.date, 'MMM d, yyyy', '')}
         </span>
       </div>
-      {/* AI CTA — Summarize this document */}
+      {/* AI CTA — Summarize this document (TA maintenance-gated 2026-12-02) */}
       <div className="mt-2">
-        <Link
-          to={`/trust-assistant?prompt=${encodeURIComponent(`Summarize the document "${doc.title}" in the trust vault and explain its key provisions and relevance to the trust.`)}`}
+        <AskTrustAssistantLink
+          prompt={`Summarize the document "${doc.title}" in the trust vault and explain its key provisions and relevance to the trust.`}
           className="inline-flex items-center gap-1 px-2 py-1 text-xs text-gold hover:bg-gold/10 transition-colors"
           data-testid={`ta-summarize-${doc.doc_id}`}
         >
           <Bot className="w-3.5 h-3.5" />
           Summarize this document
-        </Link>
+        </AskTrustAssistantLink>
       </div>
       {doc.needs_renewal && doc.expiration_date && (
         <div className="mt-2 text-[10px] text-warning bg-warning/5 border border-warning/10 rounded px-2 py-1">

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useUpgradeModal } from '@/context/UpgradeModalContext';
@@ -433,9 +434,9 @@ export default function MinutesPage() {
                   </div>
                   <p className="mt-4 text-sm text-muted-foreground">
                     Or ask{' '}
-                    <Link to="/trust-assistant?prompt=I+need+to+document+a+meeting" className="text-gold hover:underline font-medium">
+                    <AskTrustAssistantLink to="/trust-assistant?prompt=I+need+to+document+a+meeting" className="text-gold hover:underline font-medium">
                       Trust Assistant to draft them for you
-                    </Link>.
+                    </AskTrustAssistantLink>.
                   </p>
                 </>
               )}

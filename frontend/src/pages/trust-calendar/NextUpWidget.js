@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import { AlertTriangle, Bot, Clock, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate, eventTitle } from './calendarHelpers';
@@ -86,17 +87,15 @@ export default function NextUpWidget({ nextUp, onCompleteTask, onMarkFiledConfir
                 View →
               </Link>
             )}
-            <Link
-              to={`/trust-assistant?prompt=${encodeURIComponent(
-                `Explain what I need to do for the ${title} on ${formatDate(nextUp.date)} and help me prepare.`
-              )}`}
+            <AskTrustAssistantLink
+              prompt={`Explain what I need to do for the ${title} on ${formatDate(nextUp.date)} and help me prepare.`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-gold hover:bg-gold/10 transition-colors border border-gold/20"
               title="Ask Trust Assistant for help"
               data-testid="ta-next-up-help"
             >
               <Bot className="w-3.5 h-3.5" />
               Ask AI
-            </Link>
+            </AskTrustAssistantLink>
             {onDismiss && (
               <button
                 onClick={onDismiss}

@@ -1,6 +1,7 @@
 import { useState, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import {
   LayoutDashboard,
@@ -181,6 +182,30 @@ const StandaloneNavItem = ({ group, pathname, onClick }) => {
   const GroupIcon = group.icon;
   const path = resolveSingleGroupPath(group.key);
   const isActive = isPathActive(path, pathname);
+  // TA maintenance gate (2026-12-02): the Trust Assistant nav entry renders
+  // grayed-out/disabled with the maintenance message while TA is down.
+  const { maintenance, message } = useTrustAssistantMaintenance();
+  const taMaintenance = maintenance && group.key === 'trust-assistant';
+
+  if (taMaintenance) {
+    return (
+      <div>
+        <span
+          className={`sidebar-item ${group.standout ? 'sidebar-item-standout' : ''} opacity-50 cursor-not-allowed select-none`}
+          data-testid={`nav-${group.key}`}
+          data-ta-maintenance="true"
+          title={message}
+          aria-disabled="true"
+        >
+          <GroupIcon className="w-5 h-5 text-muted-foreground" />
+          <span className="flex items-center gap-2">
+            {group.label}
+            <NavBadge badge="Maintenance" />
+          </span>
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div>

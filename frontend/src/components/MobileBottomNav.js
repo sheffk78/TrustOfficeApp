@@ -43,6 +43,7 @@ import {
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 import { Sun, Moon } from 'lucide-react';
 
 // ═══ 5 primary nav items (max for a bottom bar) ═══
@@ -144,6 +145,9 @@ export const MobileBottomNav = () => {
   const location = useLocation();
   const { selectedTrust, user } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  // TA maintenance gate (2026-12-02): the Assistant tab renders grayed-out
+  // and disabled with the maintenance message while TA is down.
+  const { maintenance: taMaintenance, message: taMessage } = useTrustAssistantMaintenance();
   const isAdmin = user?.is_admin || user?.email?.toLowerCase() === 'contact@trustoffice.app';
   const isLeadsUser = user?.is_leads_user || user?.is_admin;
   const moreNavGroups = (isAdmin || isLeadsUser)
@@ -286,6 +290,23 @@ export const MobileBottomNav = () => {
           }
 
           // ─── Standard link items ───
+          // TA maintenance: Assistant tab grayed-out/disabled, no navigation.
+          if (taMaintenance && item.path === '/trust-assistant') {
+            return (
+              <span
+                key={item.path}
+                className="mobile-bottom-nav-item opacity-50 cursor-not-allowed select-none"
+                data-testid={`mobile-nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
+                data-ta-maintenance="true"
+                title={taMessage}
+                aria-disabled="true"
+              >
+                <Icon />
+                <span>{item.label}</span>
+              </span>
+            );
+          }
+
           return (
             <Link
               key={item.path}
