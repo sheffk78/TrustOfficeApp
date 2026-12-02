@@ -17,11 +17,18 @@ from dependencies import (
     get_subscription_state, 
     get_user_features,
     get_trust_limit,
+    hash_password,
+    create_jwt_token,
+    generate_refresh_token,
+    hash_refresh_token,
+    create_refresh_token_record,
+    ACCESS_TOKEN_EXPIRATION_MINUTES,
+    REFRESH_TOKEN_EXPIRATION_DAYS,
     TRIAL_DAYS
 )
-from routers.auth import rate_limit
+from routers.auth import rate_limit, validate_password_strength
 from services.wingpoint_identity import is_wingpoint_user, wp_ref_belongs_to_referrer
-from models import SubscriptionResponse, CheckoutRequest, GuestCheckoutRequest, PortalRequest, ChangePlanRequest
+from models import SubscriptionResponse, CheckoutRequest, GuestCheckoutRequest, PortalRequest, ChangePlanRequest, GuestSetPasswordRequest
 
 # Import email service
 from email_service import email_service
@@ -596,6 +603,93 @@ async def _validate_guest_checkout(checkout) -> tuple[str, str]:
         raise HTTPException(status_code=400, detail="Name is required. Please enter your full name and try again.")
 
     return email, name
+
+
+@router.post("/subscription/guest/set-password")
+async def guest_set_password(
+    body: "GuestSetPasswordRequest",
+    _rl: None = Depends(rate_limit(6, 60)),
+):
+    """Post-checkout inline password setup (no forgot-password hoop).
+
+    Jeff directive 2026-12-02: a buyer must be able to enter their
+    information, get set up, and set a password WITHOUT a forgot-password
+    loop. The Stripe checkout session id (present on the success URL)
+    proves a PAID guest checkout; we verify with Stripe, match the guest
+    email, then set the password and mint a real session (auto-login).
+    """
+    email = (body.email or "").lower().strip()
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="A valid email address is required.")
+    session_id = (body.session_id or "").strip()
+    if not session_id.startswith("cs_"):
+        raise HTTPException(status_code=400, detail="Invalid checkout session.")
+    is_valid, error_msg = validate_password_strength(body.new_password)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=error_msg)
+
+    # Verify the checkout session with Stripe — the proof of purchase.
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+    except stripe.StripeError:
+        raise HTTPException(status_code=400, detail="We couldn't verify your checkout session. Please use the link from your receipt email or contact support.")
+    status = getattr(session, "payment_status", None) or getattr(session, "status", "")
+    if status != "paid" and getattr(session, "status", "") != "complete":
+        raise HTTPException(status_code=400, detail="This checkout hasn't completed yet. Please try again in a moment.")
+
+    raw_metadata = getattr(session, "metadata", None)
+    metadata = _stripe_to_dict(raw_metadata)
+    guest_email = (metadata.get("guest_email") or "").lower().strip()
+    if guest_email != email:
+        raise HTTPException(status_code=403, detail="This checkout session doesn't belong to that email address.")
+
+    user_doc = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1, "password_hash": 1})
+    if not user_doc:
+        # Webhook lag: the paid session exists but the account isn't provisioned yet.
+        try:
+            user_id = await _provision_guest_account(session, metadata, metadata.get("plan_type", "monthly"), metadata.get("billing_period"))
+        except Exception:
+            user_id = None
+        if not user_id:
+            raise HTTPException(status_code=409, detail="Your account is still being set up — give it about a minute, then try again.")
+        user_doc = {"user_id": user_id, "password_hash": None}
+    if user_doc.get("password_hash"):
+        raise HTTPException(status_code=409, detail="A password is already set for this account. Please log in.")
+
+    new_hash = hash_password(body.new_password)
+    user_id = user_doc["user_id"]
+    now = datetime.now(timezone.utc).isoformat()
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"password_hash": new_hash, "password_set_at": now, "updated_at": now}},
+    )
+    # Lifecycle: mark every provisioned application password_set for webhooks/UI
+    try:
+        await db.external_provisions.update_many(
+            {"user_id": user_id, "trustoffice_status": {"$ne": "first_login"}},
+            {"$set": {"trustoffice_status": "password_set", "trustoffice_password_set_at": now}},
+        )
+    except Exception:
+        pass
+    # Auto-login: real session, same mechanics as /auth/login
+    token = create_jwt_token(user_id, email)
+    refresh_raw = await create_refresh_token_record(user_id)
+    resp = JSONResponse(status_code=200, content={
+        "ok": True,
+        "user_id": user_id,
+        "token": token,
+        "message": "Password set. You're signed in.",
+    })
+    resp.set_cookie(
+        key="session_token", value=token, httponly=True, secure=True,
+        samesite="lax", max_age=ACCESS_TOKEN_EXPIRATION_MINUTES * 60, path="/",
+    )
+    resp.set_cookie(
+        key="refresh_token", value=refresh_raw, httponly=True, secure=True,
+        samesite="lax", max_age=REFRESH_TOKEN_EXPIRATION_DAYS * 24 * 3600,
+        path="/api/auth",
+    )
+    return resp
 
 
 @router.post("/subscription/guest-checkout")

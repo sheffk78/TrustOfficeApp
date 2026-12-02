@@ -1646,6 +1646,16 @@ class PortalRequest(BaseModel):
     return_url: str
 
 
+class GuestSetPasswordRequest(BaseModel):
+    """Post-checkout inline password setup: the caller proves ownership of a
+    PAID guest checkout by passing the Stripe checkout session id (cs_...).
+    Backend verifies the session with Stripe (payment_status == paid) and
+    matches guest_email before allowing the password set + auto-login."""
+    session_id: str
+    email: str
+    new_password: str
+
+
 # ==================== GUIDED MINUTES MODELS ====================
 
 class GuidedMinutesContext(BaseModel):
