@@ -1195,8 +1195,48 @@ async def _provision_guest_account(session, metadata: dict, plan_type: str, bill
         if not name:
             name = email.split("@")[0]
 
-    existing = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1})
+    existing = await db.users.find_one({"email": email}, {"_id": 0, "user_id": 1, "password_hash": 1})
     if existing:
+        # 2026-12-02 (JOB-20261202-TO-PURCHASE-FORENSICS B1): an existing
+        # PASSWORDLESS user (WingPoint-provisioned or prior guest checkout)
+        # who just PAID must get a set-password email — otherwise they own an
+        # active subscription and no way in (Gavic incident: $1,788 paid,
+        # zero viable paths into the account). New users get this below in
+        # the provisioning branch; the early return used to skip it.
+        if not existing.get("password_hash"):
+            import secrets as _secrets
+            reset_token = _secrets.token_urlsafe(32)
+            _now = datetime.now(timezone.utc)
+            # Persist FIRST — a support-handover link must exist even if the
+            # email channel is down.
+            await db.password_resets.update_one(
+                {"user_id": existing["user_id"]},
+                {"$set": {
+                    "token": reset_token,
+                    "expires_at": (_now + timedelta(hours=72)).isoformat(),
+                    "created_at": _now.isoformat(),
+                }, "$setOnInsert": {"purpose": "set_password"}},
+                upsert=True
+            )
+            frontend_url = os.environ.get("FRONTEND_URL", "")
+            if frontend_url and email_service.is_configured:
+                try:
+                    await email_service.send_password_reset_email(
+                        to_email=email,
+                        user_name=email.split("@")[0],
+                        reset_url=f"{frontend_url}/reset-password?token={reset_token}",
+                    )
+                    logger.info(f"Set-password email sent to existing passwordless buyer {email}")
+                except Exception as e:
+                    logger.error(f"Failed to send set-password email to existing user {email}: {e}")
+            else:
+                logger.error(
+                    f"existing passwordless buyer {email} paid but email channel "
+                    f"unavailable — set-password token persisted in password_resets "
+                    f"(72h). Manual handover required."
+                )
+        else:
+            logger.info(f"Existing user {email} has a password — no set-password email needed")
         logger.info(f"Guest checkout for existing user {email} — skipping provisioning (webhook redelivery or prior account)")
         return existing["user_id"]
 

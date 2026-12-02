@@ -569,7 +569,12 @@ async def logout_all(request: Request, response: Response, user: dict = Depends(
 @router.post("/auth/forgot-password")
 async def forgot_password(request: PasswordResetRequest, background_tasks: BackgroundTasks, req: Request, _rl: None = Depends(rate_limit(3, 60))):
     """Request a password reset email"""
-    user = await db.users.find_one({"email": request.email}, {"_id": 0})
+    # 2026-12-02 (JOB-20261202-TO-PURCHASE-FORENSICS B3): normalize like
+    # login/checkout do — a mobile-typed "PaulGavic@Gmail.Com" used to miss
+    # silently and return the generic message (read as "doesn't recognize
+    # me"), sending nothing and writing no row.
+    lookup_email = (request.email or "").strip().lower()
+    user = await db.users.find_one({"email": lookup_email}, {"_id": 0})
     
     # Always return success to prevent email enumeration
     if not user:

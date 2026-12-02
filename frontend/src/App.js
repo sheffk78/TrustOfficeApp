@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { stashConnectResumeParams } from '@/utils/wingpointConnect';
 import { Toaster } from "@/components/ui/sonner";
 import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { OrgViewBanner } from "@/components/OrgViewBanner";
@@ -110,6 +111,31 @@ const useGA4PageTracking = () => {
       });
     }
   }, [location]);
+};
+
+// 2026-12-02 (JOB-20261202-TO-PURCHASE-FORENSICS B5): a WingPoint handoff
+// (wp=1) hitting /dashboard or /settings/billing unauthenticated means the
+// member is mid-activation — parking them on the cold sign-in page dead-ends
+// the flow (Gavic incident). Redirect to the smart subscribe link (skips
+// login → pricing, email pre-carried) and stash the connect params so the
+// post-purchase WingPoint callback still fires. Any other unauth visitor
+// falls through to the normal ProtectedRoute behavior.
+const WpHandoffRoute = ({ children }) => {
+  const location = useLocation();
+  const { user, loading } = useAuth();
+  const hasToken = localStorage.getItem('auth_token') !== null;
+  const qs = location.search || '';
+  const isWp = new URLSearchParams(qs).get('wp') === '1';
+  if (isWp && !user && !loading && !hasToken) {
+    try {
+      stashConnectResumeParams(qs);
+    } catch (e) { /* storage-blocked browsers */ }
+    const params = new URLSearchParams(qs);
+    const email = params.get('email') || '';
+    const dest = `/login?wp=1&action=subscribe&plan=wingpoint${email ? `&email=${encodeURIComponent(email)}` : ''}`;
+    return <Navigate to={dest} replace />;
+  }
+  return <SubscriptionProtectedRoute>{children}</SubscriptionProtectedRoute>;
 };
 
 // Protected Route component
@@ -301,9 +327,9 @@ const AppRouter = () => {
         </ProtectedRoute>
       } />
       <Route path="/dashboard" element={
-        <SubscriptionProtectedRoute>
+        <WpHandoffRoute>
           <DashboardPage />
-        </SubscriptionProtectedRoute>
+        </WpHandoffRoute>
       } />
       <Route path="/calendar" element={
         <SubscriptionProtectedRoute>
@@ -541,9 +567,9 @@ const AppRouter = () => {
         </ProtectedRoute>
       } />
       <Route path="/settings/billing" element={
-        <ProtectedRoute>
+        <WpHandoffRoute>
           <BillingPage />
-        </ProtectedRoute>
+        </WpHandoffRoute>
       } />
       {/* Admin panel - only accessible to admins */}
       <Route path="/admin" element={

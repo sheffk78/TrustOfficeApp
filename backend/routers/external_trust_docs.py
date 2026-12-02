@@ -189,9 +189,20 @@ async def _download_document(http_client: httpx.AsyncClient, doc, filename: str)
     """Download a single doc, re-validating the final (post-redirect) URL for SSRF.
 
     Returns (content: bytes | None) — None means the download was rejected/failed.
+
+    2026-12-02 (JOB-20261202-TO-PURCHASE-FORENSICS, doc-delivery outage):
+    WingPoint's /external-admin/documents route requires its API key — without
+    it every fetch 401s and the doc silently never lands (observed live during
+    Gavic vault delivery; the IRS-letter auto-fetch already attached the key
+    but this path never did). Mirror that behavior: attach the key when the
+    target host is wingpointtrust.com and the env var is configured.
     """
+    _headers = {"User-Agent": "TrustOffice-DocDelivery/1.0"}
+    _wp_key = os.environ.get("WINGPOINT_DOCUMENT_API_KEY", "")
+    if _wp_key and "wingpointtrust.com" in (urlparse(str(doc.url)).netloc or ""):
+        _headers["Authorization"] = f"Bearer {_wp_key}"
     try:
-        response = await http_client.get(str(doc.url), follow_redirects=True)
+        response = await http_client.get(str(doc.url), follow_redirects=True, headers=_headers)
     except httpx.HTTPError as e:
         logger.warning(f"Failed to download {doc.url}: {e}")
         return None

@@ -30,7 +30,13 @@ export default function PostCheckoutPage() {
     if (sessionValid) {
       navigate('/dashboard', { replace: true });
     } else {
-      navigate('/login', { replace: true });
+      // 2026-12-02 (B2, JOB-20261202-TO-PURCHASE-FORENSICS): guests (no
+      // password yet) MUST NOT be dumped on cold /login — that stranded a
+      // paying member (Gavic). Land them back on pricing with the WingPoint
+      // smart-routing params so they re-enter the subscribe flow signed-in
+      // later, and keep ForgotPassword guidance visible on THIS page.
+      const intent = sessionId ? `?wp=1&checkout_return=1${sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : ''}` : '';
+      navigate(`/pricing${intent}`, { replace: true });
     }
   };
 
