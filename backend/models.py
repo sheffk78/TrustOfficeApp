@@ -786,7 +786,7 @@ class MinutesResolution(BaseModel):
     effective_date: str = "Immediately upon adoption"
 
 class MinutesTemplateData(BaseModel):
-    minute_number: str = ""
+    minute_number: str = ""  # auto-assigned per-trust sequence (POST /minutes-templates 2026-12-02) when left empty
     meeting_date: str = ""
     meeting_time: str = ""
     meeting_location: str = ""

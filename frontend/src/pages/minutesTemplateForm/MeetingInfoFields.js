@@ -36,7 +36,7 @@ export const MeetingInfoFields = ({
             value={formData.minute_number}
             onChange={(e) => setFormData({ ...formData, minute_number: e.target.value })}
             className="mt-1 input-trust"
-            placeholder="e.g., 2024-001"
+            placeholder="Auto-numbered if left blank"
           />
         </div>
         <div>

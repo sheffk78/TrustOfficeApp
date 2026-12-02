@@ -26,6 +26,78 @@ from email_service import email_service
 from ai_service import draft_minutes_from_structured_input, MinutesDraftRequest as AiMinutesDraftRequest, MinutesDraftResponse as AiMinutesDraftResponse
 
 
+# ==================== Minutes numbering (Jeff 2026-12-02) ====================
+# Per-trust sequential minute numbers. Before 2026-12-02 every creation surface
+# hardcoded "{year}-001" (or fell back to it at render time) so a trust's 2nd/3rd
+# minutes also stamped "001" — caught when a client's acceptance-of-property
+# minutes rendered 001 despite a prior minutes existing (trust_52799b4041b5,
+# prod evidence 2026-12-02: 49 of 63 rendered docs carried "2026-001").
+#
+# Rule: a trust's Nth minutes document gets NNN (year-labeled). Any numbers
+# already written (including manual edits) are respected: next =
+# max(highest parsed number, total prior docs) + 1.
+
+_MINUTE_NUM_RE = re.compile(r"(\d{4})-(\d{1,6})")
+
+
+def _extract_minute_numbers(docs: list) -> list[int]:
+    """Parse every 'YYYY-NNN' minute number from minutes docs (top-level field,
+    template_data.minute_number, or the rendered document body)."""
+    nums: list[int] = []
+    for d in docs:
+        cand: list[str] = []
+        n = d.get("minute_number")
+        if not n:
+            td = d.get("template_data") or {}
+            n = td.get("minute_number")
+        if n:
+            cand.append(str(n))
+        doc_text = d.get("generated_document") or ""
+        m = re.search(r"Minute Number:\s*([^\n]+)", doc_text)
+        if m:
+            cand.append(m.group(1).strip())
+        for c in cand:
+            mm = _MINUTE_NUM_RE.search(c)
+            if mm:
+                nums.append(int(mm.group(2)))
+    return nums
+
+
+async def next_minute_number(trust_id: str) -> str:
+    """Next sequential minute number for a trust, '{current_year}-NNN' (zero-padded 3+)."""
+    year = datetime.now(timezone.utc).year
+    nums: list[int] = []
+    total_docs = 0
+    for coll in ("minutes_templates", "minutes_records", "meeting_minutes"):
+        cursor = db[coll].find(
+            {"trust_id": trust_id},
+            {"minute_number": 1, "template_data.minute_number": 1, "generated_document": 1},
+        )
+        docs = await cursor.to_list(length=2000)
+        total_docs += len(docs)
+        nums.extend(_extract_minute_numbers(docs))
+    nxt = max(nums + [total_docs]) + 1
+    return f"{year}-{nxt:03d}"
+
+
+async def ensure_minute_number(trust_id: str, template_data: dict) -> dict:
+    """Fill template_data.minute_number if missing, HEALING the legacy duplicate-001
+    default: a provided number ending in '-001' counts as unset when the trust
+    already has any prior minutes doc (a 2nd minutes doc is never legitimately
+    001; the only way '-001' arrives twice is the old hardcoded default)."""
+    td = template_data if isinstance(template_data, dict) else {}
+    existing = td.get("minute_number")
+    m = _MINUTE_NUM_RE.search(str(existing or ""))
+    looks_default = existing and m and int(m.group(2)) == 1
+    if not existing or looks_default:
+        prior = 0
+        for coll in ("minutes_templates", "minutes_records", "meeting_minutes"):
+            prior += await db[coll].count_documents({"trust_id": trust_id})
+        if looks_default or prior > 0:
+            td["minute_number"] = await next_minute_number(trust_id)
+    return td
+
+
 # ==================== TO-016: Draft Schedule A asset from minutes ====================
 
 _BANK_ACCOUNT_TEMPLATES = {"initial_trustee_meeting", "bank_account_authorization"}
@@ -5116,6 +5188,10 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     # passed into the sync document generator.
     state_compliance_text = await _state_compliance_text_block(
         trust, template.template_type.value, template.template_data)
+
+    # Sequential per-trust minute number (Jeff 2026-12-02): heals the legacy
+    # hardcoded "-001" form default before the document is rendered.
+    template.template_data = await ensure_minute_number(template.trust_id, template.template_data)
 
     # Generate the document
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,

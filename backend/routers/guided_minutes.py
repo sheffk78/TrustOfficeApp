@@ -9,6 +9,7 @@ import logging
 
 from database import db
 from dependencies import get_current_user, require_write_access, auto_update_onboarding
+from routers.minutes import next_minute_number
 from trustee_utils import parse_trustees
 from models import (
     GuidedMinutesContext,
@@ -242,6 +243,9 @@ async def save_guided_minutes(
         "participants_text": request.participants_text,
         "other_attendees_text": request.other_attendees_text or "",
         "decisions_text": request.decisions_text,
+        # Sequential per-trust minute number (Jeff 2026-12-02) — top-level so
+        # renders/counters read it even though legacy guided docs skip template_data.
+        "minute_number": await next_minute_number(request.trust_id),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "source": "guided_wizard"  # Track that this came from guided flow
     }
@@ -375,6 +379,9 @@ async def save_guided_minutes_with_records(
         "participants_text": request.participants_text,
         "other_attendees_text": request.other_attendees_text or "",
         "decisions_text": request.decisions_text,
+        # Sequential per-trust minute number (Jeff 2026-12-02) — top-level so
+        # renders/counters read it even though legacy guided docs skip template_data.
+        "minute_number": await next_minute_number(request.trust_id),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "source": "guided_wizard"
     }

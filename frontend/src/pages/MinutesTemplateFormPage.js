@@ -87,7 +87,9 @@ export default function MinutesTemplateFormPage() {
 
   // Common fields
   const [formData, setFormData] = useState({
-    minute_number: `${new Date().getFullYear()}-001`,
+    // Auto-assigned per-trust sequence when left blank (backend 2026-12-02);
+    // user-entered values still win.
+    minute_number: '',
     meeting_date: format(new Date(), 'yyyy-MM-dd'),
     meeting_time: '10:00',
     meeting_type: 'unanimous_written_consent',

@@ -1301,7 +1301,7 @@ async def _build_minutes_prefill(
         return out
 
     try:
-        from routers.minutes import generate_template_document
+        from routers.minutes import generate_template_document, next_minute_number
         from routers.template_registry import get_template_definition
     except Exception as e:  # noqa: BLE001
         logger.warning("minutes prefill: template engine unavailable: %s", e)
@@ -1338,8 +1338,10 @@ async def _build_minutes_prefill(
     # (frontend/src/pages/minutesTemplateForm/templateDataBuilders.js ->
     # buildBaseData) so a chat-created draft renders identically to one
     # created through the Minutes -> New Minutes form.
+    # Sequential per-trust minute number (Jeff 2026-12-02): continues the
+    # trust's real sequence instead of the legacy hardcoded "-001".
     template_data = {
-        "minute_number": f"{datetime.now(timezone.utc).year}-001",
+        "minute_number": await next_minute_number(trust_id),
         "meeting_date": resolved_date,
         "meeting_time": "10:00",
         "meeting_type": "unanimous_written_consent",
@@ -1489,7 +1491,7 @@ async def _exec_contribute_asset(mapped_data: dict, trust_id: str, user_id: str)
     # Combined action: create a Schedule A item AND an acceptance-of-property
     # minutes record in one transactional flow.
     from routers.schedule_a import create_schedule_a_item as _create_asset
-    from routers.minutes import create_minutes as _create_minutes, generate_template_document
+    from routers.minutes import create_minutes as _create_minutes, generate_template_document, next_minute_number
     from models import ScheduleAItemCreate, AssetCategory, MinutesCreate, MinutesType
     from fastapi import BackgroundTasks
 
@@ -1552,7 +1554,10 @@ async def _exec_contribute_asset(mapped_data: dict, trust_id: str, user_id: str)
     decisions_text = f"Acceptance of {property_description or 'property'} contributed to the trust" + (f" (value: ${property_value:,.2f})" if property_value else "")
 
     # Clean template_data — remove dead fields that create_minutes does not process
+    # Sequential per-trust minute number (Jeff 2026-12-02): continues the trust's
+    # real sequence for chat-conveyance minutes too.
     template_data = {
+        "minute_number": await next_minute_number(trust_id),
         "grantor_name": grantor_name,
         "property_description": property_description,
         "property_value": property_value,
