@@ -29,6 +29,18 @@ from database import db
 logger = logging.getLogger(__name__)
 
 
+def _get_dupe_key_error_class():
+    """Return the DuplicateKeyError class if motor/pymongo is available."""
+    try:
+        from pymongo.errors import DuplicateKeyError
+        return DuplicateKeyError
+    except Exception:  # pragma: no cover - defensive import path
+        return None
+
+
+DUPLICATE_KEY_ERROR = _get_dupe_key_error_class()
+
+
 def canonical_json(value: Any) -> str:
     """Deterministic JSON for hashing: sorted keys, no whitespace."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
@@ -99,7 +111,56 @@ async def record_execution_pending(
         })
     except Exception as e:
         # Duplicate key race: another process already inserted pending row.
-        logger.warning("Ledger pending insert race for %s: %s", idempotency_key, e)
+        # This is the documented race tolerance; any other error is an alarm.
+        if DUPLICATE_KEY_ERROR is not None and isinstance(e, DUPLICATE_KEY_ERROR):
+            logger.info(
+                "Ledger pending insert duplicate race for %s — reusing existing row",
+                idempotency_key,
+            )
+        else:
+            logger.exception(
+                "Ledger pending insert FAILED for %s (conversation=%s action_type=%s): %s",
+                idempotency_key,
+                conversation_id,
+                action_type,
+                e,
+            )
+            try:
+                from error_alerting import report_error
+                asyncio = __import__("asyncio")
+                if asyncio.iscoroutine(report_error):
+                    await report_error(
+                        source="server",
+                        error_type="ledger_pending_insert_failure",
+                        error_message=str(e),
+                        user_id=None,
+                        extra_context={
+                            "idempotency_key": idempotency_key,
+                            "conversation_id": conversation_id,
+                            "action_type": action_type,
+                        },
+                        alert=True,
+                        severity="critical",
+                    )
+                else:
+                    asyncio.create_task(
+                        report_error(
+                            source="server",
+                            error_type="ledger_pending_insert_failure",
+                            error_message=str(e),
+                            user_id=None,
+                            extra_context={
+                                "idempotency_key": idempotency_key,
+                                "conversation_id": conversation_id,
+                                "action_type": action_type,
+                            },
+                            alert=True,
+                            severity="critical",
+                        )
+                    )
+            except Exception:
+                logger.exception("Ledger pending insert error alerting also failed")
+            raise
     return idempotency_key
 
 
