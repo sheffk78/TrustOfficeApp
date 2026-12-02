@@ -279,7 +279,12 @@ def _update_loop_state(conversation_id: str, action_card: dict, honest_form: str
 # ==================== ENDPOINTS ====================
 
 
-@router.get("/config/public")
+# Standalone router (no /ai prefix): public config must live at /api/config/public
+# — the exact path the frontend TrustAssistantMaintenance fetcher calls.
+public_config_router = APIRouter(tags=["ai", "chat"])
+
+
+@public_config_router.get("/config/public")
 async def public_config():
     """Public, unauthenticated config endpoint for the Trust Assistant."""
     from ta_reliability_config import TAConfig

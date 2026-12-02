@@ -622,6 +622,7 @@ app.include_router(notifications_router, prefix="/api")
 app.include_router(assessments_router, prefix="/api")
 # Trust Assistant conversational AI
 app.include_router(chat_router, prefix="/api")
+app.include_router(public_config_router, prefix="/api")  # /api/config/public — no /ai prefix
 # Needs-Attention deterministic trust health scan
 app.include_router(attention_router, prefix="/api")
 # Trust Document Intelligence — AI extraction from trust documents
