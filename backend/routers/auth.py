@@ -6,6 +6,7 @@ from typing import Optional
 from pydantic import BaseModel
 import uuid
 import secrets
+import hashlib
 import logging
 import os
 import httpx
@@ -1325,11 +1326,28 @@ async def google_callback(request: Request, response: Response, code: str = None
 
 # Shared secret for signing connect_tokens. WingPoint can verify with the same secret.
 # Prefer a dedicated CONNECT_TOKEN_SECRET, fall back to EXTERNAL_API_KEY, then JWT_SECRET.
-CONNECT_TOKEN_SECRET = (
-    os.environ.get("CONNECT_TOKEN_SECRET")
-    or os.environ.get("EXTERNAL_API_KEY")
-    or os.environ.get("TRUSTOFFICE_EXTERNAL_API_KEY")
-    or JWT_SECRET
+def _resolve_connect_token_secret():
+    """Resolve the mint secret via the fallback chain, tracking WHICH source won.
+
+    Resolution is byte-identical to the historical inline chain (empty env
+    values are skipped, JWT_SECRET is the last resort). The source name exists
+    so drift is observable in logs (JOB-C-2026-12-01: the chain silently
+    resolved to EXTERNAL_API_KEY and shadowed the shared verify key).
+    """
+    for _source in ("CONNECT_TOKEN_SECRET", "EXTERNAL_API_KEY", "TRUSTOFFICE_EXTERNAL_API_KEY"):
+        _value = os.environ.get(_source)
+        if _value:
+            return _value, _source
+    return JWT_SECRET, "JWT_SECRET"
+
+
+CONNECT_TOKEN_SECRET, CONNECT_TOKEN_MINT_SOURCE = _resolve_connect_token_secret()
+# One-time drift-detection log: WHICH chain source the mint secret resolved
+# from + a sha256[:8] fingerprint prefix. Never the secret value.
+logger.info(
+    "connect_token_mint_source=%s secret_fp=%s",
+    CONNECT_TOKEN_MINT_SOURCE,
+    hashlib.sha256(CONNECT_TOKEN_SECRET.encode()).hexdigest()[:8] if CONNECT_TOKEN_SECRET else "none",
 )
 CONNECT_TOKEN_TTL_MINUTES = 5
 

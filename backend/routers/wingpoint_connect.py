@@ -71,11 +71,26 @@ router = APIRouter(prefix="/wingpoint-connect", tags=["wingpoint-connect"])
 # Shared secret used to fingerprint connect contexts. Falls back to the same
 # chain the connect-token minting uses (routers/auth.py) so the two subsystems
 # stay in lockstep.
-CONNECT_CONTEXT_SALT = (
-    os.environ.get("CONNECT_TOKEN_SECRET")
-    or os.environ.get("EXTERNAL_API_KEY")
-    or os.environ.get("TRUSTOFFICE_EXTERNAL_API_KEY")
-    or "wingpoint-connect-dev-salt"
+def _resolve_connect_context_salt():
+    """Resolve the connect-context salt via the fallback chain, tracking WHICH
+    source won. Byte-identical resolution to the historical inline chain (empty
+    env values skipped, dev salt last); the source name exists so drift is
+    observable in logs (JOB-C-2026-12-01).
+    """
+    for _source in ("CONNECT_TOKEN_SECRET", "EXTERNAL_API_KEY", "TRUSTOFFICE_EXTERNAL_API_KEY"):
+        _value = os.environ.get(_source)
+        if _value:
+            return _value, _source
+    return "wingpoint-connect-dev-salt", "DEV_FALLBACK"
+
+
+CONNECT_CONTEXT_SALT, CONNECT_CONTEXT_SALT_SOURCE = _resolve_connect_context_salt()
+# One-time drift-detection log: WHICH chain source the salt resolved from +
+# a sha256[:8] fingerprint prefix. Never the secret value.
+logger.info(
+    "connect_context_salt_source=%s salt_fp=%s",
+    CONNECT_CONTEXT_SALT_SOURCE,
+    hashlib.sha256(CONNECT_CONTEXT_SALT.encode()).hexdigest()[:8],
 )
 
 # Hosts a WingPoint connect redirect_url may point at. Anything else is
