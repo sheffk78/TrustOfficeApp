@@ -30,12 +30,21 @@ export default function PostCheckoutPage() {
     if (sessionValid) {
       navigate('/dashboard', { replace: true });
     } else {
-      // 2026-12-02 (B2, JOB-20261202-TO-PURCHASE-FORENSICS): guests (no
-      // password yet) MUST NOT be dumped on cold /login — that stranded a
-      // paying member (Gavic). Land them back on pricing with the WingPoint
-      // smart-routing params so they re-enter the subscribe flow signed-in
-      // later, and keep ForgotPassword guidance visible on THIS page.
-      const intent = sessionId ? `?wp=1&checkout_return=1${sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : ''}` : '';
+      // 2026-12-02 (B2 + LANE4-F02): guests (no password yet) MUST NOT be
+      // dumped on cold /login — that stranded a paying member (Gavic).
+      // Priority order: (1) a stashed WingPoint connect context wins —
+      // return to /connect/wingpoint so the post-purchase callback completes;
+      // (2) otherwise land back on pricing with WingPoint smart-routing
+      // params so they re-enter the subscribe flow signed-in later.
+      try {
+        const wpConnectAfter = sessionStorage.getItem('wp_connect_after');
+        const wpConnectParams = sessionStorage.getItem('wp_connect_params');
+        if (wpConnectAfter === '1' && wpConnectParams) {
+          navigate(`/connect/wingpoint?${wpConnectParams}&from_checkout=1`, { replace: true });
+          return;
+        }
+      } catch (e) { /* sessionStorage unavailable — fall through */ }
+      const intent = sessionId ? `?wp=1&checkout_return=1&session_id=${encodeURIComponent(sessionId)}` : '';
       navigate(`/pricing${intent}`, { replace: true });
     }
   };
@@ -57,7 +66,7 @@ export default function PostCheckoutPage() {
             className="w-full bg-navy hover:bg-navy/90 text-white"
             data-testid="post-checkout-continue"
           >
-            {sessionValid ? 'Go to your dashboard' : 'Log in to your new account'}
+            {sessionValid ? 'Go to your dashboard' : 'Set up your TrustOffice account'}
           </Button>
           <p className="text-xs text-muted-foreground">
             No password yet? Use "Forgot password" on the login page and enter the
