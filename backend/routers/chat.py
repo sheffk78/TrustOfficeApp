@@ -3545,21 +3545,28 @@ async def _get_assistant_message_index(conversation_id: str, user_id: str) -> Op
     backfill stamped 'conv:0' and injected bogus action cards onto the
     user's first message.
     """
-    conv = await db.chat_conversations.find_one(
-        {"conversation_id": conversation_id, "user_id": user_id},
-        {"_id": 0, "messages": {"$slice": -1}},
-    )
-    if not conv or not conv.get("messages"):
+    # Single aggregation: count the messages array itself ($size) and grab the
+    # last element — exact for every conversation shape, including legacy docs
+    # without a message_count field (review x1 hardening).
+    cursor = db.chat_conversations.aggregate([
+        {"$match": {"conversation_id": conversation_id, "user_id": user_id}},
+        {"$project": {
+            "_id": 0,
+            "n_messages": {"$size": {"$ifNull": ["$messages", []]}},
+            "last_role": {"$arrayElemAt": [
+                {"$map": {
+                    "input": {"$slice": [{"$ifNull": ["$messages", []]}, -1]},
+                    "as": "m",
+                    "in": "$$m.role",
+                }},
+                0,
+            ]},
+        }},
+    ])
+    async for stat in cursor:
+        if stat.get("last_role") == "assistant":
+            return max(0, int(stat.get("n_messages", 0)) - 1)
         return None
-    if conv["messages"][-1].get("role") == "assistant":
-        # The persisted turn is exactly [user, assistant], so the assistant
-        # message (the inserted last element) sits at message_count - 1.
-        row = await db.chat_conversations.find_one(
-            {"conversation_id": conversation_id, "user_id": user_id},
-            {"_id": 0, "message_count": 1},
-        )
-        total = (row or {}).get("message_count") or 0
-        return max(0, total - 1)
     return None
 
 
