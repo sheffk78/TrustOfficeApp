@@ -85,7 +85,20 @@ export default function PostCheckoutPage() {
       if (res.ok && data.ok) {
         setPwDone(true);
         setPassword(''); setConfirm('');
-        setTimeout(() => navigate('/dashboard', { replace: true }), 900);
+        // 2026-12-02 (no-hoops + WP journey): if a WingPoint connect flow was
+        // stashed, return to it — the buyer is now logged in and the connect
+        // flow completes the trust link + WP callback. Otherwise dashboard.
+        setTimeout(() => {
+          try {
+            const after = sessionStorage.getItem('wp_connect_after');
+            const params = sessionStorage.getItem('wp_connect_params');
+            if (after === '1' && params) {
+              navigate(`/connect/wingpoint?${params}&from_password_set=1`, { replace: true });
+              return;
+            }
+          } catch (e) { /* fall through */ }
+          navigate('/dashboard', { replace: true });
+        }, 900);
       } else if (res.status === 409 && /already set/i.test(data.detail || '')) {
         // Password already set → go log in with it.
         navigate(`/login?wp=1&action=subscribe&email=${encodeURIComponent(email)}`, { replace: true });
