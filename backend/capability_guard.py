@@ -134,6 +134,15 @@ def apply_capability_guard(
     is available via verify_claim_against_ledger() if a DB lookup is needed.
     This sync guard is the fast path; callers that have the ledger row already
     should pass it in ``execution_result``.
+
+    Call-site contract (2026-12-02 adversarial review blocker fix): this
+    function is sync and MUST NOT try to run the async receipt lookup itself —
+    a nested asyncio.run inside FastAPI's running event loop always raises
+    RuntimeError, which silently degraded every post-approval claim to the
+    honest form (false "Nothing was saved" after a real write). Async callers
+    pre-verify: if capability_claim_detected(text) and there is no successful
+    execution_result for the turn, call await verify_claim_against_ledger(...)
+    first and pass an {"success": True, ...} envelope when a receipt exists.
     """
     if not text:
         return text, False

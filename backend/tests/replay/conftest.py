@@ -49,6 +49,12 @@ async def fresh_db():
     """Drop all collections for an isolated scenario."""
     for name in await db.list_collection_names():
         await db.drop_collection(name)
+    # Production invariant (review x4, 2026-12-02): mongomock DOES enforce
+    # unique indexes — create the ledger's unique idempotency key so scenario
+    # runs prove the real one-row semantics, not loose-duplicate harness data.
+    await db.action_executions.create_index(
+        [("idempotency_key", 1)], unique=True, name="ux_idempotency_key"
+    )
     yield db
     for name in await db.list_collection_names():
         await db.drop_collection(name)

@@ -37,12 +37,13 @@ async def test_duplicate_confirm_race_creates_one_completed_row(fresh_db):
     )
     assert k2 == idempotency_key
 
-    # mongomock does not enforce unique indexes, so the duplicate race inserts
-    # two pending rows in this test harness. The production invariant is one
-    # row; here we verify both inserts share the same idempotency key and both
-    # tolerate the race (no exception).
+    # With the unique idempotency_key index created by the fresh_db fixture
+    # (review x4: mongomock DOES enforce unique indexes), the duplicate race
+    # insert is REJECTED by the DB and tolerated by record_execution_pending's
+    # documented DuplicateKeyError race handling — proving the production
+    # one-row invariant, not loose harness data.
     pending = await db.action_executions.count_documents({"status": "pending"})
-    assert pending >= 1
+    assert pending == 1
     keys = {r["idempotency_key"] async for r in db.action_executions.find({"status": "pending"})}
     assert keys == {idempotency_key}
 

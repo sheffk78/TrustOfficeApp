@@ -41,6 +41,16 @@ def _get_dupe_key_error_class():
 DUPLICATE_KEY_ERROR = _get_dupe_key_error_class()
 
 
+def _is_transient_error(e: Exception) -> bool:
+    """REV3 P0.4: network timeouts / pool churn are retryable; logic errors are not."""
+    msg = str(e).lower()
+    markers = (
+        "timeout", "timed out", "connection refused", "connection reset",
+        "server selection", "not primary", "shutdown", "pool", "stream ended",
+    )
+    return any(m in msg for m in markers)
+
+
 def canonical_json(value: Any) -> str:
     """Deterministic JSON for hashing: sorted keys, no whitespace."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
@@ -96,55 +106,57 @@ async def record_execution_pending(
         conversation_id, assistant_message_id, action_type, payload
     )
     now = datetime.now(timezone.utc)
-    try:
-        await db.action_executions.insert_one({
-            "execution_id": uuid.uuid4().hex,
-            "idempotency_key": idempotency_key,
-            "conversation_id": conversation_id,
-            "assistant_message_id": assistant_message_id,
-            "action_type": action_type,
-            "payload_hash": payload_hash,
-            "status": "pending",
-            "verification_result": None,
-            "created_at": now.isoformat(),
-            "updated_at": now.isoformat(),
-        })
-    except Exception as e:
-        # Duplicate key race: another process already inserted pending row.
-        # This is the documented race tolerance; any other error is an alarm.
-        if DUPLICATE_KEY_ERROR is not None and isinstance(e, DUPLICATE_KEY_ERROR):
-            logger.info(
-                "Ledger pending insert duplicate race for %s — reusing existing row",
-                idempotency_key,
-            )
-        else:
-            logger.exception(
-                "Ledger pending insert FAILED for %s (conversation=%s action_type=%s): %s",
-                idempotency_key,
-                conversation_id,
-                action_type,
-                e,
-            )
-            try:
-                from error_alerting import report_error
-                asyncio = __import__("asyncio")
-                if asyncio.iscoroutine(report_error):
-                    await report_error(
-                        source="server",
-                        error_type="ledger_pending_insert_failure",
-                        error_message=str(e),
-                        user_id=None,
-                        extra_context={
-                            "idempotency_key": idempotency_key,
-                            "conversation_id": conversation_id,
-                            "action_type": action_type,
-                        },
-                        alert=True,
-                        severity="critical",
-                    )
-                else:
-                    asyncio.create_task(
-                        report_error(
+    # REV3 P0.4 (review x3): a transient Mongo blip must not convert into a
+    # user-visible failed approval mid-flight — 2 retries with backoff, then
+    # the original raise+alarm path.
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            await db.action_executions.insert_one({
+                "execution_id": uuid.uuid4().hex,
+                "idempotency_key": idempotency_key,
+                "conversation_id": conversation_id,
+                "assistant_message_id": assistant_message_id,
+                "action_type": action_type,
+                "payload_hash": payload_hash,
+                "status": "pending",
+                "verification_result": None,
+                "created_at": now.isoformat(),
+                "updated_at": now.isoformat(),
+            })
+            break
+        except Exception as e:
+            # Duplicate key race: another process already inserted pending row.
+            # This is the documented race tolerance; any other error is an alarm.
+            if DUPLICATE_KEY_ERROR is not None and isinstance(e, DUPLICATE_KEY_ERROR):
+                logger.info(
+                    "Ledger pending insert duplicate race for %s — reusing existing row",
+                    idempotency_key,
+                )
+                break
+            if attempts < 3 and _is_transient_error(e):
+                wait_s = 0.2 * attempts
+                logger.warning(
+                    "Ledger pending insert transient failure (attempt %d/3) for %s: %s — retrying in %.1fs",
+                    attempts, idempotency_key, e, wait_s,
+                )
+                import asyncio as _asyncio
+                await _asyncio.sleep(wait_s)
+                continue
+            else:
+                logger.exception(
+                    "Ledger pending insert FAILED for %s (conversation=%s action_type=%s): %s",
+                    idempotency_key,
+                    conversation_id,
+                    action_type,
+                    e,
+                )
+                try:
+                    from error_alerting import report_error
+                    asyncio = __import__("asyncio")
+                    if asyncio.iscoroutine(report_error):
+                        await report_error(
                             source="server",
                             error_type="ledger_pending_insert_failure",
                             error_message=str(e),
@@ -157,10 +169,25 @@ async def record_execution_pending(
                             alert=True,
                             severity="critical",
                         )
-                    )
-            except Exception:
-                logger.exception("Ledger pending insert error alerting also failed")
-            raise
+                    else:
+                        asyncio.create_task(
+                            report_error(
+                                source="server",
+                                error_type="ledger_pending_insert_failure",
+                                error_message=str(e),
+                                user_id=None,
+                                extra_context={
+                                    "idempotency_key": idempotency_key,
+                                    "conversation_id": conversation_id,
+                                    "action_type": action_type,
+                                },
+                                alert=True,
+                                severity="critical",
+                            )
+                        )
+                except Exception:
+                    logger.exception("Ledger pending insert error alerting also failed")
+                raise
     return idempotency_key
 
 

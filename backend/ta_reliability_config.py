@@ -25,10 +25,12 @@ class TAConfig:
         "Trust Assistant is under maintenance — we're making it smarter and safer. Back shortly."
     )
 
-    # Future named flags (declared here so the flag plan in PHASED-PLAN.md has
-    # a concrete home; they default OFF until the C1/C3 rollout gates).
+    # Named flags (REV3 ladder off→shadow→enforce; rollback = flag flip).
+    # GUARD_APPEND gates the P1.1 de-wedge breaker (stream path); it is
+    # shadow-tracked always but only REWRITES text when True. Default False
+    # per REV3 until 48h FP measurement gates the enforce phase.
     CLAIM_GATE: str = os.environ.get("CLAIM_GATE", "off").strip().lower() or "off"
-    GUARD_APPEND: bool = _bool_from_env("GUARD_APPEND", True)  # P1.1 append-only correction
+    GUARD_APPEND: bool = _bool_from_env("GUARD_APPEND", False)  # P1.1 de-wedge breaker (off→shadow→enforce)
     LEDGER_STRICT: bool = _bool_from_env("LEDGER_STRICT", False)
     REPLY_CONTRACT: str = os.environ.get("REPLY_CONTRACT", "legacy").strip().lower() or "legacy"
 
