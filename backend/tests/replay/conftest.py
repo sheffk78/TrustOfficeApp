@@ -2,30 +2,28 @@
 
 Thin harness: mongomock-motor in-memory DB, stubbed LLM, fast intent/action
 inference so tests exercise the real chat router and ledger modules without
-a live server or model.
+a live server or model. Replay-owned fixtures only — the mongomock harness
+and env defaults live in tests/conftest.py (opt-in via TA_REPLAY=1).
 """
 import os
 import sys
 from typing import Any, Optional
+
+import pytest
+
+# Skip-guard: replay tests only run when the mongomock harness is active
+# (TA_REPLAY=1, set by the dedicated CI step / local opt-in). In any other
+# collection context (full-suite, other lanes' runs) the whole suite skips
+# instead of erroring on real-Mongo connections or a closed event loop.
+if os.environ.get("TA_REPLAY") != "1":
+    pytest.skip("TA replay suite requires TA_REPLAY=1", allow_module_level=True)
 
 # Ensure backend modules import before any other fixture.
 _BACKEND = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
-os.environ.setdefault("MONGO_URL", "mongodb://localhost:27999")
-os.environ.setdefault("DB_NAME", "ta_replay_test")
-os.environ.setdefault("JWT_SECRET", "ta-replay-test-secret")
-
-import mongomock_motor
-import motor.motor_asyncio
-
-# Patch motor to use mongomock before anything imports database.py.
-motor.motor_asyncio.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
-
 import pytest
-
-pytest_plugins = ("pytest_asyncio",)
 
 from database import db
 

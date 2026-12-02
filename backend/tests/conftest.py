@@ -130,3 +130,21 @@ _DISCORD_WEBHOOK_ENV_VARS = (
 def pytest_configure(config):
     for _var in _DISCORD_WEBHOOK_ENV_VARS:
         os.environ.pop(_var, None)
+
+
+# ---------------------------------------------------------------------------
+# TA replay suite (Phase 0.2, ta-reliability-program-2026-12): in-memory Mongo
+# + stubbed LLM harness. Opt-in via TA_REPLAY=1 so the combined CI run is
+# unaffected; standalone `TA_REPLAY=1 pytest tests/replay` exercises the real
+# chat router against mongomock-motor. Merged from tests/replay/conftest.py
+# (standalone pytest.ini removed — nested ini broke combined collection).
+# ---------------------------------------------------------------------------
+if os.environ.get("TA_REPLAY") == "1":
+    os.environ.setdefault("MONGO_URL", "mongodb://localhost:27999")
+    os.environ.setdefault("DB_NAME", "ta_replay_test")
+    os.environ.setdefault("JWT_SECRET", "ta-replay-test-secret")
+
+    import mongomock_motor
+    import motor.motor_asyncio as _replay_motor
+
+    _replay_motor.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient

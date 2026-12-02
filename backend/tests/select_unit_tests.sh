@@ -33,6 +33,9 @@ MARKERS='REACT_APP_BACKEND_URL|BACKEND_URL|TEST_BASE_URL|requests\.(post|get|put
 ISOLATION_HOSTILES='test_cc_normalize.py test_booking_email_endpoints.py test_booking_lead_push.py test_action_layer_integration.py'
 
 args=""
+# TA replay dir: mongomock+stub harness, opt-in only (TA_REPLAY=1) — never
+# part of the combined CI unit run (own dedicated step, P1.6 will gate it).
+args="$args --ignore=tests/replay"
 for f in test_*.py; do
   # Isolation-hostile check first (by name)
   skip=0
