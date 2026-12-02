@@ -37,7 +37,11 @@ from approval_handler import (
     build_failure_message,
 )
 from attention import doctrine_hint_for_action, scan_needs_attention, format_attention_summary
-from capability_guard import apply_capability_guard
+from capability_guard import (
+    apply_capability_guard,
+    capability_claim_detected,
+    verify_claim_against_ledger,
+)
 from action_execution_ledger import (
     compute_idempotency_key,
     get_ledger_record,
@@ -528,6 +532,20 @@ async def chat(
     # survive the guard.
     execution_result_for_guard = action_card.model_dump().get("execution_result") if action_card else None
     card_for_guard = action_card.model_dump() if action_card else None
+    # Ledger pre-verify (2026-12-02 review blocker (b)): the guard is sync and
+    # must never asyncio.run inside this running loop; a detected claim with no
+    # successful execution this turn is checked against the ledger HERE, and a
+    # completed receipt shields the legitimate text from the honest rewrite.
+    if capability_claim_detected(ai_response.get("message", "")) and not execution_result_for_guard:
+        try:
+            if await verify_claim_against_ledger(
+                conv_id,
+                card_for_guard.get("type") if card_for_guard else "",
+                card_for_guard.get("data") if card_for_guard else {},
+            ):
+                execution_result_for_guard = {"success": True, "ledger_receipt": True}
+        except Exception as _ledger_err:
+            logger.warning(f"Ledger claim pre-verify failed (non-stream): {_ledger_err}")
     assistant_text, _capability_flagged = apply_capability_guard(
         ai_response.get("message", "I'm not sure how to respond. Could you rephrase that?"),
         execution_result=execution_result_for_guard,
@@ -3302,9 +3320,23 @@ async def _chat_stream_generator(
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
         # the same guarded text is what gets persisted below.
+        execution_result_for_guard = action_card and action_card.get("execution_result")
+        # Ledger pre-verify (2026-12-02 review blocker (b)): see non-stream site;
+        # without this, every post-approval claim was rewritten to the honest
+        # form ("Nothing was saved") even though the write really happened.
+        if capability_claim_detected(full_response_text) and not execution_result_for_guard:
+            try:
+                if await verify_claim_against_ledger(
+                    conv_id,
+                    action_card.get("type") if action_card else "",
+                    action_card.get("data") if action_card else {},
+                ):
+                    execution_result_for_guard = {"success": True, "ledger_receipt": True}
+            except Exception as _ledger_err:
+                logger.warning(f"Ledger claim pre-verify failed (stream): {_ledger_err}")
         guarded_response_text, capability_flagged = apply_capability_guard(
             full_response_text,
-            execution_result=action_card and action_card.get("execution_result"),
+            execution_result=execution_result_for_guard,
             conversation_id=conv_id,
             action_type=action_card.get("type") if action_card else None,
             action_data=action_card.get("data") if action_card else None,
@@ -3342,7 +3374,14 @@ async def _chat_stream_generator(
         # execute the same broken action again for this turn. Append-only: we log
         # the suppression but never replace the original guarded text.
         if action_card and capability_flagged:
-            _loop_state = _update_loop_state(conv_id, action_card, guarded_response_text)
+            from ta_reliability_config import TAConfig
+            # (a) gate the 3-strikes breaker behind GUARD_APPEND: flag off =
+            # breaker inert (REV3 rollback = flag flip, never re-deploy).
+            _loop_state = (
+                _update_loop_state(conv_id, action_card, guarded_response_text)
+                if TAConfig.GUARD_APPEND
+                else {"break": False, "identical_count": 0}
+            )
             if _loop_state.get("break"):
                 guarded_response_text = (
                     f"{guarded_response_text}\n\n"
@@ -3504,20 +3543,27 @@ async def _chat_stream_generator(
 
 
 async def _get_assistant_message_index(conversation_id: str, user_id: str) -> Optional[int]:
-    """Return the index of the most recent assistant message, or None."""
+    """Return the index of the most recent assistant message, or None.
+
+    Review-x1 fix (2026-12-02): count MESSAGES inside the conversation
+    document — the old code counted conversation documents, so every
+    backfill stamped 'conv:0' and injected bogus action cards onto the
+    user's first message.
+    """
     conv = await db.chat_conversations.find_one(
         {"conversation_id": conversation_id, "user_id": user_id},
         {"_id": 0, "messages": {"$slice": -1}},
     )
     if not conv or not conv.get("messages"):
         return None
-    # The last message is the most recent; if it is an assistant message, that
-    # is the one we just inserted.
     if conv["messages"][-1].get("role") == "assistant":
-        # Count total messages minus 1 to get its index in the full array.
-        total = await db.chat_conversations.count_documents(
+        # The persisted turn is exactly [user, assistant], so the assistant
+        # message (the inserted last element) sits at message_count - 1.
+        row = await db.chat_conversations.find_one(
             {"conversation_id": conversation_id, "user_id": user_id},
+            {"_id": 0, "message_count": 1},
         )
+        total = (row or {}).get("message_count") or 0
         return max(0, total - 1)
     return None
 
