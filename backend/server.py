@@ -132,6 +132,7 @@ from routers.messaging import router as messaging_router
 from routers.notifications import router as notifications_router
 from routers.assessments import router as assessments_router
 from routers.chat import router as chat_router  # Trust Assistant
+from routers.chat import public_config_router  # unauthenticated /api/config/public
 from routers.attention import router as attention_router  # Needs-Attention scan
 from routers.performance import router as performance_router
 from routers.trust_doc_analysis import router as trust_doc_analysis_router
