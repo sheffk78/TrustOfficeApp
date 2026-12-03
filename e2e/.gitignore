@@ -1,0 +1,4 @@
+.mongodb-data/
+node_modules/
+results/
+.pids/
