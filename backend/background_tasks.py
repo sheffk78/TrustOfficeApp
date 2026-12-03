@@ -1232,8 +1232,16 @@ class BackgroundTaskRunner:
                         and booked_at > now
                         and not lead.get("reminder_1h_sent_at")
                     ):
+                        # 2026-12-03 fix: send_booking_reminder_1h has no call_date
+                        # param — **data raised TypeError on EVERY call (swallowed
+                        # at the except below), so 0 bookings ever got the 1h
+                        # reminder. Pass explicit kwargs.
                         r = await email_service.send_booking_reminder_1h(
-                            to_email=email, **data
+                            to_email=email,
+                            name=data.get("name", ""),
+                            call_time=data.get("call_time", ""),
+                            timezone=data.get("timezone", ""),
+                            meeting_url=data.get("meeting_url", ""),
                         )
                         if r.get("success") or r.get("status") == "sent":  # 2026-10-05 fix: send_email returns status, not success (hourly re-send bug)
                             await self.db.leads.update_one(
