@@ -1,0 +1,5 @@
+# Golden-path API runner artifacts
+.mongodb-data/
+results/
+mongod.log
+*.pid

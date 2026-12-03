@@ -1,0 +1,206 @@
+"""Golden-path API E2E fixtures.
+
+Boots the full TrustOffice FastAPI app against a local isolated MongoDB.
+Intended to be collected with tests/golden/ as the testpath root so the
+project-level conftest.py (tests/conftest.py) does NOT load.
+"""
+import os
+import sys
+import uuid
+import asyncio
+import pytest
+from datetime import datetime, timezone
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(BACKEND_DIR))
+
+# --- Env that the app needs at import time ---
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017/trustoffice_golden_e2e")
+os.environ.setdefault("DB_NAME", "trustoffice_golden_e2e")
+os.environ.setdefault("JWT_SECRET", "golden-api-secret-do-not-use-elsewhere")
+os.environ.setdefault("CORS_ORIGINS", "http://localhost:3001")
+# Stripe must be a syntactically-valid placeholder; real calls will fail gracefully.
+os.environ.setdefault("STRIPE_SECRET_KEY", "sk_test_placeholder_not_real")
+for _price_env in (
+    "STRIPE_TRUSTEE_MONTHLY_PRICE_ID", "STRIPE_TRUSTEE_ANNUAL_PRICE_ID",
+    "STRIPE_ESTATE_MONTHLY_PRICE_ID", "STRIPE_ESTATE_ANNUAL_PRICE_ID",
+    "STRIPE_ADVISOR_MONTHLY_PRICE_ID", "STRIPE_ADVISOR_ANNUAL_PRICE_ID",
+    "STRIPE_WINGPOINT_MONTHLY_PRICE_ID", "STRIPE_WINGPOINT_ANNUAL_PRICE_ID",
+    "STRIPE_WPTRUSTEE_MONTHLY_PRICE_ID", "STRIPE_WPTRUSTEE_ANNUAL_PRICE_ID",
+    "STRIPE_MONTHLY_PRICE_ID", "STRIPE_ANNUAL_PRICE_ID",
+):
+    os.environ.setdefault(_price_env, "price_test_placeholder")
+os.environ.setdefault("FRONTEND_URL", "http://localhost:3001")
+os.environ.setdefault("GOOGLE_CLIENT_ID", "placeholder")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "placeholder")
+os.environ.setdefault("TRUSTOFFICE_LEADS_SERVICE_KEY", "golden-leads-key")
+os.environ.setdefault("ADMIN_API_KEY", "e2e-admin-key")
+os.environ.setdefault("EXTERNAL_API_KEY", "e2e-external-key")
+os.environ.setdefault("RATE_LIMIT_DISABLED", "1")  # bypass in-memory per-IP rate limiter for tests
+
+import motor.motor_asyncio  # noqa: E402
+
+
+# Global event loop shared by all sync-style fixtures/tests
+def _shared_loop():
+    try:
+        loop = asyncio.get_event_loop()
+        if not loop.is_running():
+            return loop
+    except RuntimeError:
+        pass
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    return loop
+
+
+_SHARED_LOOP = _shared_loop()
+
+
+def _run_sync(coro):
+    """Run a coroutine on the shared loop using nest_asyncio for reentrance."""
+    import nest_asyncio
+    nest_asyncio.apply(_SHARED_LOOP)
+    return _SHARED_LOOP.run_until_complete(coro)
+
+
+def _get_db():
+    """Return a fresh Motor client/db bound to the shared loop."""
+    client = motor.motor_asyncio.AsyncIOMotorClient(
+        os.environ["MONGO_URL"],
+        io_loop=_SHARED_LOOP,
+    )
+    return client, client[os.environ["DB_NAME"]]
+
+
+@pytest.fixture(scope="session")
+def app():
+    """Import the FastAPI app after env vars are set."""
+    from server import app as _app
+    return _app
+
+
+@pytest.fixture(scope="session")
+def client(app):
+    """Sync TestClient for the golden suite."""
+    from starlette.testclient import TestClient
+    _run_sync(_drop_database())
+    with TestClient(app) as _client:
+        yield _client
+    _run_sync(_drop_database())
+
+
+async def _drop_database():
+    client, _ = _get_db()
+    await client.drop_database("trustoffice_golden_e2e")
+    client.close()
+
+
+@pytest.fixture
+def unique_email():
+    """Factory for unique apie2e email addresses."""
+    def _make():
+        return f"apie2e+{uuid.uuid4().hex[:12]}@example.com"
+    return _make
+
+
+def _provision_user(email: str, name: str, password: str, is_admin: bool = False):
+    """Create a user directly in Mongo so auth tests can login."""
+    import bcrypt
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc).isoformat()
+    user_doc = {
+        "user_id": user_id,
+        "email": email.lower().strip(),
+        "name": name,
+        "password_hash": bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8"),
+        "is_admin": is_admin,
+        "created_at": now,
+        "updated_at": now,
+        "created_via": "golden_e2e",
+        "agent_enabled": False,
+    }
+
+    async def _insert():
+        client, db = _get_db()
+        try:
+            await db.users.insert_one(user_doc)
+        finally:
+            client.close()
+
+    _run_sync(_insert())
+    return user_doc
+
+
+def _gift_subscription(client, user_id: str, plan_type: str = "forever_free", reason: str = "golden-e2e"):
+    """Gift a subscription to a seeded user via the real admin endpoint."""
+    resp = client.post(
+        f"/api/admin-api/users/{user_id}/gift-subscription",
+        json={"plan_type": plan_type, "reason": reason},
+        headers={"X-Admin-API-Key": os.environ["ADMIN_API_KEY"]},
+    )
+    assert resp.status_code in (200, 201), (
+        f"gift_subscription failed ({resp.status_code}): {resp.text}"
+    )
+    return resp.json()
+
+
+@pytest.fixture
+def register_user(client, unique_email):
+    """Factory: returns dict(token, user_id, email, password) by provisioning + login + gift."""
+    created = []
+
+    def _build(email=None, name=None, password=None, is_admin=False, plan_type="forever_free"):
+        email = (email or unique_email()).lower()
+        name = name or "Golden API User"
+        password = password or "GoldenPass123"
+        user_doc = _provision_user(email, name, password, is_admin)
+        resp = client.post("/api/auth/login", json={"email": email, "password": password})
+        assert resp.status_code == 200, f"login failed: {resp.text}"
+        data = resp.json()
+        _gift_subscription(client, user_doc["user_id"], plan_type=plan_type)
+        record = {
+            "token": data["token"],
+            "user_id": user_doc["user_id"],
+            "email": email,
+            "password": password,
+            "is_admin": is_admin,
+            "plan_type": plan_type,
+        }
+        created.append(record)
+        return record
+
+    yield _build
+
+
+@pytest.fixture
+def auth_headers():
+    def _make(token):
+        return {"Authorization": f"Bearer {token}"}
+    return _make
+
+
+@pytest.fixture
+def create_trust(client, register_user, auth_headers):
+    """Factory: create a trust and return its response dict."""
+
+    def _make(token=None, name=None):
+        if token is None:
+            user = register_user()
+            token = user["token"]
+        payload = {
+            "name": name or f"Golden Trust {uuid.uuid4().hex[:6]}",
+            "trust_type": "revocable_living",
+            "jurisdiction": "UT",
+            "state_code": "UT",
+            "start_date": "2024-01-01",
+            "trustees": ["Golden Trustee"],
+            "description": "Created by golden-path API suite",
+            "review_cadence": "quarterly",
+        }
+        resp = client.post("/api/trusts", json=payload, headers=auth_headers(token))
+        assert resp.status_code == 200, f"create_trust failed: {resp.text}"
+        return resp.json()
+
+    return _make
