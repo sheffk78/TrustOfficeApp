@@ -1,0 +1,8 @@
+.mongodb-data/
+.mongodb-log*
+.mongodb.pid
+node_modules/
+results/
+.pids/
+test-results/
+playwright-report/
