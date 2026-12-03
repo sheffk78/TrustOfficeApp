@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Golden-path API E2E runner — Lane B
-WORKTREE="/Users/socializerender/Projects/TrustOfficeApp-wt-e2e-api"
+# Golden-path API E2E runner — Lane B (path derives from this script's location
+# so the suite runs from any checkout/worktree it was merged into)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKTREE="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DBPATH="$WORKTREE/golden-api/.mongodb-data"
 LOGPATH="$WORKTREE/golden-api/mongod.log"
 PIDFILE="$WORKTREE/golden-api/mongod.pid"
