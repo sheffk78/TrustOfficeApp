@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import { CalendarCheck, ArrowRight, X } from 'lucide-react';
 import { getSeverityClass } from './constants';
 
@@ -57,12 +58,12 @@ export function DashboardWeeklyBriefing({ weeklyBriefing, insights, onDismiss })
             <div key={item.id} className={`flex items-center justify-between p-3 border ${severityClass}`}>
               <span className="text-sm font-medium">{item.title}</span>
               <div className="flex items-center gap-2">
-                <Link
+                <AskTrustAssistantLink
                   to={`/trust-assistant?prompt=${encodeURIComponent(item.cta_prompt)}`}
                   className="text-xs text-navy hover:text-navy/70 font-mono uppercase tracking-widest flex items-center gap-1"
                 >
                   Ask AI <ArrowRight className="w-3 h-3" />
-                </Link>
+                </AskTrustAssistantLink>
                 <Link
                   to={item.action_link}
                   className="text-xs text-navy/60 hover:text-navy font-mono uppercase tracking-widest flex items-center gap-1"

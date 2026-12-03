@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Paperclip, Loader2, AlertCircle, X, Square, ArrowDown } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import FileUploadCard from './FileUploadCard';
+import TrustAssistantMaintenanceNotice from './TrustAssistantMaintenanceNotice';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 
 const QUICK_CHIPS = [
   { label: 'Check Deadlines', message: 'What deadlines are coming up for my trust?' },
@@ -44,6 +46,9 @@ const ChatPanel = ({
 }) => {
   const [input, setInput] = useState('');
   const [showUploadCard, setShowUploadCard] = useState(false);
+  // TA maintenance gate (2026-12-02): input area is replaced by the
+  // maintenance notice and no new messages/chats can start.
+  const { maintenance, message } = useTrustAssistantMaintenance();
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -120,6 +125,8 @@ const ChatPanel = ({
   }, []);
 
   const handleSend = (e) => {
+    // Maintenance gate (2026-12-02): nothing can start a chat while TA is down.
+    if (maintenance) return;
     // Defensive: block any third-party script (compromised affiliate/tracking)
     // from turning the Send button into a navigation trigger.
     if (e) {
@@ -150,7 +157,7 @@ const ChatPanel = ({
   };
 
   const handleChipClick = (message) => {
-    if (loading) return;
+    if (loading || maintenance) return;
     onSendMessage(message);
   };
 
@@ -239,6 +246,11 @@ const ChatPanel = ({
               <h2 className="font-serif text-2xl text-navy dark:text-white text-center mb-2">
                 Trust Assistant
               </h2>
+              {/* Maintenance gate (2026-12-02): quick chips start chats, so
+                  they are hidden while TA is down (the notice renders in the
+                  input slot below). */}
+              {!maintenance && (
+              <>
               <p className="font-mono text-xs text-muted-foreground text-center max-w-md mb-8 leading-relaxed">
                 {isWingPointTrust
                   ? 'This trust came from WingPoint. You can ask questions grounded in your WingPoint training materials.'
@@ -255,6 +267,8 @@ const ChatPanel = ({
                   </button>
                 ))}
               </div>
+              </>
+              )}
             </div>
           ) : (
             <>
@@ -318,7 +332,16 @@ const ChatPanel = ({
         </button>
       )}
 
-      {/* Input bar — always visible */}
+      {/* TA maintenance (2026-12-02): the maintenance message renders in
+          place of the input area; textarea/send/paperclip are gated out so
+          no new chat sessions can start from an existing conversation. */}
+      {maintenance ? (
+        <div className="chat-input-bar" data-ta-maintenance="true">
+          <div className="chat-input-wrapper max-w-3xl mx-auto w-full">
+            <TrustAssistantMaintenanceNotice message={message} />
+          </div>
+        </div>
+      ) : (
       <div
         className="chat-input-bar"
         onClickCapture={(e) => {
@@ -396,6 +419,7 @@ const ChatPanel = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Legal disclaimer — persistent, single line under the input */}
       <div className="py-2 px-4 text-center">

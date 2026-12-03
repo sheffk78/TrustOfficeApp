@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { usePageHelp } from '@/context/PageHelpContext';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 
 /**
  * PageHelpButton — Contextual help registrar for the current page.
@@ -21,15 +22,23 @@ import { usePageHelp } from '@/context/PageHelpContext';
  */
 const PageHelpButton = ({ items = [], taPrompt = '', contextAlerts = [] }) => {
   const { setHelpConfig } = usePageHelp();
+  // TA maintenance gate (2026-12-02): taPrompt and contextAlerts are chat
+  // entry points into Trust Assistant -- never register them while TA is
+  // under maintenance. Static page copy (items) stays.
+  const { maintenance } = useTrustAssistantMaintenance();
 
   // Push help config into context whenever props change.
   // The AssistantFab reads this to populate its popover.
   useEffect(() => {
-    setHelpConfig({ items, taPrompt, contextAlerts });
+    setHelpConfig(
+      maintenance
+        ? { items, taPrompt: '', contextAlerts: [] }
+        : { items, taPrompt, contextAlerts }
+    );
     // Cleanup: reset when component unmounts (page navigation)
     return () => setHelpConfig({ items: [], taPrompt: '', contextAlerts: [] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(items), taPrompt, JSON.stringify(contextAlerts)]);
+  }, [JSON.stringify(items), taPrompt, JSON.stringify(contextAlerts), maintenance]);
 
   return null; // renders nothing — AssistantFab is the visible UI
 };

@@ -1234,6 +1234,10 @@ def _build_provision_response(
         "email": email,
         "trust_name": request.trust_name,
         "email_status": email_status,
+        # 2026-12-02 (LANE3-F2): machine-readable email-failure flag — a 200
+        # with "created" previously masked a lost set-password email, the
+        # exact failure mode that stranded provisioned members.
+        "email_failed": email_status == "failed",
         "recommended_action": recommended,
     }
 
@@ -1580,6 +1584,14 @@ async def _resend_activation(provision: dict, partner: dict) -> dict:
     """Internal: generate fresh token and resend welcome email."""
     user_id = provision["user_id"]
     email = provision["email"]
+
+    # 2026-12-02 (LANE3-F21): never mint/email a token for a deleted user —
+    # verify the account still exists first.
+    if await db.users.find_one({"user_id": user_id}, {"_id": 1}) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Provisioned user {user_id} no longer exists; cannot resend activation.",
+        )
 
     # Generate fresh set-password token (7-day expiry)
     now = datetime.now(timezone.utc)

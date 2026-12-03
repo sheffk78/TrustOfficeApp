@@ -189,9 +189,20 @@ async def _download_document(http_client: httpx.AsyncClient, doc, filename: str)
     """Download a single doc, re-validating the final (post-redirect) URL for SSRF.
 
     Returns (content: bytes | None) — None means the download was rejected/failed.
+
+    2026-12-02 (JOB-20261202-TO-PURCHASE-FORENSICS, doc-delivery outage):
+    WingPoint's /external-admin/documents route requires its API key — without
+    it every fetch 401s and the doc silently never lands (observed live during
+    Gavic vault delivery; the IRS-letter auto-fetch already attached the key
+    but this path never did). Mirror that behavior: attach the key when the
+    target host is wingpointtrust.com and the env var is configured.
     """
+    _headers = {"User-Agent": "TrustOffice-DocDelivery/1.0"}
+    _wp_key = os.environ.get("WINGPOINT_DOCUMENT_API_KEY", "")
+    if _wp_key and "wingpointtrust.com" in (urlparse(str(doc.url)).netloc or ""):
+        _headers["Authorization"] = f"Bearer {_wp_key}"
     try:
-        response = await http_client.get(str(doc.url), follow_redirects=True)
+        response = await http_client.get(str(doc.url), follow_redirects=True, headers=_headers)
     except httpx.HTTPError as e:
         logger.warning(f"Failed to download {doc.url}: {e}")
         return None
@@ -386,7 +397,22 @@ async def _deliver_documents(payload: DeliverDocumentsRequest) -> TrustDocuments
         logger.warning(f"Onboarding update failed for user {user_id} / trust {trust_id}: {e}")
 
     # 7. Return response
+    # 2026-12-02 (LANE3-F13, connect audit): a run where NOTHING was stored
+    # (every new doc failed download) must not report HTTP 200 — that's the
+    # "200 while doing nothing" pattern that hid the doc-key outage. Raise
+    # 502 with per-doc detail so WingPoint's client can retry/alert. Docs
+    # that were already stored (idempotent duplicates) count as stored, so
+    # routine re-runs keep their graceful 200.
     successfully_stored = sum(1 for d in stored_docs if d.stored)
+    if not all(d.stored for d in stored_docs) and successfully_stored == 0:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "status": "failed",
+                "error": "No documents could be downloaded from WingPoint.",
+                "documents": [d.model_dump() for d in stored_docs],
+            },
+        )
     return TrustDocumentsResponse(
         status="delivered" if successfully_stored > 0 else "partial_failure",
         documents_stored=successfully_stored,

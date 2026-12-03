@@ -7,6 +7,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { usePageHelp } from '@/context/PageHelpContext';
+import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
+import TrustAssistantMaintenanceNotice from '@/components/TrustAssistantMaintenanceNotice';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import { useAuth } from '@/context/AuthContext';
 import { trackEvent } from '@/utils/analytics';
 
@@ -33,6 +36,8 @@ export function AssistantFab() {
   const location = useLocation();
   const { helpConfig } = usePageHelp();
   const { selectedTrust, user } = useAuth();
+  // TA maintenance gate (2026-12-02): grayed-out FAB, no chat entry points.
+  const { maintenance, message } = useTrustAssistantMaintenance();
   const [open, setOpen] = useState(false);
 
   // Close popover on route change
@@ -43,6 +48,32 @@ export function AssistantFab() {
   // Don't render on the Trust Assistant page itself, or if no user/trust
   if (!user || !selectedTrust) return null;
   if (HIDDEN_ROUTES.some(r => location.pathname.startsWith(r))) return null;
+
+  // TA maintenance state (2026-12-02): grayed-out, disabled FAB whose
+  // popover shows the maintenance message in place of any chat entry
+  // points. data-ta-maintenance marks the gate for static verification.
+  if (maintenance) {
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            className="fixed right-2 bottom-24 z-40 hidden lg:flex w-14 h-14 rounded-full bg-navy/10 text-navy/40 dark:bg-white/10 dark:text-white/40 shadow-lg items-center justify-center cursor-not-allowed"
+            aria-label="Trust Assistant is under maintenance"
+            title={message}
+            data-testid="assistant-fab"
+            data-ta-maintenance="true"
+          >
+            <Bot className="w-6 h-6" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-80 p-0" align="end" sideOffset={8}>
+          <div className="p-5">
+            <TrustAssistantMaintenanceNotice message={message} />
+          </div>
+        </PopoverContent>
+      </Popover>
+    );
+  }
 
   const { items = [], taPrompt = '', contextAlerts = [] } = helpConfig;
   const taPath = taPrompt
@@ -79,14 +110,14 @@ export function AssistantFab() {
                 Trust Assistant noticed
               </p>
               {contextAlerts.map((alert, i) => (
-                <Link
+                <AskTrustAssistantLink
                   key={i}
-                  to={`/trust-assistant?prompt=${encodeURIComponent(alert.prompt)}`}
+                  prompt={alert.prompt}
                   className="block text-sm text-navy hover:text-navy/70 py-1"
                   onClick={() => setOpen(false)}
                 >
                   {alert.text}
-                </Link>
+                </AskTrustAssistantLink>
               ))}
             </div>
           )}

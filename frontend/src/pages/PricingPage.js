@@ -782,12 +782,27 @@ function GuestCheckoutModal({ planType, billingPeriod, couponCode, prefillEmail,
     try {
       const baseUrl = window.location.origin;
       const utm = getUtmParams();
+      // 2026-12-02 (LANE4-F02): guest checkout must return to the WingPoint
+      // connect flow when one was started — same rule logged-in checkout
+      // already follows (wp_connect_after stashed by ConnectWingPoint).
+      // 2026-12-02 (no-hoops directive): success_url carries Stripe's
+      // {CHECKOUT_SESSION_ID} template so PostCheckoutPage can verify the
+      // PAID session and let the buyer set their password inline (no email
+      // round-trip). Email is embedded for prefill (guest typed it already).
+      let guestSuccessUrl = `${baseUrl}/post-checkout?welcome=true&session_id={CHECKOUT_SESSION_ID}&email=${encodeURIComponent(trimmedEmail)}`;
+      try {
+        const wpConnectAfter = sessionStorage.getItem('wp_connect_after');
+        const wpConnectParams = sessionStorage.getItem('wp_connect_params');
+        if (wpConnectAfter === '1' && wpConnectParams) {
+          guestSuccessUrl = `${baseUrl}/connect/wingpoint?${wpConnectParams}&from_checkout=1&ps_session={CHECKOUT_SESSION_ID}&email=${encodeURIComponent(trimmedEmail)}`;
+        }
+      } catch (e) { /* sessionStorage unavailable — default */ }
       const checkoutData = {
         email: trimmedEmail,
         name: trimmedName,
         plan_type: planType,
         billing_period: billingPeriod,
-        success_url: `${baseUrl}/post-checkout?welcome=true`,
+        success_url: guestSuccessUrl,
         cancel_url: `${baseUrl}/pricing${couponCode ? `?coupon=${couponCode}` : ''}`,
       };
       if (couponCode) checkoutData.promotion_code = couponCode;

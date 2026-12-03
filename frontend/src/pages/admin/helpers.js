@@ -150,7 +150,10 @@ export const FUNNEL_STAGES = [
 // LinkedIn lookup for sales outreach (Marty Jensen, 2026-11-30): TrustOffice leads
 // almost never have a stored linkedin_url, so this builds a prefilled people-search
 // URL from what we DO store. Human-click only — no LinkedIn automation (UA §8.2).
+// 2026-12-02 null-safety (linkedin crash alert b4326b59): selectedLead can be
+// null during dialog close/refetch races — never deref a null lead here.
 export function getLinkedInSearchUrl(lead) {
+  if (!lead) return '';
   if (lead.linkedin_url) return lead.linkedin_url;
   const parts = [lead.name, lead.job_title, lead.city].filter(Boolean).join(' ').trim();
   if (!parts) return null;

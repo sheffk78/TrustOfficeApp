@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import AskTrustAssistantLink from '@/components/AskTrustAssistantLink';
 import { useAuth } from '@/context/AuthContext';
 import { useUpgradeModal } from '@/context/UpgradeModalContext';
 import { Sidebar } from '@/components/Sidebar';
@@ -1096,15 +1097,15 @@ the user that they must review and submit the form themselves.
                               <Clock className="w-4 h-4" />
                             </Button>
                           )}
-                          <Link
-                            to={`/trust-assistant?prompt=${encodeURIComponent(`Draft meeting minutes documenting the $${dist.amount} distribution to ${dist.beneficiary_name || dist.beneficiary || 'the beneficiary'} on ${formatDate(dist.date)}.`)}`}
+                          <AskTrustAssistantLink
+                            prompt={`Draft meeting minutes documenting the $${dist.amount} distribution to ${dist.beneficiary_name || dist.beneficiary || 'the beneficiary'} on ${formatDate(dist.date)}.`}
                             className="inline-flex items-center gap-1 px-2 py-1 text-xs text-gold hover:bg-gold/10 transition-colors"
                             title="Ask Trust Assistant to draft minutes"
                             data-testid={`ta-draft-minutes-${dist.distribution_id}`}
                           >
                             <Bot className="w-3.5 h-3.5" />
                             <span className="hidden lg:inline">Draft Minutes</span>
-                          </Link>
+                          </AskTrustAssistantLink>
                           <Button
                             variant="ghost"
                             size="sm"
