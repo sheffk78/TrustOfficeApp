@@ -108,6 +108,12 @@ for i in $(seq 1 90); do
   sleep 1
 done
 
+# Ensure Playwright deps (fresh checkout has no e2e/node_modules)
+if [[ ! -x "${E2E_DIR}/node_modules/.bin/playwright" && ! -d "${E2E_DIR}/node_modules/@playwright" ]]; then
+  echo "[deps] installing e2e deps..."
+  npm install --prefix "${E2E_DIR}" --no-fund --no-audit 2>&1 | tail -2
+fi
+
 # Run Playwright with 10-min guard (|| capture so set -e doesn't skip the summary)
 echo "[playwright] running suite..."
 cd "${E2E_DIR}"
