@@ -1,107 +1,131 @@
 const { test, expect } = require('@playwright/test');
 const {
   uniqueEmail,
-  apiFetch,
+  provisionAccount,
   uiLogin,
-  getLocalStorageToken,
+  apiFetch,
+  createTrustDirect,
+  getTrustsDirect,
+  getTrustDirect,
+  checkoutCreateDirect,
 } = require('../helpers');
 
 const password = 'E2ePass123!';
 
-async function ensurePaidUser({ email, name }) {
-  const adminKey = process.env.ADMIN_API_KEY || 'e2e-admin-key';
-  // 1) Create user directly via external provision (subscribe-first model blocks /auth/register)
-  // The external provision endpoint is used only to create a test account with
-  // a known password; the e2e suite never creates live charges.
-  const provision = await apiFetch('/external/provision-trustoffice', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${adminKey}` },
-    body: JSON.stringify({
-      wingpoint_ref: `e2e-${Date.now()}`,
-      email,
-      trust_name: 'E2E Seed Trust',
-      trust_type: 'FAMILY_TRUST',
-      jurisdiction: 'UT',
-      trustee_name: name,
-      role_for_trust: 'Trustee',
-      ein: '12-3456789',
-    }),
-  });
-  if (provision.status >= 400) {
-    throw new Error(`provision failed: ${provision.status} ${JSON.stringify(provision.body)}`);
-  }
-  const userId = provision.body?.user_id;
-  // 2) Set password via internal password-reset token path
-  // We need a password to log in through the UI. Call forgot-password, read
-  // the token from DB directly (no email sent in e2e env), then reset-password.
-  // Because we cannot read Mongo from this helper, we instead use the
-  // admin-api reset-password endpoint if it exists, otherwise skip.
-  const reset = await apiFetch(`/admin-api/users/${userId}/reset-password`, {
-    method: 'POST',
-    headers: { 'X-Admin-API-Key': adminKey },
-    body: JSON.stringify({ new_password: password }),
-  });
-  if (reset.status >= 400) {
-    throw new Error(`reset-password failed: ${reset.status} ${JSON.stringify(reset.body)}`);
-  }
-  // 3) Gift an active subscription so protected routes are writable
-  const gift = await apiFetch(`/admin-api/users/${userId}/gift-subscription`, {
-    method: 'POST',
-    headers: { 'X-Admin-API-Key': adminKey },
-    body: JSON.stringify({ plan_type: 'trustee', reason: 'e2e test' }),
-  });
-  if (gift.status >= 400) {
-    throw new Error(`gift failed: ${gift.status} ${JSON.stringify(gift.body)}`);
-  }
-  return { email, userId };
-}
+test.describe('J3-J6: trust dashboard + guardrails + isolation', () => {
+  let accountA;
 
-test.describe('J3 & J4: trust creation + persistence', () => {
-  test('J3 creates a trust via the UI onboarding flow and sees it on dashboard', async ({ page }) => {
-    test.info().annotations.push({ type: 'journey', description: 'J3 trust creation' });
-    const name = 'E2E J3 Trustee';
+  test.beforeAll(async () => {
     const email = uniqueEmail('j3');
-    await ensurePaidUser({ email, name });
-    await uiLogin(page, { email, password });
-
-    // After login the ProtectedRoute may redirect to /onboarding because the
-    // provisioned user already has one trust, so we should land on dashboard.
-    await expect(page).toHaveURL(/dashboard/);
-
-    // Onboarding redirect? If so, skip-document and create a second trust
-    const onboarding = page.locator('[data-testid="onboarding-page"]').first();
-    if (await onboarding.isVisible().catch(() => false)) {
-      await page.locator('[data-testid="skip-doc-upload"]').first().click();
-      // Confirm step is pre-populated; just create
-      await page.locator('[data-testid="confirm-create-trust-btn"]').first().click();
-      await expect(page).toHaveURL(/dashboard/);
-    }
-
-    // Dashboard should show at least one trust
-    await expect(page.locator('[data-testid="trust-manager"]').first()).toBeVisible();
+    accountA = await provisionAccount({
+      email,
+      name: 'E2E J3 Trustee',
+      trustName: 'E2E Seed Trust A',
+    });
   });
 
-  test('J4 reopens a trust, renames it, reloads and sees the new name', async ({ page }) => {
-    test.info().annotations.push({ type: 'journey', description: 'J4 trust persistence' });
-    const name = 'E2E J4 Trustee';
-    const email = uniqueEmail('j4');
-    const newTrustName = `Renamed Trust ${Date.now()}`;
-    await ensurePaidUser({ email, name });
-    await uiLogin(page, { email, password });
+  test('J3 dashboard shows the provisioned trust card', async ({ page }) => {
+    test.info().annotations.push({ type: 'journey', description: 'J3 dashboard trust card' });
+    await uiLogin(page, { email: accountA.email, password });
+    await expect(page).toHaveURL(/dashboard/);
+    // Single-trust accounts render the ACTIVE TRUST layout: the sidebar
+    // trust-selector names the provisioned trust (verified live 2026-12-02).
+    const selector = page.locator('[data-testid="trust-selector"]').first();
+    await expect(selector).toBeVisible({ timeout: 15000 });
+    await expect(selector).toContainText(accountA.trustName, { timeout: 15000 });
+  });
+
+  test('J4 UI trust edit: rename via Settings, reload, assert persistence', async ({ page }) => {
+    test.info().annotations.push({ type: 'journey', description: 'J4 trust rename persistence' });
+    await uiLogin(page, { email: accountA.email, password });
     await expect(page).toHaveURL(/dashboard/);
 
-    // Open trust selector and choose a trust
-    await page.locator('[data-testid="trust-selector"]').first().click();
-    const firstTrust = page.locator('[data-testid="trust-selector"] button, [data-testid="trust-selector"] div').first();
-    await firstTrust.click().catch(() => {});
-
-    // Navigate to trust settings; change the trust name
+    // The selected trust (auto-selected on login) carries into Settings >
+    // Trust Profile; the input pre-fills with the current name.
     await page.goto('/settings');
-    await expect(page.locator('input[name="name"]').first()).toBeVisible();
-    await page.locator('input[name="name"]').first().fill(newTrustName);
-    await page.getByRole('button', { name: /save/i }).first().click();
+    const nameInput = page.locator('[data-testid="settings-trust-name"]');
+    await expect(nameInput).toBeVisible({ timeout: 15000 });
+    await expect(nameInput).toHaveValue(accountA.trustName, { timeout: 15000 });
 
-    await page.reload();
-    await expect(page.locator('input[name="name"]').first()).toHaveValue(newTrustName);
+    const newName = `Renamed Trust ${Date.now()}`;
+    await nameInput.fill(newName);
+
+    // Save and capture the real PUT round-trip (no fixed sleeps).
+    const [putResp] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes(`/api/trusts/${accountA.trustId}`), { timeout: 20000 }),
+      page.locator('[data-testid="save-trust-profile-btn"]').first().click(),
+    ]);
+    expect(putResp.status()).toBe(200);
+
+    // Persistence proof: reload and verify the input holds the new name.
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('[data-testid="settings-trust-name"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="settings-trust-name"]')).toHaveValue(newName, { timeout: 15000 });
+  });
+
+  test('J5 API guardrails on same account', async () => {
+    test.info().annotations.push({ type: 'journey', description: 'J5 API guardrails' });
+    // Login to obtain a valid session token
+    const login = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: accountA.email, password }),
+    });
+    expect(login.status).toBe(200);
+    const token = login.body?.token;
+    expect(token).toBeTruthy();
+
+    // Second POST /api/trusts => 403-class trustee limit
+    const secondTrust = await createTrustDirect({
+      token,
+      body: {
+        name: 'Second Trust',
+        trust_type: 'family',
+        jurisdiction: 'UT',
+      },
+    });
+    // Second POST /api/trusts => 402 limit gate (verified: trusted code raises
+    // PREMIUM_FEATURE_ERROR_CODE = 402 in _enforce_trust_creation_limits)
+    expect(secondTrust.status).toBe(402);
+    expect(String(secondTrust.body?.detail || '')).toContain('trusts');
+
+    // POST /api/auth/register => 410 (checkout-first hard stop)
+    const register = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email: uniqueEmail('register'), password: 'Pass1234!', name: 'Register Test' }),
+    });
+    expect(register.status).toBe(410);
+
+    // POST create-checkout with placeholder Stripe key => documented failure shape
+    const checkout = await checkoutCreateDirect({
+      token,
+      body: { plan_type: 'trustee', billing_period: 'monthly' },
+    });
+    expect(checkout.status).toBeGreaterThanOrEqual(400);
+    expect(checkout.status).toBeLessThan(600);
+    expect(checkout.body).toHaveProperty('detail');
+  });
+
+  test('J6 tenant isolation: account B cannot see account A trusts', async () => {
+    test.info().annotations.push({ type: 'journey', description: 'J6 tenant isolation' });
+    const emailB = uniqueEmail('j6');
+    const accountB = await provisionAccount({ email: emailB, name: 'E2E J6 Isolated' });
+
+    const loginB = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: accountB.email, password }),
+    });
+    expect(loginB.status).toBe(200);
+    const tokenB = loginB.body?.token;
+
+    const listB = await getTrustsDirect({ token: tokenB });
+    expect(listB.body?.trusts || []).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ trust_id: accountA.trustId }),
+      ])
+    );
+
+    const getAasB = await getTrustDirect({ token: tokenB, trustId: accountA.trustId });
+    expect(getAasB.status).toBeGreaterThanOrEqual(403);
+    expect(getAasB.status).toBeLessThan(500);
   });
 });

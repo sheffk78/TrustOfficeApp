@@ -4,8 +4,8 @@ const { defineConfig, devices } = require('@playwright/test');
 require('dotenv').config();
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3001';
-const API_URL = process.env.E2E_API_URL || 'http://localhost:8001';
-const MONGO_URL = process.env.MONGO_URL || 'mongodb://127.0.0.1:27017';
+const API_URL = process.env.E2E_API_URL || 'http://127.0.0.1:8017';
+const MONGO_URL = process.env.MONGO_URL || 'mongodb://127.0.0.1:27018';
 const DB_NAME = process.env.DB_NAME || 'trustoffice_golden_e2e';
 
 /**
@@ -37,26 +37,27 @@ module.exports = defineConfig({
   ],
   webServer: [
     {
-      command: 'cd ../backend && python -m uvicorn server:app --host 0.0.0.0 --port 8001',
-      url: `${API_URL}/health`,
-      reuseExistingServer: false,
+      command: 'cd ../backend && /Users/socializerender/Projects/TrustOfficeApp/backend/.venv/bin/python -m uvicorn server:app --host 127.0.0.1 --port 8017',
+      url: `${API_URL}/api/health`,
+      reuseExistingServer: true,
       timeout: 120 * 1000,
       env: {
         MONGO_URL,
         DB_NAME,
-        CORS_ORIGINS: 'http://localhost:3001',
-        JWT_SECRET: 'e2e-jwt-secret-do-not-use-in-production-32bytes',
+        CORS_ORIGINS: 'http://localhost:3001,http://127.0.0.1:3001',
+        JWT_SECRET: 'golden-e2e-local-only-secret-not-for-prod',
         FRONTEND_URL: BASE_URL,
         RATE_LIMIT_DISABLED: '1',
-        STRIPE_SECRET_KEY: 'sk_test_placeholder',
+        STRIPE_SECRET_KEY: 'sk_test_placeholder_not_real',
         ADMIN_API_KEY: 'e2e-admin-key',
+        EXTERNAL_API_KEY: 'e2e-external-key',
         INTERNAL_API_KEY: 'e2e-internal-key',
       },
     },
     {
-      command: 'cd ../frontend && npx serve -s build -l 3001',
+      command: 'cd ../e2e && python3 serve-spa.py',
       url: `${BASE_URL}/`,
-      reuseExistingServer: false,
+      reuseExistingServer: true,
       timeout: 30 * 1000,
     },
   ],
