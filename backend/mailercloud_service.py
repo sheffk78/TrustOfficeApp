@@ -1,6 +1,9 @@
 # Mailercloud integration service for managing email lists
 import os
+import re
 import logging
+from typing import Optional
+
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -92,26 +95,45 @@ async def add_to_paid_list(email: str, name: str = None):
 async def move_to_paid_list(email: str, name: str = None):
     """Move a contact from the Leads list to the Active Members list.
 
-    Adds to paid list first, then removes from leads list.
-    If add fails, the contact stays on the leads list (safe fallback).
-    """
-    # First add to paid list
-    add_result = await add_to_paid_list(email, name)
-    if not add_result.get("success"):
-        logger.warning(f"Could not add {email} to paid list — keeping on leads list")
-        return add_result
+    2026-12-03 nurture audit fix: MailerCloud has NO per-list removal API —
+    DELETE /v1/contacts/{id} deletes the contact record from ALL lists, and
+    PUT /contacts/{id} cannot change list membership. The old order (add to
+    paid, then "remove from leads") therefore deleted the contact from the
+    Active Members list too: a "successful" move left the member on NO list.
+    Live evidence 2026-12-03: converted lead johnkmatthews1950@gmail.com was on
+    neither list after his move, while converts whose remove step predated the
+    2026-09-18 remove fix sat on BOTH lists.
 
-    # Then remove from leads list
+    Correct move with this API surface: delete the contact record first (it is
+    only on the Leads list at that point), then recreate it on the Active
+    Members list only. On delete failure the contact keeps its current lists
+    and we abort; on a recreate failure after deletion we log ERROR and return
+    failure so the converted-lead sweep in background_tasks retries the move
+    (mailercloud_moved_at stays unset).
+    """
+    # Remove the contact record entirely (all current list memberships)
     remove_result = await remove_contact_from_list(
         email=email,
         list_id=MAILERCLOUD_LEADS_LIST_ID,
         list_name="TrustOffice Leads"
     )
-    if remove_result.get("success"):
-        logger.info(f"Moved {email} from Leads to Active Members in Mailercloud")
-    else:
-        logger.warning(f"Added {email} to paid list but could not remove from leads: {remove_result.get('error')}")
+    if not remove_result.get("success"):
+        logger.warning(
+            f"Could not remove {email} before paid-list move — aborting move: "
+            f"{remove_result.get('error')}"
+        )
+        return remove_result
 
+    # Recreate on the Active Members list only
+    add_result = await add_to_paid_list(email, name)
+    if not add_result.get("success"):
+        logger.error(
+            f"MOVE-INCOMPLETE: {email} removed from MailerCloud lists but paid-list "
+            f"recreate failed: {add_result.get('error')} — converted-lead sweep will retry"
+        )
+        return add_result
+
+    logger.info(f"Moved {email} from Leads to Active Members in Mailercloud")
     return {"success": True, "email": email, "moved": True}
 
 
@@ -219,13 +241,46 @@ NURTURE_SEQUENCE = [
     (12, 90, "Let's get your trust in order — together", "Hi there,\n\nWe've been talking for about three months now. Wherever you are with your trust today — organized and rolling, or still with a stack of papers you haven't opened — that's okay. There's no grade here. You showed up, and that already puts you ahead of most trustees.\n\nOver the past three months I've shared a lot of free resources — the 90-Day Checklist, the Trustee 101 course, the minutes template. They're all still there for you:\nhttps://trustoffice.app/trustee-90-day-checklist/\n\nHere's my ask, and it's a choice, not a pitch. Pick whichever fits you right now:\n\nOption 1 — Book a 15-minute call. I'll look at your current setup, flag any gaps or risks, and give you a clear next-step plan — whether or not you ever use TrustOffice:\nhttps://trustoffice.app/book-a-call/\n\nOption 2 — Just hit reply and tell me what's still unclear about your trustee role. Seriously. What's the one thing that still doesn't make sense? I read every reply, and your answer helps me know what to explain next.\n\nEither way, thank you for letting me walk alongside you these past few months. You've got this.\n\nBest,\nKenneth Kohler\nFounder, TrustOffice\n\nP.S. If you've already booked — thank you. I'm looking forward to our conversation.")
 ]
 
-async def send_nurture_email_via_mailercloud(to_email: str, name: str, step: int) -> dict:
+# --- click→book attribution (2026-12-03 booking-funnel audit) -----------------
+# Every nurture CTA links to https://trustoffice.app/book-a-call/. So a booked
+# call can be attributed back to the exact lead + nurture step that clicked,
+# each book-a-call link is stamped at send time with that lead's id and
+# MailerCloud campaign params as a query string:
+#   ?lead=<lead_id>&utm_source=mailercloud&utm_medium=email&utm_campaign=nurture_step_<N>
+# CTA copy and destinations are untouched — only a query string is appended.
+_BOOKING_LINK_RE = re.compile(
+    r"https://trustoffice\.app/book-a-call/?(?=[)\s]|$)", re.MULTILINE
+)
+
+
+def _with_lead_tracking(body: str, lead_id: Optional[str], step: int) -> str:
+    """Append lead/utm tracking params to every book-a-call link in `body`.
+
+    No-op when lead_id is missing or malformed — links ship exactly as
+    written in NURTURE_SEQUENCE. Only trustoffice.app/book-a-call links are
+    touched (checklist/course links keep their bare URLs).
+    """
+    lid = (lead_id or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", lid):
+        return body
+    params = (
+        f"?lead={lid}&utm_source=mailercloud&utm_medium=email"
+        f"&utm_campaign=nurture_step_{int(step)}"
+    )
+    return _BOOKING_LINK_RE.sub(lambda m: m.group(0) + params, body)
+
+
+async def send_nurture_email_via_mailercloud(
+    to_email: str, name: str, step: int, lead_id: Optional[str] = None
+) -> dict:
     """Send a specific nurture email step via MailerCloud Email API.
     
     Args:
         to_email: Recipient email
         name: Recipient name
-        step: Email step number (1-7)
+        step: Email step number (1-12)
+        lead_id: Optional CRM lead id — stamped onto book-a-call links as
+            ?lead=<lead_id>&utm_... for click→book attribution (2026-12-03)
     
     Returns:
         dict with success status
@@ -246,6 +301,9 @@ async def send_nurture_email_via_mailercloud(to_email: str, name: str, step: int
         return {"success": False, "error": f"Step {step} not found"}
     
     day_offset, subject, body_text = email_data
+
+    # click→book attribution: stamp book-a-call links with this lead's id
+    body_text = _with_lead_tracking(body_text, lead_id, step)
     
     # Convert plain text body to simple HTML
     html_body = body_text.replace("\n\n", "</p><p>").replace("\n", "<br>\n")
@@ -282,7 +340,7 @@ async def send_nurture_email_via_mailercloud(to_email: str, name: str, step: int
             )
             
             if response.status_code in [200, 201, 202]:
-                logger.info(f"Sent nurture email {step}/7 to {to_email}")
+                logger.info(f"Sent nurture email {step}/12 to {to_email}")
                 return {"success": True, "step": step, "email": to_email}
             else:
                 logger.error(f"Failed to send nurture email {step} to {to_email}: {response.status_code} - {response.text}")
@@ -293,6 +351,10 @@ async def send_nurture_email_via_mailercloud(to_email: str, name: str, step: int
         return {"success": False, "error": str(e)}
 
 
-async def send_welcome_email_via_mailercloud(to_email: str, name: str) -> dict:
+async def send_welcome_email_via_mailercloud(
+    to_email: str, name: str, lead_id: Optional[str] = None
+) -> dict:
     """Send the welcome email (step 1) immediately via MailerCloud Email API."""
-    return await send_nurture_email_via_mailercloud(to_email, name, step=1)
+    return await send_nurture_email_via_mailercloud(
+        to_email, name, step=1, lead_id=lead_id
+    )

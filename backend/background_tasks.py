@@ -355,6 +355,13 @@ class BackgroundTaskRunner:
                         "manual_stage_override": False,
                         "booked_call": True,
                         "booked_call_at": starts_at,
+                        # 2026-12-03 nurture audit: mirror the tidycal-webhook
+                        # path — booked-call leads skip the nurture sequence
+                        # entirely (the drip also excludes booked_call: true).
+                        # Previously this field was left unset here, so
+                        # sync-created booked leads were stamped inconsistently
+                        # with webhook-created ones.
+                        "nurture_step_sent": 12,
                         "lessons_watched": 0,
                         "subscription_status": None,
                         "last_login": None,
@@ -370,6 +377,22 @@ class BackgroundTaskRunner:
                         logger.info(f"TidyCal sync: lead {email} already created by another instance — skipping")
                         continue
                     raise
+                # 2026-12-03 nurture audit: every lead-capture route must land
+                # the lead on the MailerCloud Leads list (fySyKH). This path
+                # never called add_to_lead_list — sync-created leads were
+                # invisible to the MailerCloud list.
+                try:
+                    from mailercloud_service import add_to_lead_list
+                    mc_add = await add_to_lead_list(email, name)
+                    if mc_add.get("success"):
+                        await self.db.leads.update_one(
+                            {"lead_id": lead_id},
+                            {"$set": {"mailercloud_list_added_at": now}},
+                        )
+                    else:
+                        logger.warning(f"TidyCal sync: MailerCloud list add failed for {email}: {mc_add.get('error')}")
+                except Exception as mc_err:
+                    logger.warning(f"TidyCal sync: MailerCloud list add failed for {email}: {mc_err}")
                 await self.db.lead_activities.insert_one({
                     "activity_id": f"act_{uuid.uuid4().hex[:12]}",
                     "lead_id": lead_id,
@@ -894,7 +917,7 @@ class BackgroundTaskRunner:
         nurture_step_sent values 1-12. Any lead with nurture_step_sent >= 12 is
         treated as sequence-complete (12 emails total) and is skipped.
         """
-        logger.info("Running nurture drip check (7-email MailerCloud sequence)")
+        logger.info("Running nurture drip check (12-email MailerCloud sequence)")
         from heartbeat_monitor import stamp_heartbeat, stamp_heartbeat_done
         await stamp_heartbeat(self.db, "nurture_drip")
         try:
@@ -911,6 +934,7 @@ class BackgroundTaskRunner:
 
             now = datetime.now(timezone.utc)
             emails_sent = 0
+            failed = 0
 
             # 12-email nurture schedule: step -> days after the step-1 anchor.
             # The sequence has exactly 12 emails (steps 1..12, day offsets 0-80);
@@ -1037,6 +1061,7 @@ class BackgroundTaskRunner:
                             to_email=lead["email"],
                             name=lead.get("name", ""),
                             step=sent_step,
+                            lead_id=lead.get("lead_id"),
                         )
 
                         if result.get("success"):
@@ -1069,6 +1094,17 @@ class BackgroundTaskRunner:
                             logger.info(
                                 f"Sent nurture email {sent_step}/12 to {lead['email']}"
                             )
+                        else:
+                            # 2026-12-03 nurture audit: a failed send was
+                            # completely silent here (no log line, no counter)
+                            # — only the service layer logged. Count + log so
+                            # [drip-metric] shows failures; the send is not
+                            # stamped, so the next 6h run retries it.
+                            failed += 1
+                            logger.error(
+                                f"✗ Failed to send nurture email {sent_step}/12 to "
+                                f"{lead['email']}: {result.get('error')}"
+                            )
 
                 except Exception as e:
                     logger.error(
@@ -1079,7 +1115,7 @@ class BackgroundTaskRunner:
             # vs. eligible cohort; at 100% all eligible due sends fired this run.
             ratio = (emails_sent / eligible_count) if eligible_count else 0.0
             logger.info(
-                f"[drip-metric] emails_sent={emails_sent} eligible={eligible_count} "
+                f"[drip-metric] emails_sent={emails_sent} failed={failed} eligible={eligible_count} "
                 f"cap={DRIP_MAX_PER_RUN} ratio={ratio:.2%} "
                 f"sends_per_run={emails_sent}"
             )
@@ -1125,6 +1161,78 @@ class BackgroundTaskRunner:
                     logger.info(f"[drip-metric] lost-lead sweep removed {removed} from MailerCloud Leads")
             except Exception as e:
                 logger.error(f"Lost-lead MailerCloud sweep failed (non-fatal): {e}")
+
+            # 2026-12-03 nurture audit: conversion + list-sync hygiene sweeps.
+            # (a) Converted-lead move retry: move_to_paid_list at conversion
+            #     time can fail (MailerCloud outage) with no other retry, and
+            #     pre-fix its delete step could strip a member from every list.
+            #     Converted leads missing mailercloud_moved_at get the move
+            #     (re)tried and stamped on success. subscriptions.py stamps
+            #     mailercloud_moved_at on the happy path.
+            # (b) List-sync heal: a failed capture-time add_to_lead_list was
+            #     permanent — live evidence 2026-12-03: leads
+            #     chriswatson@childslawfirm.com and rnewsom848@gmail.com
+            #     received nurture emails but never landed on list fySyKH.
+            #     Any active lead missing mailercloud_list_added_at is re-added
+            #     (409 "already exists" = success) and stamped. Capped at 40
+            #     per run; lost/converted leads are owned by their own sweeps;
+            #     unrouteable placeholder emails are skipped.
+            try:
+                import re as _re
+                from mailercloud_service import move_to_paid_list, add_to_lead_list
+
+                _VALID_EMAIL = _re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+                now_iso = now.isoformat()
+
+                moved = 0
+                converted = await self.db.leads.find({
+                    "stage": "converted",
+                    "mailercloud_moved_at": {"$in": [None, False]},
+                    "email": {"$exists": True, "$ne": ""},
+                }, {"_id": 0, "lead_id": 1, "email": 1, "name": 1}).to_list(50)
+                for c in converted:
+                    r = await move_to_paid_list(c["email"], c.get("name") or "")
+                    if r.get("success"):
+                        await self.db.leads.update_one(
+                            {"lead_id": c["lead_id"]},
+                            {"$set": {
+                                "mailercloud_moved_at": now_iso,
+                                "updated_at": now_iso,
+                            }},
+                        )
+                        await self._log_drip_activity(
+                            c["lead_id"], "mailercloud_moved",
+                            "Moved to MailerCloud Active Members list (converted-lead sweep)",
+                        )
+                        moved += 1
+                if moved:
+                    logger.info(f"[drip-metric] converted-lead sweep moved {moved} to Active Members")
+
+                healed = 0
+                candidates = await self.db.leads.find({
+                    "stage": {"$nin": ["lost", "converted"]},
+                    "mailercloud_list_added_at": {"$in": [None, False]},
+                    "email": {"$exists": True, "$ne": ""},
+                }, {"_id": 0, "lead_id": 1, "email": 1, "name": 1}).to_list(200)
+                for c in candidates:
+                    if healed >= 40:
+                        break
+                    email = (c.get("email") or "").strip()
+                    if email.endswith("@no-email.local") or not _VALID_EMAIL.match(email):
+                        continue
+                    r = await add_to_lead_list(email, c.get("name") or "")
+                    if r.get("success"):
+                        await self.db.leads.update_one(
+                            {"lead_id": c["lead_id"]},
+                            {"$set": {"mailercloud_list_added_at": now_iso}},
+                        )
+                        healed += 1
+                    else:
+                        logger.warning(f"List-sync heal failed for {email}: {r.get('error')}")
+                if healed:
+                    logger.info(f"[drip-metric] list-sync heal added {healed} to MailerCloud Leads")
+            except Exception as e:
+                logger.error(f"MailerCloud list hygiene sweep failed (non-fatal): {e}")
 
             return emails_sent
 

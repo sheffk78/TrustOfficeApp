@@ -646,8 +646,26 @@ async def tidycal_webhook(request: Request):
     phone_in = body.get("phone")
     notes_in = body.get("notes")
 
-    # Check if lead already exists
-    existing = await db.leads.find_one({"email": email})
+    # click→book attribution (2026-12-03 booking-funnel audit): booking pushes
+    # may carry the lead_id stamped onto the nurture book-a-call link
+    # (?lead=<lead_id>&utm_...) plus the utm_* params. Prefer lead_id matching
+    # over email (the two can diverge), and store what arrives on the lead so
+    # Jeff can see which nurture link produced the booking.
+    attr_lead_id = str(body.get("lead_id") or body.get("lead") or "").strip()[:80]
+    attr_utm = {
+        k: str(body.get(k) or "").strip()[:80]
+        for k in ("utm_source", "utm_medium", "utm_campaign")
+        if body.get(k)
+    }
+    attribution = {**({"lead_id": attr_lead_id} if attr_lead_id else {}), **attr_utm}
+
+    # Check if lead already exists (lead_id first — explicit attribution beats
+    # the email guess), fall back to email match.
+    existing = None
+    if attr_lead_id:
+        existing = await db.leads.find_one({"lead_id": attr_lead_id})
+    if not existing:
+        existing = await db.leads.find_one({"email": email})
     if existing:
         update_fields = {
             "name": name,
@@ -666,13 +684,21 @@ async def tidycal_webhook(request: Request):
                 update_fields["score"] = 70
         if phone_in:
             update_fields["phone"] = str(phone_in)[:40]
-        await db.leads.update_one({"email": email}, {"$set": update_fields})
+        if attribution:
+            update_fields["booking_attribution"] = {
+                **attribution, "captured_at": datetime.now(timezone.utc).isoformat()
+            }
+        await db.leads.update_one({"lead_id": existing["lead_id"]}, {"$set": update_fields})
         lead_id = existing["lead_id"]
+        attr_note = (
+            " — attribution: " + ", ".join(f"{k}={v}" for k, v in attribution.items())
+            if attribution else ""
+        )
         action = (
             f"Booking confirmed by visitor (email click) for {booked_at} — lead score bumped"
             if booking_confirmed
             else f"Booked a TrustOffice Governance Consultation at {booked_at}"
-        )
+        ) + attr_note
         await _log_activity(lead_id, "booked_call", action)
         logger.info(f"Lead {lead_id} booked call (confirmed={booking_confirmed}) — {email}")
         return {"success": True, "lead_id": lead_id, "is_returning": True}
@@ -705,6 +731,8 @@ async def tidycal_webhook(request: Request):
         "created_at": now.isoformat(),
         "updated_at": now.isoformat(),
     }
+    if attribution:
+        lead_doc["booking_attribution"] = {**attribution, "captured_at": now.isoformat()}
     if phone_in:
         lead_doc["phone"] = str(phone_in)[:40]
 
@@ -717,7 +745,11 @@ async def tidycal_webhook(request: Request):
     await _log_activity(
         lead_id, "booked_call",
         f"Booked a TrustOffice Governance Consultation at {booked_at}"
-        + (" — confirmed by visitor, score bumped" if booking_confirmed else ""),
+        + (" — confirmed by visitor, score bumped" if booking_confirmed else "")
+        + (
+            " — attribution: " + ", ".join(f"{k}={v}" for k, v in attribution.items())
+            if attribution else ""
+        ),
     )
 
     await notify_new_lead(
@@ -730,7 +762,14 @@ async def tidycal_webhook(request: Request):
     # Add to MailerCloud leads list
     try:
         from mailercloud_service import add_to_lead_list
-        await add_to_lead_list(email, name)
+        mc_add = await add_to_lead_list(email, name)
+        if mc_add.get("success"):
+            await db.leads.update_one(
+                {"lead_id": lead_id},
+                {"$set": {"mailercloud_list_added_at": now.isoformat()}},
+            )
+        else:
+            logger.warning(f"MailerCloud add failed for {email}: {mc_add.get('error')}")
     except Exception as e:
         logger.warning(f"MailerCloud add failed for {email}: {e}")
 
@@ -988,10 +1027,19 @@ async def _welcome_with_dedupe(db, email: str, name: str, lead_id: str):
         from mailercloud_service import add_to_lead_list, send_nurture_email_via_mailercloud
         # Add to MailerCloud leads list for nurture campaign
         mc_list = await add_to_lead_list(email, name)
-        if not mc_list.get("success"):
+        if mc_list.get("success"):
+            # Stamp list membership so the drip's list-sync heal (2026-12-03
+            # nurture audit) knows this lead is on fySyKH and won't re-add it.
+            await db.leads.update_one(
+                {"lead_id": lead_id},
+                {"$set": {"mailercloud_list_added_at": datetime.now(timezone.utc).isoformat()}},
+            )
+        else:
             logger.warning(f"MailerCloud add failed for {email}: {mc_list.get('error')}")
         # Send nurture email 1 (the welcome) via MailerCloud
-        nurture_result = await send_nurture_email_via_mailercloud(email, name, step=1)
+        nurture_result = await send_nurture_email_via_mailercloud(
+            email, name, step=1, lead_id=lead_id
+        )
         if nurture_result.get("success"):
             mc_step1_ok = True
             await db.leads.update_one(
@@ -1008,21 +1056,49 @@ async def _welcome_with_dedupe(db, email: str, name: str, lead_id: str):
         logger.warning(f"MailerCloud nurture email 1 failed for {email}: {e}")
 
     # Postmark welcome ONLY as fallback when MailerCloud step-1 did not succeed.
+    # 2026-12-03 nurture audit: when the fallback delivers, stamp step 1 as
+    # handled (nurture_step_sent=1 + the step-1 sequence anchor). Without the
+    # stamp the drip's step-0 catch-up re-sent MailerCloud step-1 up to 6h
+    # later and the lead received TWO welcomes — violating the "never receives
+    # both" contract above. With the stamp the sequence resumes at step 2
+    # (anchor + 3 days); the Postmark welcome carries the course + booking
+    # links, so no content is lost. If the fallback ALSO fails, nothing is
+    # stamped and the drip catch-up retries MailerCloud step-1 — the lead
+    # still ends up with exactly one welcome.
     if not mc_step1_ok:
-        await _send_lead_welcome_email(email, name, lead_id)
+        fallback_ok = await _send_lead_welcome_email(email, name, lead_id)
+        if fallback_ok:
+            await db.leads.update_one(
+                {"lead_id": lead_id},
+                {"$set": {
+                    "nurture_step_sent": 1,
+                    "nurture_step1_sent_at": datetime.now(timezone.utc).isoformat(),
+                    "welcome_channel": "postmark_fallback",
+                }}
+            )
 
 
-async def _send_lead_welcome_email(email: str, name: str, lead_id: str):
-    """Send welcome email with book-a-call CTA (fire-and-forget)."""
+async def _send_lead_welcome_email(email: str, name: str, lead_id: str) -> bool:
+    """Send welcome email with book-a-call CTA. Returns True when delivered.
+
+    Postmark fallback for a failed MailerCloud step-1 send — the caller stamps
+    step-1 handled on True so the drip never double-welcomes the lead.
+    """
     try:
         course_url = f"{email_service.app_url}/trustee-101"
         booking_url = "https://trustoffice.app/book-a-call/"
         await email_service.send_lead_welcome(
             to_email=email, name=name, course_url=course_url, booking_url=booking_url
         )
-        await _log_activity(lead_id, "email", "Sent welcome email with book-a-call link")
+        await _log_activity(
+            lead_id, "email",
+            "Sent welcome email with book-a-call link (Postmark fallback — "
+            "MailerCloud step-1 failed; nurture sequence resumes at step 2)",
+        )
+        return True
     except Exception as e:
         logger.warning(f"Failed to send welcome email to {email}: {e}")
+        return False
 
 
 async def _process_facebook_entry(entry: dict, results: list):
