@@ -48,6 +48,8 @@ from action_execution_ledger import (
     record_execution_pending,
     record_execution_outcome,
 )
+from grounding_gates import apply_grounding_gates
+
 
 router = APIRouter(prefix="/ai", tags=["ai", "chat"])
 logger = logging.getLogger(__name__)
@@ -89,6 +91,8 @@ class ChatAction(BaseModel):
     confirmation_status: Optional[str] = Field(None, description="confirmation status: pending, approved, or rejected")
     warning_summary: Optional[str] = Field(None, description="Brief warning about this action, if any")
     doctrine_hint: Optional[dict] = Field(None, description="KB doctrine excerpt for this action type, if mapped")
+    conversation_id: Optional[str] = Field(None, description="Stable conversation id for ledger idempotency")
+    assistant_message_id: Optional[str] = Field(None, description="Stable assistant message id for ledger idempotency")
 
 
 class ChatMessage(BaseModel):
@@ -3355,6 +3359,30 @@ async def _chat_stream_generator(
             action_type=action_card.get("type") if action_card else None,
             action_data=action_card.get("data") if action_card else None,
         )
+
+        # --- Runtime grounding gates (LANE-2, 2026-12-04) ---
+        # Applied after capability_guard but before done-event / persistence.
+        # Each gate reads back from the DB within the same turn so claims are
+        # grounded in real data, not model hallucination.
+        try:
+            grounded_response_text, gate_flags = await apply_grounding_gates(
+                text=guarded_response_text,
+                trust_id=trust_id_resolved,
+                user_id=user_id,
+                conversation_id=conv_id,
+            )
+            # If any gate fired, treat it the same as capability_flagged for
+            # telemetry and downstream correction-event emission.
+            if any(gate_flags.values()):
+                capability_flagged = True
+                guarded_response_text = grounded_response_text
+                logger.info(
+                    f"Grounding gates fired for conv={conv_id}: {gate_flags}"
+                )
+        except Exception as _gate_err:
+            # Fail-open: never let a gate bug break the member experience.
+            logger.error(f"Grounding gates crashed (stream): {_gate_err}")
+            gate_flags = {}
 
         # If the guard rewrote a claim that has no ledger receipt, record the
         # block in the execution ledger so the claim cannot be later presented

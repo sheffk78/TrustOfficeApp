@@ -119,7 +119,9 @@ _KNOWN_DEAD_TRUST_IDS = (
 # Rich-capture 422 fixture variants (2026-10-01): pydantic v2 now surfaces
 # "<field>: Field required" instead of the bare field name.
 _TEST_422_RICH_RE = re.compile(
-    r"^(name|template_type|template_name)\s*:\s*Field required(?!\w)", re.IGNORECASE
+    r"^((name|template_type|template_name)\s*:\s*Field required(?!\w)"
+    r"|Trust name is required\.?$)",  # readable create_trust 422 post-fix
+    re.IGNORECASE,
 )
 
 # Client-validation 422 shapes (2026-10-01): bad USER-entered data correctly
