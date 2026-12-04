@@ -484,6 +484,7 @@ async def chat(
 
     # 6c. Wave 2 — Talk to Your Documents: deterministic read-only cards bypass LLM.
     if intent in ("ask_document", "check_compliance", "financial_overview"):
+        retrieval = None
         if intent == "ask_document":
             retrieval = await retrieve_document_passages(trust_id, user_id, request.message)
             if retrieval is None:
@@ -512,6 +513,8 @@ async def chat(
             citation_note=citation_note,
             unknown_note=unknown_note,
             caveat="Read-only summary based on records within TrustOffice only.",
+            card_type=intent,
+            document_grounded=(bool(retrieval.get("passages")) if intent == "ask_document" and retrieval else None),
         )
         user_msg_doc = ChatMessage(role="user", content=request.message)
         now = datetime.now(timezone.utc).isoformat()
@@ -3351,7 +3354,6 @@ async def _chat_stream_generator(
         # 6c. Wave 2 — Talk to Your Documents: deterministic read-only cards bypass LLM in stream.
         if intent in ("ask_document", "check_compliance", "financial_overview"):
             if intent == "ask_document":
-                from document_qa import retrieve_document_passages, build_document_qa_answer
                 retrieval = await retrieve_document_passages(trust_id_resolved, user_id, message)
                 if retrieval is None:
                     answer = (
@@ -3369,11 +3371,9 @@ async def _chat_stream_generator(
                     answer, _flagged = await CitationGuard.check(answer, trust_id_resolved, user_id)
                     document_grounded = bool(retrieval.get("passages"))
             elif intent == "check_compliance":
-                from status_cards import build_compliance_status
                 answer, citation_note, unknown_note = await build_compliance_status(trust_id_resolved, user_id)
                 document_grounded = None
             else:  # financial_overview
-                from status_cards import build_financial_overview
                 answer, citation_note, unknown_note = await build_financial_overview(trust_id_resolved, user_id)
                 document_grounded = None
 
