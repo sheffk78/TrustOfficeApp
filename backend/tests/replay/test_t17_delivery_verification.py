@@ -84,9 +84,19 @@ async def test_completed_action_says_done(fresh_db):
 async def test_readback_map_covers_endpoint_types(fresh_db):
     """Every endpoint_type in ACTION_EXECUTION_MAP has a readback mapping."""
     db = fresh_db
-    from routers.chat import ACTION_EXECUTION_MAP
-    mapped = {v["endpoint_type"] for v in ACTION_EXECUTION_MAP.values()}
-    for et in mapped:
+    # Avoid importing routers.chat (heavy dep cascade); parse the dict statically.
+    import re, ast, os
+    chat_path = os.path.join(os.path.dirname(__file__), "..", "..", "routers", "chat.py")
+    with open(chat_path, "r") as f:
+        source = f.read()
+    # Find the ACTION_EXECUTION_MAP dict body
+    match = re.search(r"ACTION_EXECUTION_MAP\s*=\s*\{(.*?)\n\}", source, re.DOTALL)
+    assert match, "Could not locate ACTION_EXECUTION_MAP in chat.py"
+    map_body = match.group(1)
+    # Extract every "endpoint_type": "..." value
+    endpoint_types = set(re.findall(r'"endpoint_type"\s*:\s*"([^"]+)"', map_body))
+    assert endpoint_types, "No endpoint_types found in parsed ACTION_EXECUTION_MAP"
+    for et in endpoint_types:
         assert et in READBACK_MAP or et in REMOVAL_MAP or et in (
             "switch_trust",        # client-side only, no DB write
             "class_beneficiary_removal",  # removal verified
