@@ -318,7 +318,11 @@ class TrustStatus(str, Enum):
 
 
 class TrustCreate(BaseModel):
-    name: str
+    # 2026-12-03: Optional so a MISSING name takes the same path as an EMPTY
+    # one - create_trust's 422 guard returns one readable message
+    # ("Trust name is required.") instead of Pydantic's "name: Field required".
+    # Route code runs only after that guard, so name is never None past it.
+    name: Optional[str] = None
     trust_type: TrustType = TrustType.family
     jurisdiction: str = ""
     role: Optional[str] = "Trustee"

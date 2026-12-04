@@ -97,10 +97,9 @@ def client(fake_db, monkeypatch):
 def test_create_trust_missing_name_returns_readable_422(client):
     resp = client.post("/api/trusts", json={})
     assert resp.status_code == 422
-    # Pydantic validation runs before the route body; the missing-field
-    # contract is FastAPI's standard "Field required" response.
-    detail = resp.json().get("detail", "")
-    assert any("Field required" in str(err.get("msg", "")) for err in detail)
+    # Missing and empty name share one readable contract (route guard).
+    assert resp.json().get("detail") == "Trust name is required."
+
 
 
 def test_create_trust_empty_name_returns_readable_422(client):
