@@ -12,7 +12,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Request, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -2607,14 +2607,27 @@ async def _execute_approved_action(
         assistant_message_id=assistant_message_id,
         action_type=card_type,
         payload=action_data,
+        trust_id=trust_id,
     )
 
-    async def _record_and_return(result: dict) -> dict:
+    async def _record_and_return(result: dict, _endpoint_type: str = "") -> dict:
         """Persist verification_result to ledger and mark success/failed."""
         success = bool(result.get("success"))
         await record_execution_outcome(idempotency_key, success, result)
         if success:
             result["idempotency_key"] = idempotency_key
+            # WAVE 1: enrich verified delivery payload
+            if _endpoint_type:
+                from approval_handler import build_record_link, build_human_status
+                from exec_hardening import READBACK_MAP
+                _coll = ""
+                _entry = READBACK_MAP.get(_endpoint_type)
+                if _entry:
+                    _coll = _entry[0] if not isinstance(_entry, list) else _entry[0][0]
+                result.setdefault("deep_link", build_record_link(_endpoint_type, result))
+                result.setdefault("collection", _coll)
+                result.setdefault("status", result.get("status", "active"))
+                result.setdefault("human_status", build_human_status(_endpoint_type, result))
         return result
 
     # Normalize: intent classifier sends log_minutes → log_minutes_preview
@@ -2660,7 +2673,7 @@ async def _execute_approved_action(
             "target_trust_name": action_data.get("target_trust_name"),
             "endpoint": "switch_trust",
             "message": f"Switching to {action_data.get('target_trust_name', 'the selected trust')}...",
-        })
+        }, "switch_trust")
 
     mapping = ACTION_EXECUTION_MAP.get(card_type)
 
@@ -2785,7 +2798,7 @@ async def _execute_approved_action(
 
         result = await _run_distribution_minutes()
         verified = await _verified(result, retry=_run_distribution_minutes)
-        return await _record_and_return(verified)
+        return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "minutes":
         # Chat minutes cards carry participants_text / decisions_text and
@@ -2801,7 +2814,7 @@ async def _execute_approved_action(
             logger.error(f"Action execution error: {type(e).__name__}: {e}")
             return await _record_and_return({"success": False, "error": str(e)})
         verified = await _verified(result, retry=_run_minutes)
-        return await _record_and_return(verified)
+        return await _record_and_return(verified, endpoint_type)
 
     from actions_seed import get_chat_intent_action
     from action_layer import call_action
@@ -2854,7 +2867,7 @@ async def _execute_approved_action(
         return {"success": False, "error": detail}
 
     verified = await _verified(await _run_action_layer(), retry=_run_action_layer)
-    return await _record_and_return(verified)
+    return await _record_and_return(verified, endpoint_type)
 
 
 @router.post("/chat/actions/{conversation_id}/{message_index}/confirm")
@@ -3022,6 +3035,44 @@ async def chat_status(user: dict = Depends(require_write_access)):
         "streaming": True,
     }
 
+
+
+
+@router.get("/ai/actions/recent")
+async def get_recent_actions(
+    trust_id: str,
+    limit: int = Query(20, ge=1, le=100),
+    user: dict = Depends(require_write_access),
+):
+    """
+    Return recent action executions for a trust, with verified delivery status.
+    Ordered newest-first.
+    """
+    owner = await db.trusts.find_one(
+        {"trust_id": trust_id, "user_id": user["user_id"]},
+        {"_id": 1},
+    )
+    if not owner:
+        raise HTTPException(status_code=403, detail="Trust not found for this user")
+
+    from action_execution_ledger import get_recent_executions
+    rows = await get_recent_executions(trust_id, limit)
+    items = []
+    for row in rows:
+        vr = row.get("verification_result") or {}
+        items.append({
+            "idempotency_key": row.get("idempotency_key"),
+            "action_type": row.get("action_type"),
+            "conversation_id": row.get("conversation_id"),
+            "execution_status": row.get("status"),
+            "created_at": row.get("created_at"),
+            "updated_at": row.get("updated_at"),
+            "record_id": vr.get("record_id"),
+            "collection": vr.get("collection"),
+            "deep_link": vr.get("deep_link"),
+            "human_status": vr.get("human_status"),
+        })
+    return {"trust_id": trust_id, "items": items, "count": len(items)}
 
 # ==================== SSE STREAMING ENDPOINT ====================
 
@@ -3398,6 +3449,7 @@ async def _chat_stream_generator(
                 assistant_message_id=action_card.get("assistant_message_id"),
                 action_type=action_card.get("type", "unknown") or "unknown",
                 payload=_blocked_payload,
+                trust_id=trust_id,
             )
             await record_execution_outcome(
                 _ledger_key,
@@ -3443,6 +3495,7 @@ async def _chat_stream_generator(
                     assistant_message_id=action_card.get("assistant_message_id"),
                     action_type=action_card.get("type", "unknown") or "unknown",
                     payload=_loop_payload,
+                    trust_id=trust_id,
                 )
                 await record_execution_outcome(
                     _loop_key,

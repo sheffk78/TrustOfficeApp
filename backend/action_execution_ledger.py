@@ -95,6 +95,7 @@ async def record_execution_pending(
     assistant_message_id: Optional[str],
     action_type: str,
     payload: dict,
+    trust_id: Optional[str] = None,
 ) -> str:
     """
     Insert a pending ledger row before attempting execution.
@@ -118,6 +119,7 @@ async def record_execution_pending(
                 "idempotency_key": idempotency_key,
                 "conversation_id": conversation_id,
                 "assistant_message_id": assistant_message_id,
+                "trust_id": trust_id,
                 "action_type": action_type,
                 "payload_hash": payload_hash,
                 "status": "pending",
@@ -228,6 +230,18 @@ async def find_execution_for_claim(
         "payload_hash": payload_hash,
         "status": "completed",
     })
+
+
+async def get_recent_executions(trust_id: str, limit: int = 20) -> list:
+    """
+    Return the most recent action_executions rows for a trust.
+    Ordered by updated_at descending (newest first).
+    """
+    cursor = db.action_executions.find(
+        {"trust_id": trust_id},
+        {"_id": 0},
+    ).sort("updated_at", -1).limit(limit)
+    return await cursor.to_list(length=limit)
 
 
 def build_dry_run_envelope(

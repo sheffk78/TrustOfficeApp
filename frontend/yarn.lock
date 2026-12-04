@@ -2489,16 +2489,6 @@
     estree-walker "^1.0.1"
     picomatch "^2.2.2"
 
-"@rrweb/types@^2.1.6":
-  version "2.1.6"
-  resolved "https://registry.yarnpkg.com/@rrweb/types/-/types-2.1.6.tgz#e11b75084541dea963967b901c7b3e3b9a6c1ecc"
-  integrity sha512-DacFzGpPbQ91q3rRyh/AeZrtFYYonmLT+qgGlmh2iGcW2HPnrABJNgJWhpyzYwp/xed6Fbpi8yMxhRBlrOY0ZA==
-
-"@rrweb/utils@^2.1.6":
-  version "2.1.6"
-  resolved "https://registry.yarnpkg.com/@rrweb/utils/-/utils-2.1.6.tgz#a73dc3991be7eecb64abc0b316807ed649f80edd"
-  integrity sha512-BIRXcxiytJs5Guxw0tzsnVS7ukcMqtnxixjIGvV49VdJeOEG6NJeMU7o8efbHW1D52a12Y8QsgDjgDgblg3org==
-
 "@rtsao/scc@^1.1.0":
   version "1.1.0"
   resolved "https://registry.npmjs.org/@rtsao/scc/-/scc-1.1.0.tgz"
@@ -2694,27 +2684,6 @@
   resolved "https://registry.npmjs.org/@tootallnate/once/-/once-1.1.2.tgz"
   integrity sha512-RbzJvlNzmRq5c3O09UipeuXno4tA1FE6ikOjxZK0tuxVv3412l64l5t1W5pj4+rJq9vpkm/kwiR07aZXnsKPxw==
 
-"@tracewayapp/core@1.2.1":
-  version "1.2.1"
-  resolved "https://registry.yarnpkg.com/@tracewayapp/core/-/core-1.2.1.tgz#0ae4d76abd11854d33df8ec289043589795a4763"
-  integrity sha512-gJRyW+eu3EShzYGSUHA7ffWa27hg9hg8PoJ/fW1viTY/oUAoZiJuCXKaWcECQfypOKqspfYYk/3fjP6V+AxvUA==
-
-"@tracewayapp/frontend@1.2.1":
-  version "1.2.1"
-  resolved "https://registry.yarnpkg.com/@tracewayapp/frontend/-/frontend-1.2.1.tgz#afa802ff6a4f06ca7bd201b0001eac32108ca8d2"
-  integrity sha512-diE4GrVgFWbkepumr6XRh4WwF9D3xiGD/dc8V9XF8n9xYdbKv8YK2XuhBga79npI4nbvmNphQ9B4E/ukjU/BxQ==
-  dependencies:
-    "@tracewayapp/core" "1.2.1"
-    fflate "^0.8.2"
-    rrweb "^2.0.0-alpha.18"
-
-"@tracewayapp/react@^1.2.0":
-  version "1.2.1"
-  resolved "https://registry.yarnpkg.com/@tracewayapp/react/-/react-1.2.1.tgz#b67b73629ae3e410c23c61209fe8f020657182e3"
-  integrity sha512-0tu95OKtsWmu8yzvG8K8SrFjXDE6s+HETJMhOARiv/Bq6oJBWXItTwgr2+qh1faUTqPk10LHJdIeqLYZu7OiBQ==
-  dependencies:
-    "@tracewayapp/frontend" "1.2.1"
-
 "@tsconfig/node10@^1.0.7":
   version "1.0.12"
   resolved "https://registry.npmjs.org/@tsconfig/node10/-/node10-1.0.12.tgz"
@@ -2802,11 +2771,6 @@
   integrity sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==
   dependencies:
     "@types/node" "*"
-
-"@types/css-font-loading-module@0.0.7":
-  version "0.0.7"
-  resolved "https://registry.yarnpkg.com/@types/css-font-loading-module/-/css-font-loading-module-0.0.7.tgz#2f98ede46acc0975de85c0b7b0ebe06041d24601"
-  integrity sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q==
 
 "@types/d3-array@*", "@types/d3-array@^3.0.3":
   version "3.2.2"
@@ -3557,11 +3521,6 @@
     "@webassemblyjs/ast" "1.14.1"
     "@xtuc/long" "4.2.2"
 
-"@xstate/fsm@^1.4.0":
-  version "1.6.5"
-  resolved "https://registry.yarnpkg.com/@xstate/fsm/-/fsm-1.6.5.tgz#f599e301997ad7e3c572a0b1ff0696898081bea5"
-  integrity sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw==
-
 "@xtuc/ieee754@^1.2.0":
   version "1.2.0"
   resolved "https://registry.npmjs.org/@xtuc/ieee754/-/ieee754-1.2.0.tgz"
@@ -4151,11 +4110,6 @@ balanced-match@^1.0.0:
   version "1.0.2"
   resolved "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz"
   integrity sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==
-
-base64-arraybuffer@^1.0.1:
-  version "1.0.2"
-  resolved "https://registry.yarnpkg.com/base64-arraybuffer/-/base64-arraybuffer-1.0.2.tgz#1c37589a7c4b0746e34bd1feb951da2df01c1bdc"
-  integrity sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==
 
 baseline-browser-mapping@^2.11.20:
   version "2.11.22"
@@ -6265,11 +6219,6 @@ fdir@^6.5.0:
   version "6.5.0"
   resolved "https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz"
   integrity sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==
-
-fflate@^0.8.2:
-  version "0.8.3"
-  resolved "https://registry.yarnpkg.com/fflate/-/fflate-0.8.3.tgz#bc27d8eb30343d4d512abb03480202ce65d825fc"
-  integrity sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==
 
 file-entry-cache@^6.0.1:
   version "6.0.1"
@@ -8846,11 +8795,6 @@ minimist@^1.2.0, minimist@^1.2.6:
   resolved "https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz"
   integrity sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==
 
-mitt@^3.0.0:
-  version "3.0.1"
-  resolved "https://registry.yarnpkg.com/mitt/-/mitt-3.0.1.tgz#ea36cf0cc30403601ae074c8f77b7092cdab36d1"
-  integrity sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==
-
 mkdirp@~0.5.1:
   version "0.5.6"
   resolved "https://registry.npmjs.org/mkdirp/-/mkdirp-0.5.6.tgz"
@@ -9898,7 +9842,7 @@ postcss@^7.0.35:
     picocolors "^0.2.1"
     source-map "^0.6.1"
 
-postcss@^8.3.5, postcss@^8.4.33, postcss@^8.4.38, postcss@^8.4.4, postcss@^8.4.47, postcss@^8.4.49:
+postcss@^8.3.5, postcss@^8.4.33, postcss@^8.4.4, postcss@^8.4.47, postcss@^8.4.49:
   version "8.5.28"
   resolved "https://registry.yarnpkg.com/postcss/-/postcss-8.5.28.tgz#da4563a99a06e62d6c1cd1acae363224bcaed6e9"
   integrity sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==
@@ -10641,34 +10585,6 @@ rollup@^2.43.1:
   integrity sha512-cIFJOD1DESzpjOBl763Kp1AH7UE/0fcdHe6rZXUdQ9c50uvgigvW97u3IcSeBwOkgqL/PXPBktBCh0KEu5L8XQ==
   optionalDependencies:
     fsevents "~2.3.2"
-
-rrdom@^2.1.6:
-  version "2.1.6"
-  resolved "https://registry.yarnpkg.com/rrdom/-/rrdom-2.1.6.tgz#5d8dc0e452e25a683092430ad89ed3dcd598cb94"
-  integrity sha512-EMRrTs1GRsmb8bNyAs107wG7eRwVEOvDUBsnCyvQnVV6elrmrua/AeS0tdcA0gLW4eptr4l6bRsS/2QRICvdqQ==
-  dependencies:
-    rrweb-snapshot "^2.1.6"
-
-rrweb-snapshot@^2.1.6:
-  version "2.1.6"
-  resolved "https://registry.yarnpkg.com/rrweb-snapshot/-/rrweb-snapshot-2.1.6.tgz#987109f4327e32848173aac9ea23cb337f886725"
-  integrity sha512-X03+x3AdWTbpD4Swb54CCJoEauYTv/O2ah0d3ZVv5rgr6bv0Ty5mxNjEyEEfNC1dQ8VdyjKKJgDG3A00FV0lNg==
-  dependencies:
-    postcss "^8.4.38"
-
-rrweb@^2.0.0-alpha.18:
-  version "2.1.6"
-  resolved "https://registry.yarnpkg.com/rrweb/-/rrweb-2.1.6.tgz#a261158f5676da213465e67bef10d5a38549387e"
-  integrity sha512-OMdw4lWyfCx2fNhKCv1eZe54oVmD8r4QZsCXKY9fdt+cD/eiiupFgMHoFuwbwvltr4JH3IwWKXoadVjiMNhOZQ==
-  dependencies:
-    "@rrweb/types" "^2.1.6"
-    "@rrweb/utils" "^2.1.6"
-    "@types/css-font-loading-module" "0.0.7"
-    "@xstate/fsm" "^1.4.0"
-    base64-arraybuffer "^1.0.1"
-    mitt "^3.0.0"
-    rrdom "^2.1.6"
-    rrweb-snapshot "^2.1.6"
 
 run-parallel@^1.1.9:
   version "1.2.0"

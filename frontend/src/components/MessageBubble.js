@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import ActionCard from './ActionCard';
 import VideoCard from './VideoCard';
+import RecordLinkRenderer from './RecordLinkRenderer';
 
 // Custom link renderer for ReactMarkdown — uses React Router for internal links
 const MarkdownLink = ({ href, children }) => {
@@ -139,9 +140,7 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                 </div>
               ) : (
                 <div className="markdown-body text-sm leading-relaxed text-foreground">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                    {message.content || ''}
-                  </ReactMarkdown>
+                  <RecordLinkRenderer content={message.content} />
                   {isStreaming && <TypingCursor />}
                 </div>
               )}
