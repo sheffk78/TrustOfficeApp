@@ -217,7 +217,7 @@ class CitationGuard:
                             if ref_clean.lower() not in doc_lower:
                                 # Try looser matching: just the section number component
                                 looser = re.sub(
-                                    r"^(?:Article|Art\\.?|Section|Sec\\.?|§)\\s*[IVX\\d]+[,\\s]*",
+                                    r"^(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[,\s]*",
                                     "",
                                     ref_clean,
                                     flags=re.IGNORECASE,
@@ -228,7 +228,25 @@ class CitationGuard:
                                         "not found in raw trust text — rejecting"
                                     )
                                     continue
-                        refs.add(_norm(v.strip()))
+                        _normed = _norm(v.strip())
+                        refs.add(_normed)
+                        # Also permit looser standalone citations (e.g. just "Section 4.1")
+                        article_only = re.sub(
+                            r"[,\s]*(?:Section|Sec\.?|§)\s*[\d\.\w]+",
+                            "",
+                            v.strip(),
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if article_only:
+                            refs.add(_norm(article_only))
+                        section_only = re.sub(
+                            r"^(?:Article|Art\.?)\s*[IVX\d]+[,\s]*",
+                            "",
+                            v.strip(),
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if section_only:
+                            refs.add(_norm(section_only))
                     else:
                         _walk(v)
             elif isinstance(obj, list):
