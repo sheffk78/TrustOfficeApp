@@ -15,6 +15,7 @@ import {
   Plus,
 } from 'lucide-react';
 import ChatHistoryList from './ChatHistoryList';
+import RecentActionsPanel from './RecentActionsPanel';
 
 // Map criterion names to actionable suggestions and chat prompts
 const CRITERION_SUGGESTIONS = {
@@ -299,6 +300,9 @@ const SnapshotColumn = ({ collapsed, onToggle, onConversationSelect, conversatio
             </div>
           )}
         </div>
+
+        {/* Recent Actions */}
+        <RecentActionsPanel />
       </div>
     </div>
   );
