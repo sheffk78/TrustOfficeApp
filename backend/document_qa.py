@@ -40,7 +40,7 @@ def _chunk_raw_text(raw_text: str) -> list[tuple[str, str]]:
         return []
     # Heading regex: Article IV, Section 4.1, § 5.2, etc.
     heading_re = re.compile(
-        r"(?m)^\s*(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[.,]?\s*(?:Section|Sec\.?|§)?\s*[\d\.\w]*",
+        r"(?m)^\s*(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[.,]?(?:\s*(?:Section|Sec\.?|§)\s*[\d\.\w]+)?\s*$",
         re.IGNORECASE,
     )
 
@@ -68,7 +68,7 @@ def _chunk_raw_text(raw_text: str) -> list[tuple[str, str]]:
 
     for i, m in enumerate(headings):
         end = headings[i + 1].start() if i + 1 < len(headings) else len(raw_text)
-        section = raw_text[m.start():end].strip()
+        section = raw_text[m.end():end].strip()
         heading = m.group(0).strip()
         # Further split long sections by paragraph
         paragraphs = [p.strip() for p in section.split("\n\n") if p.strip()]
@@ -221,7 +221,19 @@ def build_document_qa_answer(
             "The specific topic may not be present in the extracted text, or the question uses different wording than the document.",
         )
 
-    lines = ["According to your trust instrument:"]
+    # If no passage body text shares tokens with the query, the match is weak —
+    # soften the framing so we don't imply the passage directly answers the question.
+    query_tokens = _tokens(query)
+    best_body_score = max(
+        (len(_tokens(p.get("text", "")) & query_tokens) for p in passages),
+        default=0,
+    )
+    weak_match = best_body_score == 0
+
+    if weak_match:
+        lines = ["Related passage from your document:"]
+    else:
+        lines = ["According to your trust instrument:"]
     for p in passages:
         text = p.get("text", "").strip()
         ref = p.get("article_ref")

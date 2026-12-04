@@ -193,7 +193,7 @@ class CitationGuard:
         """Flatten every article_reference in the trust analysis into normalised keys.
         If raw_text is present, require each reference to appear in the document text."""
         refs: set[str] = set()
-        doc_lower = raw_text.lower() if raw_text else None
+        doc_lower = raw_text.lower() if raw_text is not None else None
 
         def _norm(s: str) -> str:
             # "Article IV, Section 4.1" -> "article iv section 41"
@@ -211,7 +211,7 @@ class CitationGuard:
             if isinstance(obj, dict):
                 for k, v in obj.items():
                     if k == "article_reference" and isinstance(v, str) and v.strip():
-                        if doc_lower:
+                        if doc_lower is not None:
                             # Require the claimed reference to be present in raw trust text
                             ref_clean = v.strip()
                             if ref_clean.lower() not in doc_lower:
@@ -222,7 +222,19 @@ class CitationGuard:
                                     ref_clean,
                                     flags=re.IGNORECASE,
                                 ).strip()
-                                if looser and looser.lower() not in doc_lower:
+                                if looser and len(looser) <= 3:
+                                    # For short fragments, require word-boundary match
+                                    # to avoid matching inside dollar amounts / decimals.
+                                    escaped = re.escape(looser)
+                                    if not re.search(
+                                        rf"(?i)(?<!\w){escaped}(?!\w)", doc_lower
+                                    ):
+                                        logger.warning(
+                                            f"CitationGuard HARDENING: reference '{ref_clean}' "
+                                            "not found in raw trust text — rejecting"
+                                        )
+                                        continue
+                                elif not looser or looser.lower() not in doc_lower:
                                     logger.warning(
                                         f"CitationGuard HARDENING: reference '{ref_clean}' "
                                         "not found in raw trust text — rejecting"
