@@ -1052,6 +1052,111 @@ ACTION_EXECUTION_MAP = {
             "reason": "reason",
         },
     },
+    # ── Wave 3: DELETE / PATCH / SIMULATION / WIZARD ──
+    "distribution_delete_preview": {
+        "endpoint_type": "distribution_delete",
+        "field_map": {
+            "record_id": "distribution_id",
+            "beneficiary_name": "beneficiary_name",
+            "amount": "amount",
+            "date": "date",
+        },
+    },
+    "distribution_patch_preview": {
+        "endpoint_type": "distribution_patch",
+        "field_map": {
+            "record_id": "distribution_id",
+            "beneficiary_name": "beneficiary_name",
+            "amount": "amount",
+            "purpose": "purpose_classification",
+            "date": "date",
+            "notes": "notes",
+        },
+    },
+    "minutes_delete_preview": {
+        "endpoint_type": "minutes_delete",
+        "field_map": {
+            "record_id": "minutes_id",
+            "minutes_type": "minutes_type",
+            "meeting_date": "meeting_date",
+        },
+    },
+    "minutes_patch_preview": {
+        "endpoint_type": "minutes_patch",
+        "field_map": {
+            "record_id": "minutes_id",
+            "minutes_type": "minutes_type",
+            "meeting_date": "meeting_date",
+            "participants": "participants_text",
+            "decisions": "decisions_text",
+        },
+    },
+    "task_delete_preview": {
+        "endpoint_type": "task_delete",
+        "field_map": {
+            "record_id": "task_id",
+            "title": "title",
+        },
+    },
+    "task_patch_preview": {
+        "endpoint_type": "task_patch",
+        "field_map": {
+            "record_id": "task_id",
+            "task_type": "task_type",
+            "description": "description",
+            "due_date": "due_date",
+            "priority": "priority",
+        },
+    },
+    "transaction_delete_preview": {
+        "endpoint_type": "transaction_delete",
+        "field_map": {
+            "record_id": "transaction_id",
+            "amount": "amount",
+            "date": "date",
+        },
+    },
+    "transaction_patch_preview": {
+        "endpoint_type": "transaction_patch",
+        "field_map": {
+            "record_id": "transaction_id",
+            "amount": "amount",
+            "category": "category",
+            "date": "date",
+            "description": "description",
+        },
+    },
+    "asset_delete_preview": {
+        "endpoint_type": "asset_delete",
+        "field_map": {
+            "record_id": "item_id",
+            "description": "description",
+        },
+    },
+    "asset_patch_preview": {
+        "endpoint_type": "asset_patch",
+        "field_map": {
+            "record_id": "item_id",
+            "asset_description": "asset_description",
+            "new_value": "new_value",
+            "new_description": "new_description",
+            "valuation_date": "valuation_date",
+            "notes": "notes",
+        },
+    },
+    "distribution_simulation_preview": {
+        "endpoint_type": "distribution_simulation",
+        "field_map": {
+            "beneficiary_name": "beneficiary_name",
+            "amount": "amount",
+            "purpose": "purpose",
+            "date": "date",
+        },
+    },
+    "quarterly_review_preview": {
+        "endpoint_type": "quarterly_review",
+        "field_map": {},
+    },
 }
 
 
@@ -2600,6 +2705,403 @@ async def _exec_class_beneficiary_removal(mapped_data: dict, trust_id: str, user
     
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Wave 3: DELETE / PATCH / SIMULATION / WIZARD exec handlers
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def _exec_distribution_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: delete a distribution (block if executed)."""
+    distribution_id = mapped_data.get("distribution_id", "")
+    if not distribution_id:
+        return {"success": False, "error": "No distribution selected — a record_id is required."}
+
+    dist = await db.distribution_records.find_one(
+        {"distribution_id": distribution_id, "trust_id": trust_id, "user_id": user_id},
+        {"_id": 0},
+    )
+    if not dist:
+        return {"success": False, "error": "Distribution not found. It may have been already deleted."}
+
+    status = dist.get("status", "").lower()
+    if status == "executed":
+        return {
+            "success": False,
+            "error": (
+                "Executed distributions cannot be deleted — this protects the legal record chain. "
+                "If the distribution was recorded in error, create a correcting transaction instead."
+            ),
+            "blocked_reason": "executed_distribution",
+            "guidance": "Create a reversing transaction or consult counsel before altering executed records.",
+        }
+
+    from routers.distributions import delete_distribution as _delete_dist
+    from fastapi import Request
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _delete_dist(
+            distribution_id=distribution_id,
+            request=Request(scope={"type": "http", "method": "DELETE", "headers": []}),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": distribution_id, "endpoint": "distribution_delete", "action": "deleted"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to delete distribution: {str(e)}"}
+
+
+async def _exec_distribution_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: patch a distribution."""
+    distribution_id = mapped_data.get("distribution_id", "")
+    if not distribution_id:
+        return {"success": False, "error": "No distribution selected — a record_id is required."}
+
+    dist = await db.distribution_records.find_one(
+        {"distribution_id": distribution_id, "trust_id": trust_id, "user_id": user_id},
+        {"_id": 0},
+    )
+    if not dist:
+        return {"success": False, "error": "Distribution not found."}
+
+    from routers.distributions import update_distribution as _patch_dist
+    from models import DistributionUpdate, PurposeClassification
+
+    update_data: dict = {}
+    if "beneficiary_name" in mapped_data:
+        update_data["beneficiary_name"] = mapped_data["beneficiary_name"]
+    if "amount" in mapped_data:
+        update_data["amount"] = float(mapped_data["amount"])
+    if "purpose_classification" in mapped_data:
+        try:
+            update_data["purpose_classification"] = PurposeClassification(mapped_data["purpose_classification"])
+        except ValueError:
+            pass
+    if "date" in mapped_data:
+        update_data["date"] = mapped_data["date"]
+    if "notes" in mapped_data:
+        update_data["notes"] = mapped_data["notes"]
+
+    if not update_data:
+        return {"success": False, "error": "No fields provided to update."}
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _patch_dist(
+            distribution_id=distribution_id,
+            update=DistributionUpdate(**update_data),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": distribution_id, "endpoint": "distribution_patch", "action": "patched"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to patch distribution: {str(e)}"}
+
+
+async def _exec_minutes_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: delete minutes (block if finalized)."""
+    minutes_id = mapped_data.get("minutes_id", "")
+    if not minutes_id:
+        return {"success": False, "error": "No minutes selected — a record_id is required."}
+
+    minutes = await db.minutes_records.find_one(
+        {"minutes_id": minutes_id, "trust_id": trust_id, "user_id": user_id},
+        {"_id": 0},
+    )
+    if not minutes:
+        return {"success": False, "error": "Minutes not found. It may have been already deleted."}
+
+    if minutes.get("status") == "finalized":
+        return {
+            "success": False,
+            "error": (
+                "Finalized minutes cannot be deleted — this protects the legal record chain. "
+                "If a correction is needed, create a new minutes entry documenting the amendment."
+            ),
+            "blocked_reason": "finalized_minutes",
+            "guidance": "Create a supplemental minutes entry to document any correction.",
+        }
+
+    from routers.minutes import delete_minutes as _delete_minutes
+    from fastapi import Request
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _delete_minutes(
+            minutes_id=minutes_id,
+            request=Request(scope={"type": "http", "method": "DELETE", "headers": []}),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": minutes_id, "endpoint": "minutes_delete", "action": "deleted"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to delete minutes: {str(e)}"}
+
+
+async def _exec_minutes_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: patch minutes."""
+    minutes_id = mapped_data.get("minutes_id", "")
+    if not minutes_id:
+        return {"success": False, "error": "No minutes selected — a record_id is required."}
+
+    minutes = await db.minutes_records.find_one(
+        {"minutes_id": minutes_id, "trust_id": trust_id, "user_id": user_id},
+        {"_id": 0},
+    )
+    if not minutes:
+        return {"success": False, "error": "Minutes not found."}
+
+    if minutes.get("status") == "finalized":
+        return {
+            "success": False,
+            "error": "Finalized minutes cannot be edited. Create a supplemental minutes entry instead.",
+            "blocked_reason": "finalized_minutes",
+            "guidance": "Create a supplemental minutes entry to amend finalized records.",
+        }
+
+    update_data: dict = {}
+    if "minutes_type" in mapped_data:
+        update_data["minutes_type"] = mapped_data["minutes_type"]
+    if "meeting_date" in mapped_data:
+        update_data["meeting_date"] = mapped_data["meeting_date"]
+    if "participants_text" in mapped_data:
+        update_data["participants_text"] = mapped_data["participants_text"]
+    if "decisions_text" in mapped_data:
+        update_data["decisions_text"] = mapped_data["decisions_text"]
+
+    if not update_data:
+        return {"success": False, "error": "No fields provided to update."}
+
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.minutes_records.update_one(
+        {"minutes_id": minutes_id, "trust_id": trust_id, "user_id": user_id},
+        {"$set": update_data},
+    )
+    return {"success": True, "record_id": minutes_id, "endpoint": "minutes_patch", "action": "patched"}
+
+
+async def _exec_task_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: delete a task."""
+    task_id = mapped_data.get("task_id", "")
+    if not task_id:
+        return {"success": False, "error": "No task selected — a record_id is required."}
+
+    from routers.tasks import delete_task as _delete_task
+    from fastapi import Request
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _delete_task(
+            task_id=task_id,
+            request=Request(scope={"type": "http", "method": "DELETE", "headers": []}),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": task_id, "endpoint": "task_delete", "action": "deleted"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to delete task: {str(e)}"}
+
+
+async def _exec_task_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: patch a task."""
+    task_id = mapped_data.get("task_id", "")
+    if not task_id:
+        return {"success": False, "error": "No task selected — a record_id is required."}
+
+    update_data: dict = {}
+    if "task_type" in mapped_data:
+        update_data["task_type"] = mapped_data["task_type"]
+    if "description" in mapped_data:
+        update_data["description"] = mapped_data["description"]
+    if "due_date" in mapped_data:
+        update_data["due_date"] = mapped_data["due_date"]
+    if "priority" in mapped_data:
+        update_data["priority"] = mapped_data["priority"]
+
+    if not update_data:
+        return {"success": False, "error": "No fields provided to update."}
+
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.governance_tasks.update_one(
+        {"task_id": task_id, "trust_id": trust_id, "user_id": user_id},
+        {"$set": update_data},
+    )
+    return {"success": True, "record_id": task_id, "endpoint": "task_patch", "action": "patched"}
+
+
+async def _exec_transaction_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: delete a transaction."""
+    transaction_id = mapped_data.get("transaction_id", "")
+    if not transaction_id:
+        return {"success": False, "error": "No transaction selected — a record_id is required."}
+
+    from routers.transactions import delete_transaction as _delete_txn
+    from fastapi import Request
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _delete_txn(
+            transaction_id=transaction_id,
+            request=Request(scope={"type": "http", "method": "DELETE", "headers": []}),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": transaction_id, "endpoint": "transaction_delete", "action": "deleted"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to delete transaction: {str(e)}"}
+
+
+async def _exec_transaction_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: patch a transaction."""
+    transaction_id = mapped_data.get("transaction_id", "")
+    if not transaction_id:
+        return {"success": False, "error": "No transaction selected — a record_id is required."}
+
+    from routers.transactions import update_transaction as _patch_txn
+    from models import TransactionUpdate
+
+    update_data: dict = {}
+    if "amount" in mapped_data:
+        update_data["amount"] = float(mapped_data["amount"])
+    if "category" in mapped_data:
+        update_data["category"] = mapped_data["category"]
+    if "date" in mapped_data:
+        update_data["date"] = mapped_data["date"]
+    if "description" in mapped_data:
+        update_data["description"] = mapped_data["description"]
+
+    if not update_data:
+        return {"success": False, "error": "No fields provided to update."}
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _patch_txn(
+            transaction_id=transaction_id,
+            updates=TransactionUpdate(**update_data),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": transaction_id, "endpoint": "transaction_patch", "action": "patched"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to patch transaction: {str(e)}"}
+
+
+async def _exec_asset_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: delete a Schedule A asset."""
+    item_id = mapped_data.get("item_id", "")
+    if not item_id:
+        return {"success": False, "error": "No asset selected — a record_id is required."}
+
+    from routers.schedule_a import delete_schedule_a_item as _delete_asset
+    from fastapi import Request
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _delete_asset(
+            item_id=item_id,
+            request=Request(scope={"type": "http", "method": "DELETE", "headers": []}),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": item_id, "endpoint": "asset_delete", "action": "deleted"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to delete asset: {str(e)}"}
+
+
+async def _exec_asset_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: patch a Schedule A asset."""
+    item_id = mapped_data.get("item_id", "")
+    if not item_id:
+        return {"success": False, "error": "No asset selected — a record_id is required."}
+
+    from routers.schedule_a import update_schedule_a_item as _patch_asset
+    from models import ScheduleAItemUpdate
+
+    asset = await db.schedule_a_items.find_one(
+        {"item_id": item_id, "trust_id": trust_id, "user_id": user_id, "status": "active"},
+        {"_id": 0},
+    )
+    if not asset:
+        return {"success": False, "error": "Asset not found."}
+
+    update_kwargs = {}
+    if mapped_data.get("new_value") is not None:
+        update_kwargs["approximate_value"] = float(mapped_data["new_value"])
+    if mapped_data.get("new_description"):
+        update_kwargs["description"] = mapped_data["new_description"]
+    if mapped_data.get("valuation_date"):
+        update_kwargs["valuation_date"] = mapped_data["valuation_date"]
+    if mapped_data.get("notes") is not None:
+        update_kwargs["notes"] = mapped_data["notes"]
+
+    if not update_kwargs:
+        return {"success": False, "error": "No fields provided to update."}
+
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _patch_asset(
+            item_id=item_id,
+            update=ScheduleAItemUpdate(**update_kwargs),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": item_id, "endpoint": "asset_patch", "action": "patched"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to patch asset: {str(e)}"}
+
+
+async def _exec_distribution_simulation(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: distribution simulation (read-only)."""
+    from distribution_simulation import simulate_distribution
+    beneficiary_name = mapped_data.get("beneficiary_name", "")
+    amount = float(mapped_data.get("amount", 0))
+    purpose = mapped_data.get("purpose", "other")
+    return await simulate_distribution(
+        db=db,
+        trust_id=trust_id,
+        user_id=user_id,
+        beneficiary_name=beneficiary_name,
+        amount=amount,
+        purpose=purpose,
+    )
+
+
+async def _exec_quarterly_review(mapped_data: dict, trust_id: str, user_id: str) -> dict:
+    """Execute approved action: quarterly review wizard (read-only)."""
+    from quarterly_review_wizard import build_quarterly_review
+    review = await build_quarterly_review(db, trust_id, user_id)
+    return {
+        "success": True,
+        "endpoint": "quarterly_review",
+        "verified": True,
+        "verification_readonly": True,
+        "wizard_data": review,
+    }
+
+
 # 2026-10-23 council P0 (code hygiene): ACTION_DISPATCH was a DEAD dict.
 # It was extracted from _execute_approved_action in commit c4dd789, then the
 # whole execution path was unified onto the shared action layer in 70acc62
@@ -2887,6 +3389,89 @@ async def _execute_approved_action(
         verified = await _verified(result, retry=_run_minutes)
         return await _record_and_return(verified, endpoint_type)
 
+    if endpoint_type == "quarterly_review":
+        async def _run_quarterly_review() -> dict:
+            return await _exec_quarterly_review(mapped_data, trust_id, user_id)
+        result = await _run_quarterly_review()
+        return await _record_and_return(result, endpoint_type)
+
+    if endpoint_type == "distribution_simulation":
+        async def _run_simulation() -> dict:
+            return await _exec_distribution_simulation(mapped_data, trust_id, user_id)
+        result = await _run_simulation()
+        return await _record_and_return(result, endpoint_type)
+
+    # Wave 3 delete/patch handlers — route before the generic action_layer fallback
+    if endpoint_type == "distribution_delete":
+        async def _run_distribution_delete() -> dict:
+            return await _exec_distribution_delete(mapped_data, trust_id, user_id)
+        result = await _run_distribution_delete()
+        verified = await _verified(result, retry=_run_distribution_delete)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "distribution_patch":
+        async def _run_distribution_patch() -> dict:
+            return await _exec_distribution_patch(mapped_data, trust_id, user_id)
+        result = await _run_distribution_patch()
+        verified = await _verified(result, retry=_run_distribution_patch)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "minutes_delete":
+        async def _run_minutes_delete() -> dict:
+            return await _exec_minutes_delete(mapped_data, trust_id, user_id)
+        result = await _run_minutes_delete()
+        verified = await _verified(result, retry=_run_minutes_delete)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "minutes_patch":
+        async def _run_minutes_patch() -> dict:
+            return await _exec_minutes_patch(mapped_data, trust_id, user_id)
+        result = await _run_minutes_patch()
+        verified = await _verified(result, retry=_run_minutes_patch)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "task_delete":
+        async def _run_task_delete() -> dict:
+            return await _exec_task_delete(mapped_data, trust_id, user_id)
+        result = await _run_task_delete()
+        verified = await _verified(result, retry=_run_task_delete)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "task_patch":
+        async def _run_task_patch() -> dict:
+            return await _exec_task_patch(mapped_data, trust_id, user_id)
+        result = await _run_task_patch()
+        verified = await _verified(result, retry=_run_task_patch)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "transaction_delete":
+        async def _run_transaction_delete() -> dict:
+            return await _exec_transaction_delete(mapped_data, trust_id, user_id)
+        result = await _run_transaction_delete()
+        verified = await _verified(result, retry=_run_transaction_delete)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "transaction_patch":
+        async def _run_transaction_patch() -> dict:
+            return await _exec_transaction_patch(mapped_data, trust_id, user_id)
+        result = await _run_transaction_patch()
+        verified = await _verified(result, retry=_run_transaction_patch)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "asset_delete":
+        async def _run_asset_delete() -> dict:
+            return await _exec_asset_delete(mapped_data, trust_id, user_id)
+        result = await _run_asset_delete()
+        verified = await _verified(result, retry=_run_asset_delete)
+        return await _record_and_return(verified, endpoint_type)
+
+    if endpoint_type == "asset_patch":
+        async def _run_asset_patch() -> dict:
+            return await _exec_asset_patch(mapped_data, trust_id, user_id)
+        result = await _run_asset_patch()
+        verified = await _verified(result, retry=_run_asset_patch)
+        return await _record_and_return(verified, endpoint_type)
+
     from actions_seed import get_chat_intent_action
     from action_layer import call_action
 
@@ -3105,6 +3690,16 @@ async def chat_status(user: dict = Depends(require_write_access)):
         "max_message_length": MAX_MESSAGE_LENGTH,
         "streaming": True,
     }
+
+
+@router.get("/chat/quarterly-review")
+async def quarterly_review_endpoint(
+    trust_id: str,
+    user: dict = Depends(require_write_access),
+):
+    """Return the quarterly review wizard payload for a trust (read-only)."""
+    from quarterly_review_wizard import build_quarterly_review
+    return await build_quarterly_review(db, trust_id, user["user_id"])
 
 
 

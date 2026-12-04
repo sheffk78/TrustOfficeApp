@@ -112,6 +112,12 @@ READBACK_MAP: dict[str, Any] = {
     # the acting user_id, or it matches nothing (Day-0 audit: weak scoping).
     "settings_update":         ("trusts", "trust_id", "", "trust_id"),
     "alert_dismiss":           ("dismissed_insights", "criterion_name", "criterion", "trust_id"),
+    # Wave 3 patch actions: verify the updated record still exists
+    "distribution_patch":      ("distribution_records", "distribution_id", "", "user_id"),
+    "minutes_patch":           ("minutes_records", "minutes_id", "", "user_id"),
+    "task_patch":              ("governance_tasks", "task_id", "", "user_id"),
+    "transaction_patch":       ("transactions", "transaction_id", "", "user_id"),
+    "asset_patch":             ("schedule_a_items", "item_id", "", "user_id"),
 }
 
 # endpoint_type -> (mongo collection, primary key field, scope field)
@@ -126,6 +132,13 @@ REMOVAL_MAP: dict[str, Any] = {
     "distribution_cancel":     ("distribution_records", "distribution_id", "user_id"),
     # class_beneficiary_removal hard-deletes the class + its members.
     "class_beneficiary_removal": ("class_beneficiaries", "class_beneficiary_id", "user_id"),
+    # Wave 3 delete actions
+    "distribution_delete":     ("distribution_records", "distribution_id", "user_id"),
+    "minutes_delete":          ("minutes_records", "minutes_id", "user_id"),
+    "task_delete":             ("governance_tasks", "task_id", "user_id"),
+    "transaction_delete":      ("transactions", "transaction_id", "user_id"),
+    "asset_delete":            ("schedule_a_items", "item_id", "user_id"),
+    "beneficiary_removal":     ("trust_unit_certificates", "certificate_id", "user_id"),
 }
 
 # The error string the council specified verbatim.

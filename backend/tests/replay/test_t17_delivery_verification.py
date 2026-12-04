@@ -2,7 +2,7 @@
 import pytest
 
 from approval_handler import build_success_message, build_human_status, build_record_link
-from exec_hardening import READBACK_MAP
+from exec_hardening import READBACK_MAP, REMOVAL_MAP
 from .conftest import fake_auth_user, seed_user_trust
 
 
@@ -87,7 +87,10 @@ async def test_readback_map_covers_endpoint_types(fresh_db):
     from routers.chat import ACTION_EXECUTION_MAP
     mapped = {v["endpoint_type"] for v in ACTION_EXECUTION_MAP.values()}
     for et in mapped:
-        assert et in READBACK_MAP or et in (
+        assert et in READBACK_MAP or et in REMOVAL_MAP or et in (
             "switch_trust",        # client-side only, no DB write
-            "class_beneficiary_removal",  # not in readback scope for this wave
+            "class_beneficiary_removal",  # removal verified
+            # Wave 3 read-only / removal actions
+            "distribution_simulation",    # read-only preview
+            "quarterly_review",           # read-only wizard
         ), f"Missing readback mapping for {et}"
