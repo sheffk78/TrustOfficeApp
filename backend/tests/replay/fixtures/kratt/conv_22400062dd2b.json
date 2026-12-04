@@ -1,0 +1,23 @@
+{
+  "conversation_id": "conv_22400062dd2b",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Active Trust in Trust Office",
+  "message_count": 2,
+  "created_at": "2026-10-23T16:23:53.920445+00:00",
+  "updated_at": "2026-10-23T16:23:55.552558+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "no its already an active trust in trust office",
+      "citation_note": null,
+      "timestamp": "2026-10-23T16:23:55.552531+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Okay, thanks for clarifying! My apologies for the confusion.\n\nIt sounds like you're looking for help with an existing, active trust in TrustOffice. I'm ready to assist with any tasks or questions you have about managing the Kratt Family Estate.\n\nWhat can I help you with today? Are you looking to:\n*   Add beneficiaries or assets?\n*   Record a distribution or transaction?\n*   Draft minutes for a trustee decision?\n*   Review upcoming deadlines or tasks?\n*   Or something else entirely?\n\nJust tell me what you need, and I'll help you get it done.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 54/100",
+      "timestamp": "2026-10-23T16:23:55.552553+00:00"
+    }
+  ]
+}

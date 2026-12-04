@@ -1,0 +1,23 @@
+{
+  "conversation_id": "conv_fe0986865fb2",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "CA DMV Trust Transfer Issues",
+  "message_count": 2,
+  "created_at": "2026-10-28T18:36:04.576256+00:00",
+  "updated_at": "2026-10-28T18:36:08.172396+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "am I going to run into trouble at california dmv with my vehicle transfers to the trust when i show them my certificate of trust which shows the address of the trust in nevada, but am showing on the reg 256 forms that it's in california?",
+      "citation_note": null,
+      "timestamp": "2026-10-28T18:36:08.172347+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "That's a great question about potential issues with the California DMV. It's smart to think ahead about how different state addresses might be perceived.\n\nBased on the \"certificate of trust general Kratt Family Estate\" document you have in your Vault, your trust is established in Nevada. However, you're looking to register a vehicle in California.\n\nHere's what I can tell you:\n\n### What I'm basing this on\n*   **Trust Jurisdiction:** Your Kratt Family Estate trust is governed by Nevada law, as stated in your Trust Brief and confirmed by your \"certificate of trust general Kratt Family Estate\" document.\n*   **Principal Place of Administration:** The Uniform Trust Code (which Nevada has partially adopted) distinguishes between the governing law of a trust and its \"principal place of administration\" (where the trust is actually run). A trust can be governed by one state's law and administered in another.\n\n### What I don't know\nI don't have specific knowledge of how the California DMV interprets the \"principal place of administration\" for vehicle registration purposes when the trust's governing law is in a different state. DMV rules can be very specific about residency and where a vehicle is primarily garaged.\n\n### Caveat language\nThis situation involves interpreting state-specific regulations and potential legal implications for your trust. I strongly recommend consulting with a **trust and estates attorney** who practices in California. They can advise you on the specific requirements for registering a vehicle in California when the trust's legal situs is Nevada, and help ensure you comply with all state laws to avoid issues with the DMV.\n\nI can, however, help you organize any trust documents you need for the transfer, or help you draft minutes to document the decision to register the vehicle in California. Would you like me to help with that?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 61/100",
+      "timestamp": "2026-10-28T18:36:08.172388+00:00"
+    }
+  ]
+}

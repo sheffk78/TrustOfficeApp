@@ -1,0 +1,23 @@
+{
+  "conversation_id": "conv_2a043d4dd84c",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Declaration of Trust: Summary and Relevance",
+  "message_count": 2,
+  "created_at": "2026-08-04T18:14:01.738296+00:00",
+  "updated_at": "2026-08-04T18:14:05.833880+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Summarize the document \"Declaration of Trust\" in the trust vault and explain its key provisions and relevance to the trust.",
+      "citation_note": null,
+      "timestamp": "2026-08-04T18:14:05.833839+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Based on your request, I can see you have a document titled \"Declaration of Trust\" in your Vault.\n\nI can't directly \"read\" or \"summarize\" the content of documents stored in your Vault, as I don't have the ability to interpret the specific legal language within them. My knowledge about your trust document comes from the AI-extracted \"Trust Document Analysis\" data.\n\nHowever, I can tell you that a \"Declaration of Trust\" is typically the foundational legal document that establishes your trust. It outlines:\n\n*   **The Trust's Purpose:** Why the trust was created.\n*   **Beneficiaries:** Who will benefit from the trust.\n*   **Trustee Powers and Duties:** What the trustee (you) can and cannot do.\n*   **Distribution Standards:** How and when assets can be distributed to beneficiaries (e.g., HEMS, sole discretion).\n*   **Successor Trustees:** Who takes over if the current trustee can no longer serve.\n*   **Termination Conditions:** When and how the trust will end.\n\n**Relevance to your trust:** This document is paramount because it is the rulebook for your trust. Every decision you make as a trustee should align with its provisions.\n\n**What I can do to help:**\n\n*   If you have specific questions about what your trust document says regarding a particular aspect (like distribution standards or trustee powers), and if that information has been extracted and is available in your \"Trust Document Analysis,\" I can tell you what's recorded there.\n*   I can help you ensure that other important documents, like your EIN letter or any amendments, are also properly categorized and stored in the **Vault** for easy access.\n\nDo you have a specific provision or section of the \"Declaration of Trust\" you'd like to discuss, or perhaps a decision you're trying to make that you want to ensure aligns with the document?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 6/115; 5 active beneficiary record(s); Entities: 1 structure(s)",
+      "timestamp": "2026-08-04T18:14:05.833874+00:00"
+    }
+  ]
+}

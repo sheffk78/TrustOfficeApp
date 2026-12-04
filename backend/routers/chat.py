@@ -332,11 +332,6 @@ async def chat(
     except Exception:
         logger.warning("Repository AI quota check failed (non-fatal)", exc_info=True)
 
-    # 1. Get active trust
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
-    if not trust_id:
-        raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
-
     # 2. Get or create conversation
     conv_id, is_new = await _get_or_create_conversation(
         request.conversation_id, user_id, trust_id, request.message
@@ -640,6 +635,25 @@ async def chat(
             # For fallback-rate tracking: we log whether the user subsequently
             # visits a Dashboard page after this chat message (joined at query time)
         })
+        # Apology-loop telemetry (2026-12-04 LANE3)
+        try:
+            from apology_detector import update_apology_telemetry_payload
+            _all_messages = messages + [
+                {"role": "user", "content": request.message},
+                {"role": "assistant", "content": assistant_msg_doc.content},
+            ]
+            telemetry_payload = update_apology_telemetry_payload({}, _all_messages)
+            if telemetry_payload.get("apology_loop_detected"):
+                telemetry_payload["timestamp"] = now
+                telemetry_payload["user_id"] = user_id
+                telemetry_payload["conversation_id"] = conv_id
+                await db.chat_telemetry.update_one(
+                    {"timestamp": now, "user_id": user_id, "conversation_id": conv_id},
+                    {"$set": telemetry_payload},
+                    upsert=True,
+                )
+        except Exception:
+            logger.debug("Apology telemetry update failed (non-critical)", exc_info=True)
     except Exception as e:
         logger.debug(f"Telemetry write failed (non-critical): {e}")
 
