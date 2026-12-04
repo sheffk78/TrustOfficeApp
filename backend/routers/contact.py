@@ -162,6 +162,18 @@ async def _upsert_lead_from_contact(
     }
     await db.leads.insert_one(lead_doc)
 
+    # 2026-12-03 nurture audit: every lead-capture route must (a) land the lead
+    # on the MailerCloud Leads list (fySyKH) and (b) send exactly one welcome
+    # on capture. This route did neither — contact-page leads never landed on
+    # the list and only got Email 1 via the drip's step-0 catch-up (up to 6h+
+    # late). _welcome_with_dedupe covers both (list add + MailerCloud step-1
+    # with Postmark fallback) and dedupes the welcome.
+    try:
+        from routers.leads import _welcome_with_dedupe
+        await _welcome_with_dedupe(db, email, name, lead_id)
+    except Exception as e:
+        logger.warning(f"Welcome/list-sync failed for contact lead {email}: {e}")
+
     # Discord notification (same call shape as capture_lead).
     try:
         notify_result = await notify_new_lead(
