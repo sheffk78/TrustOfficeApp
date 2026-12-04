@@ -813,7 +813,8 @@ def test_success_message_carries_the_link():
         "minutes",
     )
     assert "/minutes/min_xyz789" in text, text
-    assert "Done" in text
+    assert "Draft minutes saved" in text
+    assert "Done" not in text
 
 
 def test_success_message_surfaces_the_caveat():
