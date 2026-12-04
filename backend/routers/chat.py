@@ -104,6 +104,8 @@ class ChatMessage(BaseModel):
     unknown_note: Optional[str] = Field(None, description="What the AI doesn't know")
     caveat: Optional[str] = Field(None, description="Required caveat language")
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    card_type: Optional[str] = Field(None, description="Wave 2 card type: ask_document, check_compliance, financial_overview")
+    document_grounded: Optional[bool] = Field(None, description="Whether document-QA answer is grounded in trust-document passages")
 
     class Config:
         # Allow Pydantic v2-style extra fields; keep v1 compatibility.
@@ -3279,6 +3281,77 @@ async def _chat_stream_generator(
                 "intent": intent,
             })
             logger.info(f"CHAT_STREAM_ATTENTION | user={user_id} | trust={trust_id_resolved} | conversation={conv_id} | findings={len(findings)}")
+            return
+
+        # 6c. Wave 2 — Talk to Your Documents: deterministic read-only cards bypass LLM in stream.
+        if intent in ("ask_document", "check_compliance", "financial_overview"):
+            if intent == "ask_document":
+                from document_qa import retrieve_document_passages, build_document_qa_answer
+                retrieval = await retrieve_document_passages(trust_id_resolved, user_id, message)
+                if retrieval is None:
+                    answer = (
+                        "I don't have a trust document on file for this trust yet. "
+                        "Upload your trust instrument and I'll be able to answer questions about its specific provisions."
+                    )
+                    citation_note = "No trust_document_analysis record found."
+                    unknown_note = "Trust document not uploaded or analysis not complete."
+                    document_grounded = False
+                else:
+                    answer, citation_note, unknown_note = build_document_qa_answer(
+                        message, retrieval
+                    )
+                    from grounding_gates import CitationGuard
+                    answer, _flagged = await CitationGuard.check(answer, trust_id_resolved, user_id)
+                    document_grounded = bool(retrieval.get("passages"))
+            elif intent == "check_compliance":
+                from status_cards import build_compliance_status
+                answer, citation_note, unknown_note = await build_compliance_status(trust_id_resolved, user_id)
+                document_grounded = None
+            else:  # financial_overview
+                from status_cards import build_financial_overview
+                answer, citation_note, unknown_note = await build_financial_overview(trust_id_resolved, user_id)
+                document_grounded = None
+
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=answer,
+                action_card=None,
+                citation_note=citation_note,
+                unknown_note=unknown_note,
+                caveat="Read-only summary based on records within TrustOffice only.",
+                card_type=intent,
+                document_grounded=document_grounded,
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                }
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for i in range(0, len(answer), 80):
+                yield await _sse_event("token", {"text": answer[i:i + 80]})
+            yield await _sse_event("done", {
+                "action_card": None,
+                "citation_note": citation_note,
+                "unknown_note": unknown_note,
+                "caveat": "Read-only summary based on records within TrustOffice only.",
+                "intent": intent,
+                "card_type": intent,
+                "document_grounded": document_grounded,
+            })
+            logger.info(f"CHAT_STREAM_WAVE2 | user={user_id} | trust={trust_id_resolved} | conversation={conv_id} | intent={intent}")
             return
 
         # 7. Stream the response tokens
