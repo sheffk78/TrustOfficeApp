@@ -227,7 +227,11 @@ async def test_contact_form_creates_lead_and_notifies(db, mock_outbound, monkeyp
     assert lead["source"] == "contact-page"
     assert lead["origin_source"] == "contact-page"
     assert lead["stage"] == "new"
-    assert lead["nurture_step_sent"] == 0
+    # 2026-12-03 nurture audit: contact-page leads now get the welcome on
+    # capture (_welcome_with_dedupe: MC step-1, Postmark fallback), so step 1
+    # is stamped — the old == 0 pin meant the lead got no welcome at capture.
+    assert lead["nurture_step_sent"] == 1
+    assert lead.get("nurture_step1_sent_at")
 
     # Submission doc keeps the message and carries the lead back-reference.
     sub = await db.contact_submissions.find_one({"submission_id": result["submission_id"]})

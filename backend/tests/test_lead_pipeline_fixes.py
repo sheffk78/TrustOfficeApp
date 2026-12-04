@@ -482,6 +482,13 @@ async def test_welcome_dedupe_postmark_fallback_when_mailercloud_fails(runner, d
 
     mailercloud_module.send_nurture_email_via_mailercloud.assert_called_once()
     email_service_module.email_service.send_lead_welcome.assert_called_once()
+    # 2026-12-03 nurture audit: when the Postmark fallback delivers, step 1 is
+    # stamped as handled — otherwise the drip's step-0 catch-up re-sends
+    # MailerCloud step-1 hours later and the lead gets TWO welcomes.
+    lead = await db.leads.find_one({"lead_id": "W2"})
+    assert lead["nurture_step_sent"] == 1
+    assert lead.get("nurture_step1_sent_at")
+    assert lead.get("welcome_channel") == "postmark_fallback"
 
 
 # --------------------------------------------------------------------------- #
@@ -723,3 +730,52 @@ async def test_1h_never_sends_for_past_call(runner, db):
     await db.leads.insert_one(_make_lead("CB4", booked_call=True, booked_call_at=at))
     res = await runner.send_booking_reminder_emails()
     assert res == {"day_before": 0, "one_hour": 0}
+
+
+# --------------------------------------------------------------------------- #
+# 2026-12-03 nurture audit: move_to_paid_list must delete-then-recreate.
+# MailerCloud DELETE /v1/contacts/{id} deletes the contact from ALL lists, so
+# the old add-to-paid-then-delete order stripped the paid-list membership too
+# (live: converted lead johnkmatthews1950@gmail.com ended on neither list).
+# --------------------------------------------------------------------------- #
+@pytest.mark.asyncio
+async def test_move_to_paid_list_deletes_contact_before_recreating_on_paid(monkeypatch):
+    order = []
+
+    async def fake_remove(email, list_id, list_name="list"):
+        order.append("remove")
+        return {"success": True, "email": email}
+
+    async def fake_add(email, name=None):
+        order.append("add")
+        return {"success": True, "email": email}
+
+    monkeypatch.setattr(mailercloud_module, "remove_contact_from_list", fake_remove)
+    monkeypatch.setattr(mailercloud_module, "add_to_paid_list", fake_add)
+
+    res = await mailercloud_module.move_to_paid_list("mover@example.com", "Mover")
+    assert res.get("success") is True
+    assert order == ["remove", "add"], (
+        "DELETE /v1/contacts/{id} is contact-level (all lists) — add-then-delete "
+        "removes the member from the Active Members list too; remove must come first"
+    )
+
+
+@pytest.mark.asyncio
+async def test_move_to_paid_list_aborts_when_removal_fails(monkeypatch):
+    calls = []
+
+    async def fake_remove(email, list_id, list_name="list"):
+        calls.append("remove")
+        return {"success": False, "error": "boom"}
+
+    async def fake_add(email, name=None):
+        calls.append("add")
+        return {"success": True, "email": email}
+
+    monkeypatch.setattr(mailercloud_module, "remove_contact_from_list", fake_remove)
+    monkeypatch.setattr(mailercloud_module, "add_to_paid_list", fake_add)
+
+    res = await mailercloud_module.move_to_paid_list("keep@example.com", "Keep")
+    assert res.get("success") is False
+    assert calls == ["remove"], "must not recreate on paid when the removal failed"
