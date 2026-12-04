@@ -69,16 +69,21 @@ async def simulate_distribution(
     remaining_liquid = liquid_value - committed - amount
     solvency_flag = remaining_liquid >= 0 and remaining_total >= 0
 
-    # Unit impact: simplistic — if total_units > 0, show current % vs (theoretical)
-    # In reality distributions don't reduce units, but this card can show
-    # "pro_rata_impact": how much of the current trust value this represents
+    # 5. Prepare before/after shaped response for DistributionSimulationCard
+    before_solvency = (liquid_value - committed) >= 0 and total_value >= 0
+    after_solvency = solvency_flag
+
+    before_units = 0.0
+    current_percentage = 0.0
     unit_impact = {}
     if total_units > 0 and b_current:
+        before_units = b_units
+        current_percentage = round((b_units / total_units) * 100, 2)
         unit_impact = {
             "beneficiary_name": beneficiary_name,
             "current_units": b_units,
             "total_units": total_units,
-            "current_percentage": round((b_units / total_units) * 100, 2),
+            "current_percentage": current_percentage,
             "distribution_as_pct_of_total": round((amount / total_value) * 100, 2) if total_value else 0,
         }
     else:
@@ -94,15 +99,26 @@ async def simulate_distribution(
         "verified": True,
         "verification_readonly": True,
         "simulation": True,
+        "proposed_amount": round(amount, 2),
+        "purpose": purpose,
+        "proposed_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "before": {
+            "schedule_a_value": round(total_value, 2),
+            "beneficiary_units": before_units,
+            "solvency_status": "Solvent" if before_solvency else "Insolvent",
+        },
+        "after": {
+            "schedule_a_value": round(remaining_total, 2),
+            "beneficiary_units": before_units,  # units don't change on distribution
+            "solvency_status": "Solvent" if after_solvency else "Insolvent",
+        },
+        # Keep underlying data for debugging / richer displays
         "trust_total_value": round(total_value, 2),
         "current_cash_on_hand": round(liquid_value - committed, 2),
         "committed_pending_distributions": round(committed, 2),
-        "proposed_amount": round(amount, 2),
         "remaining_schedule_a_value": round(remaining_total, 2),
         "remaining_liquid_after": round(remaining_liquid, 2),
         "solvency_flag": solvency_flag,
         "solvency_concern": not solvency_flag,
         "beneficiary_unit_impact": unit_impact,
-        "proposed_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "purpose": purpose,
     }

@@ -2766,6 +2766,18 @@ async def _exec_distribution_patch(mapped_data: dict, trust_id: str, user_id: st
     if not dist:
         return {"success": False, "error": "Distribution not found."}
 
+    # Wave 3 P0 guard: executed distributions are immutable
+    if dist.get("status") == "executed":
+        return {
+            "success": False,
+            "error": (
+                "Executed distributions cannot be modified — this protects the legal record chain. "
+                "Use the official amendment flow instead."
+            ),
+            "blocked_reason": "executed_distribution",
+            "guidance": "Use the official amendment flow to modify executed records.",
+        }
+
     from routers.distributions import update_distribution as _patch_dist
     from models import DistributionUpdate, PurposeClassification
 
@@ -2914,10 +2926,13 @@ async def _exec_task_delete(mapped_data: dict, trust_id: str, user_id: str) -> d
 
 
 async def _exec_task_patch(mapped_data: dict, trust_id: str, user_id: str) -> dict:
-    """Execute approved action: patch a task."""
+    """Execute approved action: patch a task. Delegates to router for org-grant checks."""
     task_id = mapped_data.get("task_id", "")
     if not task_id:
         return {"success": False, "error": "No task selected — a record_id is required."}
+
+    from routers.tasks import update_task as _patch_task
+    from models import GovernanceTaskUpdate
 
     update_data: dict = {}
     if "task_type" in mapped_data:
@@ -2932,12 +2947,20 @@ async def _exec_task_patch(mapped_data: dict, trust_id: str, user_id: str) -> di
     if not update_data:
         return {"success": False, "error": "No fields provided to update."}
 
-    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
-    await db.governance_tasks.update_one(
-        {"task_id": task_id, "trust_id": trust_id, "user_id": user_id},
-        {"$set": update_data},
-    )
-    return {"success": True, "record_id": task_id, "endpoint": "task_patch", "action": "patched"}
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user_doc:
+        user_doc = {"user_id": user_id, "email": "", "name": ""}
+    try:
+        await _patch_task(
+            task_id=task_id,
+            update=GovernanceTaskUpdate(**update_data),
+            user=user_doc,
+        )
+        return {"success": True, "record_id": task_id, "endpoint": "task_patch", "action": "patched"}
+    except HTTPException as e:
+        return {"success": False, "error": e.detail}
+    except Exception as e:
+        return {"success": False, "error": f"Failed to patch task: {str(e)}"}
 
 
 async def _exec_transaction_delete(mapped_data: dict, trust_id: str, user_id: str) -> dict:
@@ -3405,70 +3428,110 @@ async def _execute_approved_action(
     if endpoint_type == "distribution_delete":
         async def _run_distribution_delete() -> dict:
             return await _exec_distribution_delete(mapped_data, trust_id, user_id)
-        result = await _run_distribution_delete()
+        try:
+            result = await _run_distribution_delete()
+        except Exception as e:
+            logger.error("Action execution error (distribution_delete): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_distribution_delete)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "distribution_patch":
         async def _run_distribution_patch() -> dict:
             return await _exec_distribution_patch(mapped_data, trust_id, user_id)
-        result = await _run_distribution_patch()
+        try:
+            result = await _run_distribution_patch()
+        except Exception as e:
+            logger.error("Action execution error (distribution_patch): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_distribution_patch)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "minutes_delete":
         async def _run_minutes_delete() -> dict:
             return await _exec_minutes_delete(mapped_data, trust_id, user_id)
-        result = await _run_minutes_delete()
+        try:
+            result = await _run_minutes_delete()
+        except Exception as e:
+            logger.error("Action execution error (minutes_delete): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_minutes_delete)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "minutes_patch":
         async def _run_minutes_patch() -> dict:
             return await _exec_minutes_patch(mapped_data, trust_id, user_id)
-        result = await _run_minutes_patch()
+        try:
+            result = await _run_minutes_patch()
+        except Exception as e:
+            logger.error("Action execution error (minutes_patch): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_minutes_patch)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "task_delete":
         async def _run_task_delete() -> dict:
             return await _exec_task_delete(mapped_data, trust_id, user_id)
-        result = await _run_task_delete()
+        try:
+            result = await _run_task_delete()
+        except Exception as e:
+            logger.error("Action execution error (task_delete): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_task_delete)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "task_patch":
         async def _run_task_patch() -> dict:
             return await _exec_task_patch(mapped_data, trust_id, user_id)
-        result = await _run_task_patch()
+        try:
+            result = await _run_task_patch()
+        except Exception as e:
+            logger.error("Action execution error (task_patch): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_task_patch)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "transaction_delete":
         async def _run_transaction_delete() -> dict:
             return await _exec_transaction_delete(mapped_data, trust_id, user_id)
-        result = await _run_transaction_delete()
+        try:
+            result = await _run_transaction_delete()
+        except Exception as e:
+            logger.error("Action execution error (transaction_delete): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_transaction_delete)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "transaction_patch":
         async def _run_transaction_patch() -> dict:
             return await _exec_transaction_patch(mapped_data, trust_id, user_id)
-        result = await _run_transaction_patch()
+        try:
+            result = await _run_transaction_patch()
+        except Exception as e:
+            logger.error("Action execution error (transaction_patch): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_transaction_patch)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "asset_delete":
         async def _run_asset_delete() -> dict:
             return await _exec_asset_delete(mapped_data, trust_id, user_id)
-        result = await _run_asset_delete()
+        try:
+            result = await _run_asset_delete()
+        except Exception as e:
+            logger.error("Action execution error (asset_delete): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_asset_delete)
         return await _record_and_return(verified, endpoint_type)
 
     if endpoint_type == "asset_patch":
         async def _run_asset_patch() -> dict:
             return await _exec_asset_patch(mapped_data, trust_id, user_id)
-        result = await _run_asset_patch()
+        try:
+            result = await _run_asset_patch()
+        except Exception as e:
+            logger.error("Action execution error (asset_patch): %s", e)
+            return await _record_and_return({"success": False, "error": str(e)}, endpoint_type)
         verified = await _verified(result, retry=_run_asset_patch)
         return await _record_and_return(verified, endpoint_type)
 

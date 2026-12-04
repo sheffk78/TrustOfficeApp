@@ -48,7 +48,9 @@ async def test_all_endpoint_types_have_readback_or_removal(fresh_db):
     db = fresh_db
     mapped = {v["endpoint_type"] for v in ACTION_EXECUTION_MAP.values()}
     for et in mapped:
-        assert et in READBACK_MAP or et in REMOVAL_MAP or et == "switch_trust", (
+        if et in ("switch_trust", "distribution_simulation", "quarterly_review"):
+            continue  # read-only / client-side endpoints skip read-back by design
+        assert et in READBACK_MAP or et in REMOVAL_MAP, (
             f"Missing readback/removal mapping for {et}"
         )
 

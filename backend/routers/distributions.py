@@ -365,6 +365,13 @@ async def update_distribution(
         raise HTTPException(status_code=404, detail=DISTRIBUTION_NOT_FOUND_MSG)
     user = await require_org_grant(dist["trust_id"], min_level=GrantLevel.preparer, user=user)
 
+    # Wave 3 P0 guard: executed distributions are immutable
+    if dist.get("status") == "executed":
+        raise HTTPException(
+            status_code=403,
+            detail="Executed distributions cannot be modified. Use the official amendment flow instead.",
+        )
+
     # Build update dict with only provided fields
     update_data = {}
     update_dict = update.model_dump(exclude_unset=True)
@@ -694,6 +701,13 @@ async def delete_distribution(
     if not dist:
         raise HTTPException(status_code=404, detail="Distribution not found. It may have been already deleted. Please refresh the page and try again.")
     user = await require_org_grant(dist["trust_id"], min_level=GrantLevel.preparer, user=user)
+
+    # Wave 3 P0 guard: executed distributions are immutable
+    if dist.get("status") == "executed":
+        raise HTTPException(
+            status_code=403,
+            detail="Executed distributions cannot be deleted. Use the official amendment flow instead.",
+        )
 
     await audit_member_deletion(
         db,
