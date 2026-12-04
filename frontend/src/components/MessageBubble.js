@@ -6,6 +6,9 @@ import remarkGfm from 'remark-gfm';
 import ActionCard from './ActionCard';
 import VideoCard from './VideoCard';
 import RecordLinkRenderer from './RecordLinkRenderer';
+import DocumentAnswerRenderer from './DocumentAnswerRenderer';
+import ComplianceStatusCard from './ComplianceStatusCard';
+import FinancialOverviewCard from './FinancialOverviewCard';
 
 // Custom link renderer for ReactMarkdown — uses React Router for internal links
 const MarkdownLink = ({ href, children }) => {
@@ -107,12 +110,27 @@ function messageClaimsCardApproval(content) {
   return CARD_APPROVAL_PHRASES.some((re) => re.test(content));
 }
 
+function detectCardType(message) {
+  if (message.card_type) return message.card_type;
+  const content = message.content || '';
+  if (content.includes('## Compliance Status')) return 'check_compliance';
+  if (content.includes('## Financial Overview')) return 'financial_overview';
+  if (
+    content.includes('According to your trust instrument') ||
+    content.includes("I checked your trust instrument, but I couldn't find") ||
+    content.includes("I don't have a trust document on file")
+  )
+    return 'ask_document';
+  return null;
+}
+
 const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard, onActionRetry, onVideoClick }) => {
   const isUser = message.role === 'user';
   const [citationsExpanded, setCitationsExpanded] = useState(false);
   const isStreaming = message.isStreaming;
   const hasActionCards = (message.action_cards?.length || 0) > 0;
   const missingCard = !isUser && !isStreaming && messageClaimsCardApproval(message.content) && !hasActionCards;
+  const cardType = !isUser ? detectCardType(message) : null;
 
   return (
     <div className={`chat-message-row ${isUser ? 'chat-message-user' : 'chat-message-ai'}`}>
@@ -139,10 +157,25 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                   </p>
                 </div>
               ) : (
-                <div className="markdown-body text-sm leading-relaxed text-foreground">
-                  <RecordLinkRenderer content={message.content} />
-                  {isStreaming && <TypingCursor />}
-                </div>
+                <>
+                  {cardType === 'ask_document' && (
+                    <DocumentAnswerRenderer
+                      content={message.content}
+                      citationNote={message.citation_note}
+                      unknownNote={message.unknown_note}
+                      documentGrounded={message.document_grounded}
+                      sectionCitations={message.section_citations}
+                    />
+                  )}
+                  {cardType === 'check_compliance' && <ComplianceStatusCard content={message.content} />}
+                  {cardType === 'financial_overview' && <FinancialOverviewCard content={message.content} />}
+                  {!cardType && (
+                    <div className="markdown-body text-sm leading-relaxed text-foreground">
+                      <RecordLinkRenderer content={message.content} />
+                      {isStreaming && <TypingCursor />}
+                    </div>
+                  )}
+                </>
               )}
               {/* Show subtle "generating..." indicator when streaming and no content yet */}
               {isStreaming && !message.content && (

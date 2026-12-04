@@ -193,7 +193,7 @@ class CitationGuard:
         """Flatten every article_reference in the trust analysis into normalised keys.
         If raw_text is present, require each reference to appear in the document text."""
         refs: set[str] = set()
-        doc_lower = raw_text.lower() if raw_text else None
+        doc_lower = raw_text.lower() if raw_text is not None else None
 
         def _norm(s: str) -> str:
             # "Article IV, Section 4.1" -> "article iv section 41"
@@ -211,24 +211,54 @@ class CitationGuard:
             if isinstance(obj, dict):
                 for k, v in obj.items():
                     if k == "article_reference" and isinstance(v, str) and v.strip():
-                        if doc_lower:
+                        if doc_lower is not None:
                             # Require the claimed reference to be present in raw trust text
                             ref_clean = v.strip()
                             if ref_clean.lower() not in doc_lower:
                                 # Try looser matching: just the section number component
                                 looser = re.sub(
-                                    r"^(?:Article|Art\\.?|Section|Sec\\.?|§)\\s*[IVX\\d]+[,\\s]*",
+                                    r"^(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[,\s]*",
                                     "",
                                     ref_clean,
                                     flags=re.IGNORECASE,
                                 ).strip()
-                                if looser and looser.lower() not in doc_lower:
+                                if looser and len(looser) <= 3:
+                                    # For short fragments, require word-boundary match
+                                    # to avoid matching inside dollar amounts / decimals.
+                                    escaped = re.escape(looser)
+                                    if not re.search(
+                                        rf"(?i)(?<!\w){escaped}(?!\w)", doc_lower
+                                    ):
+                                        logger.warning(
+                                            f"CitationGuard HARDENING: reference '{ref_clean}' "
+                                            "not found in raw trust text — rejecting"
+                                        )
+                                        continue
+                                elif not looser or looser.lower() not in doc_lower:
                                     logger.warning(
                                         f"CitationGuard HARDENING: reference '{ref_clean}' "
                                         "not found in raw trust text — rejecting"
                                     )
                                     continue
-                        refs.add(_norm(v.strip()))
+                        _normed = _norm(v.strip())
+                        refs.add(_normed)
+                        # Also permit looser standalone citations (e.g. just "Section 4.1")
+                        article_only = re.sub(
+                            r"[,\s]*(?:Section|Sec\.?|§)\s*[\d\.\w]+",
+                            "",
+                            v.strip(),
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if article_only:
+                            refs.add(_norm(article_only))
+                        section_only = re.sub(
+                            r"^(?:Article|Art\.?)\s*[IVX\d]+[,\s]*",
+                            "",
+                            v.strip(),
+                            flags=re.IGNORECASE,
+                        ).strip()
+                        if section_only:
+                            refs.add(_norm(section_only))
                     else:
                         _walk(v)
             elif isinstance(obj, list):
