@@ -2608,6 +2608,7 @@ async def _execute_approved_action(
         action_type=card_type,
         payload=action_data,
         trust_id=trust_id,
+        user_id=user_id,
     )
 
     async def _record_and_return(result: dict, _endpoint_type: str = "") -> dict:
@@ -2985,7 +2986,7 @@ async def confirm_action(
         # "Action approved" with no link to the record it created. Now the
         # same success message the text-approval path uses is returned, so
         # BOTH approval surfaces carry the review link.
-        if execution_result.get("success"):
+        if execution_result.get("success") and execution_result.get("verified"):
             try:
                 from approval_handler import _friendly_summary, build_success_message
                 response["message"] = build_success_message(
@@ -3056,7 +3057,7 @@ async def get_recent_actions(
         raise HTTPException(status_code=403, detail="Trust not found for this user")
 
     from action_execution_ledger import get_recent_executions
-    rows = await get_recent_executions(trust_id, limit)
+    rows = await get_recent_executions(trust_id, user["user_id"], limit)
     items = []
     for row in rows:
         vr = row.get("verification_result") or {}
@@ -3450,6 +3451,7 @@ async def _chat_stream_generator(
                 action_type=action_card.get("type", "unknown") or "unknown",
                 payload=_blocked_payload,
                 trust_id=trust_id,
+                user_id=user_id,
             )
             await record_execution_outcome(
                 _ledger_key,
@@ -3496,6 +3498,7 @@ async def _chat_stream_generator(
                     action_type=action_card.get("type", "unknown") or "unknown",
                     payload=_loop_payload,
                     trust_id=trust_id,
+                    user_id=user_id,
                 )
                 await record_execution_outcome(
                     _loop_key,

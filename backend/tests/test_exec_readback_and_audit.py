@@ -436,7 +436,7 @@ async def test_readback_skipped_is_reported_honestly(seeded):
         action_type="totally_unknown_type",
     )
 
-    assert out["success"] is True, "the action itself still succeeded"
+    assert out["success"] is False, "unmapped endpoint_type must fail closed (success=False)"
     assert out["verified"] is False, "an unverified action must not claim verified"
     assert "verification_skipped" in out
     assert "totally_unknown_type" in out["verification_skipped"]

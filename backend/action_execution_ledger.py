@@ -96,6 +96,7 @@ async def record_execution_pending(
     action_type: str,
     payload: dict,
     trust_id: Optional[str] = None,
+    user_id: Optional[str] = None,
 ) -> str:
     """
     Insert a pending ledger row before attempting execution.
@@ -120,6 +121,7 @@ async def record_execution_pending(
                 "conversation_id": conversation_id,
                 "assistant_message_id": assistant_message_id,
                 "trust_id": trust_id,
+                "user_id": user_id,
                 "action_type": action_type,
                 "payload_hash": payload_hash,
                 "status": "pending",
@@ -232,13 +234,14 @@ async def find_execution_for_claim(
     })
 
 
-async def get_recent_executions(trust_id: str, limit: int = 20) -> list:
+async def get_recent_executions(trust_id: str, user_id: str, limit: int = 20) -> list:
     """
-    Return the most recent action_executions rows for a trust.
+    Return the most recent action_executions rows for a trust
+    belonging to the given user.
     Ordered by updated_at descending (newest first).
     """
     cursor = db.action_executions.find(
-        {"trust_id": trust_id},
+        {"trust_id": trust_id, "user_id": user_id},
         {"_id": 0},
     ).sort("updated_at", -1).limit(limit)
     return await cursor.to_list(length=limit)

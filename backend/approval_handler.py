@@ -348,7 +348,7 @@ def build_success_message(summary: str, result: dict, endpoint_type: str = "") -
     if endpoint_type in ("distribution", "distribution_cancel"):
         target = link or "/distributions"
         text = (
-            f"Distribution recorded ({saved_as}): {target}. "
+            f"Distribution recorded — {summary} ({saved_as}): {target}. "
             f"To finalize it, confirm solvency and recusal on the Distributions page."
         )
         caveat = (result.get("caveat") or "").strip()
@@ -359,7 +359,7 @@ def build_success_message(summary: str, result: dict, endpoint_type: str = "") -
     if endpoint_type in ("minutes", "distribution_minutes", "contribute_asset"):
         target = link or "/minutes"
         text = (
-            f"Draft minutes saved ({saved_as}): {target}. "
+            f"Draft minutes saved — {summary} ({saved_as}): {target}. "
             f"Review and finalize it on the Minutes page."
         )
         caveat = (result.get("caveat") or "").strip()

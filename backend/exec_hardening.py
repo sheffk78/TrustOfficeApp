@@ -369,6 +369,7 @@ async def verify_exec_write(
     if not targets:
         # Nothing verifiable to check. Mark it honestly rather than
         # claiming a verification we did not perform.
+        result["success"] = False
         result["verified"] = False
         result["verification_skipped"] = (
             f"no read-back mapping for endpoint_type '{endpoint_type}'"

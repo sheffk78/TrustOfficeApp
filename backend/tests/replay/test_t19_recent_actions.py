@@ -21,7 +21,7 @@ async def test_recent_executions_returns_rows(fresh_db):
         key = f"key_{i}"
         await record_execution_pending(
             "conv_t19", f"conv_t19:{i}", "distribution_preview",
-            {"amount": i}, trust_id="T_T19",
+            {"amount": i}, trust_id="T_T19", user_id=user["user_id"],
         )
         await record_execution_outcome(key, True, {
             "success": True,
@@ -31,7 +31,7 @@ async def test_recent_executions_returns_rows(fresh_db):
             "human_status": f"Distribution {i}",
         })
 
-    rows = await get_recent_executions("T_T19", limit=5)
+    rows = await get_recent_executions("T_T19", user["user_id"], limit=5)
     assert len(rows) == 3
     # Newest-first — since all inserted in order, last should appear first
     # because updated_at changes on each outcome.
@@ -47,21 +47,21 @@ async def test_recent_executions_excludes_other_trusts(fresh_db):
 
     await record_execution_pending(
         "conv_19", "conv_19:0", "minutes_preview",
-        {}, trust_id="T_19A",
+        {}, trust_id="T_19A", user_id=user["user_id"],
     )
     await record_execution_outcome("key_19a", True, {"record_id": "m1"})
 
     await record_execution_pending(
         "conv_19b", "conv_19b:0", "asset_preview",
-        {}, trust_id="T_19B",
+        {}, trust_id="T_19B", user_id=user["user_id"],
     )
     await record_execution_outcome("key_19b", True, {"record_id": "a1"})
 
-    rows_a = await get_recent_executions("T_19A", limit=5)
+    rows_a = await get_recent_executions("T_19A", user["user_id"], limit=5)
     assert len(rows_a) == 1
     assert rows_a[0]["trust_id"] == "T_19A"
 
-    rows_b = await get_recent_executions("T_19B", limit=5)
+    rows_b = await get_recent_executions("T_19B", user["user_id"], limit=5)
     assert len(rows_b) == 1
     assert rows_b[0]["trust_id"] == "T_19B"
 
@@ -74,7 +74,7 @@ async def test_recent_executions_payload_shape(fresh_db):
 
     key = await record_execution_pending(
         "conv_19c", "conv_19c:0", "distribution_preview",
-        {"amount": 100}, trust_id="T_19C",
+        {"amount": 100}, trust_id="T_19C", user_id=user["user_id"],
     )
     await record_execution_outcome(key, True, {
         "success": True,
@@ -85,7 +85,7 @@ async def test_recent_executions_payload_shape(fresh_db):
         "status": "review",
     })
 
-    rows = await get_recent_executions("T_19C", limit=1)
+    rows = await get_recent_executions("T_19C", user["user_id"], limit=1)
     assert len(rows) == 1
     vr = rows[0]["verification_result"] or {}
     assert vr.get("record_id") == "dist_001"
