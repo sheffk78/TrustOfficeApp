@@ -15,7 +15,7 @@ from typing import List, Dict, Any
 # ---------------------------------------------------------------------------
 _APOLOGY_PATTERNS = [
     re.compile(
-        r"\b(my\s+apologies|i\s+apologize|i['’]m\s+sorry|sorry\s+(about|for)|"
+        r"\b(my\s+apologies|i\s+apologize|apologize|i['’]m\s+sorry|sorry\s+(about|for)|"
         r"apologies\s+(for|that)|i\s+regret|please\s+accept\s+my\s+apologies)\b",
         re.IGNORECASE,
     ),
@@ -83,6 +83,7 @@ def detect_apology_loop(messages: List[Dict[str, Any]], threshold: int = DEFAULT
 
     for idx, msg in enumerate(messages):
         if msg.get("role") != "assistant":
+            current_streak = 0
             continue
         content = msg.get("content", "")
         if _contains_apology(content) or _is_deflection_only(content):
