@@ -91,6 +91,8 @@ class ChatAction(BaseModel):
     confirmation_status: Optional[str] = Field(None, description="confirmation status: pending, approved, or rejected")
     warning_summary: Optional[str] = Field(None, description="Brief warning about this action, if any")
     doctrine_hint: Optional[dict] = Field(None, description="KB doctrine excerpt for this action type, if mapped")
+    conversation_id: Optional[str] = Field(None, description="Stable conversation id for ledger idempotency")
+    assistant_message_id: Optional[str] = Field(None, description="Stable assistant message id for ledger idempotency")
 
 
 class ChatMessage(BaseModel):

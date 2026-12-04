@@ -28,6 +28,8 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timezone
+import asyncio
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 from database import db
@@ -50,6 +52,14 @@ _GENERAL_CITATION_RE = re.compile(
     r"(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[\.\d\w]*",
     re.IGNORECASE,
 )
+_SECTION_NUMBER_ALONE_RE = re.compile(
+    r"(?:Section|Sec\.?|§)\s*[\d\.\w]*\d[\d\.\w]*",
+    re.IGNORECASE,
+)
+_NL_CITATION_RE = re.compile(
+    r"\b(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[.\d\w]*\s*of\s+(?:the\s+)?(?:trust|instrument|document|trust\s+instrument|will|agreement)\b",
+    re.IGNORECASE,
+)
 
 # Date expressions the model might fabricate
 _DATE_PATTERNS = [
@@ -61,11 +71,22 @@ _DATE_PATTERNS = [
 
 # Asset claim patterns
 _ASSET_COUNT_RE = re.compile(
-    r"\b(\d+)\s+asset(?:s)?\b|\bno\s+asset(?:s)?\b|\bzero\s+asset(?:s)?\b",
+    r"\b(\d+)\s+(?:assets?|propert(?:y|ies)|holdings?|items?)\b"
+    r"|\b(?:no|zero)\s+(?:assets?|propert(?:y|ies)|holdings?|items?)\b"
+    r"|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\s+(?:assets?|propert(?:y|ies)|holdings?|items?)\b",
     re.IGNORECASE,
 )
 _ASSET_TOTAL_RE = re.compile(
-    r"\$\s*([\d,]+(?:\.\d{2})?)\s*(?:total|combined|aggregate)?\b|\b\$\s*([\d,]+(?:\.\d{2})?)\b",
+    r"(?:"
+    r"\$\s*([\d,]+(?:\.\d+)?)\s*(?:thousand|million|billion|[kmb])"
+    r"|USD\s+([\d,]+(?:\.\d+)?)\s*(?:thousand|million|billion|[kmb])?"
+    r"|(?:\$|USD\s+)?([\d,]+(?:\.\d+)?)\s*(?:thousand|million|billion|[kmb])\s+dollars"
+    r"|(?:total|combined|aggregate|worth|value)(?:\s+is)?\s+(?:\$|USD\s+)?([\d,]+(?:\.\d+)?)(?!(?:\.\d+)?\s*(?:thousand|million|billion|[kmb]))"
+    r")",
+    re.IGNORECASE,
+)
+_PROSE_DOLLARS_RE = re.compile(
+    r"\b([\w\s,]+?)\s+dollars\b",
     re.IGNORECASE,
 )
 
@@ -75,7 +96,7 @@ async def _load_trust_analysis(trust_id: str, user_id: str) -> Optional[dict]:
     try:
         analysis = await db.trust_document_analysis.find_one(
             {"trust_id": trust_id, "user_id": user_id, "status": "complete"},
-            {"_id": 0, "extracted_fields": 1},
+            {"_id": 0, "extracted_fields": 1, "raw_text": 1},
             sort=[("created_at", -1)],
         )
         return analysis or {}
@@ -131,25 +152,48 @@ class CitationGuard:
         """Return the raw citation strings found in the text."""
         seen = set()
         results = []
+        matched_spans: list[tuple[int, int]] = []
+
+        def _add(raw: str) -> None:
+            key = raw.lower().replace(".", "").replace(",", "")
+            if key not in seen:
+                seen.add(key)
+                results.append(raw)
+
         for m in _SECTION_NUMBER_RE.finditer(text):
+            _add(m.group(0).strip())
+            matched_spans.append(m.span())
+
+        # Standalone sections — skip if already covered by a combined citation.
+        for m in _SECTION_NUMBER_ALONE_RE.finditer(text):
+            start, end = m.span()
+            if any(start < ex_end and end > ex_start for ex_start, ex_end in matched_spans):
+                continue
+            _add(m.group(0).strip())
+            matched_spans.append((start, end))
+
+        # Natural-language ordering (e.g. 'Section 4.2 of the trust instrument')
+        for m in _NL_CITATION_RE.finditer(text):
             raw = m.group(0).strip()
-            key = raw.lower().replace(".", "").replace(",", "")
-            if key not in seen:
-                seen.add(key)
-                results.append(raw)
-        # Fallback: also catch plain "Article X" without a section
+            core_match = re.search(
+                r"(?:Article|Art\.?|Section|Sec\.?|§)\s*[IVX\d]+[.\d\w]*",
+                raw, re.IGNORECASE
+            )
+            if core_match:
+                _add(core_match.group(0).strip())
+
+        # Fallback: plain "Article X" without a section
         for m in _ARTICLE_RE.finditer(text):
-            raw = m.group(0).strip()
-            key = raw.lower().replace(".", "").replace(",", "")
-            if key not in seen:
-                seen.add(key)
-                results.append(raw)
+            _add(m.group(0).strip())
+
         return results
 
     @staticmethod
-    def _flatten_references(analysis_fields: dict) -> set[str]:
-        """Flatten every article_reference in the trust analysis into normalised keys."""
+    def _flatten_references(analysis_fields: dict, raw_text: Optional[str] = None) -> set[str]:
+        """Flatten every article_reference in the trust analysis into normalised keys.
+        If raw_text is present, require each reference to appear in the document text."""
         refs: set[str] = set()
+        doc_lower = raw_text.lower() if raw_text else None
 
         def _norm(s: str) -> str:
             # "Article IV, Section 4.1" -> "article iv section 41"
@@ -167,6 +211,23 @@ class CitationGuard:
             if isinstance(obj, dict):
                 for k, v in obj.items():
                     if k == "article_reference" and isinstance(v, str) and v.strip():
+                        if doc_lower:
+                            # Require the claimed reference to be present in raw trust text
+                            ref_clean = v.strip()
+                            if ref_clean.lower() not in doc_lower:
+                                # Try looser matching: just the section number component
+                                looser = re.sub(
+                                    r"^(?:Article|Art\\.?|Section|Sec\\.?|§)\\s*[IVX\\d]+[,\\s]*",
+                                    "",
+                                    ref_clean,
+                                    flags=re.IGNORECASE,
+                                ).strip()
+                                if looser and looser.lower() not in doc_lower:
+                                    logger.warning(
+                                        f"CitationGuard HARDENING: reference '{ref_clean}' "
+                                        "not found in raw trust text — rejecting"
+                                    )
+                                    continue
                         refs.add(_norm(v.strip()))
                     else:
                         _walk(v)
@@ -179,11 +240,15 @@ class CitationGuard:
 
     @classmethod
     async def check(
-        cls, text: str, trust_id: str, user_id: str
+        cls, text: str, trust_id: str, user_id: str, _prefetched: Optional[dict] = None
     ) -> tuple[str, bool]:
-        analysis = await _load_trust_analysis(trust_id, user_id)
+        if _prefetched is not None:
+            analysis = _prefetched
+        else:
+            analysis = await _load_trust_analysis(trust_id, user_id)
         fields = (analysis or {}).get("extracted_fields") or {}
-        allowed = cls._flatten_references(fields)
+        raw_text = (analysis or {}).get("raw_text")
+        allowed = cls._flatten_references(fields, raw_text)
 
         if not allowed:
             # No analysis on file — any citation is unverifiable, strip all.
@@ -193,16 +258,8 @@ class CitationGuard:
                     f"CitationGuard: {len(citations)} citation(s) found but no "
                     f"trust_document_analysis on file for trust={trust_id}"
                 )
-                stripped = _SECTION_NUMBER_RE.sub("[citation removed — unverified]", text)
-                stripped = _ARTICLE_RE.sub("[citation removed — unverified]", stripped)
-                # Deduplicate consecutive removals
-                stripped = re.sub(
-                    r"\[citation removed — unverified\](?:\s*\[citation removed — unverified\])+",
-                    "[citation removed — unverified]",
-                    stripped,
-                )
-                stripped = stripped + cls._FALLBACK_LINE
-                return stripped, True
+                stripped = cls._replace_citations(text, allowed=set())
+                return stripped + cls._FALLBACK_LINE, True
             return text, False
 
         citations = cls._extract_citations(text)
@@ -227,30 +284,93 @@ class CitationGuard:
                 )
                 flagged = True
         if flagged:
-            # Strip the offending citations and append fallback.
-            def _repl(m):
-                mk = (
-                    m.group(0)
-                    .lower()
-                    .replace("§", "section")
-                    .replace("sec.", "section")
-                    .replace("art.", "article")
-                    .replace(",", " ")
-                    .replace(".", "")
-                    .strip()
-                )
-                return "[citation removed — unverified]" if mk not in allowed else m.group(0)
-
-            guarded = _SECTION_NUMBER_RE.sub(_repl, text)
-            guarded = _ARTICLE_RE.sub(_repl, guarded)
-            guarded = re.sub(
-                r"\[citation removed — unverified\](?:\s*\[citation removed — unverified\])+",
-                "[citation removed — unverified]",
-                guarded,
-            )
+            guarded = cls._replace_citations(text, allowed=allowed)
             return guarded + cls._FALLBACK_LINE, True
 
         return text, False
+
+    @staticmethod
+    def _norm_citation(raw: str) -> str:
+        return (
+            raw.lower()
+            .replace("§", "section")
+            .replace("sec.", "section")
+            .replace("art.", "article")
+            .replace(",", " ")
+            .replace(".", "")
+            .strip()
+        )
+
+    @classmethod
+    def _replace_citations(cls, text: str, allowed: set[str]) -> str:
+        """Single-pass span-aware citation replacement (handles overlapping matches)."""
+        matches: list[tuple[int, int, bool]] = []
+        for pat in (_SECTION_NUMBER_RE, _ARTICLE_RE, _SECTION_NUMBER_ALONE_RE, _NL_CITATION_RE):
+            for m in pat.finditer(text):
+                mk = cls._norm_citation(m.group(0))
+                matches.append((m.start(), m.end(), mk in allowed))
+
+        # Sort by start position, then by length descending (prefer longer matches).
+        matches.sort(key=lambda x: (x[0], x[1] - x[0]), reverse=False)
+        # After sorting by start, ensure longer matches at same start come first.
+        matches.sort(key=lambda x: (x[0], -(x[1] - x[0])))
+
+        # De-duplicate overlapping spans.
+        cleaned: list[tuple[int, int, bool]] = []
+        last_end = -1
+        for start, end, is_allowed in matches:
+            if start >= last_end:
+                cleaned.append((start, end, is_allowed))
+                last_end = end
+
+        # Apply replacements right-to-left so indices remain valid.
+        result = text
+        for start, end, is_allowed in reversed(cleaned):
+            if not is_allowed:
+                result = result[:start] + "[citation removed — unverified]" + result[end:]
+
+        # Deduplicate consecutive removals.
+        result = re.sub(
+            r"\[citation removed — unverified\](?:\s*\[citation removed — unverified\])+",
+            "[citation removed — unverified]",
+            result,
+        )
+        return result
+
+
+# ---------------------------------------------------------------------------
+# Word-number helpers
+# ---------------------------------------------------------------------------
+_WORD_TO_NUM = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+
+def _parse_word_number(text_fragment: str) -> int | None:
+    """Parse simple prose numbers like 'three', 'fifty thousand', 'twelve'."""
+    words = re.findall(r"\b[a-z]+\b", text_fragment.lower())
+    total = 0
+    current = 0
+    for w in words:
+        if w in _WORD_TO_NUM:
+            current += _WORD_TO_NUM[w]
+        elif w == "hundred" and current != 0:
+            current *= 100
+        elif w == "thousand" and current != 0:
+            current *= 1000
+            total += current
+            current = 0
+        elif w == "million" and current != 0:
+            current *= 1_000_000
+            total += current
+            current = 0
+    total += current
+    return total if total > 0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -266,8 +386,13 @@ class AssetGroundingGuard:
     )
 
     @classmethod
-    async def check(cls, text: str, trust_id: str, user_id: str) -> tuple[str, bool]:
-        snapshot = await _load_schedule_a_snapshot(trust_id, user_id)
+    async def check(
+        cls, text: str, trust_id: str, user_id: str, _prefetched: Optional[dict] = None
+    ) -> tuple[str, bool]:
+        if _prefetched is not None:
+            snapshot = _prefetched
+        else:
+            snapshot = await _load_schedule_a_snapshot(trust_id, user_id)
         real_count = snapshot["count"]
         real_total = snapshot["total_value"]
 
@@ -278,18 +403,18 @@ class AssetGroundingGuard:
         flagged = False
         guarded = text
 
-        # --- count claims ---
+        # --- count claims (digits + prose) ---
         for m in _ASSET_COUNT_RE.finditer(text):
             raw = m.group(0).lower()
-            claimed = 0
-            if "no" in raw or "zero" in raw:
-                claimed = 0
-            else:
-                digit_match = re.search(r"\d+", raw)
-                if digit_match:
-                    claimed = int(digit_match.group(0))
-
-            if claimed != real_count:
+            claimed = _parse_word_number(raw)
+            if claimed is None:
+                if "no" in raw or "zero" in raw:
+                    claimed = 0
+                else:
+                    digit_match = re.search(r"\d+", raw)
+                    if digit_match:
+                        claimed = int(digit_match.group(0))
+            if claimed is not None and claimed != real_count:
                 logger.warning(
                     f"AssetGroundingGuard: CLAIM={claimed} vs DB={real_count} "
                     f"trust={trust_id}"
@@ -299,15 +424,45 @@ class AssetGroundingGuard:
         # --- total-value claims (only if count > 0, because zero-asset trusts have no total) ---
         if real_count > 0:
             for m in _ASSET_TOTAL_RE.finditer(text):
-                # Extract the numeric value
-                num_str = m.group(1) or m.group(2)
+                # Groups: (1) USD num, (2) $ with suffix, (3) total/is num, (4) $/USD suffix dollars
+                num_str = m.group(1) or m.group(2) or m.group(3) or m.group(4)
                 if not num_str:
                     continue
                 try:
                     claimed_total = float(num_str.replace(",", ""))
                 except ValueError:
                     continue
+                # Detect multiplier from the full match text
+                match_text = m.group(0).lower()
+                if re.search(r"\b(thousand)\b", match_text):
+                    claimed_total *= 1_000
+                elif re.search(r"\b(million)\b", match_text):
+                    claimed_total *= 1_000_000
+                elif re.search(r"\b(billion)\b", match_text):
+                    claimed_total *= 1_000_000_000
+                elif re.search(r"\b\d+k\b", match_text):
+                    claimed_total *= 1_000
+                elif re.search(r"\b\d+m\b", match_text):
+                    claimed_total *= 1_000_000
+                elif re.search(r"\b\d+b\b", match_text):
+                    claimed_total *= 1_000_000_000
                 # Allow 1% rounding / currency drift
+                if real_total == 0:
+                    tolerance = 0.01
+                else:
+                    tolerance = max(0.01, abs(real_total) * 0.01)
+                if abs(claimed_total - real_total) > tolerance:
+                    logger.warning(
+                        f"AssetGroundingGuard: CLAIM=${claimed_total:.2f} vs "
+                        f"DB=${real_total:.2f} trust={trust_id}"
+                    )
+                    flagged = True
+            # Prose dollars (e.g., "fifty thousand dollars")
+            for m in _PROSE_DOLLARS_RE.finditer(text):
+                raw = m.group(1).strip()
+                claimed_total = _parse_word_number(raw)
+                if claimed_total is None or claimed_total <= 0:
+                    continue
                 if real_total == 0:
                     tolerance = 0.01
                 else:
@@ -336,16 +491,17 @@ class DateGuard:
         "did not match the current server date. Please verify time-sensitive statements.]"
     )
 
+    _TZ = ZoneInfo("America/Denver")
+
     @classmethod
     def _canonical_today(cls) -> str:
-        """Return today's date as 'Month DD, YYYY' (US-style, legally material format)."""
-        return datetime.now(timezone.utc).strftime("%B %d, %Y").replace(" 0", " ")
+        """Return today's date as 'Month DD, YYYY' in Denver time (US-style, legally material format)."""
+        return datetime.now(cls._TZ).strftime("%B %d, %Y").replace(" 0", " ")
 
     @classmethod
     def _canonical_today_short(cls) -> str:
-        """Return 'Month D' (no leading zero) for flexible matching."""
-        # e.g. "December 4, 2026" -> "December 4"
-        return datetime.now(timezone.utc).strftime("%B %-d")
+        """Return 'Month D' (no leading zero) in Denver time for flexible matching."""
+        return datetime.now(cls._TZ).strftime("%B %-d")
 
     @classmethod
     def check(cls, text: str) -> tuple[str, bool]:
@@ -384,8 +540,8 @@ class DateGuard:
         for m in extra_pat.finditer(text):
             claimed_month = m.group(1).lower()
             claimed_day = int(m.group(2))
-            real_month = datetime.now(timezone.utc).strftime("%B").lower()
-            real_day = datetime.now(timezone.utc).day
+            real_month = datetime.now(cls._TZ).strftime("%B").lower()
+            real_day = datetime.now(cls._TZ).day
             if claimed_month != real_month or claimed_day != real_day:
                 logger.warning(
                     f"DateGuard: WRONG today claimed={claimed_month} {claimed_day} "
@@ -412,11 +568,15 @@ class ScopeGuard:
 
     @classmethod
     async def check(
-        cls, text: str, trust_id: str, user_id: str
+        cls, text: str, trust_id: str, user_id: str, _prefetched: Optional[dict] = None
     ) -> tuple[str, bool]:
-        trust = await _load_trust_identity(trust_id, user_id)
-        if not trust:
+        if _prefetched is not None:
+            trust = _prefetched
+        else:
+            trust = await _load_trust_identity(trust_id, user_id)
+        if trust is None:
             return text, False
+        trust = trust or {}
 
         active_name = (trust.get("name") or "").strip()
         active_state = (trust.get("state_code") or "").strip().lower()
@@ -473,6 +633,28 @@ class ScopeGuard:
                         f"active='{active_state}' trust={trust_id}"
                     )
                     flagged = True
+        # Also check 2-letter state abbreviations (e.g. 'under TX law')
+        state_abbrev_pat = re.compile(
+            r"(?:in|under|governed by|following|according to|per)\s+(?:the\s+)?(?:laws?\s+of\s+)?([A-Z]{2})\b",
+            re.IGNORECASE,
+        )
+        US_STATE_ABBREVS = {
+            "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
+            "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD",
+            "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ",
+            "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC",
+            "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+            "DC",
+        }
+        for m in state_abbrev_pat.finditer(text):
+            claimed_abbrev = m.group(1).strip().upper()
+            if claimed_abbrev in US_STATE_ABBREVS:
+                if claimed_abbrev != active_state.upper():
+                    logger.warning(
+                        f"ScopeGuard: WRONG-STATE abbrev='{claimed_abbrev}' "
+                        f"active='{active_state}' trust={trust_id}"
+                    )
+                    flagged = True
 
         # --- Retitling packet detection: look for "retitle" + a different state ---
         if re.search(r"\bretitle\w*\b", text, re.IGNORECASE):
@@ -489,6 +671,24 @@ class ScopeGuard:
         if flagged:
             return text + cls._FALLBACK_LINE, True
         return text, False
+
+
+# ---------------------------------------------------------------------------
+# Batched loader (reduces 3 sequential round-trips to 1 parallel gather)
+# ---------------------------------------------------------------------------
+
+async def _load_grounding_data(trust_id: str, user_id: str) -> dict:
+    """Load all DB-side inputs for the four gates in one parallel batch."""
+    analysis, snapshot, trust = await asyncio.gather(
+        _load_trust_analysis(trust_id, user_id),
+        _load_schedule_a_snapshot(trust_id, user_id),
+        _load_trust_identity(trust_id, user_id),
+    )
+    return {
+        "analysis": analysis or {},
+        "snapshot": snapshot or {},
+        "trust": trust or {},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -515,19 +715,52 @@ async def apply_grounding_gates(
     flags: dict[str, bool] = {}
     current = text
 
+    # Single batched DB call feeds the three async gates
+    grounding_data = await _load_grounding_data(trust_id, user_id)
+
     # Gate 1: citations
-    current, flags["citation"] = await CitationGuard.check(current, trust_id, user_id)
+    current, flags["citation"] = await CitationGuard.check(
+        current, trust_id, user_id, _prefetched=grounding_data["analysis"]
+    )
 
     # Gate 2: asset grounding
-    current, flags["asset_grounding"] = await AssetGroundingGuard.check(current, trust_id, user_id)
+    current, flags["asset_grounding"] = await AssetGroundingGuard.check(
+        current, trust_id, user_id, _prefetched=grounding_data["snapshot"]
+    )
 
     # Gate 3: dates (sync — no DB read)
     current, flags["date"] = DateGuard.check(current)
 
     # Gate 4: scope
-    current, flags["scope"] = await ScopeGuard.check(current, trust_id, user_id)
+    current, flags["scope"] = await ScopeGuard.check(
+        current, trust_id, user_id, _prefetched=grounding_data["trust"]
+    )
 
+    # Fix 8: collapse multiple [Grounding note: ...] blocks into one
     any_fired = any(flags.values())
+    if any_fired:
+        # Remove all existing [Grounding note: ...] blocks
+        current = re.sub(
+            r"\n\n\[Grounding note:.*?\](?=\n|$)",
+            "",
+            current,
+            flags=re.DOTALL,
+        )
+        # Append one consolidated note
+        notes = []
+        if flags.get("citation"):
+            notes.append("citations removed due to unverifiable trust-document references")
+        if flags.get("asset_grounding"):
+            notes.append("asset totals could not be verified against the current Schedule A")
+        if flags.get("date"):
+            notes.append("a date reference did not match the current server date")
+        if flags.get("scope"):
+            notes.append("the response may reference a different trust or jurisdiction")
+        consolidated = "; ".join(notes)
+        current = current.strip() + (
+            f"\n\n[Grounding note: {consolidated}. Please verify before acting.]"
+        )
+
     if any_fired and conversation_id:
         logger.info(
             f"GroundingGates fired for conv={conversation_id} trust={trust_id}: {flags}"
