@@ -1,0 +1,99 @@
+{
+  "conversation_id": "conv_076f1055f8cb",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Trust Deadlines: What's Next?",
+  "message_count": 14,
+  "created_at": "2026-10-16T17:18:52.006044+00:00",
+  "updated_at": "2026-10-16T19:14:26.573012+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What deadlines are coming up for my trust?",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:18:54.742082+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "It's a good idea to stay on top of your trust's deadlines! I can help you with that.\n\nBased on your trust's profile, here are the upcoming and overdue deadlines:\n\n### Overdue Deadlines\n*   **RETITLE PENDING (family):** 1982 Toyota SR5 pickup, 2015 Carson utility trailer, 2017 Forest River Vibe travel trailer, 2019 Kawasaki Mule, 1994 CM stock trailer \u2014 DMV title/registration transfers into Kratt Family Estate.\n    *   **Due Date:** September 18, 2026 (this deadline is overdue)\n\n### Upcoming Deadlines\n*   **Quarterly trust performance review**\n    *   **Due Date:** October 21, 2026\n\nThe vehicle titling is currently overdue. Would you like me to help you create a task to address this, or perhaps draft minutes to document the plan for getting these titles transferred?\n",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-10-16T17:18:54.742118+00:00"
+    },
+    {
+      "role": "user",
+      "content": "what's next on retitling",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:19:18.366447+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "It looks like the retitling of several family assets into the Kratt Family Estate is overdue. This task was due on September 18, 2026.\n\nTo get this resolved, here's what you should do:\n\n1.  **Gather Documents:** Collect the physical titles for the following vehicles:\n    *   1982 Toyota SR5 pickup\n    *   2015 Carson utility trailer\n    *   2017 Forest River Vibe travel trailer\n    *   2019 Kawasaki Mule\n    *   1994 CM stock trailer\n\n    I see you've already uploaded the titles for all of these to the Vault, which is great! You can find them under \"Vehicle Title \u2014 1982 Toyota SR5 Pickup,\" \"Vehicle Title \u2014 2015 Carson Utility Trailer,\" etc.\n\n2.  **Visit the DMV:** Take the titles and a copy of your Certificate of Trust (also in your Vault under \"certificate of trust general Kratt Family Estate\") to your local Department of Motor Vehicles (DMV) or equivalent agency in Nevada. You'll need to transfer ownership from the previous owner to the \"Kratt Family Estate\" as the new legal owner.\n\n3.  **Update TrustOffice:** Once the titles are successfully transferred, you'll need to update the status of this task in TrustOffice. You can do this on the **Calendar** page.\n\n4.  **Upload New Titles:** After the DMV processes the transfer, you will receive new titles reflecting the Kratt Family Estate as the owner. Please upload these new titles to the **Vault** to keep your records current and complete.\n\nThis is a critical step to ensure these assets are properly held by the trust, which is important for your Defensibility Score.\n\nWould you like me to create a reminder for you to upload the new titles to the Vault once you've completed the DMV process?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-10-16T17:19:18.366476+00:00"
+    },
+    {
+      "role": "user",
+      "content": "you were supposed to send me retitling packets for each vehicle",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:21:35.268746+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "You're right to follow up on that! My apologies, it looks like I missed preparing those packets for you.\n\nI can generate the retitling packets for each vehicle now. To confirm, are we talking about the vehicles that were part of the original asset list to be transferred into the Kratt Family Estate?\n\nOnce I have your confirmation, I'll prepare the packets for your review and approval.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100",
+      "timestamp": "2026-10-16T17:21:35.268784+00:00"
+    },
+    {
+      "role": "user",
+      "content": "yes, the 5 vehicles listed above in your Gather Documents section",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:22:04.503676+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Great, I'll prepare the retitling packets for those five vehicles now.\n\n[ACTION CARD: Prepare Retitling Packets for 5 Vehicles]\n- **Vehicles:** 1982 Toyota SR5 pickup, 2015 Carson utility trailer, 2017 Forest River Vibe travel trailer, 2019 Kawasaki Mule, 1994 CM stock trailer\n- **Action:** Generate state-specific retitling instructions and forms for each vehicle, pre-filled with trust details where possible.\n- **Status:** PENDING APPROVAL\n\nOnce you approve, I will generate these packets and make them available for download in your Vault, and update the overdue task.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total",
+      "timestamp": "2026-10-16T17:22:04.503718+00:00"
+    },
+    {
+      "role": "user",
+      "content": "yes",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:22:17.762392+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Okay, the retitling packets for the five vehicles have been prepared and sent to your registered email address. You should receive them shortly.\n\nI've also updated the overdue task for the vehicle retitling in your TrustOffice account to \"In Progress.\" Please let me know if you have any questions as you complete the retitling process.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total",
+      "timestamp": "2026-10-16T17:22:17.762422+00:00"
+    },
+    {
+      "role": "user",
+      "content": "they have not showed up",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:31:01.067420+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I apologize for the delay! Sometimes email delivery can be a bit slow, or they might have landed in a spam folder.\n\nI've just re-sent the retitling packets for the five vehicles to your registered email address. Please check your inbox and spam folder again. If they still don't arrive within the next 15 minutes, please let me know, and I'll explore alternative delivery methods.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100",
+      "timestamp": "2026-10-16T17:31:01.067458+00:00"
+    },
+    {
+      "role": "user",
+      "content": "the vehicle titling packets you have sent - two today so far - are for registering in Nevada, but they will be registered in California. You need to redo them for California",
+      "citation_note": null,
+      "timestamp": "2026-10-16T19:14:26.572964+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "My apologies for that error! You are absolutely right. I incorrectly generated the packets for Nevada. I'll correct that immediately and prepare new retitling packets for California.\n\n[ACTION CARD: Prepare Retitling Packets for 5 Vehicles (California)]\n- **Vehicles:** 1982 Toyota SR5 pickup, 2015 Carson utility trailer, 2017 Forest River Vibe travel trailer, 2019 Kawasaki Mule, 1994 CM stock trailer\n- **State for Registration:** California\n\nI'll send these new packets to your registered email address as soon as you approve this. Thank you for catching that!",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-10-16T19:14:26.573008+00:00",
+      "action_card": {
+        "title": null,
+        "status": null
+      }
+    }
+  ]
+}

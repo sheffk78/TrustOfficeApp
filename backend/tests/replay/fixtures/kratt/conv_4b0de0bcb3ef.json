@@ -1,0 +1,47 @@
+{
+  "conversation_id": "conv_4b0de0bcb3ef",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Uploading Certificates: A Quick Guide",
+  "message_count": 6,
+  "created_at": "2026-07-23T19:18:35.235122+00:00",
+  "updated_at": "2026-07-23T19:19:29.480050+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "how do I upload certifactes",
+      "citation_note": null,
+      "timestamp": "2026-07-23T19:18:37.728947+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "It sounds like you're asking about uploading certificates to TrustOffice. Could you please clarify what kind of certificates you're referring to?\n\nFor example, are you trying to:\n*   Upload **beneficiary certificates** that show their unit allocation?\n*   Upload **stock certificates** or other asset ownership documents to your Vault?\n*   Or something else entirely?\n\nOnce I understand what you're trying to do, I can guide you to the right place in TrustOffice.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 6/115; Entities: 1 structure(s); Trust instrument: HEMS standard; Distribution provisions: Article II",
+      "timestamp": "2026-07-23T19:18:37.728983+00:00"
+    },
+    {
+      "role": "user",
+      "content": "upload certificate of trust-general, certificate of trust-banking, irs EIN doc, etc",
+      "citation_note": null,
+      "timestamp": "2026-07-23T19:19:09.454074+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "It sounds like you're looking to upload important trust documents like your Certificate of Trust (general and banking) and your IRS EIN document. These are crucial for your trust's records!\n\nYou'll want to upload these to the **Vault** page in TrustOffice.\n\nHere's how you can do it:\n1.  Navigate to the **Vault** page.\n2.  Click the \"Upload Document\" button.\n3.  Select the file from your computer.\n4.  Choose the appropriate document type from the dropdown (e.g., \"Certificate of Trust,\" \"IRS EIN Letter\").\n5.  Add a brief description if needed.\n6.  Click \"Save.\"\n\nKeeping these documents in your Vault ensures they are securely stored and easily accessible whenever you need them for banking, legal, or tax purposes.\n\nWould you like me to help you upload one of these documents now? Just tell me the document name and I can prepare the upload action for your review.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 6/115; Entities: 1 structure(s); Trust instrument: HEMS standard; Distribution provisions: Article II",
+      "timestamp": "2026-07-23T19:19:09.454107+00:00"
+    },
+    {
+      "role": "user",
+      "content": "where is the vault",
+      "citation_note": null,
+      "timestamp": "2026-07-23T19:19:29.480014+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "The Vault is where you can securely store and organize all your trust's important documents, like your Certificate of Trust and EIN document.\n\nYou can find the Vault by navigating to the **Vault** page in TrustOffice. It's designed to be your central repository for all trust-related evidence.\n\nOnce there, you can upload files or add external links, categorize them (e.g., \"trust document,\" \"tax return\"), and add notes to make them easily findable later.\n\nWould you like me to help you prepare an upload for your Certificate of Trust or EIN document?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 6/115; Entities: 1 structure(s); Trust instrument: HEMS standard; Distribution provisions: Article II",
+      "timestamp": "2026-07-23T19:19:29.480046+00:00"
+    }
+  ]
+}

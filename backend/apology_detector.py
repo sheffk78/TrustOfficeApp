@@ -16,7 +16,7 @@ from typing import List, Dict, Any
 _APOLOGY_PATTERNS = [
     re.compile(
         r"\b(my\s+apologies|i\s+apologize|i['’]m\s+sorry|sorry\s+(about|for)|"
-        r"apologies\s+(for|that)|i\s+regret|please\s+accept\s+my\s+apologies)\b",
+        r"apologies\s+(for|that)|i\s+regret|please\s+accept\s+my\s+apologies|sorry)\b",
         re.IGNORECASE,
     ),
 ]
