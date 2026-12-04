@@ -1494,6 +1494,17 @@ async def _add_to_mailercloud_safe(user: dict) -> None:
         )
         if mailercloud_result and mailercloud_result.get("success"):
             logger.info(f"Moved {user['email']} to Mailercloud paid list (removed from leads)")
+            # 2026-12-03 nurture audit: stamp the lead so the converted-lead
+            # sweep (background_tasks.send_nurture_drip_emails) knows the move
+            # landed and won't redo it; a missing stamp triggers a retry.
+            try:
+                from database import db
+                await db.leads.update_one(
+                    {"email": user["email"]},
+                    {"$set": {"mailercloud_moved_at": datetime.now(timezone.utc).isoformat()}},
+                )
+            except Exception as stamp_err:
+                logger.warning(f"Failed to stamp mailercloud_moved_at for {user['email']}: {stamp_err}")
         else:
             logger.warning(f"Could not move {user['email']} to Mailercloud paid: {mailercloud_result}")
     except (Exception,) as e:
