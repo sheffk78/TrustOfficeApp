@@ -68,6 +68,7 @@ import SuccessorPacketPage from "@/pages/SuccessorPacketPage";
 import SuccessorAccessPage from "@/pages/SuccessorAccessPage";
 import AcceptInvitePage from "@/pages/AcceptInvitePage";
 import TrustAssistantPage from "@/pages/TrustAssistantPage";
+import WeeklyDigestPage from "@/pages/WeeklyDigestPage";
 import BeneficiaryReportPage from "@/pages/BeneficiaryReportPage";
 import ExportDashboard from "@/pages/ExportDashboard";
 import WingPointWelcomePage from "@/pages/WingPointWelcomePage";
@@ -526,6 +527,11 @@ const AppRouter = () => {
       <Route path="/trust-assistant" element={
         <FullSubscriptionProtectedRoute>
           <TrustAssistantPage />
+        </FullSubscriptionProtectedRoute>
+      } />
+      <Route path="/weekly-digest" element={
+        <FullSubscriptionProtectedRoute>
+          <WeeklyDigestPage />
         </FullSubscriptionProtectedRoute>
       } />
 <Route path="/course" element={<ProtectedRoute><CoursePage /></ProtectedRoute>} />

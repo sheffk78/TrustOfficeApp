@@ -41,6 +41,9 @@ Given a user message in a trust administration context, classify it into exactly
 | `check_amendment_preconditions` | "Can I amend my trust?", "What would it take to amend?", "Amendment requirements", "Before I amend" | Review what the documents on file say about amendment prerequisites (read-only) |
 | `log_distribution_minutes` | "Document the distribution in the minutes", "Add minutes for the distribution", "Record the distribution in our meeting minutes" | Draft minutes linked to an existing distribution record (write, with duplicate guard) |
 | `run_minutes_cadence` | "When was my last minutes entry?", "Do I owe minutes this quarter?", "Minutes cadence" | Suggest the next minutes entry from last-minutes data and the state cadence (read-only) |
+| `change_brief` | "What changed on my trust?", "Recent changes", "What's new?", "Change brief", "What happened lately?" | Plain-language summary of material changes in the last 14 days (read-only) |
+| `deadline_inbox` | "Show my deadline inbox", "What's due?", "Upcoming deadlines", "What do I need to do?", "Deadline list" | Prioritized list of upcoming deadlines and tasks (read-only) |
+| `weekly_digest` | "Weekly digest", "What happened this week?", "Week summary", "Weekly report" | Weekly summary of changes, upcoming deadlines, and suggested actions (read-only) |
 
 ## Rules
 - If the message contains multiple intents, choose the PRIMARY intent (the action the user most needs)

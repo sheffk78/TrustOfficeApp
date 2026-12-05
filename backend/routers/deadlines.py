@@ -1,7 +1,8 @@
 # Deadlines router — Phase 3 Health Score & Deadline Tracking (deadline CRUD + monitoring)
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
 from typing import List, Optional
+from datetime import datetime, timezone
 
 from dependencies import get_current_user, require_write_access
 from models import (
@@ -73,6 +74,23 @@ async def get_trust_deadlines(trust_id: str, user: dict = Depends(get_current_us
     await _require_owned_trust(trust_id, user)
     deadlines = await deadline_service.get_trust_deadlines(trust_id, user["user_id"])
     return [DeadlineResponse(**d) for d in deadlines]
+
+
+@router.get("/deadlines/inbox")
+async def get_deadline_inbox(
+    trust_id: Optional[str] = Query(None),
+    days: int = Query(60, ge=1, le=365),
+    user: dict = Depends(get_current_user),
+):
+    """Single prioritized inbox of upcoming deadlines and tasks."""
+    from deadline_inbox import build_deadline_inbox
+    answer, citation, unknown = await build_deadline_inbox(user["user_id"], trust_id, days=days)
+    return {
+        "content": answer,
+        "citation_note": citation,
+        "unknown_note": unknown,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @router.get("/deadlines/{trust_id}/summary", response_model=DeadlineSummary)

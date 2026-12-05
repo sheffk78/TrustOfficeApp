@@ -531,6 +531,31 @@ ACTION_REGISTRY = {
         "api_endpoint": "GET /api/quarterly-review",
         "fields": [],
     },
+    # Wave 4 — Goals 3-5 (read-only cards)
+    "change_brief": {
+        "type": "change_brief",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Generate a plain-language brief of recent material changes on this trust",
+        "api_endpoint": "GET /api/trusts/{trust_id}/change-brief",
+        "fields": [],
+    },
+    "deadline_inbox": {
+        "type": "deadline_inbox",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Return a single prioritized list of upcoming deadlines across trusts",
+        "api_endpoint": "GET /api/deadlines/inbox",
+        "fields": [],
+    },
+    "weekly_digest": {
+        "type": "weekly_digest",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": "Generate a weekly digest of changes, upcoming deadlines, and suggested actions",
+        "api_endpoint": "GET /api/trusts/{trust_id}/weekly-digest",
+        "fields": [],
+    },
 }
 
 

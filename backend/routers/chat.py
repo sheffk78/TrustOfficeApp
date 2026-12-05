@@ -51,6 +51,9 @@ from action_execution_ledger import (
 from grounding_gates import apply_grounding_gates
 from document_qa import retrieve_document_passages, build_document_qa_answer
 from status_cards import build_compliance_status, build_financial_overview
+from change_brief import build_change_brief
+from deadline_inbox import build_deadline_inbox
+from weekly_digest import build_weekly_digest
 
 
 router = APIRouter(prefix="/ai", tags=["ai", "chat"])
@@ -515,6 +518,59 @@ async def chat(
             caveat="Read-only summary based on records within TrustOffice only.",
             card_type=intent,
             document_grounded=(bool(retrieval.get("passages")) if intent == "ask_document" and retrieval else None),
+        )
+        user_msg_doc = ChatMessage(role="user", content=request.message)
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_conversations.update_one(
+            {"conversation_id": conv_id, "user_id": user_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [
+                            user_msg_doc.model_dump(),
+                            assistant_msg_doc.model_dump(),
+                        ]
+                    }
+                },
+                "$set": {"updated_at": now},
+                "$inc": {"message_count": 2},
+            }
+        )
+        ctx = trust_context
+        return ChatResponse(
+            message=assistant_msg_doc,
+            conversation_id=conv_id,
+            trust_context_summary={
+                "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                "health_score": ctx.get("health_score", {}).get("total", 0),
+                "health_color": ctx.get("health_score", {}).get("color", "red"),
+                "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                "pending_items": ctx.get("pending_items", [])[:3],
+                "beneficiary_count": len(ctx.get("beneficiaries", [])),
+            },
+            has_pending_actions=False,
+        )
+
+    # 6d. Wave 4 — Goals 3-5: deterministic read-only cards bypass LLM.
+    if intent in ("change_brief", "deadline_inbox", "weekly_digest"):
+        if intent == "change_brief":
+            answer, citation_note, unknown_note = await build_change_brief(trust_id, user_id)
+            card_type = "change_brief"
+        elif intent == "deadline_inbox":
+            answer, citation_note, unknown_note = await build_deadline_inbox(user_id, trust_id)
+            card_type = "deadline_inbox"
+        else:  # weekly_digest
+            answer, citation_note, unknown_note, suggested_actions = await build_weekly_digest(trust_id, user_id)
+            card_type = "weekly_digest"
+
+        assistant_msg_doc = ChatMessage(
+            role="assistant",
+            content=answer,
+            action_card=None,
+            citation_note=citation_note,
+            unknown_note=unknown_note,
+            caveat="Read-only summary based on records within TrustOffice only.",
+            card_type=card_type,
         )
         user_msg_doc = ChatMessage(role="user", content=request.message)
         now = datetime.now(timezone.utc).isoformat()
