@@ -738,6 +738,13 @@ class GovernanceTaskResponse(BaseModel):
     created_at: str
 
 
+class GovernanceTaskUpdate(BaseModel):
+    task_type: Optional[str] = None
+    description: Optional[str] = None
+    due_date: Optional[str] = None
+    priority: Optional[str] = None
+
+
 # ==================== MINUTES MODELS ====================
 
 class MinutesCreate(BaseModel):
