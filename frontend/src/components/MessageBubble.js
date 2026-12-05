@@ -9,6 +9,9 @@ import RecordLinkRenderer from './RecordLinkRenderer';
 import DocumentAnswerRenderer from './DocumentAnswerRenderer';
 import ComplianceStatusCard from './ComplianceStatusCard';
 import FinancialOverviewCard from './FinancialOverviewCard';
+import ChangeBriefCard from './ChangeBriefCard';
+import DeadlineInbox from './DeadlineInbox';
+import WeeklyDigestView from './WeeklyDigestView';
 
 // Custom link renderer for ReactMarkdown — uses React Router for internal links
 const MarkdownLink = ({ href, children }) => {
@@ -169,6 +172,25 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                   )}
                   {cardType === 'check_compliance' && <ComplianceStatusCard content={message.content} />}
                   {cardType === 'financial_overview' && <FinancialOverviewCard content={message.content} />}
+                  {cardType === 'change_brief' && (
+                    <ChangeBriefCard brief={message.brief || {}} />
+                  )}
+                  {cardType === 'deadline_inbox' && (
+                    <DeadlineInbox
+                      deadlines={message.deadlines || []}
+                      loading={message.deadlines_loading}
+                    />
+                  )}
+                  {cardType === 'weekly_digest' && (
+                    <WeeklyDigestView
+                      digest={message.digest || {}}
+                      onEmailSend={message.on_email_send}
+                      onActionApprove={onActionApprove}
+                      onActionEdit={onActionEdit}
+                      onActionDiscard={onActionDiscard}
+                      onActionRetry={onActionRetry}
+                    />
+                  )}
                   {!cardType && (
                     <div className="markdown-body text-sm leading-relaxed text-foreground">
                       <RecordLinkRenderer content={message.content} />
