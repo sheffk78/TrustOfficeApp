@@ -49,10 +49,7 @@ describe('DeadlineInboxCard', () => {
   it('handles fetch errors gracefully', async () => {
     fetchWithAuth.mockRejectedValue(new Error('network'));
     render(<DeadlineInboxCard />);
-    // Should render something - loading or error, but not crash
-    await waitFor(() => {
-      const card = screen.queryByTestId('deadline-inbox-loading') || screen.queryByTestId('deadline-inbox');
-      expect(card).toBeNull(); // Error state uses inline render
-    });
+    // With .catch(()=>null) on individual fetches, errors produce an empty inbox
+    await waitFor(() => expect(screen.getByText(/No upcoming deadlines/i)).toBeInTheDocument());
   });
 });
