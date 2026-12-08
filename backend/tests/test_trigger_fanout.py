@@ -21,6 +21,8 @@ motor.motor_asyncio.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+import asyncio
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -44,12 +46,12 @@ CALLS = []
 @pytest.fixture(autouse=True)
 def _setup_conns():
     CALLS.clear()
-    db.cloud_backup_connections.delete_many({})
+    asyncio.run(db.cloud_backup_connections.delete_many({}))
     for p in ("dropbox", "google_drive", "onedrive"):
-        db.cloud_backup_connections.insert_one(
+        asyncio.run(db.cloud_backup_connections.insert_one(
             {"user_id": UID, "provider": p, "is_active": True,
              "access_token": "tok-" + p, "refresh_token": "rtok-" + p}
-        )
+        ))
     async def fake_backup(user_id, conn):
         CALLS.append(conn["provider"])
         if conn["provider"] == "onedrive":
@@ -57,7 +59,7 @@ def _setup_conns():
         return {"backed_up": 2, "provider": conn["provider"]}
     cb.backup_user_vault = fake_backup
     yield
-    db.cloud_backup_connections.delete_many({})
+    asyncio.run(db.cloud_backup_connections.delete_many({}))
     CALLS.clear()
 
 
@@ -79,18 +81,18 @@ def test_trigger_isolated_failure_does_not_block_others():
 
 
 def test_trigger_with_no_connections_returns_400():
-    db.cloud_backup_connections.delete_many({})
+    asyncio.run(db.cloud_backup_connections.delete_many({}))
     r = client.post("/api/backup/trigger")
     assert r.status_code == 400
     assert "No active" in r.json()["detail"]
 
 
 def test_single_provider_still_works():
-    db.cloud_backup_connections.delete_many({})
-    db.cloud_backup_connections.insert_one(
+    asyncio.run(db.cloud_backup_connections.delete_many({}))
+    asyncio.run(db.cloud_backup_connections.insert_one(
         {"user_id": UID, "provider": "dropbox", "is_active": True,
          "access_token": "tok", "refresh_token": "rtok"}
-    )
+    ))
     r = client.post("/api/backup/trigger")
     assert r.status_code == 200
     assert r.json()["message"] == "Backup complete to all 1 provider(s)"
