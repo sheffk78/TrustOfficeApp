@@ -44,13 +44,18 @@ async def gather_risk_findings(
     """
     risks: List[dict] = []
 
-    # Benevolence mode (508c3) trusts are exempt from tax filing requirements.
-    # Skip all tax-related risk findings so the health score is not penalized.
-    is_benevolence = trust.get("benevolence_enabled", False)
+    # Tax-exempt trusts (508c3 / benevolence) are exempt from tax filing requirements.
+    # Wider disjunction matching calendar.py: tax_status in (508, 501c3) OR benevolence_enabled.
+    def _is_tax_exempt(t: dict) -> bool:
+        if (t.get("tax_status") or "private").lower() in ("508", "501c3"):
+            return True
+        return t.get("benevolence_enabled") is True
+
+    is_exempt = _is_tax_exempt(trust)
 
     # === TAX RISK (with severity graduation) ===
-    # Skip tax risk findings for benevolence (508c3) trusts — they are tax-exempt
-    if not is_benevolence:
+    # Skip tax risk findings for tax-exempt trusts — they are not penalized
+    if not is_exempt:
         tax_entries = await db.tax_calendar.find(
             {"trust_id": trust_id, "tax_year": today.year, "filing_status": "pending"},
             {"_id": 0},
@@ -174,8 +179,8 @@ async def gather_risk_findings(
         })
 
     # === DOCUMENT VAULT RISK (with severity graduation) ===
-    # Benevolence (508c3) trusts are tax-exempt — don't require tax_return in vault
-    if is_benevolence:
+    # Tax-exempt trusts don't require tax_return in vault
+    if is_exempt:
         critical_cats = ["trust_instrument", "schedule_a", "minutes"]
     else:
         critical_cats = ["trust_instrument", "schedule_a", "minutes", "tax_return"]
@@ -299,8 +304,8 @@ async def gather_risk_findings(
             })
 
     # === EIN / TAX PROFILE ===
-    # Benevolence (508c3) trusts may not need an EIN for tax filing purposes
-    if not is_benevolence and not trust.get("ein"):
+    # Tax-exempt trusts may not need an EIN for tax filing purposes
+    if not is_exempt and not trust.get("ein"):
         risks.append({
             "type": "no_ein",
             "severity": "low",
@@ -312,7 +317,8 @@ async def gather_risk_findings(
         })
 
     # === BENEVOLENCE POLICY RISK ===
-    if is_benevolence:
+    # Only for benevolence-enabled trusts (the policy module is behind that flag)
+    if trust.get("benevolence_enabled") is True:
         policy = await db.benevolence_policies.find_one(
             {"trust_id": trust_id, "user_id": trust.get("user_id")},
             {"_id": 0}
