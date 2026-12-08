@@ -19,6 +19,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, field_validator, EmailStr
 
 from database import db
+from routers.legal_facts import ingest_legal_fact_suggestion, auto_confirm_legal_fact
 from dependencies import auto_update_onboarding
 
 logger = logging.getLogger(__name__)
@@ -286,11 +287,18 @@ async def _store_one_document(
 
 
 async def _update_ein_if_needed(payload: DeliverDocumentsRequest, trust_id: str, user_id: str, trust: dict) -> bool:
-    """Update trust EIN if a new one was provided. Returns whether it changed."""
+    """Update trust EIN if a new one was provided. Also write legal-fact suggestion."""
     if not payload.ein:
         return False
     if trust.get("ein") == payload.ein:
         return False
+    # Write suggestion (auto-confirm threshold path)
+    await auto_confirm_legal_fact(
+        trust_id, user_id, "ein", payload.ein,
+        "WINGPOINT_PACKET", 0.98,
+        {"source": "document_delivery", "wingpoint_ref": payload.wingpoint_ref},
+    )
+    # Preserve backward-compat direct update
     await db.trusts.update_one(
         {"trust_id": trust_id, "user_id": user_id},
         {"$set": {"ein": payload.ein, "updated_at": datetime.now(timezone.utc).isoformat()}},

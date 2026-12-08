@@ -125,6 +125,18 @@ class PlanType(str, Enum):
     monthly = "monthly"
     annual = "annual"
 
+class LegalFactSourceType(str, Enum):
+    wingpoint_packet = "WINGPOINT_PACKET"
+    tdi_extraction = "TDI_EXTRACTION"
+    manual = "MANUAL"
+    trustee_meeting = "TRUSTEE_MEETING"
+
+class LegalFactStatus(str, Enum):
+    suggested = "suggested"
+    confirmed = "confirmed"
+    rejected = "rejected"
+
+
 class SubscriptionStatus(str, Enum):
     trialing = "trialing"
     active = "active"
@@ -2738,3 +2750,41 @@ class PartyAudit(BaseModel):
     attribution: str
     at: str
     meta: dict = {}
+
+
+class TrustLegalFactCreate(BaseModel):
+    trust_id: str
+    field_key: str
+    suggested_value: Optional[str] = None
+    confirmed_value: Optional[str] = None
+    source_type: LegalFactSourceType
+    confidence: float = Field(0.0, ge=0.0, le=1.0)
+    status: LegalFactStatus = LegalFactStatus.suggested
+    source_metadata: Optional[dict] = None
+
+class TrustLegalFactConfirmRequest(BaseModel):
+    confirmed_value: Optional[str] = None
+
+class TrustLegalFactResponse(BaseModel):
+    fact_id: str
+    trust_id: str
+    user_id: str
+    field_key: str
+    suggested_value: Optional[str] = None
+    confirmed_value: Optional[str] = None
+    source_type: str
+    confidence: float
+    status: str
+    source_metadata: Optional[dict] = None
+    created_at: str
+    updated_at: str
+    confirmed_at: Optional[str] = None
+    confirmed_by: Optional[str] = None
+    rejected_at: Optional[str] = None
+    rejected_by: Optional[str] = None
+
+class TrustLegalFactListResponse(BaseModel):
+    trust_id: str
+    facts: List[TrustLegalFactResponse]
+
+

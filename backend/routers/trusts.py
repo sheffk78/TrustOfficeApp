@@ -54,6 +54,7 @@ _TRUST_CASCADE_COLLECTIONS = [
     "bank_statements", "trust_admin_kits", "ai_suggestion_cache",
     "trust_units_settings", "benevolence_records", "risk_findings_cache",
     "minutes_version_history",
+    "trust_legal_facts",
 ]
 
 
