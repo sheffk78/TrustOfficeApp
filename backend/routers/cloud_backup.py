@@ -245,12 +245,23 @@ async def oauth_callback(
     error: Optional[str] = None,
 ):
     """Handle OAuth callback from cloud provider."""
+    # Redirects must be ABSOLUTE app URLs: this endpoint serves on
+    # api.trustoffice.app, and relative redirects land the member on the
+    # backend domain (404) instead of the app. Google's multiplexed path got
+    # this fix 2026-11-06; this 2026-12-07 change fixes dropbox/onedrive.
+    _fe = (os.environ.get("FRONTEND_URL", "") or "").rstrip("/")
+    if not _fe:
+        _fe = "https://app.trustoffice.app"
+
+    def _redirect(path: str) -> RedirectResponse:
+        return RedirectResponse(url=_fe + path)
+
     if error:
         logger.warning(f"OAuth callback error: {error}")
-        return RedirectResponse(url="/settings?backup_error=" + error)
+        return _redirect("/settings?backup_error=" + error)
 
     if not code or not state:
-        return RedirectResponse(url="/settings?backup_error=missing_params")
+        return _redirect("/settings?backup_error=missing_params")
 
     # Verify state JWT
     state_data = _verify_oauth_state(state)
@@ -259,7 +270,7 @@ async def oauth_callback(
 
     # Determine provider from state (not query param, for security)
     if provider_name not in OAUTH_CONFIG:
-        return RedirectResponse(url="/settings?backup_error=invalid_provider")
+        return _redirect("/settings?backup_error=invalid_provider")
 
     config = OAUTH_CONFIG[provider_name]
     client_id = os.environ.get(config["client_id_env"])
@@ -278,7 +289,7 @@ async def oauth_callback(
 
     if token_resp.status_code != 200:
         logger.error(f"Token exchange failed: {token_resp.text}")
-        return RedirectResponse(url="/settings?backup_error=token_exchange_failed")
+        return _redirect("/settings?backup_error=token_exchange_failed")
 
     tokens = token_resp.json()
     access_token = tokens.get("access_token")
@@ -286,7 +297,7 @@ async def oauth_callback(
     expires_in = tokens.get("expires_in", 3600)
 
     if not access_token:
-        return RedirectResponse(url="/settings?backup_error=no_access_token")
+        return _redirect("/settings?backup_error=no_access_token")
 
     if not refresh_token:
         # Some providers don't return refresh_token on re-auth.
@@ -301,8 +312,8 @@ async def oauth_callback(
                     "is_active": True,
                 }}
             )
-            return RedirectResponse(url="/vault?backup_connected=true")
-        return RedirectResponse(url="/settings?backup_error=no_refresh_token")
+            return _redirect("/vault?backup_connected=true")
+        return _redirect("/settings?backup_error=no_refresh_token")
 
     # Store connection in DB
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -332,7 +343,7 @@ async def oauth_callback(
     )
 
     logger.info(f"Cloud backup connected: user={user_id}, provider={provider_name}")
-    return RedirectResponse(url="/vault?backup_connected=true")
+    return _redirect("/vault?backup_connected=true")
 
 
 # ---------------------------------------------------------------------------
