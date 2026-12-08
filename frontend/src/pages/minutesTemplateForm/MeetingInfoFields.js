@@ -21,6 +21,7 @@ export const MeetingInfoFields = ({
   onAddTrustee,
   onRemoveTrustee,
   onTrusteeChange,
+  trustEntityLoading,
 }) => {
   const showMeetingTime = templateType !== 'initial_trustee_meeting';
   const isInPerson = formData.meeting_type === 'in_person';
@@ -90,7 +91,11 @@ export const MeetingInfoFields = ({
             value={formData.trust_formation_date}
             onChange={(e) => setFormData({ ...formData, trust_formation_date: e.target.value })}
             className="mt-1 input-trust"
+            disabled={trustEntityLoading}
           />
+          {trustEntityLoading && (
+            <p className="text-xs text-muted-foreground mt-1">Loading trust data…</p>
+          )}
         </div>
       </div>
 
