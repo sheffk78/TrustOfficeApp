@@ -287,6 +287,17 @@ export default function AnnualMinutesPage() {
       return next;
     });
 
+    // Restore manual items from draft (review fix 2026-12-08: were previously lost on resume)
+    setManualItems(() => items
+      .filter((it) => it.source_collection === 'manual')
+      .map((it) => ({
+        tempId: it.item_id || `manual-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        label: it.label || '',
+        date: it.date || '',
+        amount: it.amount != null ? String(it.amount) : '',
+        note: it.note || '',
+      })));
+
     // Merge totals
     setTotals((prev) => ({
       total_income: td.total_income != null ? String(td.total_income) : prev.total_income,
@@ -346,6 +357,7 @@ export default function AnnualMinutesPage() {
         label: m.label,
         amount: m.amount ? parseFloat(m.amount) || null : null,
         date: m.date || null,
+        note: m.note || '',
         provenance: 'Manual entry',
         status: 'included',
         source_collection: 'manual',
@@ -366,6 +378,8 @@ export default function AnnualMinutesPage() {
         total_expenses: parseFloat(totals.total_expenses) || 0,
         total_distributions: parseFloat(totals.total_distributions) || 0,
         investment_return: parseFloat(totals.investment_return) || 0,
+        quarter_totals: scanData?.quarter_totals || [],
+        quiet_year: scanData?.quiet_year === true,
         annual_review_items: buildAnnualReviewItems(),
       };
       const res = await fetchWithAuth(`/minutes-templates/${draftMinutesId}`, {
@@ -549,6 +563,8 @@ export default function AnnualMinutesPage() {
         total_expenses: parseFloat(totals.total_expenses) || 0,
         total_distributions: parseFloat(totals.total_distributions) || 0,
         investment_return: parseFloat(totals.investment_return) || 0,
+        quarter_totals: scanData?.quarter_totals || [],
+        quiet_year: scanData?.quiet_year === true,
         annual_review_items: annualReviewItems,
       };
 
@@ -712,6 +728,11 @@ export default function AnnualMinutesPage() {
               </Label>
             </div>
           </div>
+        )}
+        {periodClosed && (
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Asset values are estimated fair market values: a good-faith estimate by the trustee, not a qualified appraisal.
+          </p>
         )}
         <Button
           className="btn-primary"
