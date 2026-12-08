@@ -425,7 +425,7 @@ export const TrustManager = ({ embedded = false }) => {
 
   const handleSelectTrust = (trust) => {
     setSelectedTrust(trust);
-    navigate('/dashboard');
+    navigate('/dashboard', { state: { fromTrustCard: true } });
   };
 
   const handleBulkArchive = async () => {
