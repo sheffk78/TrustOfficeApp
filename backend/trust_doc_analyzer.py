@@ -391,12 +391,14 @@ async def analyze_trust_document(
         cleaned = _clean_json_response(response)
         extracted = json.loads(cleaned)
 
-        # Step 5: Store results
+        # Step 5: Store results (include raw_text for citation hardening)
+        raw_text_for_storage = text[:200_000] if len(text) > 200_000 else text
         await db.trust_document_analysis.update_one(
             {"analysis_id": analysis_id},
             {"$set": {
                 "status": "complete",
                 "extracted_fields": extracted,
+                "raw_text": raw_text_for_storage,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
         )

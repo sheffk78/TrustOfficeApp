@@ -21,7 +21,6 @@ if not os.environ.get("JWT_SECRET"):
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 os.environ["MAILERCLOUD_API_KEY"] = ""   # isolation: no external email API calls in tests
 os.environ["DISCORD_WEBHOOK_URL"] = ""   # isolation: no external Discord posts
-os.environ["TIDYCAL_API_TOKEN"] = ""
 os.environ["POSTMARK_SERVER_TOKEN"] = ""   # isolation: no external email sends
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))

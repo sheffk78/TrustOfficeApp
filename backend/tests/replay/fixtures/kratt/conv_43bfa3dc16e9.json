@@ -1,0 +1,35 @@
+{
+  "conversation_id": "conv_43bfa3dc16e9",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Trust Deadlines: What's Next?",
+  "message_count": 4,
+  "created_at": "2026-10-16T17:17:29.126230+00:00",
+  "updated_at": "2026-10-16T17:18:47.004909+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What deadlines are coming up for my trust?",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:17:31.562067+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "You have two upcoming deadlines for the Kratt Family Estate:\n\n*   **OVERDUE:** The DMV title/registration transfers for the 1982 Toyota SR5 pickup, 2015 Carson utility trailer, 2017 Forest River Vibe travel trailer, 2019 Kawasaki Mule, and 1994 CM stock trailer were due on **September 18, 2026**.\n*   Your **Quarterly trust performance review** is due on **October 21, 2026**.\n\nWould you like me to help you address the overdue titling task, or would you like to schedule a reminder for your quarterly review?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-10-16T17:17:31.562098+00:00"
+    },
+    {
+      "role": "user",
+      "content": "yes what am i supposed to be doing with the titling issue? I'm still waiting on you to send me info on that",
+      "citation_note": null,
+      "timestamp": "2026-10-16T17:18:47.004409+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I apologize for the delay in getting you the information you need for the titling issue.\n\nThe \"RETITLE PENDING\" task for the family vehicles (1982 Toyota SR5 pickup, 2015 Carson utility trailer, 2017 Forest River Vibe travel trailer, 2019 Kawasaki Mule, and 1994 CM stock trailer) is currently overdue, as it was due on September 18, 2026.\n\nTo address this, you'll need to transfer the titles and registrations for these vehicles into the Kratt Family Estate. This typically involves:\n\n1.  **Gathering existing titles:** I see you have the vehicle titles for all these assets in your Vault.\n2.  **Contacting your local DMV:** They will provide the specific forms and requirements for transferring vehicle ownership to a trust in Nevada.\n3.  **Completing and submitting forms:** This will likely include an application for new title and registration, and potentially a bill of sale or assignment from the previous owner (if applicable) to the trust.\n4.  **Paying any applicable fees.**\n\nOnce you have completed the titling process, you can upload the new titles to your Vault and mark the task as complete on your Calendar.\n\nWould you like me to create a task on your Calendar to remind you to contact the DMV and gather the necessary forms?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 105/100; 2 upcoming deadline(s) in the next 14 days; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 20 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-10-16T17:18:47.004889+00:00"
+    }
+  ]
+}

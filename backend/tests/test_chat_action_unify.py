@@ -28,7 +28,6 @@ if not os.environ.get("JWT_SECRET"):
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 os.environ["MAILERCLOUD_API_KEY"] = ""
 os.environ["DISCORD_WEBHOOK_URL"] = ""
-os.environ["TIDYCAL_API_TOKEN"] = ""
 os.environ["POSTMARK_SERVER_TOKEN"] = ""
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))

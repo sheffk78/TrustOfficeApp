@@ -259,6 +259,44 @@ def _saved_as_phrase(result: dict) -> str:
     return "saved"
 
 
+def build_human_status(endpoint_type: str, result: dict) -> str:
+    """
+    One-line human status for the verified delivery payload.
+    Never says 'Done' for incomplete / draft / stub actions.
+    """
+    link = build_record_link(endpoint_type, result)
+    saved_as = _saved_as_phrase(result)
+
+    # Honest stubs — never say "Done"
+    if endpoint_type == "document_upload" or result.get("pending_upload"):
+        target = link or "/vault"
+        return (
+            f"Vault document entry created ({saved_as}) — "
+            f"upload the file in the Vault page to finish: {target}"
+        )
+
+    if endpoint_type in ("distribution", "distribution_cancel"):
+        target = link or "/distributions"
+        return (
+            f"Distribution recorded ({saved_as}) — "
+            f"confirm solvency and recusal on the Distributions page to finalize: {target}"
+        )
+
+    if endpoint_type in ("minutes", "distribution_minutes", "contribute_asset"):
+        target = link or "/minutes"
+        return (
+            f"Draft minutes saved ({saved_as}) — "
+            f"review and finalize on the Minutes page: {target}"
+        )
+
+    # Completed actions
+    if link and link.startswith("/"):
+        return f"Recorded in {endpoint_type.replace('_', ' ')} ({saved_as}): {link}"
+    elif link:
+        return f"Recorded in {endpoint_type.replace('_', ' ')} ({saved_as}): {link}"
+    return f"Recorded in {endpoint_type.replace('_', ' ')} ({saved_as})."
+
+
 def build_success_message(summary: str, result: dict, endpoint_type: str = "") -> str:
     """
     Build the assistant's post-approval confirmation text.
@@ -283,10 +321,14 @@ def build_success_message(summary: str, result: dict, endpoint_type: str = "") -
     the vault_documents record but no file. Its receipt says so plainly and
     names the one action left (upload in the Vault page); it never says
     "Done" in a way that implies the document is in place.
+
+    2026-12-04 (WAVE 1): incomplete actions (drafts, review-status, stubs)
+    must NOT say "Done". The exact next step is surfaced instead.
     """
     link = build_record_link(endpoint_type, result)
     saved_as = _saved_as_phrase(result)
 
+    # Honest stubs — never say "Done"
     if result.get("pending_upload") or endpoint_type == "document_upload":
         target = link if link else "/vault"
         remaining = (
@@ -302,6 +344,29 @@ def build_success_message(summary: str, result: dict, endpoint_type: str = "") -
             text += f" Note: {caveat}"
         return text
 
+    # Drafts and review-status actions — no "Done"
+    if endpoint_type in ("distribution", "distribution_cancel"):
+        target = link or "/distributions"
+        text = (
+            f"Distribution recorded — {summary} ({saved_as}): {target}. "
+            f"To finalize it, confirm solvency and recusal on the Distributions page."
+        )
+        caveat = (result.get("caveat") or "").strip()
+        if caveat:
+            text += f" Note: {caveat}"
+        return text
+
+    if endpoint_type in ("minutes", "distribution_minutes", "contribute_asset"):
+        target = link or "/minutes"
+        text = (
+            f"Draft minutes saved — {summary} ({saved_as}): {target}. "
+            f"Review and finalize it on the Minutes page."
+        )
+        caveat = (result.get("caveat") or "").strip()
+        if caveat:
+            text += f" Note: {caveat}"
+        return text
+
     if link and link.startswith("/"):
         text = f"Done — {summary} has been created ({saved_as}): {link}"
     elif link:
@@ -310,10 +375,6 @@ def build_success_message(summary: str, result: dict, endpoint_type: str = "") -
     else:
         text = f"Done — {summary} has been created ({saved_as})."
 
-    if summary.startswith("distribution"):
-        text += " To finalize it, confirm solvency and recusal on the Distributions page."
-    elif summary.startswith("minutes"):
-        text += " Review and finalize it on the Minutes page."
     caveat = (result.get("caveat") or "").strip()
     if caveat:
         text += f" Note: {caveat}"

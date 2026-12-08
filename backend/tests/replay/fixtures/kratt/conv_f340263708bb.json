@@ -1,0 +1,23 @@
+{
+  "conversation_id": "conv_f340263708bb",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_dafa7e04fbd4",
+  "title": "Trust Assistant conversation",
+  "message_count": 2,
+  "created_at": "2026-11-26T19:47:03.954502+00:00",
+  "updated_at": "2026-11-26T19:47:17.589245+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Summarize the document \"Renovated Earth Bank Account Ledger\" in the trust vault and explain its key provisions and relevance to the trust.",
+      "citation_note": null,
+      "timestamp": "2026-11-26T19:47:17.589227+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I can't move files into the Vault directly - the Vault holds documents you upload, and Schedule A assets live on the Schedule A page (/schedule-a). Nothing was changed. To add a document, upload it in the Vault page; to record a Schedule A asset, approve an action card and I'll create it.",
+      "citation_note": "Trust profile for Renovated Earth Holdings; Defensibility score: 96/100; 1 upcoming deadline(s) in the next 14 days; 4 active beneficiary record(s); Entities: 2 structure(s); Schedule A: 14 asset(s), $49,890.00 total; Trust instrument: sole_discretion standard; Distribution provisions: Article VII, Section 21; Vault documents referenced: Renovated Earth Bank Account Ledger, Sales Contract - 2026 Toyota Tundra with 2023 GMC Sierra trade-in (North Bakersfield Toyota deal #117715), Operating Agreement \u2014 Regenerative Crop Consulting LLC (updated 08-14-2026), Checking account transaction record \u2014 Renovated Earth Holdings (Aug 20 \u2013 Sep 10, 2026), W9 08 14 2026",
+      "timestamp": "2026-11-26T19:47:17.589242+00:00"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import uuid
 
 from database import db
 from dependencies import get_current_user, require_write_access, get_task_status, auto_update_onboarding
-from models import GovernanceTaskCreate, GovernanceTaskResponse
+from models import GovernanceTaskCreate, GovernanceTaskResponse, GovernanceTaskUpdate
 
 router = APIRouter(tags=["tasks"])
 
@@ -205,6 +205,45 @@ async def uncomplete_task(task_id: str, user: dict = Depends(require_write_acces
         raise HTTPException(status_code=404, detail="Task not found. It may have been deleted. Please refresh the task list and try again.")
     
     return {"message": "Task marked incomplete"}
+
+
+@router.patch("/tasks/{task_id}", response_model=GovernanceTaskResponse)
+async def update_task(
+    task_id: str,
+    update: GovernanceTaskUpdate,
+    user: dict = Depends(require_write_access),
+):
+    """
+    Update a governance task.
+
+    Wave 3 P0 — routes chat _exec_task_patch through the service layer
+    so org-grant checks and router-level rules are respected.
+    """
+    task = await db.governance_tasks.find_one(
+        {"task_id": task_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found. It may have been deleted. Please refresh the task list and try again.")
+
+    update_data = update.model_dump(exclude_unset=True)
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No fields provided to update.")
+
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.governance_tasks.update_one(
+        {"task_id": task_id},
+        {"$set": update_data},
+    )
+
+    updated = await db.governance_tasks.find_one(
+        {"task_id": task_id},
+        {"_id": 0}
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Task not found after update.")
+    status = get_task_status(updated["due_date"], updated.get("completed_at"))
+    return GovernanceTaskResponse(**updated, status=status)
 
 
 @router.delete("/tasks/{task_id}")

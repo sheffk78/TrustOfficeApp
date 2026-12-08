@@ -274,10 +274,10 @@ async def create_trust(trust: TrustCreate, user: dict = Depends(get_current_user
     - Advisor: unlimited
     - Legacy monthly/annual: 10 trusts (grandfathered)
 
-    422 UX guard: empty-name requests are almost always manual/API misuse (the
-    frontend guards already block empty strings). Convert them into a readable
-    message instead of Pydantic's generic "name: Field required" so the error is
-    actionable and doesn't look like a server bug in logs.
+    422 UX guard: missing/empty-name requests are almost always manual/API
+    misuse (the frontend guards already block empty strings). TrustCreate.name
+    is Optional so BOTH shapes reach this guard and return one readable message
+    instead of Pydantic's generic "name: Field required".
     """
     if not trust.name or not trust.name.strip():
         raise HTTPException(

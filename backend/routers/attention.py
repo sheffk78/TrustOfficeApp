@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from dependencies import require_write_access
 from database import db
 from attention import scan_needs_attention
+from routers.auth import validate_email_format
 
 router = APIRouter(prefix="/attention", tags=["attention"])
 
@@ -93,4 +94,134 @@ async def dismiss_attention(
         "check_id": request.check_id,
         "trust_id": resolved_trust_id,
         "dismissed_until": dismissed_until.isoformat(),
+    }
+
+
+@router.get("/trusts/{trust_id}/change-brief")
+async def get_change_brief(
+    trust_id: str,
+    user: dict = Depends(require_write_access),
+):
+    """Return a change brief for a trust."""
+    resolved_trust_id, _trust_name = await _get_active_trust(
+        user["user_id"], trust_id, raise_on_explicit_missing=True
+    )
+    if not resolved_trust_id:
+        raise HTTPException(status_code=404, detail="No trust found.")
+    from change_brief import build_change_brief
+    answer, citation, unknown = await build_change_brief(resolved_trust_id, user["user_id"])
+    return {
+        "trust_id": resolved_trust_id,
+        "content": answer,
+        "citation_note": citation,
+        "unknown_note": unknown,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.get("/trusts/{trust_id}/weekly-digest")
+async def get_weekly_digest(
+    trust_id: str,
+    user: dict = Depends(require_write_access),
+):
+    """Return a weekly digest for a trust."""
+    resolved_trust_id, _trust_name = await _get_active_trust(
+        user["user_id"], trust_id, raise_on_explicit_missing=True
+    )
+    if not resolved_trust_id:
+        raise HTTPException(status_code=404, detail="No trust found.")
+    from weekly_digest import build_weekly_digest
+    answer, citation, unknown, suggested_actions = await build_weekly_digest(resolved_trust_id, user["user_id"])
+    return {
+        "trust_id": resolved_trust_id,
+        "content": answer,
+        "citation_note": citation,
+        "unknown_note": unknown,
+        "suggested_actions": suggested_actions or [],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+class EmailDigestRequest(BaseModel):
+    confirmed: bool = False
+    email_address: Optional[str] = None
+
+
+@router.post("/trusts/{trust_id}/weekly-digest/email")
+async def send_weekly_digest_email(
+    trust_id: str,
+    request: EmailDigestRequest,
+    user: dict = Depends(require_write_access),
+):
+    """Email weekly digest stub — requires explicit confirmation and records to ledger."""
+    from weekly_digest import build_email_digest_payload
+    from action_execution_ledger import record_execution_pending, record_execution_outcome, compute_idempotency_key
+
+    user_id = user["user_id"]
+    resolved_trust_id, _trust_name = await _get_active_trust(
+        user_id, trust_id, raise_on_explicit_missing=True
+    )
+    if not resolved_trust_id:
+        raise HTTPException(status_code=404, detail="No trust found.")
+
+    payload = await build_email_digest_payload(resolved_trust_id, user_id)
+
+    action_type = "weekly_digest_email"
+    idempotency_key = compute_idempotency_key(
+        conversation_id=f"digest_email_{resolved_trust_id}",
+        assistant_message_id=None,
+        action_type=action_type,
+        payload={"trust_id": resolved_trust_id, "email_address": request.email_address},
+    )
+
+    if not request.confirmed:
+        return {
+            "status": "awaiting_confirmation",
+            "message": "Please confirm to send the weekly digest email.",
+            "payload_preview": payload,
+            "idempotency_key": idempotency_key,
+            "requires_confirmation": True,
+        }
+
+    # ── Gap A: validate email_address before recording ──
+    if request.email_address is not None:
+        if not validate_email_format(request.email_address):
+            raise HTTPException(status_code=422, detail="Invalid email address format.")
+        allowed_emails = [user.get("email", "")]
+        if request.email_address.lower().strip() not in [e.lower().strip() for e in allowed_emails]:
+            raise HTTPException(
+                status_code=403,
+                detail="Email address not authorized. Only your registered account email is permitted.",
+            )
+
+    execution_id = await record_execution_pending(
+        conversation_id=f"digest_email_{resolved_trust_id}",
+        assistant_message_id=None,
+        action_type=action_type,
+        payload={"trust_id": resolved_trust_id, "email_address": request.email_address},
+        trust_id=resolved_trust_id,
+        user_id=user_id,
+    )
+    # Compute idempotency key for outcome recording
+    idempotency_key = compute_idempotency_key(
+        conversation_id=f"digest_email_{resolved_trust_id}",
+        assistant_message_id=None,
+        action_type=action_type,
+        payload={"trust_id": resolved_trust_id, "email_address": request.email_address},
+    )
+    await record_execution_outcome(
+        idempotency_key=idempotency_key,
+        success=True,
+        verification_result={
+            "stub": True,
+            "message": "Email delivery is out of scope for this wave. Digest generated but not sent.",
+            "trust_id": resolved_trust_id,
+            "email_address": request.email_address,
+        },
+    )
+    return {
+        "status": "completed",
+        "message": "Weekly digest email recorded to ledger. (Email sending is out of scope — stub only.)",
+        "ledger_recorded": True,
+        "execution_id": execution_id,
     }

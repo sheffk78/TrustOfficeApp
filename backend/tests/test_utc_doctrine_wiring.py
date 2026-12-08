@@ -35,7 +35,6 @@ os.environ.setdefault("RATE_LIMIT_DISABLED", "1")
 os.environ.setdefault("MAILERCLOUD_API_KEY", "")
 os.environ.setdefault("DISCORD_WEBHOOK_URL", "")
 os.environ.setdefault("POSTMARK_SERVER_TOKEN", "")
-os.environ.setdefault("TIDYCAL_API_TOKEN", "")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 

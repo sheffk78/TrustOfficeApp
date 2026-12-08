@@ -1,0 +1,27 @@
+{
+  "conversation_id": "conv_73e026948191",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Quarterly Minutes: Fill with My Info",
+  "message_count": 2,
+  "created_at": "2026-10-23T20:01:34.302945+00:00",
+  "updated_at": "2026-10-23T20:01:42.804632+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Create quarterly minutes, fill out with my information on file",
+      "citation_note": null,
+      "timestamp": "2026-10-23T20:01:36.929836+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I can help you draft the quarterly review minutes. I've prepared the action card below with the current date and your name as the trustee. Please review the details and let me know if you'd like to add any specific agenda items or decisions before approving.",
+      "citation_note": "Based on your request to create quarterly minutes and the trustee information for the Kratt Family Estate on file.",
+      "timestamp": "2026-10-23T20:01:36.929868+00:00",
+      "action_card": {
+        "title": null,
+        "status": null
+      }
+    }
+  ]
+}
