@@ -71,6 +71,8 @@ export default function ProtonConnectModal({ open, onClose, onConnected }) {
           setPhase('expired');
         } else if (status === 'failed') {
           stopPolling();
+          const failedMsg = (await resp.json().catch(() => ({}))).message;
+          if (failedMsg) toast.error('Proton sign-in failed: ' + failedMsg);
           setPhase('failed');
         }
       } catch { /* transient network error — keep polling */ }

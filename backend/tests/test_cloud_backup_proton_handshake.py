@@ -232,3 +232,79 @@ def test_vocabulary_alignment_bridge_completed_api_complete(client, monkeypatch)
     # FE modal only understands 'complete', 'expired', 'failed'
     assert body["status"] == "complete"
     assert body.get("status") != "completed"
+
+
+def test_proton_connect_bridge_404_returns_expired(client, monkeypatch):
+    """Bridge returns 404 (stale connect_id) → API returns 'expired' and deletes doc."""
+    import asyncio
+
+    asyncio.get_event_loop().run_until_complete(_seed_pending())
+
+    def _raise_404(*args, **kwargs):
+        raise cb.BridgeClientError(404, {"error": "not_found", "message": "Unknown connect_id"})
+
+    monkeypatch.setattr(cb, "ProtonDriveProvider", lambda: type("B", (), {
+        "connect_status": staticmethod(_raise_404),
+        "start_connect": staticmethod(lambda *a, **k: {}),
+        "verify": staticmethod(lambda *a, **k: {}),
+    })())
+
+    resp = client.post("/api/backup/proton/connect/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "expired"
+
+    conn = asyncio.get_event_loop().run_until_complete(
+        db.cloud_backup_connections.find_one({"user_id": FAKE_USER["user_id"]})
+    )
+    assert conn is None
+
+
+def test_proton_connect_bridge_structured_error_returns_failed(client, monkeypatch):
+    """Bridge returns a structured error (e.g., 401 unauthorized) → terminal failed with details."""
+    import asyncio
+
+    asyncio.get_event_loop().run_until_complete(_seed_pending())
+
+    def _raise_401(*args, **kwargs):
+        raise cb.BridgeClientError(401, {"error": "unauthorized", "message": "Invalid bridge key"})
+
+    monkeypatch.setattr(cb, "ProtonDriveProvider", lambda: type("B", (), {
+        "connect_status": staticmethod(_raise_401),
+        "start_connect": staticmethod(lambda *a, **k: {}),
+        "verify": staticmethod(lambda *a, **k: {}),
+    })())
+
+    resp = client.post("/api/backup/proton/connect/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "failed"
+    assert body.get("error") == "unauthorized"
+
+    conn = asyncio.get_event_loop().run_until_complete(
+        db.cloud_backup_connections.find_one({"user_id": FAKE_USER["user_id"]})
+    )
+    assert conn["status"] == "failed"
+    assert conn.get("bridge_error") == "unauthorized"
+
+
+def test_proton_connect_bridge_500_returns_failed(client, monkeypatch):
+    """Bridge returns generic 500 with text body → terminal failed."""
+    import asyncio
+
+    asyncio.get_event_loop().run_until_complete(_seed_pending())
+
+    def _raise_500(*args, **kwargs):
+        raise cb.BridgeClientError(500, {"error": "bridge_error", "message": "Internal Server Error"})
+
+    monkeypatch.setattr(cb, "ProtonDriveProvider", lambda: type("B", (), {
+        "connect_status": staticmethod(_raise_500),
+        "start_connect": staticmethod(lambda *a, **k: {}),
+        "verify": staticmethod(lambda *a, **k: {}),
+    })())
+
+    resp = client.post("/api/backup/proton/connect/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "failed"
+    assert body.get("error") == "bridge_error"

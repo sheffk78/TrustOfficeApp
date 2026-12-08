@@ -83,10 +83,15 @@ export default function CloudBackupSection({ selectedTrust }) {
 
   useEffect(() => {
     loadStatus();
-    // Check for OAuth callback success
+    // Check for OAuth callback success / error
     const params = new URLSearchParams(window.location.search);
     if (params.get('backup_connected') === 'true') {
       toast.success('Cloud backup connected successfully!');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    const backupError = params.get('backup_error');
+    if (backupError) {
+      toast.error('Cloud backup failed: ' + decodeURIComponent(backupError));
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
