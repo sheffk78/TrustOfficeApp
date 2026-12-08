@@ -395,11 +395,13 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=502, detail="Proton connect status unavailable.")
 
     bridge_status = result.get("status")
-    if bridge_status == "complete":
-        envelope = result.get("credentials_encrypted")
-        if not envelope:
+    # Bridge canonical vocabulary: 'completed' | 'pending' | 'failed'.
+    # FE modal acts on 'complete' | 'expired' | 'failed'. We translate
+    # bridge→API at this boundary so the frontend needs zero changes.
+    if bridge_status == "completed":
+        creds = result.get("credentials")
+        if not isinstance(creds, dict):
             return {"status": "pending"}
-        creds = _decrypt_bridge_envelope(envelope)
         await db.cloud_backup_connections.update_one(
             {"_id": doc["_id"]},
             {"$set": {
@@ -417,20 +419,21 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         )
         logger.info(f"Proton connected: user={user['user_id']}")
         return {"status": "complete"}
-    if bridge_status == "expired":
+    if bridge_status == "failed":
+        await db.cloud_backup_connections.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {"status": "failed", "failed_at": datetime.now(timezone.utc).isoformat()}},
+        )
+        return {"status": "failed"}
+    # Bridge TTL is 12 min; after GC a stale connect_id returns 404.
+    # The ProtonDriveProvider raises BridgeClientError with status 404.
+    # We catch that above as Exception -> HTTP 502, but inside the result
+    # we also explicitly handle an unknown connect_id as expired.
+    if result.get("error") == "not_found" or bridge_status == "expired":
         await db.cloud_backup_connections.delete_one({"_id": doc["_id"]})
         return {"status": "expired"}
-    return {"status": bridge_status or "pending"}
+    return {"status": "pending"}
 
-
-def _decrypt_bridge_envelope(envelope: str) -> dict:
-    """Decode the bridge's base64-encrypted credential envelope from
-    /connect/status:complete. Returns the plaintext session snapshot
-    (immediately re-encrypted with Fernet by the caller)."""
-    import base64 as _b64
-    import json as _json
-    from services.crypto_utils import fernet_decrypt
-    return _json.loads(fernet_decrypt(_b64.b64decode(envelope).decode()))
 
 
 @router.post("/backup/proton/verify")
