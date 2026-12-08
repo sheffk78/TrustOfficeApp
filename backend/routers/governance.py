@@ -1196,9 +1196,14 @@ async def _detect_onboarding_updates(user_id: str, trust_id: str, existing: dict
 
     # Assets via Schedule A items (NOT entities — the trust entity is auto-created
     # on trust creation and would falsely mark this step complete for every trust).
+    # Hold-true guard: auto-detection may only CHECK this step, never UN-check it.
+    # Pre-deploy members were marked complete by the old entities-based bug; a
+    # silent downgrade on their first page load after deploy would be a visible
+    # regression (council review 2026-12-08). Manual uncheck stays the off-path
+    # (manual_overrides guard inside _should_update).
     schedule_a_count = await db.schedule_a_items.count_documents({"trust_id": trust_id, "user_id": user_id})
-    if _should_update(existing.get("assets_added"), schedule_a_count > 0, manual_overrides, "assets_added"):
-        updates["assets_added"] = schedule_a_count > 0
+    if schedule_a_count > 0 and _should_update(bool(existing.get("assets_added")), True, manual_overrides, "assets_added"):
+        updates["assets_added"] = True
 
     # Calendar — only count user-created tasks, not auto-seeded ones
     user_task_count = await db.governance_tasks.count_documents({

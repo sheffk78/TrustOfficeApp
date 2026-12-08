@@ -93,3 +93,39 @@ class TestZeroTypeJourney:
         assert r.status_code == 200, r.text
         state = r.json()
         assert isinstance(state, dict) and "user_id" in state and state.get("assets_added") in (False, None)
+
+    def test_c05_hold_true_no_downgrade(self, client, register_user, auth_headers):
+        """Council catch (deleg_3047efbf): members marked assets_added=true by the old
+        entity-based bug must NOT see the step un-check after deploy. Auto-detection
+        holds true (only a manual override can clear it)."""
+        user = register_user(plan_type="forever_free")
+        h = auth_headers(user["token"])
+        t = client.post("/api/trusts", json=TRUST_PAYLOAD, headers=h)
+        assert t.status_code == 200, t.text
+        # first GET materializes the onboarding defaults doc for this user
+        r0, _ = _onboarding(client, h, t.json()["trust_id"])
+        assert r0.status_code == 200
+        # simulate the pre-deploy legacy state: falsely auto-completed step
+        import conftest as golden_conftest
+        _, gdb = golden_conftest._get_db()
+        golden_conftest._run_sync(gdb.user_onboarding.update_one(
+            {"user_id": user["user_id"]}, {"$set": {"assets_added": True}}
+        ))
+        # zero schedule A items — old code would downgrade to False here
+        r, _ = _onboarding(client, h, t.json()["trust_id"])
+        state = r.json()
+        assert state.get("assets_added") is True, (
+            f"DOWNGRADE REGRESSION: assets_added flipped to {state.get('assets_added')!r} "
+            "with zero schedule A items — hold-true guard missing/broken"
+        )
+        # and the legit path still works: adding an asset keeps/sets true
+        si = client.post("/api/schedule-a", json={
+            "trust_id": t.json()["trust_id"],
+            "description": "Hold-true proof asset",
+            "category": "personal_property",
+            "date_conveyed": "2024-03-01",
+            "estimated_value": 1,
+        }, headers=h)
+        assert si.status_code == 200, si.text
+        r2, _ = _onboarding(client, h, t.json()["trust_id"])
+        assert r2.json().get("assets_added") is True
