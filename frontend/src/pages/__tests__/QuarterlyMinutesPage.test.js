@@ -158,7 +158,29 @@ describe('QuarterlyMinutesPage', () => {
     render(React.createElement(QuarterlyMinutesPage));
 
     await waitFor(() => expect(screen.getByText(/Nothing happened this quarter/i)).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /Generate Quarterly Record of No Activity/i })).toBeInTheDocument();
+    // Closed quarter: attestation required, generate button gated until checked
+    expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    const quietFinalize = screen.getByRole('button', { name: /Quarterly Record of No Activity/i });
+    expect(quietFinalize).toBeDisabled();
+  });
+
+  it('quiet quarter with open quarter allows draft without attestation', async () => {
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/quarterly-scan/')) {
+        return Promise.resolve({ ok: true, json: async () => makeScanResponse({ groups: [], summary: { total_income: 0, total_expenses: 0, total_distributions: 0, asset_count: 0 }, quiet_quarter: true, period: { start: '2026-01-01', end: '2026-03-31', closed: false } }) });
+      }
+      if (url.includes('/minutes?')) {
+        return Promise.resolve({ ok: true, json: async () => [] });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(React.createElement(QuarterlyMinutesPage));
+
+    await waitFor(() => expect(screen.getByText(/Nothing happened this quarter/i)).toBeInTheDocument());
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    const draft = screen.getByRole('button', { name: /Save Draft/i });
+    expect(draft).not.toBeDisabled();
   });
 
   it('shows draft watermark when quarter is not closed', async () => {

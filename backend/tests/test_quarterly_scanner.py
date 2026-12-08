@@ -290,6 +290,38 @@ async def test_dedup_via_minutes_ref(fake_db, user_ctx, trust_seed, monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_dedup_window_scoped_cross_quarter(fake_db, user_ctx, trust_seed, monkeypatch):
+    """A PRIOR-quarter Schedule A item's minutes_ref must NOT suppress a
+    current-quarter minutes record (review finding 2026-12-07: minutes_ref_map
+    collected refs from all trust items regardless of window → false dedup)."""
+    # Asset conveyed LAST year, linked to a minutes record dated THIS quarter
+    await fake_db.schedule_a_items.insert_one({
+        "item_id": "asset_prior_q",
+        "trust_id": "trust_t1",
+        "user_id": "user_test",
+        "description": "Condo (conveyed prior year)",
+        "date_conveyed": "2023-11-20",
+        "approximate_value": 250000.00,
+        "minutes_ref": "mins_current_q",
+    })
+    await fake_db.minutes_records.insert_one({
+        "minutes_id": "mins_current_q",
+        "trust_id": "trust_t1",
+        "user_id": "user_test",
+        "meeting_date": "2024-02-05",
+        "minutes_type": "general",
+    })
+
+    resp = await get_quarterly_scan("trust_t1", 2024, 1, user_ctx)
+    # The minutes record happened this quarter with NO in-window suppressing
+    # item, so it must appear in the digest, not be suppressed.
+    assert "mins_current_q" not in resp["deduped"]
+    all_items = [it for g in resp["groups"] for it in g["items"]]
+    refs = {it["source_ref"] for it in all_items}
+    assert "mins_current_q" in refs
+
+
+@pytest.mark.asyncio
 async def test_open_overdue_quarters(fake_db, user_ctx, trust_seed, monkeypatch):
     """Governance tasks with task_type=quarterly_review and past due_date surface as open_overdue_quarters."""
     await fake_db.governance_tasks.insert_one({

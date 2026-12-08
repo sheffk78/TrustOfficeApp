@@ -173,7 +173,7 @@ export default function QuarterlyMinutesPage() {
   const checkExisting = async (y, q) => {
     if (!selectedTrust) return;
     try {
-      const res = await fetchWithAuth(`/minutes?trust_id=${selectedTrust.trust_id}&status=finalized`);
+      const res = await fetchWithAuth(`/minutes?trust_id=${selectedTrust.trust_id}`);
       if (!res.ok) return;
       const all = await res.json();
       // Heuristic: filter to quarterly_review for same year/quarter
@@ -479,9 +479,30 @@ export default function QuarterlyMinutesPage() {
           And the system checked. No income, expenses, distributions, asset changes, or governance events were found for {quarterLabel(quarter, year)}.
         </p>
       </div>
-      <Button className="btn-primary" onClick={handleGenerate} disabled={generating}>
-        {generating ? 'Generating…' : 'Generate Quarterly Record of No Activity'}
-      </Button>
+      <div className="space-y-3 flex flex-col items-center">
+        {periodClosed && (
+          <div className="card-trust corner-mark p-4 max-w-md text-left">
+            <div className="flex items-start gap-3">
+              <Checkbox
+                checked={attestationChecked}
+                onCheckedChange={(c) => setAttestationChecked(!!c)}
+                className="h-5 w-5 mt-0.5"
+                id="attestation-quiet"
+              />
+              <Label htmlFor="attestation-quiet" className="text-sm text-navy cursor-pointer leading-relaxed">
+                I have reviewed this quarter's activity, including activity outside this system, and affirm that this record is complete, or that omissions are listed in the exclusion list.
+              </Label>
+            </div>
+          </div>
+        )}
+        <Button
+          className="btn-primary"
+          onClick={handleGenerate}
+          disabled={generating || (periodClosed && !attestationChecked)}
+        >
+          {generating ? 'Generating…' : (periodClosed ? 'Finalize Quarterly Record of No Activity' : 'Save Draft')}
+        </Button>
+      </div>
       {!periodClosed && (
         <p className="text-xs text-muted-foreground">
           This quarter is still open — you can generate a draft now and finalize after the quarter ends.

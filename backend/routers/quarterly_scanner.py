@@ -233,13 +233,21 @@ async def get_quarterly_scan(
     # Schedule A items (additions via date_conveyed)
     minutes_ref_map: dict[str, str] = {}
     for item in schedule_items:
+        in_window = False
         if _date_in_window(item.get("date_conveyed"), q_start, q_end):
             raw_items.append(_schedule_a_added_item(item))
+            in_window = True
         if _date_in_window(item.get("disposition_date"), q_start, q_end):
             raw_items.append(_schedule_a_disposition_item(item))
-        mref = item.get("minutes_ref")
-        if mref:
-            minutes_ref_map[mref] = item.get("item_id", "")
+            in_window = True
+        # Dedup suppression is window-scoped (2026-12-07 review fix): only an
+        # item THAT HAPPENED this quarter suppresses its linked minutes record.
+        # Collecting refs from all trust items let a PRIOR-quarter asset's
+        # minutes_ref suppress a current-quarter minutes record (false dedup).
+        if in_window:
+            mref = item.get("minutes_ref")
+            if mref:
+                minutes_ref_map[mref] = item.get("item_id", "")
 
     # Minutes records — dedup via minutes_ref
     for minutes in minutes_records:
