@@ -39,6 +39,7 @@ export const useTrustEntityData = ({
   const [trustEntityLoading, setTrustEntityLoading] = useState(true);
   const [scheduleAAssets, setScheduleAAssets] = useState([]);
   const [loadingAssets, setLoadingAssets] = useState(false);
+  const [freshTrust, setFreshTrust] = useState(null);
 
   // Helper: apply trustees to formData + bankData
   const applyTrustees = (trustees) => {
@@ -56,6 +57,20 @@ export const useTrustEntityData = ({
   };
 
   const loadTrustEntityData = async () => {
+    setTrustEntityLoading(true);
+    let latestTrust = null;
+
+    // ── Refresh trust profile so we never prefill from stale cached state ──
+    try {
+      const trustRes = await fetchWithAuth(`/trusts/${selectedTrust.trust_id}`);
+      if (trustRes.ok) {
+        latestTrust = await trustRes.json();
+        setFreshTrust(latestTrust);
+      }
+    } catch (error) {
+      console.error('Failed to refresh trust profile:', error);
+    }
+
     try {
       const response = await fetchWithAuth(`/entities?trust_id=${selectedTrust.trust_id}`);
       if (response.ok) {
@@ -69,6 +84,9 @@ export const useTrustEntityData = ({
           if (mainTrust.formation_date) {
             const isoDate = mainTrust.formation_date.slice(0, 10);
             setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
+          } else if (latestTrust?.start_date) {
+            const isoDate = latestTrust.start_date.slice(0, 10);
+            setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
           } else if (selectedTrust?.start_date) {
             const isoDate = selectedTrust.start_date.slice(0, 10);
             setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
@@ -77,16 +95,23 @@ export const useTrustEntityData = ({
           // Auto-populate trustees from entity trustee_names field
           if (mainTrust.trustee_names) {
             applyTrustees(parseTrustees(mainTrust.trustee_names));
+          } else if (latestTrust?.trustees) {
+            applyTrustees(parseTrustees(latestTrust.trustees));
           } else if (selectedTrust?.trustees) {
             applyTrustees(parseTrustees(selectedTrust.trustees));
           }
         } else {
-          // No Trust entity exists yet — fall back to trust data from auth context
-          if (selectedTrust?.start_date) {
+          // No Trust entity exists yet — fall back to trust data
+          if (latestTrust?.start_date) {
+            const isoDate = latestTrust.start_date.slice(0, 10);
+            setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
+          } else if (selectedTrust?.start_date) {
             const isoDate = selectedTrust.start_date.slice(0, 10);
             setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
           }
-          if (selectedTrust?.trustees) {
+          if (latestTrust?.trustees) {
+            applyTrustees(parseTrustees(latestTrust.trustees));
+          } else if (selectedTrust?.trustees) {
             applyTrustees(parseTrustees(selectedTrust.trustees));
           }
         }
@@ -191,5 +216,6 @@ export const useTrustEntityData = ({
     loadingAssets,
     loadScheduleAAssets,
     preFillTrusteeNames,
+    freshTrust,
   };
 };

@@ -847,6 +847,7 @@ export default function MinutesTemplateFormPage() {
                 onAddTrustee={handleAddTrustee}
                 onRemoveTrustee={handleRemoveTrustee}
                 onTrusteeChange={handleTrusteeChange}
+                trustEntityLoading={trustEntityLoading}
               />
 
               {/* Template-specific fields */}
