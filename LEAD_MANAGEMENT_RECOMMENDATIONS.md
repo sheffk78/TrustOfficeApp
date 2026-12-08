@@ -54,7 +54,7 @@ TrustOffice has a solid lead management backend — capture, scoring, staging, e
   - `POST /admin/notifications/mark-all-read` — bulk mark as read
 - Hook into existing `leads.py` capture endpoint: after `notify_new_lead()` Discord call, also insert a notification document
 - Hook into `notify_lead_stage_change` calls similarly
-- Hook into TidyCal webhook to create "booked call" notification (high priority — different type)
+- Hook into booking webhook to create "booked call" notification (high priority — different type)
 
 **Frontend (3h):**
 - New `NotificationCenter` component (bell icon + dropdown panel) added to `Sidebar.js` header area
@@ -265,7 +265,7 @@ useEffect(() => {
 **Frontend only (2–3h):**
 - Add a sticky action bar at the bottom of the lead detail dialog with 4 buttons:
   1. **📧 Email** — opens the template picker (from P0 #3)
-  2. **📅 Schedule** — deep-link to TidyCal booking page (to suggest a call time to the lead)
+  2. **📅 Schedule** — deep-link to the booking-app scheduler page (to suggest a call time to the lead)
   3. **✏️ Note** — quick inline note input (no need to open a separate dialog)
   4. **🔄 Stage** — the existing stage dropdown, but as a prominent button
 
@@ -340,7 +340,7 @@ useEffect(() => {
 **Why skip:** For a single admin user with low-to-moderate lead volume, polling every 30 seconds is indistinguishable from real-time. WebSocket infrastructure on Railway adds connection management complexity, reconnection handling, and memory overhead. Polling the `unread-count` endpoint is a single MongoDB `count_documents` query — practically free.
 
 ### ❌ Automated Call Scheduling
-**Why skip:** TidyCal already handles this. Jeff has a booking page. The system already creates a notification when a call is booked. Building custom call scheduling would duplicate TidyCal's functionality.
+**Why skip:** The booking app already handles this. Jeff has a booking page. The system already creates a notification when a call is booked. Building custom call scheduling would duplicate the booking app's functionality.
 
 ### ❌ Third-Party CRM Integration (HubSpot, Pipedrive, etc.)
 **Why skip:** The built-in lead system already has capture, scoring, staging, activity logging, email automation, and analytics. It covers 90% of what a CRM does for a single-operator business. Integrating with an external CRM adds sync complexity, data duplication, and monthly subscription costs. Jeff is budget-conscious.

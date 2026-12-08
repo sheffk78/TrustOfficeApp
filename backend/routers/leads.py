@@ -605,11 +605,16 @@ async def log_marketing_activity(body: MarketingActivityIn):
     return {"success": True, "lead_id": lead["lead_id"]}
 
 
-@router.post("/tidycal-webhook", include_in_schema=False)
-async def tidycal_webhook(request: Request):
+@router.post("/booking-webhook")
+async def booking_webhook(request: Request):
+    """Canonical webhook endpoint for booking-app lead pushes."""
+    return await _booking_webhook_handler(request)
+
+
+async def _booking_webhook_handler(request: Request):
     """
-    Webhook endpoint for booking-system notifications (TidyCal AND the
-    per-brand booking app's lead_push — same contract).
+    Webhook endpoint for booking-system notifications from the
+    per-brand booking app (booking-trustoffice).
 
     Booking-time push (booking_confirmed absent/False): captures the lead with
     source="booking-trustoffice-direct" and booked_call=true.
@@ -622,7 +627,7 @@ async def tidycal_webhook(request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-    # TidyCal sends different payload shapes depending on version
+    # Booking app sends different payload shapes depending on version
     # Common fields: name, email, event_type, starts_at, timezone
     name = (
         body.get("name")
@@ -635,7 +640,7 @@ async def tidycal_webhook(request: Request):
         or ""
     )
     if not email:
-        logger.warning("TidyCal webhook received without email — skipping")
+        logger.warning("Booking webhook received without email — skipping")
         return {"success": False, "error": "No email provided"}
 
     email = email.strip().lower()
@@ -773,7 +778,7 @@ async def tidycal_webhook(request: Request):
     except Exception as e:
         logger.warning(f"MailerCloud add failed for {email}: {e}")
 
-    logger.info(f"Lead created from TidyCal booking: {lead_id} — {email}")
+    logger.info(f"Lead created from booking app: {lead_id} — {email}")
     
     # Create in-app notification
     await create_notification(
@@ -787,6 +792,13 @@ async def tidycal_webhook(request: Request):
     )
 
     return {"success": True, "lead_id": lead_id, "is_returning": False}
+
+
+# Legacy backward-compat alias (booking-trustoffice app still posts here)
+@router.post("/tidycal-webhook", include_in_schema=False)
+async def tidycal_webhook(request: Request):
+    """Backward-compat alias for /booking-webhook."""
+    return await _booking_webhook_handler(request)
 
 
 # ==================== FACEBOOK LEAD ADS WEBHOOK ====================

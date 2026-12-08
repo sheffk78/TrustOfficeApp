@@ -122,7 +122,6 @@ os.environ["JWT_SECRET"] = os.environ.get("JWT_SECRET", "stream-action-card-test
 os.environ["RATE_LIMIT_DISABLED"] = "1"
 os.environ["MAILERCLOUD_API_KEY"] = ""
 os.environ["POSTMARK_SERVER_TOKEN"] = ""
-os.environ["TIDYCAL_API_TOKEN"] = ""
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["CLAUDE_API_KEY"] = ""
