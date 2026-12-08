@@ -112,6 +112,14 @@ async def initiate_oauth(provider: str, user: dict = Depends(get_current_user)):
         "prompt": "consent",  # Force consent to get refresh_token
     }
 
+    # Dropbox requires an explicit token_access_type=offline on the AUTHORIZE
+    # request to issue a refresh token; the access_type/prompt params above are
+    # Google-only and Dropbox ignores them. Without this, Dropbox connections
+    # get a ~4h access token only and the weekly scheduler breaks after expiry
+    # (found during app-registration walkthrough 2026-12-07).
+    if provider == "dropbox":
+        params["token_access_type"] = "offline"
+
     # google_drive multiplexes through the (console-registered) login callback.
     # Tag the state in oauth_states so routers/auth.google_callback can hand the
     # round-trip back to complete_google_backup_connect (which verifies the JWT
