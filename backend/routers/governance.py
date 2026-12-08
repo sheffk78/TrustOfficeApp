@@ -1194,10 +1194,11 @@ async def _detect_onboarding_updates(user_id: str, trust_id: str, existing: dict
     if _should_update(existing.get("beneficiaries_added"), beneficiary_count > 0, manual_overrides, "beneficiaries_added"):
         updates["beneficiaries_added"] = beneficiary_count > 0
 
-    # Assets via entities
-    entity_count = await db.entities.count_documents({"trust_id": trust_id, "user_id": user_id})
-    if _should_update(existing.get("assets_added"), entity_count > 0, manual_overrides, "assets_added"):
-        updates["assets_added"] = entity_count > 0
+    # Assets via Schedule A items (NOT entities — the trust entity is auto-created
+    # on trust creation and would falsely mark this step complete for every trust).
+    schedule_a_count = await db.schedule_a_items.count_documents({"trust_id": trust_id, "user_id": user_id})
+    if _should_update(existing.get("assets_added"), schedule_a_count > 0, manual_overrides, "assets_added"):
+        updates["assets_added"] = schedule_a_count > 0
 
     # Calendar — only count user-created tasks, not auto-seeded ones
     user_task_count = await db.governance_tasks.count_documents({
