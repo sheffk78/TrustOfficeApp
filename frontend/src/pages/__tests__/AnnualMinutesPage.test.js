@@ -279,6 +279,35 @@ describe('AnnualMinutesPage', () => {
     expect(finalizeBtn).toBeDisabled();
   });
 
+  it('quiet-year generation payload carries quarter_totals + quiet_year (review regression: generator panel reachability)', async () => {
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/annual-scan/')) {
+        return Promise.resolve({ ok: true, json: async () => makeAnnualScanResponse({ groups: [], asset_walk_list: [], summary: { total_income: 0, total_expenses: 0, total_distributions: 0, asset_count: 0, total_value: 0 }, quiet_year: true, quarter_totals: [{ quarter: 1, total_income: 0, total_expenses: 0, total_distributions: 0 }, { quarter: 2, total_income: 0, total_expenses: 0, total_distributions: 0 }] }) });
+      }
+      if (url.includes('/minutes?')) {
+        return Promise.resolve({ ok: true, json: async () => [] });
+      }
+      if (url === '/minutes-templates') {
+        return Promise.resolve({ ok: true, json: async () => ({ generated_document: 'doc', minutes_id: 'm1' }) });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(React.createElement(AnnualMinutesPage));
+    await waitFor(() => expect(screen.getByText(/Nothing happened this fiscal year/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText(/I affirm this full-year accounting/i));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize Annual Record of No Activity/i }));
+
+    await waitFor(() => {
+      const postCall = mockFetchWithAuth.mock.calls.find(([u]) => u === '/minutes-templates');
+      expect(postCall).toBeTruthy();
+      const body = JSON.parse(postCall[1].body);
+      expect(body.template_data.quiet_year).toBe(true);
+      expect(body.template_data.quarter_totals).toHaveLength(2);
+    });
+  });
+
   it('quiet year open year allows draft without attestation', async () => {
     mockFetchWithAuth.mockImplementation((url) => {
       if (url.includes('/annual-scan/')) {
