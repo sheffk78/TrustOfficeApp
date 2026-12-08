@@ -105,6 +105,7 @@ from routers.bland_webhook import router as bland_webhook_router
 from routers.service_errors import router as service_errors_router
 from routers.internal_agent import router as internal_agent_router
 from routers.quarterly_scanner import router as quarterly_scanner_router
+from routers.annual_scanner import router as annual_scanner_router
 from routers.stats import router as stats_router
 from routers.transactions import router as transactions_router
 from routers.alerts import router as alerts_router
@@ -539,6 +540,7 @@ app.include_router(defense_summary_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(totp_2fa_router, prefix="/api")
 app.include_router(quarterly_scanner_router, prefix="/api")
+app.include_router(annual_scanner_router, prefix="/api")
 app.include_router(actions_router, prefix="/api")
 app.include_router(trusts_router, prefix="/api")
 app.include_router(successor_router, prefix="/api")

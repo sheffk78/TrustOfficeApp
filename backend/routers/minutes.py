@@ -42,6 +42,10 @@ _MINUTE_NUM_RE = re.compile(r"(\d{4})-(\d{1,6})")
 
 # ── Phase-1 quarterly minutes finalization guard helpers ────────────────────
 
+def _today_str() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 def _quarter_end(year: int, quarter: int) -> str:
     """Return the inclusive end date for a calendar quarter."""
     if quarter == 1:
@@ -50,6 +54,11 @@ def _quarter_end(year: int, quarter: int) -> str:
         return f"{year}-06-30"
     if quarter == 3:
         return f"{year}-09-30"
+    return f"{year}-12-31"
+
+
+def _year_end(year: int) -> str:
+    """Return the inclusive end date for a calendar year."""
     return f"{year}-12-31"
 
 
@@ -66,10 +75,35 @@ def _infer_quarter_from_meeting_date(meeting_date: str) -> tuple[int, int] | Non
         return None
 
 
+def _infer_year_from_meeting_date(meeting_date: str) -> int | None:
+    """Infer year from a YYYY-MM-DD string."""
+    if not meeting_date or len(meeting_date) < 4:
+        return None
+    try:
+        return int(meeting_date[:4])
+    except Exception:
+        return None
+
+
 def _quarterly_finalization_block_error(period_end: str) -> HTTPException:
     return HTTPException(
         status_code=422,
         detail=f"Quarter not yet closed — finalize after {period_end} (draft saved as DRAFT — PARTIAL QUARTER)",
+    )
+
+
+def _annual_finalization_block_error(year: int) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail="Annual review cannot be finalized before the fiscal year ends.",
+    )
+
+
+def _annual_walk_incomplete_error(labels: list[str]) -> HTTPException:
+    joined = ", ".join(labels)
+    return HTTPException(
+        status_code=422,
+        detail=f"Walk incomplete: the following assets were not affirmed, revalued, or excluded with a reason: {joined}",
     )
 
 
@@ -1033,7 +1067,40 @@ async def update_minutes(minutes_id: str, request: Request, user: dict = Depends
                 period_end = _quarter_end(y, q)
                 if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= period_end:
                     raise _quarterly_finalization_block_error(period_end)
-        # ── end guard ──────────────────────────────────────────────────────
+        # ── Phase-1 annual finalization guard (file:routers/minutes.py line ~1029)
+        if template.get("template_type") == "annual_review":
+            td = template.get("template_data") or {}
+            annual_items = td.get("annual_review_items", [])
+            inferred_year = _infer_year_from_meeting_date(template.get("meeting_date", ""))
+            if inferred_year:
+                year_end = _year_end(inferred_year)
+                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
+                    raise _annual_finalization_block_error(inferred_year)
+            if annual_items:
+                # Machine-verify completeness: every ACTIVE schedule_a item
+                # must appear in annual_review_items with status in
+                # (unchanged, revalued, included) or excluded WITH reason.
+                trust_id = template.get("trust_id", "")
+                active_items = await db.schedule_a_items.find(
+                    {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},
+                    {"_id": 0, "item_id": 1, "description": 1},
+                ).to_list(length=None)
+                covered = {
+                    it.get("item_id"): it
+                    for it in annual_items
+                    if it.get("status") in ("unchanged", "revalued", "included")
+                }
+                excluded_with_reason = [
+                    it.get("item_id")
+                    for it in annual_items
+                    if it.get("status") == "excluded" and (it.get("exclusion_reason") or "").strip()
+                ]
+                covered_ids = set(covered.keys()) | set(excluded_with_reason)
+                missing = [a for a in active_items if a.get("item_id") not in covered_ids]
+                if missing:
+                    labels = [a.get("description", a.get("item_id", "")) for a in missing]
+                    raise _annual_walk_incomplete_error(labels)
+        # ── end guards ─────────────────────────────────────────────────────
         result = await db.minutes_templates.update_one(
             {"minutes_id": minutes_id, "user_id": user["user_id"], "status": "draft"},
             {"$set": {"status": "final", "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user["user_id"]}},
@@ -3772,7 +3839,12 @@ Effective Date: Immediately upon adoption
 
 
 def generate_annual_review_content(data: dict) -> str:
-    """Generate content for annual review meeting"""
+    """Generate content for annual review meeting.
+
+    Phase-1: supports annual_review_items (included/unchanged/revalued/excluded
+    items with provenance) for auto-assembly digest. Backward compatible:
+    when absent, renders the legacy scalar-only summary.
+    """
     fiscal_year = data.get("fiscal_year", str(datetime.now().year - 1))
     total_assets = float(data.get("total_assets") or 0)
     total_income = float(data.get("total_income") or 0)
@@ -3782,7 +3854,209 @@ def generate_annual_review_content(data: dict) -> str:
     key_accomplishments = data.get("key_accomplishments", [])
     upcoming_priorities = data.get("upcoming_priorities", [])
     governance_items = data.get("governance_items", [])
-    
+    annual_review_items = data.get("annual_review_items", [])
+    quarter_totals = data.get("quarter_totals", [])
+    quiet_year = data.get("quiet_year", False)
+
+    valuation_as_of_date = data.get("valuation_as_of_date", _today_str())
+
+    if annual_review_items:
+        included = [it for it in annual_review_items if it.get("status") == "included"]
+        unchanged = [it for it in annual_review_items if it.get("status") == "unchanged"]
+        revalued = [it for it in annual_review_items if it.get("status") == "revalued"]
+        excluded = [it for it in annual_review_items if it.get("status") == "excluded"]
+
+        # ── Quiet year path ─────────────────────────────────────────────────
+        if quiet_year and not included:
+            content = f"""Resolution 1: Annual Review and Affirmation
+
+WHEREAS, the Board of Trustees is required to conduct an annual review of Trust operations, finances, and governance;
+
+WHEREAS, the fiscal year {fiscal_year} has concluded;
+
+NOW, THEREFORE, BE IT RESOLVED that:
+
+═══════════════════════════════════════════════════════════════════════════════
+
+ANNUAL RECORD OF NO ACTIVITY – FISCAL YEAR {fiscal_year}
+
+    Total Trust Assets (Year End): ${float(total_assets or 0):,.2f}
+    Total Income Received:         ${float(total_income or 0):,.2f}
+    Total Expenses Paid:           ${float(total_expenses or 0):,.2f}
+    Total Distributions Made:      ${float(total_distributions or 0):,.2f}
+    Investment Return:             {investment_return}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+No trust activity was recorded in TrustOffice for fiscal year {fiscal_year}.
+
+Other than the matters set forth above, no other trust business was recorded in TrustOffice for this period.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+BE IT FURTHER RESOLVED that:
+
+• The Trustees have reviewed the annual report and find it to be accurate and complete.
+
+• All actions taken during the year were in accordance with the Trust Indenture.
+
+• The Trust continues to operate in compliance with its governing documents.
+
+Vote: Unanimous approval
+Effective Date: Upon adoption
+
+"""
+            return content
+
+        # ── Standard / populated year ──────────────────────────────────────
+        content = f"""Resolution 1: Annual Review and Affirmation
+
+WHEREAS, the Board of Trustees is required to conduct an annual review of Trust operations, finances, and governance;
+
+WHEREAS, the fiscal year {fiscal_year} has concluded and a comprehensive review has been completed;
+
+WHEREAS, the Trustees have examined the financial statements, investment performance, distributions, and administrative matters;
+
+NOW, THEREFORE, BE IT RESOLVED that:
+
+• The Board of Trustees hereby acknowledges and approves the following Annual Report for fiscal year {fiscal_year}:
+
+═══════════════════════════════════════════════════════════════════════════════
+
+FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
+
+    Total Trust Assets (Year End): ${float(total_assets or 0):,.2f}
+    Total Income Received:         ${float(total_income or 0):,.2f}
+    Total Expenses Paid:           ${float(total_expenses or 0):,.2f}
+    Total Distributions Made:      ${float(total_distributions or 0):,.2f}
+    Investment Return:             {investment_return}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+"""
+
+        # Group included items by group key
+        _GROUP_ORDER = [
+            "financial_activity",
+            "assets_safeguarding",
+            "people_governance",
+            "structural_documentation",
+            "compliance_external",
+        ]
+        _GROUP_LABELS = {
+            "financial_activity": "Financial Activity",
+            "assets_safeguarding": "Assets & Safeguarding",
+            "people_governance": "People & Governance",
+            "structural_documentation": "Structural & Documentation",
+            "compliance_external": "Compliance & External",
+        }
+
+        if included:
+            grouped: dict[str, list[dict]] = {k: [] for k in _GROUP_ORDER}
+            for it in included:
+                g = it.get("group", "structural_documentation")
+                grouped.setdefault(g, []).append(it)
+
+            for gkey in _GROUP_ORDER:
+                gitems = grouped.get(gkey, [])
+                if not gitems:
+                    continue
+                content += f"{_GROUP_LABELS.get(gkey, gkey.upper())}\n"
+                content += "─" * 40 + "\n"
+                for it in gitems:
+                    amount_str = ""
+                    amt = it.get("amount")
+                    if amt is not None:
+                        try:
+                            amount_str = f"  (${float(amt):,.2f})"
+                        except Exception:
+                            amount_str = f"  (${amt})"
+                    prov = it.get("provenance", "")
+                    manual_marker = ""
+                    if it.get("source_collection") == "manual":
+                        manual_marker = " [Trustee-declared off-system entry]"
+                    line = f"    • {it.get('label', 'Item')}{amount_str}"
+                    if prov:
+                        line += f" — from {prov}"
+                    line += f"{manual_marker}\n"
+                    content += line
+                content += "\n"
+
+            content += """Other than the matters set forth above, no other trust business was recorded in TrustOffice for this period.
+
+"""
+
+        # ── Reconciliation panel ────────────────────────────────────────────
+        content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
+        content += "QUARTERLY RECONCILIATION PANEL\n\n"
+        ann_income = sum(float(q.get("total_income") or 0) for q in quarter_totals)
+        ann_expenses = sum(float(q.get("total_expenses") or 0) for q in quarter_totals)
+        ann_distributions = sum(float(q.get("total_distributions") or 0) for q in quarter_totals)
+        for q in quarter_totals:
+            content += f"    Q{q.get('quarter')}   Income: ${float(q.get('total_income') or 0):,.2f}   Expenses: ${float(q.get('total_expenses') or 0):,.2f}   Distributions: ${float(q.get('total_distributions') or 0):,.2f}\n"
+        content += f"\n    Annual totals   Income: ${ann_income:,.2f}   Expenses: ${ann_expenses:,.2f}   Distributions: ${ann_distributions:,.2f}\n"
+        content += f"    Variance        Income: ${ann_income - total_income:,.2f}   Expenses: ${ann_expenses - total_expenses:,.2f}   Distributions: ${ann_distributions - total_distributions:,.2f}\n\n"
+
+        # ── AFFIRMED UNCHANGED appendix ───────────────────────────────────
+        if unchanged:
+            content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
+            content += "AFFIRMED UNCHANGED\n\n"
+            for it in unchanged:
+                label = it.get("label", "Asset")
+                prior = it.get("old_value")
+                prior_str = f"${float(prior):,.2f}" if prior is not None else "—"
+                aff_date = it.get("valuation_date") or valuation_as_of_date
+                content += f"    • {label} — prior value {prior_str} — affirmed as of {aff_date}\n"
+            content += "\n"
+
+        # ── REVALUATION DISCLOSURE appendix ─────────────────────────────────
+        if revalued:
+            content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
+            content += "REVALUATION DISCLOSURE\n\n"
+            for it in revalued:
+                label = it.get("label", "Asset")
+                old_v = it.get("old_value")
+                new_v = it.get("new_value")
+                old_str = f"${float(old_v):,.2f}" if old_v is not None else "—"
+                new_str = f"${float(new_v):,.2f}" if new_v is not None else "—"
+                basis = it.get("change_basis") or "No basis provided"
+                vdate = it.get("valuation_date") or valuation_as_of_date
+                content += f"    • {label} — old value {old_str} → new value {new_str}\n"
+                content += f"      Change basis: {basis}\n"
+                content += f"      Valuation date: {vdate}\n\n"
+
+        # ── EXCLUSION appendix ──────────────────────────────────────────────
+        if excluded:
+            content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
+            content += "ITEMS REVIEWED AND EXCLUDED\n\n"
+            content += "The following items were reviewed and excluded from this annual report:\n\n"
+            for it in excluded:
+                reason = it.get("exclusion_reason") or "No reason provided"
+                content += f"    • {it.get('label', 'Item')} — {reason}\n"
+            content += "\n"
+
+        # ── Tier-4 attestation ──────────────────────────────────────────────
+        content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
+        content += f"I affirm this full-year accounting is complete as recorded in TrustOffice, that asset valuations reflect my best knowledge as of {valuation_as_of_date}, and that the reconciliation to the quarterly records shown above is accurate.\n\n"
+        content += "Asset values are estimated fair market values: a good-faith estimate by the trustee, not a qualified appraisal.\n\n"
+
+        content += """═══════════════════════════════════════════════════════════════════════════════
+
+BE IT FURTHER RESOLVED that:
+
+• The Trustees affirm that all actions taken during the fiscal year were in accordance with the Trust Indenture and fiduciary duties.
+
+• The financial records accurately reflect the Trust's position and activities.
+
+• The Trust remains in good standing and continues to operate for its intended purposes.
+
+Vote: Unanimous approval
+Effective Date: Upon adoption
+
+"""
+        return content
+
+    # ── Legacy scalar-only path ─────────────────────────────────────────────
     content = f"""Resolution 1: Annual Review and Affirmation
 
 WHEREAS, the Board of Trustees is required to conduct an annual review of Trust operations, finances, and governance;
@@ -5590,7 +5864,40 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
             period_end = _quarter_end(y, q)
             if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= period_end:
                 raise _quarterly_finalization_block_error(period_end)
-    # ── end guard ──────────────────────────────────────────────────────
+    # ── Phase-1 annual finalization guard (file:routers/minutes.py line ~5573)
+    if (
+        minutes.get("template_type") == "annual_review"
+        and update_data.status == "final"
+    ):
+        td = minutes.get("template_data") or {}
+        annual_items = td.get("annual_review_items", [])
+        inferred_year = _infer_year_from_meeting_date(minutes.get("meeting_date", ""))
+        if inferred_year:
+            year_end = _year_end(inferred_year)
+            if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
+                raise _annual_finalization_block_error(inferred_year)
+        if annual_items:
+            trust_id = minutes.get("trust_id", "")
+            active_items = await db.schedule_a_items.find(
+                {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},
+                {"_id": 0, "item_id": 1, "description": 1},
+            ).to_list(length=None)
+            covered = {
+                it.get("item_id"): it
+                for it in annual_items
+                if it.get("status") in ("unchanged", "revalued", "included")
+            }
+            excluded_with_reason = [
+                it.get("item_id")
+                for it in annual_items
+                if it.get("status") == "excluded" and (it.get("exclusion_reason") or "").strip()
+            ]
+            covered_ids = set(covered.keys()) | set(excluded_with_reason)
+            missing = [a for a in active_items if a.get("item_id") not in covered_ids]
+            if missing:
+                labels = [a.get("description", a.get("item_id", "")) for a in missing]
+                raise _annual_walk_incomplete_error(labels)
+    # ── end guards ─────────────────────────────────────────────────────
     
     await db.minutes_templates.update_one(
         {"minutes_id": minutes_id, "user_id": user["user_id"]},

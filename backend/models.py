@@ -831,6 +831,8 @@ class MinutesTemplateData(BaseModel):
     treasurer_trustee: str = ""
     # Phase-1 quarterly minutes auto-assembly payload (optional, backward-compat)
     quarterly_change_items: List[dict] = []
+    # Phase-1 annual minutes auto-assembly payload (optional, backward-compat)
+    annual_review_items: List[dict] = []
 
     @model_validator(mode='after')
     def map_legacy_indenture_date(self):
@@ -934,6 +936,8 @@ class ScheduleAItemCreate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: str
     last_valued_date: Optional[str] = None  # valuation freshness for health score; falls back to date_conveyed
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: str = ""
     minutes_ref: Optional[str] = None
 
@@ -944,6 +948,8 @@ class ScheduleAItemUpdate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: Optional[str] = None
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: Optional[str] = None
     minutes_ref: Optional[str] = None
 
@@ -957,6 +963,8 @@ class ScheduleAItemResponse(BaseModel):
     approximate_value: Optional[float]
     date_conveyed: str
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = None
     notes: str
     created_at: str
     updated_at: Optional[str] = None
