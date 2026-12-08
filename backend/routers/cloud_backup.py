@@ -112,6 +112,14 @@ async def initiate_oauth(provider: str, user: dict = Depends(get_current_user)):
         "prompt": "consent",  # Force consent to get refresh_token
     }
 
+    # Dropbox requires an explicit token_access_type=offline on the AUTHORIZE
+    # request to issue a refresh token; the access_type/prompt params above are
+    # Google-only and Dropbox ignores them. Without this, Dropbox connections
+    # get a ~4h access token only and the weekly scheduler breaks after expiry
+    # (found during app-registration walkthrough 2026-12-07).
+    if provider == "dropbox":
+        params["token_access_type"] = "offline"
+
     # google_drive multiplexes through the (console-registered) login callback.
     # Tag the state in oauth_states so routers/auth.google_callback can hand the
     # round-trip back to complete_google_backup_connect (which verifies the JWT
@@ -245,12 +253,23 @@ async def oauth_callback(
     error: Optional[str] = None,
 ):
     """Handle OAuth callback from cloud provider."""
+    # Redirects must be ABSOLUTE app URLs: this endpoint serves on
+    # api.trustoffice.app, and relative redirects land the member on the
+    # backend domain (404) instead of the app. Google's multiplexed path got
+    # this fix 2026-11-06; this 2026-12-07 change fixes dropbox/onedrive.
+    _fe = (os.environ.get("FRONTEND_URL", "") or "").rstrip("/")
+    if not _fe:
+        _fe = "https://app.trustoffice.app"
+
+    def _redirect(path: str) -> RedirectResponse:
+        return RedirectResponse(url=_fe + path)
+
     if error:
         logger.warning(f"OAuth callback error: {error}")
-        return RedirectResponse(url="/settings?backup_error=" + error)
+        return _redirect("/settings?backup_error=" + error)
 
     if not code or not state:
-        return RedirectResponse(url="/settings?backup_error=missing_params")
+        return _redirect("/settings?backup_error=missing_params")
 
     # Verify state JWT
     state_data = _verify_oauth_state(state)
@@ -259,7 +278,7 @@ async def oauth_callback(
 
     # Determine provider from state (not query param, for security)
     if provider_name not in OAUTH_CONFIG:
-        return RedirectResponse(url="/settings?backup_error=invalid_provider")
+        return _redirect("/settings?backup_error=invalid_provider")
 
     config = OAUTH_CONFIG[provider_name]
     client_id = os.environ.get(config["client_id_env"])
@@ -278,7 +297,7 @@ async def oauth_callback(
 
     if token_resp.status_code != 200:
         logger.error(f"Token exchange failed: {token_resp.text}")
-        return RedirectResponse(url="/settings?backup_error=token_exchange_failed")
+        return _redirect("/settings?backup_error=token_exchange_failed")
 
     tokens = token_resp.json()
     access_token = tokens.get("access_token")
@@ -286,7 +305,7 @@ async def oauth_callback(
     expires_in = tokens.get("expires_in", 3600)
 
     if not access_token:
-        return RedirectResponse(url="/settings?backup_error=no_access_token")
+        return _redirect("/settings?backup_error=no_access_token")
 
     if not refresh_token:
         # Some providers don't return refresh_token on re-auth.
@@ -301,8 +320,8 @@ async def oauth_callback(
                     "is_active": True,
                 }}
             )
-            return RedirectResponse(url="/vault?backup_connected=true")
-        return RedirectResponse(url="/settings?backup_error=no_refresh_token")
+            return _redirect("/vault?backup_connected=true")
+        return _redirect("/settings?backup_error=no_refresh_token")
 
     # Store connection in DB
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -332,7 +351,7 @@ async def oauth_callback(
     )
 
     logger.info(f"Cloud backup connected: user={user_id}, provider={provider_name}")
-    return RedirectResponse(url="/vault?backup_connected=true")
+    return _redirect("/vault?backup_connected=true")
 
 
 # ---------------------------------------------------------------------------
@@ -395,11 +414,13 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=502, detail="Proton connect status unavailable.")
 
     bridge_status = result.get("status")
-    if bridge_status == "complete":
-        envelope = result.get("credentials_encrypted")
-        if not envelope:
+    # Bridge canonical vocabulary: 'completed' | 'pending' | 'failed'.
+    # FE modal acts on 'complete' | 'expired' | 'failed'. We translate
+    # bridge→API at this boundary so the frontend needs zero changes.
+    if bridge_status == "completed":
+        creds = result.get("credentials")
+        if not isinstance(creds, dict):
             return {"status": "pending"}
-        creds = _decrypt_bridge_envelope(envelope)
         await db.cloud_backup_connections.update_one(
             {"_id": doc["_id"]},
             {"$set": {
@@ -417,20 +438,21 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         )
         logger.info(f"Proton connected: user={user['user_id']}")
         return {"status": "complete"}
-    if bridge_status == "expired":
+    if bridge_status == "failed":
+        await db.cloud_backup_connections.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {"status": "failed", "failed_at": datetime.now(timezone.utc).isoformat()}},
+        )
+        return {"status": "failed"}
+    # Bridge TTL is 12 min; after GC a stale connect_id returns 404.
+    # The ProtonDriveProvider raises BridgeClientError with status 404.
+    # We catch that above as Exception -> HTTP 502, but inside the result
+    # we also explicitly handle an unknown connect_id as expired.
+    if result.get("error") == "not_found" or bridge_status == "expired":
         await db.cloud_backup_connections.delete_one({"_id": doc["_id"]})
         return {"status": "expired"}
-    return {"status": bridge_status or "pending"}
+    return {"status": "pending"}
 
-
-def _decrypt_bridge_envelope(envelope: str) -> dict:
-    """Decode the bridge's base64-encrypted credential envelope from
-    /connect/status:complete. Returns the plaintext session snapshot
-    (immediately re-encrypted with Fernet by the caller)."""
-    import base64 as _b64
-    import json as _json
-    from services.crypto_utils import fernet_decrypt
-    return _json.loads(fernet_decrypt(_b64.b64decode(envelope).decode()))
 
 
 @router.post("/backup/proton/verify")
@@ -485,22 +507,38 @@ async def get_backup_status(user: dict = Depends(get_current_user)):
 
 @router.post("/backup/trigger")
 async def trigger_backup(user: dict = Depends(get_current_user)):
-    """Trigger a manual backup for the current user."""
-    conn = await db.cloud_backup_connections.find_one(
-        {"user_id": user["user_id"], "is_active": True}
-    )
-    if not conn:
+    """Trigger a manual backup for the current user.
+
+    Fans out to ALL active connections (2026-12-08): previously find_one grabbed
+    ONE arbitrary provider while the Sunday scheduler pushed to every connection —
+    manual backup now matches scheduler semantics. Per-provider isolation: a
+    failing provider is reported, it never blocks the others.
+    """
+    cursor = db.cloud_backup_connections.find({"user_id": user["user_id"], "is_active": True})
+    conns = [conn async for conn in cursor]
+    if not conns:
         raise HTTPException(status_code=400, detail="No active cloud backup connection. Please connect a provider first.")
 
-    try:
-        result = await backup_user_vault(user["user_id"], conn)
-        return {
-            "message": "Backup complete",
-            "result": result,
-        }
-    except Exception as e:
-        logger.error(f"Manual backup failed for user {user['user_id']}: {e}")
-        raise HTTPException(status_code=500, detail=f"Backup failed: {str(e)}")
+    results = {}
+    ok_count = 0
+    for conn in conns:
+        provider = conn.get("provider", "unknown")
+        try:
+            results[provider] = await backup_user_vault(user["user_id"], conn)
+            ok_count += 1
+        except Exception as e:
+            logger.error(f"Manual backup failed for user {user['user_id']} provider {provider}: {e}")
+            results[provider] = {"error": str(e)}
+
+    total = len(conns)
+    if ok_count == total:
+        message = f"Backup complete to all {total} provider(s)"
+    else:
+        message = f"Backup finished: {ok_count}/{total} provider(s) succeeded"
+    return {
+        "message": message,
+        "result": results,
+    }
 
 
 @router.delete("/backup/disconnect")

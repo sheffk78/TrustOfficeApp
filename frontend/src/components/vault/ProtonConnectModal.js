@@ -12,13 +12,15 @@ import { toast } from 'sonner';
  * /backup/proton/connect/status every 3s until complete/failed/expired.
  */
 export default function ProtonConnectModal({ open, onClose, onConnected }) {
-  const [phase, setPhase] = useState('idle'); // idle | ready | polling | complete | failed | expired
+  const [phase, setPhase] = useState('idle'); // idle | ready | polling | complete | failed | expired | timeout
   const [signInUrl, setSignInUrl] = useState('');
   const pollRef = useRef(null);
   const tabRef = useRef(null);
+  const deadlineRef = useRef(null);
 
   const stopPolling = () => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    if (deadlineRef.current) { clearTimeout(deadlineRef.current); deadlineRef.current = null; }
   };
 
   useEffect(() => () => stopPolling(), []); // cleanup on unmount
@@ -46,10 +48,16 @@ export default function ProtonConnectModal({ open, onClose, onConnected }) {
 
   const startPolling = () => {
     stopPolling();
+    // Hard deadline: bridge TTL is 12 min; stop with buffer at ~11 min.
+    deadlineRef.current = setTimeout(() => {
+      stopPolling();
+      setPhase('timeout');
+      toast.error('Sign-in session timed out. Please try again.');
+    }, 11 * 60 * 1000);
     pollRef.current = setInterval(async () => {
       try {
         const resp = await fetchWithAuth('/backup/proton/connect/status', { method: 'POST' });
-        if (resp.status === 404) { stopPolling(); setPhase('failed'); return; }
+        if (resp.status === 404) { stopPolling(); setPhase('expired'); return; }
         if (!resp.ok) return; // transient — keep polling
         const { status } = await resp.json();
         if (status === 'complete') {
@@ -132,10 +140,14 @@ export default function ProtonConnectModal({ open, onClose, onConnected }) {
           </div>
         )}
 
-        {(phase === 'failed' || phase === 'expired') && (
+        {(phase === 'failed' || phase === 'expired' || phase === 'timeout') && (
           <div className="space-y-3">
             <div className="text-sm text-red-500">
-              {phase === 'expired' ? 'Sign-in session expired.' : 'Proton sign-in did not complete.'}
+              {phase === 'expired'
+                ? 'Sign-in session expired.'
+                : phase === 'timeout'
+                ? 'Sign-in session timed out.'
+                : 'Proton sign-in did not complete.'}
             </div>
             <button onClick={() => { setPhase('idle'); startConnect(); }} className="btn-primary w-full py-2.5">
               Try again

@@ -121,7 +121,8 @@ export default function CloudBackupSection({ selectedTrust }) {
   const startProtonConnect = () => setShowProtonModal(true);
 
   const disconnect = async (provider) => {
-    if (!confirm(`Disconnect ${PROVIDER_LABELS[provider]}? Your files will remain in your cloud storage.`)) return;
+    const label = PROVIDER_LABELS[provider] || 'Proton Drive';
+    if (!confirm(`Disconnect ${label}? Your files will remain in your cloud storage.`)) return;
     try {
       const resp = await fetchWithAuth(`/backup/disconnect?provider=${provider}`, { method: 'DELETE' });
       if (resp.ok) {
@@ -176,13 +177,14 @@ export default function CloudBackupSection({ selectedTrust }) {
           {connections.map((conn) => {
             const StatusIcon = formatStatus(conn).icon;
             const ProviderIcon = PROVIDER_ICONS[conn.provider] || Cloud;
+            const providerLabel = PROVIDER_LABELS[conn.provider] || 'Proton Drive';
             const status = formatStatus(conn);
             return (
               <div key={conn.provider} className="border border-navy/20 p-4">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <ProviderIcon className="w-5 h-5 text-navy" />
-                    <span className="font-medium text-navy">{PROVIDER_LABELS[conn.provider]}</span>
+                    <span className="font-medium text-navy">{providerLabel}</span>
                     <span className="text-xs bg-success/10 text-success px-2 py-0.5 rounded-full">Connected</span>
                   </div>
                   <button
