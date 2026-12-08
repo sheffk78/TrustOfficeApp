@@ -262,6 +262,7 @@ export default function DashboardPage() {
                   toggleOnboardingStep={toggleOnboardingStep}
                   dismissOnboarding={dismissOnboarding}
                   restoreChecklist={restoreChecklist}
+                  selectedTrust={selectedTrust}
                 />
               </div>
 
@@ -289,6 +290,7 @@ export default function DashboardPage() {
                 toggleOnboardingStep={toggleOnboardingStep}
                 dismissOnboarding={dismissOnboarding}
                 restoreChecklist={restoreChecklist}
+                selectedTrust={selectedTrust}
               />
 
               {/* Pending Quarterly Draft Hero */}
