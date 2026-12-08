@@ -20,6 +20,8 @@ FINANCIAL_ASSET_CATEGORIES = {
 }
 
 
+from utils.tax_calendar_math import is_tax_exempt
+
 async def gather_risk_findings(
     trust_id: str,
     trust: dict,
@@ -44,14 +46,7 @@ async def gather_risk_findings(
     """
     risks: List[dict] = []
 
-    # Tax-exempt trusts (508c3 / benevolence) are exempt from tax filing requirements.
-    # Wider disjunction matching calendar.py: tax_status in (508, 501c3) OR benevolence_enabled.
-    def _is_tax_exempt(t: dict) -> bool:
-        if (t.get("tax_status") or "private").lower() in ("508", "501c3"):
-            return True
-        return t.get("benevolence_enabled") is True
-
-    is_exempt = _is_tax_exempt(trust)
+    is_exempt = is_tax_exempt(trust)
 
     # === TAX RISK (with severity graduation) ===
     # Skip tax risk findings for tax-exempt trusts — they are not penalized

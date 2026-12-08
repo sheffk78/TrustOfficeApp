@@ -107,12 +107,17 @@ def _has_no_ein(findings):
     return any(f["type"] == "no_ein" for f in findings)
 
 
+def _has_any_tax_calendar(findings):
+    return any(f.get("module") == "tax_calendar" for f in findings)
+
+
 class TestScorefixBenevolenceExemption:
     async def test_508_no_flag_no_tax_return_penalty(self):
         """a) tax_status=508 but benevolence_enabled absent → NO tax_return penalty."""
         findings = await _gather({"tax_status": "508"})
         assert not _has_missing_tax_return(findings), findings
         assert not _has_no_ein(findings), findings
+        assert not _has_any_tax_calendar(findings), findings
 
     async def test_501c3_no_flag_no_tax_return_penalty(self):
         """a-variant) tax_status=501c3 but flag absent → same exemption."""
@@ -140,7 +145,7 @@ class TestScorefixBenevolenceExemption:
 
     async def test_tax_calendar_exemption_parity(self):
         """d) Calendar.py logic and scoring agree for every interesting case."""
-        from utils.tax_calendar_math import is_tax_exempt as calendar_is_tax_exempt
+        from utils.tax_calendar_math import is_tax_exempt as calendar_is_tax_exempt, filter_income_tax_entries
         cases = [
             {"tax_status": "508"},
             {"tax_status": "501c3"},
@@ -163,3 +168,14 @@ class TestScorefixBenevolenceExemption:
             else:
                 assert has_tax_penalty, f"calendar says NOT exempt but scoring spared tax_return: {trust_doc}"
                 assert has_ein_penalty, f"calendar says NOT exempt but scoring spared EIN: {trust_doc}"
+            # Also assert scoring exemption == filter_income_tax_entries() behavior
+            sample_entries = [
+                {"deadline_type": "federal_1041"},
+                {"deadline_type": "form_990"},
+            ]
+            filtered = filter_income_tax_entries(sample_entries, trust_doc)
+            scoring_exempt = not has_tax_penalty
+            calendar_filtered_exempt = all(e.get("deadline_type") not in {"federal_1041", "federal_1041_extension", "k1_beneficiaries", "estimated_q1", "estimated_q2", "estimated_q3", "estimated_q4"} for e in filtered)
+            assert scoring_exempt == calendar_filtered_exempt, (
+                f"scoring exemption ({scoring_exempt}) != filter_income_tax_entries exemption ({calendar_filtered_exempt}) for {trust_doc}"
+            )
