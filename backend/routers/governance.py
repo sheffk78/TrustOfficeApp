@@ -411,6 +411,7 @@ async def _gather_score_data(trust_id: str, user_id: str, use_cache: bool = Fals
         "risk_findings": risk_findings,
         "onboarding_state_raw": onboarding_state_raw,
         "benevolence_enabled": bool(trust_doc.get("benevolence_enabled")),
+        "tax_status": trust_doc.get("tax_status"),
         "dismissed_risk_types": dismissed_risk_types,
     }
 
@@ -708,7 +709,9 @@ def _compute_foundation_criterion(data: dict) -> tuple:
     """
     mp = CRITERIA_CONFIG["Foundation & Setup"]["max_points"]
     raw = data.get("onboarding_state_raw") or {}
-    benevolence = bool(data.get("benevolence_enabled"))
+
+    from utils.tax_calendar_math import is_tax_exempt
+    exempt = is_tax_exempt(data)
 
     steps = [
         bool(raw.get("trust_doc_uploaded")),
@@ -721,9 +724,9 @@ def _compute_foundation_criterion(data: dict) -> tuple:
         bool(raw.get("formation_date_added")),
         bool(raw.get("backup_connected")),
         bool(raw.get("ein_entered")),
-        # Calendar review is auto-satisfied for benevolence trusts (mirrors
-        # frontend: calendar_set || benevolence_enabled).
-        bool(raw.get("calendar_set")) or benevolence,
+        # Calendar review is auto-satisfied for tax-exempt trusts (mirrors
+        # frontend: calendar_set || tax_exempt).
+        bool(raw.get("calendar_set")) or exempt,
     ]
     completed = sum(steps)
     points = int(mp * completed / FOUNDATION_STEPS_TOTAL)
