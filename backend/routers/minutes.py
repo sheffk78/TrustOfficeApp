@@ -107,6 +107,20 @@ def _annual_walk_incomplete_error(labels: list[str]) -> HTTPException:
     )
 
 
+def _annual_hidden_revaluation_error(item_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=f"Walk item {item_id} must be explicitly revalued or unchanged, not both (hidden revaluation without change_basis).",
+    )
+
+
+def _annual_duplicate_walk_error(item_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=f"Walk incomplete: duplicate walk entries for {item_id}.",
+    )
+
+
 # ── end helpers ─────────────────────────────────────────────────────────────
 
 
@@ -1076,10 +1090,32 @@ async def update_minutes(minutes_id: str, request: Request, user: dict = Depends
                 year_end = _year_end(inferred_year)
                 if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
                     raise _annual_finalization_block_error(inferred_year)
+            # Year-precedence (adversarial review 2026-12-08, finding b1): the
+            # finalization binds to the PAYLOAD fiscal_year, not the inferred
+            # meeting-date year — a back-dated meeting_date otherwise bypasses
+            # the year-end closure check.
+            payload_fy = td.get("fiscal_year")
+            try:
+                payload_year = int(str(payload_fy))
+            except (TypeError, ValueError):
+                payload_year = None
+            if payload_year:
+                year_end = _year_end(payload_year)
+                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
+                    raise _annual_finalization_block_error(payload_year)
             if annual_items:
                 # Machine-verify completeness: every ACTIVE schedule_a item
                 # must appear in annual_review_items with status in
                 # (unchanged, revalued, included) or excluded WITH reason.
+                # Reject duplicate walk entries and hidden revaluations first.
+                seen_ids: set[str] = set()
+                for it in annual_items:
+                    iid = it.get("item_id")
+                    if iid in seen_ids:
+                        raise _annual_duplicate_walk_error(iid)
+                    seen_ids.add(iid)
+                    if it.get("status") == "unchanged" and it.get("new_value") is not None and not (it.get("change_basis") or "").strip():
+                        raise _annual_hidden_revaluation_error(iid)
                 trust_id = template.get("trust_id", "")
                 active_items = await db.schedule_a_items.find(
                     {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},
@@ -3860,7 +3896,11 @@ def generate_annual_review_content(data: dict) -> str:
 
     valuation_as_of_date = data.get("valuation_as_of_date", _today_str())
 
-    if annual_review_items:
+    # Itemized path also serves TRUE quiet years (empty payload but quiet_year
+    # flagged): the quiet branch below renders the no-activity record, and the
+    # standard branch handles a quiet_year flag set with items present.
+    # Legacy scalar path (both fields absent) is untouched — byte-compatible.
+    if annual_review_items or quiet_year:
         included = [it for it in annual_review_items if it.get("status") == "included"]
         unchanged = [it for it in annual_review_items if it.get("status") == "unchanged"]
         revalued = [it for it in annual_review_items if it.get("status") == "revalued"]
@@ -5643,6 +5683,31 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     # hardcoded "-001" form default before the document is rendered.
     template.template_data = await ensure_minute_number(template.trust_id, template.template_data)
 
+    # ── Annual reconciliation-input validation (adversarial review 2026-12-08, b2) ──
+    # quarter_totals feed the generated reconciliation panel; entries from a
+    # different year would silently reconcile the wrong quarters. Reject.
+    if template.template_type.value == "annual_review":
+        _fy = template.template_data.get("fiscal_year")
+        try:
+            _fy_int = int(str(_fy))
+        except (TypeError, ValueError):
+            _fy_int = None
+        if _fy_int is not None:
+            _bad_years = []
+            for _qt in template.template_data.get("quarter_totals", []) or []:
+                try:
+                    _qy = int(str(_qt.get("year", _fy_int)))
+                except (TypeError, ValueError):
+                    _qy = _fy_int
+                if _qy != _fy_int:
+                    _bad_years.append(_qt.get("year"))
+            if _bad_years:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"quarter_totals entries must match the annual fiscal year {_fy_int} (found year(s): {_bad_years}).",
+                )
+    # ── end annual input validation ──────────────────────────────────────
+
     # Generate the document
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,
                                                state_compliance_text=state_compliance_text)
@@ -5876,7 +5941,29 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
             year_end = _year_end(inferred_year)
             if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
                 raise _annual_finalization_block_error(inferred_year)
+        # Year-precedence (adversarial review 2026-12-08, finding b1): the
+        # finalization binds to the PAYLOAD fiscal_year, not the inferred
+        # meeting-date year — a back-dated meeting_date otherwise bypasses
+        # the year-end closure check.
+        payload_fy = td.get("fiscal_year")
+        try:
+            payload_year = int(str(payload_fy))
+        except (TypeError, ValueError):
+            payload_year = None
+        if payload_year:
+            year_end = _year_end(payload_year)
+            if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
+                raise _annual_finalization_block_error(payload_year)
         if annual_items:
+            # Reject duplicate walk entries and hidden revaluations first.
+            seen_ids: set[str] = set()
+            for it in annual_items:
+                iid = it.get("item_id")
+                if iid in seen_ids:
+                    raise _annual_duplicate_walk_error(iid)
+                seen_ids.add(iid)
+                if it.get("status") == "unchanged" and it.get("new_value") is not None and not (it.get("change_basis") or "").strip():
+                    raise _annual_hidden_revaluation_error(iid)
             trust_id = minutes.get("trust_id", "")
             active_items = await db.schedule_a_items.find(
                 {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},

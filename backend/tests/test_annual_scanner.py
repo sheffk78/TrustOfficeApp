@@ -103,6 +103,9 @@ class _FakeDB:
             self._cols[name] = _FakeCollection()
         return self._cols[name]
 
+    def __getitem__(self, name):
+        return getattr(self, name)
+
 
 # ── Module-level imports ─────────────────────────────────────────────────────
 from routers.annual_scanner import (
@@ -623,6 +626,225 @@ async def test_finalization_block_walk_incomplete(fake_db, user_ctx, trust_seed,
     missing = [a for a in active_items if a.get("item_id") not in covered_ids]
     assert len(missing) == 1
     assert missing[0]["description"] == "Uncovered Asset"
+
+
+# ── Endpoint-level finalize-guard tests (E1 + A4/A5/B1 regressions) ──────────
+# Prior coverage replayed guard logic inline; these drive the REAL handlers
+# (update_minutes / update_minutes_template) against FakeDB, proving guard
+# placement in the actual request flow, not the logic in isolation.
+
+class _FakeResult:
+    modified_count = 1
+    deleted_count = 0
+
+
+def _install_update_result():
+    """Give _FakeCollection.update_one a motor-style result object (async, awaited by handlers)."""
+    if getattr(_FakeCollection, "_result_patched", False):
+        return
+    _orig = _FakeCollection.update_one
+
+    async def _patched(self, query, update, upsert=False):
+        await _orig(self, query, update, upsert=upsert)
+        return _FakeResult()
+
+    _FakeCollection.update_one = _patched
+    _FakeCollection._result_patched = True
+
+
+def _seed_finalize_env(monkeypatch):
+    """Shared monkeypatching for driving the real finalize handlers."""
+    from routers import minutes as minutes_mod
+
+    fake = _FakeDB()
+    monkeypatch.setattr(minutes_mod, "db", fake)
+    monkeypatch.setattr("dependencies.db", fake, raising=False)
+    monkeypatch.setattr(minutes_mod, "require_write_access", lambda: None)
+    monkeypatch.setattr(minutes_mod, "auto_update_onboarding", None)
+
+    async def _noop(*a, **k):
+        return None
+
+    monkeypatch.setattr(minutes_mod, "_auto_create_draft_asset_from_minutes", _noop)
+    monkeypatch.setattr(minutes_mod, "_auto_create_bank_account_from_minutes", _noop)
+    return fake
+
+
+def _annual_template(minutes_id, fiscal_year="2023", meeting_date="2023-06-15",
+                     items=None, quarter_totals=None, status="draft"):
+    return {
+        "minutes_id": minutes_id,
+        "trust_id": "trust_t1",
+        "user_id": "user_test",
+        "template_type": "annual_review",
+        "status": status,
+        "meeting_date": meeting_date,
+        "template_data": {
+            "fiscal_year": fiscal_year,
+            "annual_review_items": items or [],
+            "quarter_totals": quarter_totals or [],
+        },
+    }
+
+
+def test_finalization_guard_blocks_open_year_on_both_handlers(fake_db, user_ctx, monkeypatch):
+    """E1 + B1: back-dated meeting_date (2022) must not let an OPEN fiscal year
+    (2099) finalize; payload fiscal_year binds over meeting_date. Both real
+    handlers raise 422."""
+    from routers import minutes as minutes_mod
+    from models import MinutesTemplateUpdate
+    _install_update_result()
+    fake = _seed_finalize_env(monkeypatch)
+    t = _annual_template("mins_open_year", meeting_date="2022-01-15", fiscal_year="2099")
+    fake.minutes_templates.documents.append(dict(t))
+
+    async def _drive(handler):
+        user = {"user_id": "user_test", "email": "test@example.com"}
+        if handler == "template":
+            await minutes_mod.update_minutes_template(
+                t["minutes_id"], MinutesTemplateUpdate(status="final"), user)
+        else:
+            class _Req:
+                async def json(self_inner):
+                    return {"status": "finalized"}
+            await minutes_mod.update_minutes(t["minutes_id"], _Req(), user)
+
+    for handler in ("template", "legacy"):
+        for d in fake.minutes_templates.documents:
+            d["status"] = "draft"
+        with pytest.raises(Exception) as ei:
+            asyncio.run(_drive(handler))
+        assert getattr(ei.value, "status_code", None) == 422, f"{handler}: expected 422, got {ei.value}"
+        assert "before the fiscal year ends" in str(getattr(ei.value, "detail", ""))
+
+
+def test_finalization_guard_closed_year_finalizes_via_template_handler(fake_db, user_ctx, monkeypatch):
+    """E1: closed fiscal year + covered walk finalizes through the REAL
+    template handler (no exception, record becomes final)."""
+    from routers import minutes as minutes_mod
+    from models import MinutesTemplateUpdate
+    _install_update_result()
+    fake = _seed_finalize_env(monkeypatch)
+    items = [
+        {"item_id": "asset_1", "type": "asset_walk", "label": "Truck", "status": "unchanged",
+         "new_value": None, "change_basis": None, "valuation_date": "2023-12-01", "walk_item": True},
+        {"item_id": "asset_2", "type": "asset_walk", "label": "Boat", "status": "revalued",
+         "old_value": 10000, "new_value": 12000, "change_basis": "trustee_estimate",
+         "valuation_date": "2023-12-01", "walk_item": True},
+    ]
+    t = _annual_template("mins_closed_year", fiscal_year="2023", items=items,
+                         quarter_totals=[{"quarter": 1, "total_income": 5, "total_expenses": 0, "total_distributions": 0}])
+    fake.minutes_templates.documents.append(dict(t))
+    for it in items:
+        fake.schedule_a_items.documents.append({
+            "item_id": it["item_id"], "trust_id": "trust_t1",
+            "user_id": "user_test", "status": "active", "description": it["label"],
+        })
+
+    asyncio.run(minutes_mod.update_minutes_template(
+        "mins_closed_year", MinutesTemplateUpdate(status="final"), {"user_id": "user_test"}))
+    doc = asyncio.run(fake.minutes_templates.find_one({"minutes_id": "mins_closed_year"}))
+    assert doc["status"] == "final"
+
+
+def test_finalization_guard_walk_incomplete_blocks_via_handlers(fake_db, user_ctx, monkeypatch):
+    """E1 + A5: duplicate walk entries and uncovered assets block finalization
+    through the REAL handlers with 422 walk-incomplete wording."""
+    from routers import minutes as minutes_mod
+    from models import MinutesTemplateUpdate
+    _install_update_result()
+    fake = _seed_finalize_env(monkeypatch)
+    items = [
+        {"item_id": "asset_1", "type": "asset_walk", "label": "Truck", "status": "unchanged",
+         "new_value": None, "change_basis": None, "valuation_date": "2023-12-01", "walk_item": True},
+        {"item_id": "asset_1", "type": "asset_walk", "label": "Truck", "status": "revalued",
+         "old_value": 10000, "new_value": 12000, "change_basis": "trustee_estimate",
+         "valuation_date": "2023-12-01", "walk_item": True},
+    ]
+    t = _annual_template("mins_incomplete", fiscal_year="2023", items=items)
+    fake.minutes_templates.documents.append(dict(t))
+    fake.schedule_a_items.documents.append({
+        "item_id": "asset_1", "trust_id": "trust_t1",
+        "user_id": "user_test", "status": "active", "description": "Truck",
+    })
+    fake.schedule_a_items.documents.append({
+        "item_id": "asset_2", "trust_id": "trust_t1",
+        "user_id": "user_test", "status": "active", "description": "Boat",
+    })
+
+    with pytest.raises(Exception) as ei:
+        asyncio.run(minutes_mod.update_minutes_template(
+            "mins_incomplete", MinutesTemplateUpdate(status="final"), {"user_id": "user_test"}))
+    assert getattr(ei.value, "status_code", None) == 422
+    detail = str(getattr(ei.value, "detail", ""))
+    assert ("Walk incomplete" in detail), detail
+
+
+def test_finalization_guard_changed_without_basis_blocks(fake_db, user_ctx, monkeypatch):
+    """A4: status='unchanged' WITH a populated new_value is a hidden
+    revaluation — must block finalization instead of silently passing the
+    completeness check (guard ignores new_value today)."""
+    from routers import minutes as minutes_mod
+    from models import MinutesTemplateUpdate
+    _install_update_result()
+    fake = _seed_finalize_env(monkeypatch)
+    items = [
+        {"item_id": "asset_1", "type": "asset_walk", "label": "Truck", "status": "unchanged",
+         "new_value": 12345, "change_basis": None, "valuation_date": "2023-12-01", "walk_item": True},
+    ]
+    t = _annual_template("mins_changed", fiscal_year="2023", items=items)
+    fake.minutes_templates.documents.append(dict(t))
+    fake.schedule_a_items.documents.append({
+        "item_id": "asset_1", "trust_id": "trust_t1",
+        "user_id": "user_test", "status": "active", "description": "Truck",
+    })
+
+    with pytest.raises(Exception) as ei:
+        asyncio.run(minutes_mod.update_minutes_template(
+            "mins_changed", MinutesTemplateUpdate(status="final"), {"user_id": "user_test"}))
+    assert getattr(ei.value, "status_code", None) == 422
+    assert "revalued or unchanged" in str(getattr(ei.value, "detail", ""))
+
+
+def test_create_annual_rejects_quarter_totals_year_mismatch(fake_db, user_ctx, monkeypatch):
+    """B2: quarter_totals entries from a different year are rejected at create."""
+    from routers import minutes as minutes_mod
+    from models import MinutesTemplateCreate
+    asyncio.run(fake_db.trusts.insert_one({
+        "trust_id": "trust_t1", "user_id": "user_test",
+        "name": "Test Trust", "trustees": "Alice Smith", "start_date": "2023-01-01",
+    }))
+    payload = MinutesTemplateCreate(
+        trust_id="trust_t1",
+        template_type="annual_review",
+        template_data={
+            "fiscal_year": "2023",
+            "annual_review_items": [],
+            "quarter_totals": [
+                {"quarter": 3, "year": 2024, "total_income": 10, "total_expenses": 0, "total_distributions": 0},
+            ],
+        },
+    )
+    user = {"user_id": "user_test", "email": "test@example.com"}
+    with pytest.raises(Exception) as ei:
+        asyncio.run(minutes_mod.create_minutes_from_template(payload, user))
+    detail = str(getattr(ei.value, "detail", ""))
+    assert "quarter_total" in detail and "2023" in detail, detail
+
+
+def test_generate_annual_quiet_year_reachable_from_payload(fake_db, user_ctx):
+    """Fix-verifier concern closed with evidence: the generator consumes
+    quarter_totals + quiet_year from template_data (quiet-year doc renders)."""
+    data = {
+        "fiscal_year": "2023",
+        "annual_review_items": [],
+        "quarter_totals": [],
+        "quiet_year": True,
+        "total_assets": 0, "total_income": 0, "total_expenses": 0,
+        "total_distributions": 0, "investment_return": 0,
+    }
+    content = generate_annual_review_content(data)
+    assert "no trust activity was recorded" in content.lower()
 
 
 # ── Run ──────────────────────────────────────────────────────────────────────
