@@ -270,6 +270,11 @@ export function useOnboardingWizard() {
     e.stopPropagation();
   }, []);
 
+  const handleDragLeave = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
   return {
     // context
     user, trusts, subscription, isSubscriptionExpired,
@@ -294,6 +299,6 @@ export function useOnboardingWizard() {
     startPolling, stopPolling, resetPolling, resetAnalysisState,
     // handlers
     handleDocUpload, handleSkipDoc, handleConfirmDetails, handleSeedDemo,
-    handleDocSelect, handleDrop, handleDragOver,
+    handleDocSelect, handleDrop, handleDragOver, handleDragLeave,
   };
 }

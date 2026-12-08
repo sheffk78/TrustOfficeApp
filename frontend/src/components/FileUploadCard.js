@@ -64,20 +64,29 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
 
   const handleDrop = useCallback((e) => {
     e.preventDefault();
+    e.stopPropagation();
     setDragOver(false);
-    const file = e.dataTransfer.files?.[0];
+    let file = e.dataTransfer.files?.[0];
+    if (!file && e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      const item = e.dataTransfer.items[0];
+      if (item.kind === 'file') file = item.getAsFile();
+    }
     if (file) handleFileSelect(file);
   }, [handleFileSelect]);
 
-  const handleDragOver = (e) => {
+  const handleDragOver = useCallback((e) => {
     e.preventDefault();
+    e.stopPropagation();
     setDragOver(true);
-  };
+  }, []);
 
-  const handleDragLeave = (e) => {
+  const handleDragLeave = useCallback((e) => {
     e.preventDefault();
-    setDragOver(false);
-  };
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      setDragOver(false);
+    }
+  }, []);
 
   const handleUpload = async () => {
     if (!selectedFile) return;
@@ -184,7 +193,7 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
         <>
           {/* File drop zone / selection */}
           {!selectedFile ? (
-            <label
+            <div
               onDrop={handleDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
@@ -197,7 +206,7 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.gif,.webp,.tiff"
                 className="hidden"
               />
-              <div className="flex flex-col items-center gap-2 py-4 cursor-pointer">
+              <div className="flex flex-col items-center gap-2 py-4 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
                 <Upload className="w-6 h-6 text-muted-foreground/50" />
                 <p className="text-sm font-medium text-foreground">
                   {dragOver ? 'Drop file here' : 'Click to upload or drag and drop'}
@@ -206,7 +215,18 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
                   PDF, images, Word, Excel, text — up to 100MB (large PDFs auto-compressed)
                 </p>
               </div>
-            </label>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider bg-navy/10 text-navy border border-navy/20 hover:bg-navy/20 transition-colors"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                Browse Files
+              </button>
+            </div>
           ) : (
             /* Selected file preview */
             <div className="file-selected-preview">

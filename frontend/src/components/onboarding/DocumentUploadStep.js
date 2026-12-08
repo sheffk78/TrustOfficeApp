@@ -15,6 +15,7 @@ export default function DocumentUploadStep({
   handleDocSelect,
   handleDrop,
   handleDragOver,
+  handleDragLeave,
   handleDocUpload,
   handleSkipDoc,
   handleSeedDemo,
@@ -54,6 +55,7 @@ export default function DocumentUploadStep({
             onClick={() => fileInputRef.current?.click()}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
             className="border-2 border-dashed border-navy/20 hover:border-navy/40 transition-colors p-8 text-center cursor-pointer mb-4"
             data-testid="doc-drop-zone"
           >

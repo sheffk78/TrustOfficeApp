@@ -54,22 +54,47 @@ export default function VaultAddForm({
         {isUpload && (
           <div className="mb-4">
             {!uploadFile ? (
-              <label
-                htmlFor="vault-file-upload"
+              <div
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  let file = e.dataTransfer.files?.[0];
+                  if (!file && e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+                    const item = e.dataTransfer.items[0];
+                    if (item.kind === 'file') file = item.getAsFile();
+                  }
+                  if (file) {
+                    const syntheticEvent = { target: { files: [file] } };
+                    handleFileSelect(syntheticEvent);
+                  }
+                }}
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onClick={() => fileInputRef.current?.click()}
                 className="flex flex-col items-center justify-center border-2 border-dashed border-navy/20 rounded p-8 cursor-pointer hover:border-navy hover:bg-subtle-bg transition-colors"
               >
-                <CloudUpload className="w-10 h-10 text-muted-foreground/40 mb-2" />
-                <p className="text-sm font-medium text-foreground">Click to upload or drag and drop</p>
-                <p className="text-xs text-muted-foreground mt-1">PDF, images, Word, Excel — up to 100MB (large PDFs auto-compressed)</p>
                 <input
-                  id="vault-file-upload"
-                  ref={fileInputRef}
                   type="file"
+                  ref={fileInputRef}
                   accept={ACCEPTED_TYPES}
                   className="hidden"
                   onChange={handleFileSelect}
                 />
-              </label>
+                <CloudUpload className="w-10 h-10 text-muted-foreground/40 mb-2" />
+                <p className="text-sm font-medium text-foreground">Click to upload or drag and drop</p>
+                <p className="text-xs text-muted-foreground mt-1">PDF, images, Word, Excel — up to 100MB (large PDFs auto-compressed)</p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                  className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider bg-navy/10 text-navy border border-navy/20 hover:bg-navy/20 transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Browse Files
+                </button>
+              </div>
             ) : (
               <div className="flex items-center gap-3 bg-subtle-bg border border-navy/10 rounded p-3">
                 <File className="w-8 h-8 text-navy" />
@@ -94,7 +119,18 @@ export default function VaultAddForm({
           <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="input-trust text-sm">
             {Object.entries(categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <Input type="date" placeholder="Document date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
+          <div>
+            <label className="block text-[10px] font-mono uppercase tracking-wider text-muted-foreground mb-1">
+              Date document was signed or executed
+            </label>
+            <Input
+              type="date"
+              placeholder="Document date"
+              value={form.date}
+              onChange={e => setForm({ ...form, date: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground mt-1">Not the date you are entering it</p>
+          </div>
           <Input placeholder="Tags (comma-separated)" value={form.tags} onChange={e => setForm({ ...form, tags: e.target.value })} />
         </div>
 
