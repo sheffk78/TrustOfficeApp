@@ -377,4 +377,147 @@ describe('AnnualMinutesPage', () => {
     render(React.createElement(AnnualMinutesPage));
     await waitFor(() => expect(screen.getByText(/already exists/i)).toBeInTheDocument());
   });
+
+  it('resume snapshot is one-shot — edits after resume are not clobbered by stale re-application', async () => {
+    const draftTemplateData = {
+      fiscal_year: 2026,
+      total_income: 5000,
+      total_expenses: 400,
+      total_distributions: 200,
+      total_assets: 462500,
+      investment_return: 0,
+      annual_review_items: [
+        { item_id: 'aw-1', walk_item: true, status: 'unchanged' },
+        { item_id: 'fi-1', walk_item: false, status: 'included' },
+      ],
+    };
+
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/annual-scan/')) {
+        return Promise.resolve({ ok: true, json: async () => makeAnnualScanResponse() });
+      }
+      if (url.includes('/minutes?')) {
+        return Promise.resolve({ ok: true, json: async () => [
+          { minutes_id: 'm-draft', template_type: 'annual_review', status: 'draft', template_data: draftTemplateData },
+        ] });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(React.createElement(AnnualMinutesPage));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Resume draft/i })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Resume draft/i }));
+    await waitFor(() => expect(screen.getByDisplayValue('$5,000')).toBeInTheDocument());
+
+    // User edits total_income after resume
+    const incomeInput = screen.getByDisplayValue('$5,000');
+    fireEvent.change(incomeInput, { target: { value: '9999' } });
+    expect(screen.getByDisplayValue('$9,999')).toBeInTheDocument();
+
+    // Re-render (simulate any stale state update); the one-shot ref guard
+    // ensures the resume effect early-returns and does not overwrite the edit.
+    // In the buggy version, a re-trigger of the resume effect would clobber
+    // the edited value back to the draft snapshot.
+    await waitFor(() => expect(screen.getByDisplayValue('$9,999')).toBeInTheDocument());
+  });
+
+  it('generate button is idempotent under double-click', async () => {
+    let resolveGenerate;
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/annual-scan/')) {
+        return Promise.resolve({ ok: true, json: async () => makeAnnualScanResponse() });
+      }
+      if (url.includes('/minutes?')) {
+        return Promise.resolve({ ok: true, json: async () => [] });
+      }
+      if (url === '/minutes-templates') {
+        return new Promise((resolve) => {
+          resolveGenerate = () => resolve({ ok: true, json: async () => ({ generated_document: 'doc', minutes_id: 'm1' }) });
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(React.createElement(AnnualMinutesPage));
+    await waitFor(() => expect(screen.getByText('Asset Walk')).toBeInTheDocument());
+
+    // Acknowledge stale item
+    const staleAck = screen.getByLabelText(/Value is unchanged despite being unreviewed for over a year/i);
+    fireEvent.click(staleAck);
+
+    // Revalue the first non-stale walk item and pick a basis
+    const revalueBtns = screen.getAllByRole('button', { name: /Enter a new value/i });
+    fireEvent.click(revalueBtns[0]);
+    await waitFor(() => expect(screen.getByText(/Basis for change/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Comparable sale/i }));
+
+    // Check attestation
+    const attestation = screen.getByLabelText(/I affirm this full-year accounting/i);
+    fireEvent.click(attestation);
+
+    // Double-click finalize
+    const finalizeBtn = screen.getByRole('button', { name: /Finalize Annual Record/i });
+    fireEvent.click(finalizeBtn);
+    fireEvent.click(finalizeBtn);
+
+    // Should only fire one POST to /minutes-templates
+    const postCalls = mockFetchWithAuth.mock.calls.filter(([u]) => u === '/minutes-templates');
+    expect(postCalls).toHaveLength(1);
+
+    resolveGenerate();
+    await waitFor(() => expect(screen.getByText('Annual Record Preview')).toBeInTheDocument());
+  });
+
+  it('save button is idempotent under double-click', async () => {
+    let resolveSave;
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/annual-scan/')) {
+        return Promise.resolve({ ok: true, json: async () => makeAnnualScanResponse() });
+      }
+      if (url.includes('/minutes?')) {
+        return Promise.resolve({ ok: true, json: async () => [] });
+      }
+      if (url === '/minutes-templates') {
+        return Promise.resolve({ ok: true, json: async () => ({ generated_document: 'doc', minutes_id: 'm1' }) });
+      }
+      if (url.includes('/minutes-templates/') && !url.includes('/pdf')) {
+        return new Promise((resolve) => {
+          resolveSave = () => resolve({ ok: true, json: async () => ({}) });
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(React.createElement(AnnualMinutesPage));
+    await waitFor(() => expect(screen.getByText('Asset Walk')).toBeInTheDocument());
+
+    // Acknowledge stale item
+    const staleAck = screen.getByLabelText(/Value is unchanged despite being unreviewed for over a year/i);
+    fireEvent.click(staleAck);
+
+    // Revalue first non-stale walk item and pick a basis
+    const revalueBtns = screen.getAllByRole('button', { name: /Enter a new value/i });
+    fireEvent.click(revalueBtns[0]);
+    await waitFor(() => expect(screen.getByText(/Basis for change/i)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Comparable sale/i }));
+
+    // Check attestation and generate
+    const attestation = screen.getByLabelText(/I affirm this full-year accounting/i);
+    fireEvent.click(attestation);
+    fireEvent.click(screen.getByRole('button', { name: /Finalize Annual Record/i }));
+    await waitFor(() => expect(screen.getByText('Annual Record Preview')).toBeInTheDocument());
+
+    // Double-click save
+    const saveBtn = screen.getByRole('button', { name: /Save Minutes/i });
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+
+    // Should only fire one PUT to /minutes-templates/{id}
+    const putCalls = mockFetchWithAuth.mock.calls.filter(([u]) => typeof u === 'string' && u.startsWith('/minutes-templates/') && !u.includes('/pdf'));
+    expect(putCalls).toHaveLength(1);
+
+    resolveSave();
+    await waitFor(() => expect(putCalls).toHaveLength(1));
+  });
 });

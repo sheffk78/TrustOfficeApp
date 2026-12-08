@@ -135,6 +135,12 @@ export default function AnnualMinutesPage() {
   const [autosaveStatus, setAutosaveStatus] = useState(''); // '' | 'Saving…' | 'Saved'
   const autosaveTimer = useRef(null);
 
+  // One-shot guard: resume snapshot must not be applied more than once
+  const hasAppliedSnapshotRef = useRef(false);
+
+  // In-flight guard: prevent duplicate network calls on double-click
+  const isSubmittingRef = useRef(false);
+
   // -------------------------------------------------------------------------
   // Load scan + existing minutes
   // -------------------------------------------------------------------------
@@ -151,6 +157,8 @@ export default function AnnualMinutesPage() {
   const loadScan = async (y) => {
     setLoading(true);
     setScanError(null);
+    // Reset one-shot guard on fresh scan load (year/trust change)
+    hasAppliedSnapshotRef.current = false;
     try {
       const res = await fetchWithAuth(`/annual-scan/${selectedTrust.trust_id}?year=${y}`);
       if (!res.ok) {
@@ -245,6 +253,9 @@ export default function AnnualMinutesPage() {
     // If user hasn't chosen yet, don't auto-merge
     if (resumeChoice === null) return;
     if (resumeChoice === 'fresh') return;
+    // D2: one-shot guard — prevent stale/resumed snapshot from overwriting later edits
+    if (hasAppliedSnapshotRef.current) return;
+    hasAppliedSnapshotRef.current = true;
 
     const td = draft.template_data || {};
     const items = td.annual_review_items || [];
@@ -547,7 +558,11 @@ export default function AnnualMinutesPage() {
   // -------------------------------------------------------------------------
   const handleGenerate = async () => {
     if (!selectedTrust) return;
+    // D3: double-click idempotency — guard while request in flight
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     if (anyMaterialExcludedWithoutReason) {
+      isSubmittingRef.current = false;
       toast.error('Please provide a reason for each excluded material item.');
       return;
     }
@@ -591,11 +606,15 @@ export default function AnnualMinutesPage() {
       showError(toast, e, { operation: 'generate', page: 'AnnualMinutes' });
     } finally {
       setGenerating(false);
+      isSubmittingRef.current = false;
     }
   };
 
   const handleSaveMinutes = async () => {
     if (!minutesId) return;
+    // D3: double-click idempotency — guard while request in flight
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setGenerating(true);
     try {
       const res = await fetchWithAuth(`/minutes-templates/${minutesId}`, {
@@ -614,6 +633,7 @@ export default function AnnualMinutesPage() {
       showError(toast, e, { operation: 'save', page: 'AnnualMinutes' });
     } finally {
       setGenerating(false);
+      isSubmittingRef.current = false;
     }
   };
 
