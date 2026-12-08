@@ -507,22 +507,38 @@ async def get_backup_status(user: dict = Depends(get_current_user)):
 
 @router.post("/backup/trigger")
 async def trigger_backup(user: dict = Depends(get_current_user)):
-    """Trigger a manual backup for the current user."""
-    conn = await db.cloud_backup_connections.find_one(
-        {"user_id": user["user_id"], "is_active": True}
-    )
-    if not conn:
+    """Trigger a manual backup for the current user.
+
+    Fans out to ALL active connections (2026-12-08): previously find_one grabbed
+    ONE arbitrary provider while the Sunday scheduler pushed to every connection —
+    manual backup now matches scheduler semantics. Per-provider isolation: a
+    failing provider is reported, it never blocks the others.
+    """
+    cursor = db.cloud_backup_connections.find({"user_id": user["user_id"], "is_active": True})
+    conns = [conn async for conn in cursor]
+    if not conns:
         raise HTTPException(status_code=400, detail="No active cloud backup connection. Please connect a provider first.")
 
-    try:
-        result = await backup_user_vault(user["user_id"], conn)
-        return {
-            "message": "Backup complete",
-            "result": result,
-        }
-    except Exception as e:
-        logger.error(f"Manual backup failed for user {user['user_id']}: {e}")
-        raise HTTPException(status_code=500, detail=f"Backup failed: {str(e)}")
+    results = {}
+    ok_count = 0
+    for conn in conns:
+        provider = conn.get("provider", "unknown")
+        try:
+            results[provider] = await backup_user_vault(user["user_id"], conn)
+            ok_count += 1
+        except Exception as e:
+            logger.error(f"Manual backup failed for user {user['user_id']} provider {provider}: {e}")
+            results[provider] = {"error": str(e)}
+
+    total = len(conns)
+    if ok_count == total:
+        message = f"Backup complete to all {total} provider(s)"
+    else:
+        message = f"Backup finished: {ok_count}/{total} provider(s) succeeded"
+    return {
+        "message": message,
+        "result": results,
+    }
 
 
 @router.delete("/backup/disconnect")
