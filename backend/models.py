@@ -829,6 +829,8 @@ class MinutesTemplateData(BaseModel):
     executive_trustee: str = ""
     secretary_trustee: str = ""
     treasurer_trustee: str = ""
+    # Phase-1 quarterly minutes auto-assembly payload (optional, backward-compat)
+    quarterly_change_items: List[dict] = []
 
     @model_validator(mode='after')
     def map_legacy_indenture_date(self):

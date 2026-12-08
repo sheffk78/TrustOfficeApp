@@ -48,6 +48,7 @@ from .beneficiaries import router as beneficiaries_router
 from .demo import router as demo_router
 from .ai import router as ai_router
 from .internal_agent import router as internal_agent_router
+from .quarterly_scanner import router as quarterly_scanner_router
 
 __all__ = [
     "auth_router",
@@ -71,4 +72,5 @@ __all__ = [
     "demo_router",
     "ai_router",
     "internal_agent_router",
+    "quarterly_scanner_router",
 ]

@@ -40,6 +40,42 @@ from ai_service import draft_minutes_from_structured_input, MinutesDraftRequest 
 _MINUTE_NUM_RE = re.compile(r"(\d{4})-(\d{1,6})")
 
 
+# ── Phase-1 quarterly minutes finalization guard helpers ────────────────────
+
+def _quarter_end(year: int, quarter: int) -> str:
+    """Return the inclusive end date for a calendar quarter."""
+    if quarter == 1:
+        return f"{year}-03-31"
+    if quarter == 2:
+        return f"{year}-06-30"
+    if quarter == 3:
+        return f"{year}-09-30"
+    return f"{year}-12-31"
+
+
+def _infer_quarter_from_meeting_date(meeting_date: str) -> tuple[int, int] | None:
+    """Infer year/quarter from a YYYY-MM-DD string."""
+    if not meeting_date or len(meeting_date) < 7:
+        return None
+    try:
+        y = int(meeting_date[:4])
+        m = int(meeting_date[5:7])
+        q = (m - 1) // 3 + 1
+        return (y, q)
+    except Exception:
+        return None
+
+
+def _quarterly_finalization_block_error(period_end: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=f"Quarter not yet closed — finalize after {period_end} (draft saved as DRAFT — PARTIAL QUARTER)",
+    )
+
+
+# ── end helpers ─────────────────────────────────────────────────────────────
+
+
 def _extract_minute_numbers(docs: list) -> list[int]:
     """Parse every 'YYYY-NNN' minute number from minutes docs (top-level field,
     template_data.minute_number, or the rendered document body)."""
@@ -989,6 +1025,15 @@ async def update_minutes(minutes_id: str, request: Request, user: dict = Depends
             raise HTTPException(status_code=400, detail="Template minutes cannot be edited through this endpoint. Use PUT /minutes-templates/{id} to edit, or send status=finalized to finalize.")
         if template.get("status") == "final":
             raise HTTPException(status_code=409, detail="Minutes are already finalized.")
+        # ── Phase-1 quarterly finalization guard (file:routers/minutes.py line ~1029)
+        if template.get("template_type") == "quarterly_review":
+            inferred = _infer_quarter_from_meeting_date(template.get("meeting_date", ""))
+            if inferred:
+                y, q = inferred
+                period_end = _quarter_end(y, q)
+                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= period_end:
+                    raise _quarterly_finalization_block_error(period_end)
+        # ── end guard ──────────────────────────────────────────────────────
         result = await db.minutes_templates.update_one(
             {"minutes_id": minutes_id, "user_id": user["user_id"], "status": "draft"},
             {"$set": {"status": "final", "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user["user_id"]}},
@@ -3828,7 +3873,12 @@ Effective Date: Upon adoption
 
 
 def generate_quarterly_review_content(data: dict) -> str:
-    """Generate content for quarterly review meeting"""
+    """Generate content for quarterly review meeting.
+
+    Phase-1: supports quarterly_change_items (included/excluded items with
+    provenance) for auto-assembly digest. Backward compatible: when absent,
+    renders the legacy scalar-only summary.
+    """
     quarter = data.get("quarter", "Q1")
     year = data.get("year", str(datetime.now().year))
     beginning_balance = float(data.get("beginning_balance") or 0)
@@ -3838,7 +3888,64 @@ def generate_quarterly_review_content(data: dict) -> str:
     distributions_made = float(data.get("distributions_made") or 0)
     discussion_items = data.get("discussion_items", [])
     action_items = data.get("action_items", [])
-    
+    quarterly_change_items = data.get("quarterly_change_items", [])
+
+    # Format human-readable quarter end date
+    try:
+        q_map = {"Q1": "March 31", "Q2": "June 30", "Q3": "September 30", "Q4": "December 31"}
+        q_end_pretty = q_map.get(quarter, "")
+        if year:
+            q_end_pretty += f", {year}"
+    except Exception:
+        q_end_pretty = f"{quarter} {year}"
+
+    included = [it for it in quarterly_change_items if it.get("status") == "included"]
+    excluded = [it for it in quarterly_change_items if it.get("status") == "excluded"]
+
+    # ── Quiet quarter path ────────────────────────────────────────────────
+    if quarterly_change_items and not included:
+        content = f"""Resolution 1: Quarterly Review and Report – {quarter} {year}
+
+WHEREAS, the Board of Trustees conducts regular quarterly reviews to monitor Trust operations;
+
+WHEREAS, the {quarter} {year} quarter has concluded and a review has been completed;
+
+NOW, THEREFORE, BE IT RESOLVED that:
+
+═══════════════════════════════════════════════════════════════════════════════
+
+QUARTERLY RECORD OF NO ACTIVITY – {quarter} {year}
+
+    Beginning Balance: ${float(beginning_balance or 0):,.2f}
+    Income Received:   ${float(income_received or 0):,.2f}
+    Expenses Paid:     ${float(expenses_paid or 0):,.2f}
+    Distributions Made: ${float(distributions_made or 0):,.2f}
+    Ending Balance:    ${float(ending_balance or 0):,.2f}
+    Net Change:        ${ending_balance - beginning_balance:,.2f}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+Based on TrustOffice records, no trust activity was recorded during the quarter ended {q_end_pretty}.
+
+Other than the matters set forth above, no other trust business was recorded in TrustOffice for this period.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+BE IT FURTHER RESOLVED that:
+
+• The Trustees have reviewed the quarterly report and find it to be accurate and complete.
+
+• All actions taken during the quarter were in accordance with the Trust Indenture.
+
+• The Trust continues to operate in compliance with its governing documents.
+
+Vote: Unanimous approval
+Effective Date: Upon adoption
+
+"""
+        return content
+
+    # ── Standard / populated quarter ──────────────────────────────────────
     content = f"""Resolution 1: Quarterly Review and Report – {quarter} {year}
 
 WHEREAS, the Board of Trustees conducts regular quarterly reviews to monitor Trust operations;
@@ -3853,46 +3960,115 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 QUARTERLY FINANCIAL SUMMARY – {quarter} {year}
 
-    Beginning Balance: ${float(beginning_balance or 0):,.2f}
-    Income Received: ${float(income_received or 0):,.2f}
-    Expenses Paid: ${float(expenses_paid or 0):,.2f}
+    Beginning Balance:  ${float(beginning_balance or 0):,.2f}
+    Income Received:    ${float(income_received or 0):,.2f}
+    Expenses Paid:      ${float(expenses_paid or 0):,.2f}
     Distributions Made: ${float(distributions_made or 0):,.2f}
-    Ending Balance: ${float(ending_balance or 0):,.2f}
-    Net Change: ${ending_balance - beginning_balance:,.2f}
+    Ending Balance:     ${float(ending_balance or 0):,.2f}
+    Net Change:         ${ending_balance - beginning_balance:,.2f}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-MATTERS DISCUSSED:
+Based on TrustOffice records, the following trust activity occurred during the quarter ended {q_end_pretty}.
+
 """
 
-    if discussion_items:
-        for item in discussion_items:
-            content += f"    • {item}\n"
-    else:
-        content += """    • Review of financial statements and account balances
+    # Group included items by group key
+    _GROUP_ORDER = [
+        "financial_activity",
+        "assets_safeguarding",
+        "people_governance",
+        "structural_documentation",
+        "compliance_external",
+    ]
+    _GROUP_LABELS = {
+        "financial_activity": "Financial Activity",
+        "assets_safeguarding": "Assets & Safeguarding",
+        "people_governance": "People & Governance",
+        "structural_documentation": "Structural & Documentation",
+        "compliance_external": "Compliance & External",
+    }
+
+    if included:
+        grouped: dict[str, list[dict]] = {k: [] for k in _GROUP_ORDER}
+        for it in included:
+            g = it.get("group", "structural_documentation")
+            grouped.setdefault(g, []).append(it)
+
+        for gkey in _GROUP_ORDER:
+            gitems = grouped.get(gkey, [])
+            if not gitems:
+                continue
+            content += f"\n{_GROUP_LABELS.get(gkey, gkey.upper())}\n"
+            content += "─" * 40 + "\n"
+            for it in gitems:
+                amount_str = ""
+                amt = it.get("amount")
+                if amt is not None:
+                    try:
+                        amount_str = f"  (${float(amt):,.2f})"
+                    except Exception:
+                        amount_str = f"  (${amt})"
+                prov = it.get("provenance", "")
+                manual_marker = ""
+                if it.get("source_collection") == "manual":
+                    manual_marker = " [Trustee-declared off-system entry]"
+                line = f"    • {it.get('label', 'Item')}{amount_str}"
+                if prov:
+                    line += f" — from {prov}"
+                line += f"{manual_marker}\n"
+                content += line
+            content += "\n"
+
+        content += """Other than the matters set forth above, no other trust business was recorded in TrustOffice for this period.
+
+"""
+
+    # Legacy discussion / action items when no quarterly_change_items payload
+    if not quarterly_change_items:
+        content += """MATTERS DISCUSSED:
+"""
+        if discussion_items:
+            for item in discussion_items:
+                content += f"    • {item}\n"
+        else:
+            content += """    • Review of financial statements and account balances
     • Investment performance and asset allocation
     • Pending distribution requests or obligations
     • Administrative matters and compliance items
 """
-
-    content += """
+        content += """
 ═══════════════════════════════════════════════════════════════════════════════
 
 ACTION ITEMS FOR NEXT QUARTER:
 """
-
-    if action_items:
-        for item in action_items:
-            content += f"    • {item}\n"
-    else:
-        content += """    • Continue monitoring investment performance
+        if action_items:
+            for item in action_items:
+                content += f"    • {item}\n"
+        else:
+            content += """    • Continue monitoring investment performance
     • Process any pending distribution requests
     • Review upcoming obligations and deadlines
     • Prepare for annual review (if Q4)
 """
+        content += """
+"""
 
-    content += """
-═══════════════════════════════════════════════════════════════════════════════
+    # Exclusion appendix
+    if excluded:
+        content += """═══════════════════════════════════════════════════════════════════════════════
+
+ITEMS REVIEWED AND EXCLUDED
+
+The following items were reviewed and excluded from this quarterly report:
+
+"""
+        for it in excluded:
+            reason = it.get("exclusion_reason") or "No reason provided"
+            content += f"    • {it.get('label', 'Item')} — {reason}\n"
+        content += "\n"
+
+    content += """═══════════════════════════════════════════════════════════════════════════════
 
 BE IT FURTHER RESOLVED that:
 
@@ -5197,6 +5373,19 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,
                                                state_compliance_text=state_compliance_text)
     
+    # ── Phase-1 quarterly minutes finalization guard ────────────────────────
+    # If this is a quarterly_review template and the user is attempting to
+    # finalize (status != "draft" or implied finalize), block until quarter
+    # is closed.  The frontend passes status="draft" for the initial create;
+    # finalization happens via PUT /minutes/{minutes_id} or PUT
+    # /minutes-templates/{minutes_id}. We enforce there too.
+    # This guard only lives in the create path as a structural marker; the
+    # real enforcement is on finalize.
+    _is_quarterly_review = template.template_type.value == "quarterly_review"
+    if _is_quarterly_review and template.template_data:
+        pass  # draft creation always allowed; finalize blocked downstream
+    # ── end guard ───────────────────────────────────────────────────────────
+
     # Extract meeting date from template data
     meeting_date = template.template_data.get("meeting_date", datetime.now(timezone.utc).strftime("%Y-%m-%d"))
     
@@ -5389,6 +5578,19 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         update_fields["status"] = update_data.status
     if update_data.template_data is not None:
         update_fields["template_data"] = update_data.template_data
+    
+    # ── Phase-1 quarterly finalization guard (file:routers/minutes.py line ~5573)
+    if (
+        minutes.get("template_type") == "quarterly_review"
+        and update_data.status == "final"
+    ):
+        inferred = _infer_quarter_from_meeting_date(minutes.get("meeting_date", ""))
+        if inferred:
+            y, q = inferred
+            period_end = _quarter_end(y, q)
+            if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= period_end:
+                raise _quarterly_finalization_block_error(period_end)
+    # ── end guard ──────────────────────────────────────────────────────
     
     await db.minutes_templates.update_one(
         {"minutes_id": minutes_id, "user_id": user["user_id"]},
