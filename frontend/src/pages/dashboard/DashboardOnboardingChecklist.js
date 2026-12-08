@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Zap, CheckCircle2, Circle, X, ChevronRight, GraduationCap, ArrowRight, ChevronDown } from 'lucide-react';
+import { useLegalFacts } from '@/hooks/useLegalFacts';
+import { ConfirmChip } from '@/components/ConfirmChip';
 
 /**
  * Collapsed onboarding checklist accordion.
@@ -16,12 +18,39 @@ export function DashboardOnboardingChecklist({
   toggleOnboardingStep,
   dismissOnboarding,
   restoreChecklist,
+  selectedTrust,
 }) {
   const navigate = useNavigate();
   const { completed, total, allSteps } = onboardingProgress;
   const isIncomplete = completed < total;
   // Per-item accordion open state (inline expansion)
   const [openStep, setOpenStep] = useState(null);
+
+  // Legal-facts chip integration (P2 backfill)
+  const trustId = selectedTrust?.trust_id;
+  const { getFact, confirmFact, rejectFact } = useLegalFacts(trustId);
+
+  const CHIP_FIELD_MAP = {
+    formation_date: 'formation_date',
+    ein: 'ein',
+    trustee_roles: 'successor_trustee_added',
+  };
+
+  const renderChipForStep = (stepId) => {
+    const fieldKey = CHIP_FIELD_MAP[stepId];
+    if (!fieldKey) return null;
+    const fact = getFact(fieldKey);
+    if (!fact || fact.status !== 'suggested') return null;
+    return (
+      <div className="mt-2">
+        <ConfirmChip
+          fact={fact}
+          onConfirm={() => confirmFact(fieldKey)}
+          onReject={() => rejectFact(fieldKey)}
+        />
+      </div>
+    );
+  };
 
   const handleStepClick = (step) => {
     if (step.done) {
@@ -188,6 +217,8 @@ export function DashboardOnboardingChecklist({
                           {step.id === 'ein' && 'Enter the Employer Identification Number (EIN) for this trust.'}
                           {step.id === 'calendar' && 'Review upcoming tax deadlines and governance tasks.'}
                         </p>
+                        {/* Confirm chip for backfilled fields */}
+                        {renderChipForStep(step.id)}
                         <button
                           onClick={() => navigate(step.action)}
                           className="w-full p-2 text-xs font-mono uppercase tracking-wider bg-navy text-white hover:bg-navy/90 transition-colors flex items-center justify-center gap-1.5"
