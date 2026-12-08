@@ -541,6 +541,22 @@ const buildGeneralMeeting = (ctx) => {
   };
 };
 
+const buildTrusteeDirection = (ctx) => {
+  const base = buildBaseData(ctx);
+  const { trusteeDirectionData } = ctx;
+  return {
+    ...base,
+    custodian_name: trusteeDirectionData?.custodian_name || '',
+    account_or_wallet_id: trusteeDirectionData?.account_or_wallet_id || '',
+    storage_location: trusteeDirectionData?.storage_location || '',
+    custody_docs_link: trusteeDirectionData?.custody_docs_link || '',
+  };
+};
+
+/**
+ * Dispatch map: templateType → builder function.
+ * Template types that share a builder are grouped via arrays of keys.
+ */
 /**
  * Dispatch map: templateType → builder function.
  * Template types that share a builder are grouped via arrays of keys.
@@ -597,6 +613,7 @@ const TEMPLATE_DATA_BUILDERS = {
       past_distributions_note: evalData?.past_distributions_note || '',
     };
   },
+  trustee_direction: buildTrusteeDirection,
 };
 
 /**

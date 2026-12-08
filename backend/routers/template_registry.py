@@ -877,6 +877,32 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             "beneficiaries; the minutes do not determine any legal right."
         ),
     },
+
+    # ─── Crypto Custody ────────────────────────────────────────
+    "trustee_direction": {
+        "display_name": "Trustee Direction — Crypto Custody",
+        "description": "Document trustee direction regarding cryptocurrency custody and storage arrangements",
+        "icon": "shield",
+        "category": "financial",
+        "fields": [
+            {"name": "custodian_name", "label": "Custodian / Exchange Name", "type": "text", "required": True},
+            {"name": "account_or_wallet_id", "label": "Account or Wallet Identifier", "type": "text", "required": False,
+             "helper_text": "Never paste private keys or seed phrases"},
+            {"name": "storage_location", "label": "Storage Location", "type": "text", "required": False,
+             "placeholder": "e.g., cold wallet, exchange custody, hardware device"},
+            {"name": "custody_docs_link", "label": "Link to Custody Documentation", "type": "text", "required": False,
+             "placeholder": "URL to custody agreement or storage documentation"},
+        ],
+        "ai_prompt_template": (
+            "Generate minutes documenting trustee direction regarding crypto custody for {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Custodian/exchange: {custodian_name}. Account or wallet identifier: {account_or_wallet_id}. "
+            "Storage location: {storage_location}. Custody documentation: {custody_docs_link}. "
+            "Additional context: {additional_context}. "
+            "Include WHEREAS/RESOLVED language for the trustees' direction on digital asset custody, "
+            "acknowledging the fiduciary duty to safeguard trust assets."
+        ),
+    },
 }
 
 

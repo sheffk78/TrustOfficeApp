@@ -191,6 +191,8 @@ class MinutesTemplateType(str, Enum):
     trustee_indemnification_release = "trustee_indemnification_release"
     grantor_trust_election = "grantor_trust_election"
     reserve_account_resolution = "reserve_account_resolution"
+    # Crypto custody trustee-direction (batch 4, 2026-12-08)
+    trustee_direction = "trustee_direction"
 
 class AssetStatus(str, Enum):
     active = "active"
