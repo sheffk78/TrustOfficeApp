@@ -123,6 +123,16 @@ def fake_db(monkeypatch):
     monkeypatch.setattr(qs, "db", fake)
     # Also patch the minutes module's db if it reads db for anything
     monkeypatch.setattr(minutes_mod, "db", fake)
+    # require_org_grant lives in dependencies and reads ITS OWN module-level db;
+    # without this, a call path that reaches the org-grant lookup talks to the
+    # real motor db instead of the fake (full-suite ordering failure 2026-12-07).
+    monkeypatch.setattr("dependencies.db", fake, raising=False)
+    # Deterministic toggle: a sibling test file sets TOGGLE_INSTITUTION=1 via raw
+    # os.environ without restoring it (test_institution_continuation.py), which
+    # leaks alphabetically forward and flips require_org_grant onto its grant
+    # path. Pin the legacy short-circuit for these tests; the leak itself is
+    # recorded as pre-existing suite-hygiene debt (JOB-LEDGER 2026-12-07).
+    monkeypatch.delenv("TOGGLE_INSTITUTION", raising=False)
     return fake
 
 

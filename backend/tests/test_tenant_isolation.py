@@ -54,6 +54,12 @@ ROUTE_MAP = [
         ("PUT", "/api/minutes-templates/{minutes_id}", False),
         ("DELETE", "/api/minutes-templates/{minutes_id}", False),
     ]),
+    # Quarterly minutes auto-assembly (2026-12-07 phase-1): trust-scoped
+    # read-only digest; owner/org-viewer enforced inside the handler; missing
+    # required year/quarter query params also yield non-2xx pre-auth.
+    ("quarterly_scanner", [
+        ("GET", "/api/quarterly-scan/{trust_id}?year=2024&quarter=1", False),
+    ]),
     ("banking", [
         ("GET", "/api/trusts/{trust_id}/bank-accounts", True),
         ("GET", "/api/trusts/{trust_id}/bank-accounts/summary", True),
@@ -380,13 +386,15 @@ def app(iso_db):
     import routers.client_notes, routers.actions
     import routers.org_search, routers.org_queue, routers.defense_summary
     import routers.leads_service, routers.people_service
+    import routers.quarterly_scanner  # phase-1 quarterly digest (2026-12-07)
 
     app = FastAPI()
     for r in (routers.trusts, routers.vault, routers.minutes, routers.banking,
               routers.beneficiaries, routers.compensation, routers.calendar,
               routers.client_notes, routers.actions, routers.orgs,
               routers.org_search, routers.org_queue, routers.defense_summary,
-              routers.trust_parties, routers.leads_service, routers.people_service):
+              routers.trust_parties, routers.leads_service, routers.people_service,
+              routers.quarterly_scanner):
         app.include_router(r.router, prefix="/api")
     return app
 
