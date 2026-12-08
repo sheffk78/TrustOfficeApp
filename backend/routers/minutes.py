@@ -286,6 +286,7 @@ async def _auto_create_draft_asset_from_minutes(
 
 from routers.template_registry import get_template_registry, get_template_definition, build_ai_prompt
 from routers.state_compliance import log_compliance_document
+from routers.legal_facts import check_critical_legal_facts
 from pdf_utils import NAVY, GRAY, create_doc_template
 
 router = APIRouter(tags=["minutes"])
@@ -302,6 +303,18 @@ async def create_minutes(minutes: MinutesCreate, background_tasks: BackgroundTas
         trust = await db.trusts.find_one({"trust_id": minutes.trust_id}, {"_id": 0})
     if not trust:
         raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")
+    
+    # Legal-fact gate: unconfirmed critical fields block minutes generation
+    unconfirmed = await check_critical_legal_facts(minutes.trust_id)
+    if unconfirmed:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "Unconfirmed critical legal facts",
+                "fields": unconfirmed,
+                "message": "Please confirm or reject the suggested values before generating minutes."
+            }
+        )
     
     minutes_id = f"minutes_{uuid.uuid4().hex[:12]}"
     minutes_doc = {

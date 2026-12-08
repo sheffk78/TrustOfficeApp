@@ -34,6 +34,7 @@ import re
 
 from database import db
 from email_service import email_service
+from routers.legal_facts import ingest_legal_fact_suggestion, auto_confirm_legal_fact
 from dependencies import get_subscription_state, get_trust_limit, PLAN_TRUST_LIMITS
 
 logger = logging.getLogger(__name__)
@@ -1438,6 +1439,31 @@ async def provision_trustoffice(
     trust_doc = _build_trust_doc(request, user_id, to_trust_type, trustee_str, trust_id, now)
     trust_id = await _create_trust(request, trust_doc, trust_id, user_id, now)
 
+    # ---- LEGAL FACT SUGGESTIONS (WingPoint) ----
+    # Write suggestions for key fields; auto-confirm if threshold met.
+    now_iso = now.isoformat()
+    wp_meta = {"packet_timestamp": now_iso, "wingpoint_ref": request.wingpoint_ref}
+    if request.trust_formation_date:
+        await auto_confirm_legal_fact(
+            trust_id, user_id, "formation_date", request.trust_formation_date,
+            "WINGPOINT_PACKET", 0.98, wp_meta,
+        )
+    if request.ein:
+        await auto_confirm_legal_fact(
+            trust_id, user_id, "ein", request.ein,
+            "WINGPOINT_PACKET", 0.98, wp_meta,
+        )
+    # trust_type suggestion
+    await auto_confirm_legal_fact(
+        trust_id, user_id, "trust_type", to_trust_type,
+        "WINGPOINT_PACKET", 0.98, wp_meta,
+    )
+    # state suggestion
+    await auto_confirm_legal_fact(
+        trust_id, user_id, "state", request.jurisdiction,
+        "WINGPOINT_PACKET", 0.98, wp_meta,
+    )
+
     # ---- AUTO-CREATE ENTITY RECORD (matches in-app trust creation) ----
     # The in-app path calls _create_trust_entity which inserts into db.entities.
     # WingPoint provision must do the same so the trust appears in Structures.
@@ -2138,6 +2164,28 @@ async def link_trust(
     await _ensure_entity_record(
         trust_id, user_id, request.trust_name, request.trust_formation_date,
         request.jurisdiction, request.ein, trustee_str, now, log_prefix="LinkTrust",
+    )
+
+    # ---- LEGAL FACT SUGGESTIONS (LinkTrust) ----
+    now_iso = now.isoformat()
+    wp_meta = {"packet_timestamp": now_iso, "wingpoint_ref": request.wingpoint_ref}
+    if request.trust_formation_date:
+        await auto_confirm_legal_fact(
+            trust_id, user_id, "formation_date", request.trust_formation_date,
+            "WINGPOINT_PACKET", 0.98, wp_meta,
+        )
+    if request.ein:
+        await auto_confirm_legal_fact(
+            trust_id, user_id, "ein", request.ein,
+            "WINGPOINT_PACKET", 0.98, wp_meta,
+        )
+    await auto_confirm_legal_fact(
+        trust_id, user_id, "trust_type", to_trust_type,
+        "WINGPOINT_PACKET", 0.98, wp_meta,
+    )
+    await auto_confirm_legal_fact(
+        trust_id, user_id, "state", request.jurisdiction,
+        "WINGPOINT_PACKET", 0.98, wp_meta,
     )
 
     # Seed governance tasks + tax calendar (same as provision path). Idempotent —
