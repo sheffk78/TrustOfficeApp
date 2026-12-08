@@ -136,7 +136,7 @@ async def notify_new_lead(
     ping_on_phone=True prepends a direct @mention of Kenneth when the lead has
     a phone number — he calls phone leads immediately, so the notification
     must actually interrupt him (web-form + FB-lead-ad capture both use this).
-    TidyCal booking notifications omit the flag: that's an appointment, not a
+    Booking-app notifications omit the flag: that's an appointment, not a
     cold lead to call.
     """
     if not DISCORD_LEADS_WEBHOOK_URL:

@@ -42,7 +42,7 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 leads_mod = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(leads_mod)
-tidycal_webhook = leads_mod.tidycal_webhook
+booking_webhook = leads_mod.booking_webhook
 
 
 async def _noop(*a, **k):
@@ -99,7 +99,7 @@ async def test_booking_time_push_creates_booked_lead(monkeypatch):
     monkeypatch.setattr(leads_mod, "notify_new_lead", _noop)
     monkeypatch.setattr(leads_mod, "record_lead_capture", _noop)
 
-    res = await tidycal_webhook(_fake_request(_booking_body(confirmed=False)))
+    res = await booking_webhook(_fake_request(_booking_body(confirmed=False)))
     assert res["success"] is True
     doc = inserted["doc"]
     assert doc["stage"] == "booked"
@@ -133,7 +133,7 @@ async def test_confirmed_push_bumps_existing_lead_score(monkeypatch):
     monkeypatch.setattr(leads_mod, "notify_new_lead", _noop)
     monkeypatch.setattr(leads_mod, "record_lead_capture", _noop)
 
-    res = await tidycal_webhook(_fake_request(_booking_body(confirmed=True)))
+    res = await booking_webhook(_fake_request(_booking_body(confirmed=True)))
     assert res["success"] is True
     assert res["is_returning"] is True
     s = updates["set"]

@@ -160,7 +160,6 @@ def app_http(replica_set):
     os.environ["CORS_ORIGINS"] = "http://localhost:3000"
     os.environ["MAILERCLOUD_API_KEY"] = ""   # no external email calls
     os.environ["DISCORD_WEBHOOK_URL"] = ""   # no external Discord posts
-    os.environ["TIDYCAL_API_TOKEN"] = ""
     os.environ["POSTMARK_SERVER_TOKEN"] = ""
 
     import database as database_mod
