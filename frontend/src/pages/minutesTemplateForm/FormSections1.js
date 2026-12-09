@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from 'lucide-react';
-import { formatCurrency, parseCurrencyInput, ASSET_CATEGORIES, currencyInputClass } from './constants';
+import { formatCurrency, parseCurrencyInput, ASSET_CATEGORIES, CATEGORY_DESCRIPTIONS, currencyInputClass } from './constants';
 import { format } from 'date-fns';
 
 const removeIconBtn = 'h-10 w-10 shrink-0 text-muted-foreground hover:text-red-600 hover:bg-red-50';
@@ -179,6 +179,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 className="mt-1 input-trust"
                 placeholder="John Smith"
               />
+              <p className="text-xs text-muted-foreground mt-1">The person transferring this property into the trust — usually you. Use their full legal name.</p>
             </div>
             <div className="md:col-span-2">
               <Label className="label-trust">Property Description</Label>
@@ -189,6 +190,8 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 placeholder="Single-family residence located at 123 Main Street, City, State 12345; Lot 4, Block 2, Subdivision XYZ"
                 rows={3}
               />
+              <p className="text-xs text-muted-foreground mt-1">Describe ONE property in this box — a residence, a vehicle, an account. Each additional property gets its own item via Add Another Property.</p>
+              <p className="text-xs text-muted-foreground mt-1">Describe each item so a stranger could identify it exactly — e.g. 'Single-family residence at 123 Main St, Provo, UT; Lot 4, Block 2, Sunny Meadows Subdivision' or '2004 Ford F-150 pickup, blue.' This wording goes into the legal minutes and Schedule A.</p>
             </div>
             <div>
               <Label className="label-trust">Identifier (VIN, Account #, Legal Description)</Label>
@@ -198,6 +201,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 className="mt-1 input-trust"
                 placeholder="VIN: 1HGBH41JXMN109186"
               />
+              <p className="text-xs text-muted-foreground mt-1">Only if the property has one: VIN for vehicles, account number for bank/brokerage accounts, parcel or legal description for land. Leave blank for items like furniture or jewelry.</p>
             </div>
             <div>
               <Label className="label-trust">Location / Institution</Label>
@@ -207,6 +211,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 className="mt-1 input-trust"
                 placeholder="123 Main St, City, State 12345"
               />
+              <p className="text-xs text-muted-foreground mt-1">Where the property lives — the bank's name for accounts, the street address for buildings or vehicles.</p>
             </div>
             <div>
               <Label className="label-trust">Approximate Value ($)</Label>
@@ -218,6 +223,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 className="mt-1 input-trust"
                 placeholder="$250,000"
               />
+              <p className="text-xs text-muted-foreground mt-1">Your best estimate of today's market value — doesn't need to be exact or appraised. Numbers only. Used on Schedule A.</p>
             </div>
             <div>
               <Label className="label-trust">Date of Conveyance</Label>
@@ -227,6 +233,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 className="mt-1 input-trust"
                 placeholder="e.g., February 23, 2024"
               />
+              <p className="text-xs text-muted-foreground mt-1">Date ownership transfers to the trust. Today's date is pre-filled; change only if the transfer happened or will happen on a different date.</p>
             </div>
             {showAppraiser && (
               <div className="md:col-span-2">
@@ -237,6 +244,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                   className="mt-1 input-trust"
                   placeholder="e.g., Sotheby's Appraisal Services"
                 />
+                <p className="text-xs text-muted-foreground mt-1">Professional appraisal not required. If you have one, store it in your Document Vault.</p>
               </div>
             )}
             <div className="md:col-span-2 flex items-center gap-3 mt-2">
@@ -247,6 +255,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
               />
               <Label htmlFor={`add-schedule-a-${index}`} className="cursor-pointer">Automatically add to Schedule A</Label>
             </div>
+            <p className="text-xs text-muted-foreground mt-1 md:col-span-2">Keep ON so the trust officially owns this item and it's added to your trust's asset list. Turn OFF only for items the trust is NOT taking in.</p>
             {item.add_to_schedule_a !== false && (
               <div className="md:col-span-2">
                 <Label className="label-trust">Asset Category (for Schedule A)</Label>
@@ -257,16 +266,23 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                   <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ASSET_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
+                      <SelectItem key={cat.value} value={cat.value}>
+                        {cat.label}
+                        <span className="text-xs text-muted-foreground block">{CATEGORY_DESCRIPTIONS[cat.value]}</span>
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {CATEGORY_DESCRIPTIONS[item.schedule_a_category || 'real_property'] && (
+                  <p className="text-xs text-muted-foreground mt-1">{CATEGORY_DESCRIPTIONS[item.schedule_a_category || 'real_property']}</p>
+                )}
               </div>
             )}
           </div>
         </div>
       ))}
 
+      <p className="text-xs text-muted-foreground">Record each property as its own item — each gets its own description, value, and Schedule A line.</p>
       <Button type="button" variant="outline" onClick={addItem} className="w-full">
         <Plus className="w-4 h-4 mr-2" />
         Add Another Property

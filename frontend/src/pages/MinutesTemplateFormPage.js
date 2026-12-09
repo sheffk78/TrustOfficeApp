@@ -61,6 +61,21 @@ import { validateAcceptPropertyItems } from './minutesTemplateForm/validate';
 import { useTrustEntityData } from './minutesTemplateForm/useTrustEntityData';
 import { loadDraft, clearDraft, createDraftSaver, draftKeyFor } from './minutesTemplateForm/draftStorage';
 
+export const PREVIEW_INSTRUCTIONS = "1. Review or edit the document below. 2. Click Save Minutes. If you leave without saving it stays in your Minutes as a draft — nothing is lost.";
+
+export function shouldResetDraftDates(items) {
+  if (!Array.isArray(items) || items.length === 0) return false;
+  return items.every((item) => {
+    const desc = item?.property_description;
+    const ident = item?.property_identifier;
+    const val = item?.property_value;
+    const descBlank = desc === undefined || desc === null || (typeof desc === 'string' && desc.trim() === '');
+    const identBlank = ident === undefined || ident === null || (typeof ident === 'string' && ident.trim() === '');
+    const valBlank = val === undefined || val === null || val === '' || (typeof val === 'number' && val === 0) || (typeof val === 'string' && val.trim() === '');
+    return descBlank && identBlank && valBlank;
+  });
+}
+
 export default function MinutesTemplateFormPage() {
   const navigate = useNavigate();
   const { templateType } = useParams();
@@ -496,12 +511,16 @@ export default function MinutesTemplateFormPage() {
     if (!selectedTrust?.trust_id || templateType !== 'acceptance_of_property') return;
     const draft = loadDraft(selectedTrust.trust_id, templateType);
     if (draft && Array.isArray(draft.items) && draft.items.length > 0) {
+      const resetDates = shouldResetDraftDates(draft.items);
       setPropertyData((prev) => {
         // Legacy single-item shape has no items array — the multi-row form
         // reads data.items || [data]; restoring always produces the items form.
         const rest = { ...prev };
         delete rest.items;
-        return { ...rest, items: draft.items };
+        const items = resetDates
+          ? draft.items.map((item) => ({ ...item, conveyance_date: format(new Date(), 'MMMM d, yyyy') }))
+          : draft.items;
+        return { ...rest, items };
       });
       toast.info('Draft restored');
     }
@@ -864,7 +883,7 @@ export default function MinutesTemplateFormPage() {
 
               <div className="card-trust p-6">
                 <p className="text-xs text-muted-foreground mb-4">
-                  You can edit the document below before saving. Changes are tracked for audit purposes.
+                  {PREVIEW_INSTRUCTIONS}
                 </p>
                 <Textarea
                   value={generatedDoc}
@@ -872,6 +891,21 @@ export default function MinutesTemplateFormPage() {
                   className="font-mono text-sm min-h-[600px] whitespace-pre-wrap"
                   data-testid="generated-document"
                 />
+                <div className="sticky bottom-0 z-20 -mx-6 px-6 py-4 bg-background/95 backdrop-blur border-t border-navy/10 dark:border-gold/20 flex flex-col sm:flex-row gap-3 items-center justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    Draft is already saved — "Save Minutes" makes it final.
+                  </p>
+                  <div className="flex gap-3">
+                    <Button variant="outline" onClick={handleDownloadPDF}>
+                      <Download className="w-4 h-4 mr-2" />
+                      Download PDF
+                    </Button>
+                    <Button className="btn-primary" onClick={handleSaveMinutes} disabled={loading}>
+                      <Save className="w-4 h-4 mr-2" />
+                      {loading ? 'Saving...' : 'Save Minutes'}
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
           ) : (
