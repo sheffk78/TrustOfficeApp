@@ -409,6 +409,23 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         result = await provider.connect_status(
             doc["connect_id"], {"bridge_url": doc.get("bridge_url")}
         )
+    except BridgeClientError as e:
+        # Structured bridge error — translate known codes to terminal FE states
+        # so the modal never silently polls into the void.
+        if e.status == 404:
+            await db.cloud_backup_connections.delete_one({"_id": doc["_id"]})
+            return {"status": "expired"}
+        logger.error(f"Proton bridge returned error: {e.status} {e.body}")
+        await db.cloud_backup_connections.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {
+                "status": "failed",
+                "failed_at": datetime.now(timezone.utc).isoformat(),
+                "bridge_error": e.body.get("error"),
+                "bridge_message": e.body.get("message"),
+            }},
+        )
+        return {"status": "failed", "error": e.body.get("error"), "message": e.body.get("message")}
     except Exception as e:
         logger.error(f"Proton connect status failed: {e}")
         raise HTTPException(status_code=502, detail="Proton connect status unavailable.")
