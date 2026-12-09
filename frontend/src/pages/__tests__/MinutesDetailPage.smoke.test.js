@@ -129,9 +129,6 @@ describe('MinutesDetailPage', () => {
       if (url === '/minutes/m1') {
         return Promise.resolve({ ok: true, json: async () => makeDraftMinutes() });
       }
-      if (url === '/minutes/m1' && arguments[1]?.method === 'DELETE') {
-        return Promise.resolve({ ok: true, json: async () => ({}) });
-      }
       return Promise.resolve({ ok: true, json: async () => ({}) });
     });
 
