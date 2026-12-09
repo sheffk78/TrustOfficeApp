@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# PYTHONPATH-strip guard (mirrors trustoffice-health-monitor-beat.py 2026-12-08):
+# session envs sometimes inject a foreign interpreter's site-packages (e.g. Hermes
+# python3.14) via PYTHONPATH, which shadows the venv and breaks pydantic imports.
+unset PYTHONPATH PYTHONHOME
+export PYTHONDONTWRITEBYTECODE=1
+
 # Golden-path API E2E runner — Lane B (path derives from this script's location
 # so the suite runs from any checkout/worktree it was merged into)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
