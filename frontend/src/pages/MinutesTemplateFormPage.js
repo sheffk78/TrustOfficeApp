@@ -54,6 +54,7 @@ import {
   HemsFields,
   DistributionNoticeFields,
   BeneficiaryLoanFields,
+  TrusteeDirectionFields,
 } from './minutesTemplateForm/FormSections2';
 import { buildTemplateData } from './minutesTemplateForm/templateDataBuilders';
 import { useTrustEntityData } from './minutesTemplateForm/useTrustEntityData';
@@ -439,6 +440,14 @@ export default function MinutesTemplateFormPage() {
     conditions: 'None'
   });
 
+  // Trustee direction — crypto custody
+  const [trusteeDirectionData, setTrusteeDirectionData] = useState({
+    custodian_name: '',
+    account_or_wallet_id: '',
+    storage_location: '',
+    custody_docs_link: '',
+  });
+
   // General meeting resolutions
   const [resolutions, setResolutions] = useState([{
     title: '',
@@ -652,6 +661,7 @@ export default function MinutesTemplateFormPage() {
         emergencyData,
         conflictData,
         resolutions,
+        trusteeDirectionData,
       });
 
       // Shared action layer (2026-09-21): template generation now flows
@@ -847,6 +857,7 @@ export default function MinutesTemplateFormPage() {
                 onAddTrustee={handleAddTrustee}
                 onRemoveTrustee={handleRemoveTrustee}
                 onTrusteeChange={handleTrusteeChange}
+                trustEntityLoading={trustEntityLoading}
               />
 
               {/* Template-specific fields */}
@@ -999,6 +1010,14 @@ export default function MinutesTemplateFormPage() {
                 <BeneficiaryLoanFields
                   data={beneficiaryLoanData}
                   setData={setBeneficiaryLoanData}
+                />
+              )}
+
+              {/* TRUSTEE DIRECTION — CRYPTO CUSTODY */}
+              {templateType === 'trustee_direction' && (
+                <TrusteeDirectionFields
+                  data={trusteeDirectionData}
+                  setData={setTrusteeDirectionData}
                 />
               )}
 

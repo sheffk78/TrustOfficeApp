@@ -26,7 +26,7 @@ export default function OnboardingPage() {
     extractedFields, analysisError,
     stopPolling, resetPolling, resetAnalysisState,
     handleDocUpload, handleSkipDoc, handleConfirmDetails, handleSeedDemo,
-    handleDocSelect, handleDrop, handleDragOver,
+    handleDocSelect, handleDrop, handleDragOver, handleDragLeave,
     loading, subscription, createdTrustName,
   } = wizard;
 
@@ -104,6 +104,7 @@ export default function OnboardingPage() {
             handleDocSelect={handleDocSelect}
             handleDrop={handleDrop}
             handleDragOver={handleDragOver}
+            handleDragLeave={handleDragLeave}
             handleDocUpload={handleDocUpload}
             handleSkipDoc={handleSkipDoc}
             handleSeedDemo={handleSeedDemo}

@@ -76,6 +76,7 @@ const RESOLUTION_SUBTITLES = {
   'bill_of_sale': 'Resolution & Bill of Sale',
   'assignment_of_personal_property': 'Resolution to Assign Property',
   'general_assignment': 'Resolution for General Assignment',
+  'trustee_direction': 'Resolution — Trustee Direction on Crypto Custody',
 };
 
 export default function MinutesTemplatesPage() {

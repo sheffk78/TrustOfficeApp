@@ -411,6 +411,7 @@ async def _gather_score_data(trust_id: str, user_id: str, use_cache: bool = Fals
         "risk_findings": risk_findings,
         "onboarding_state_raw": onboarding_state_raw,
         "benevolence_enabled": bool(trust_doc.get("benevolence_enabled")),
+        "tax_status": trust_doc.get("tax_status"),
         "dismissed_risk_types": dismissed_risk_types,
     }
 
@@ -708,7 +709,9 @@ def _compute_foundation_criterion(data: dict) -> tuple:
     """
     mp = CRITERIA_CONFIG["Foundation & Setup"]["max_points"]
     raw = data.get("onboarding_state_raw") or {}
-    benevolence = bool(data.get("benevolence_enabled"))
+
+    from utils.tax_calendar_math import is_tax_exempt
+    exempt = is_tax_exempt(data)
 
     steps = [
         bool(raw.get("trust_doc_uploaded")),
@@ -721,9 +724,9 @@ def _compute_foundation_criterion(data: dict) -> tuple:
         bool(raw.get("formation_date_added")),
         bool(raw.get("backup_connected")),
         bool(raw.get("ein_entered")),
-        # Calendar review is auto-satisfied for benevolence trusts (mirrors
-        # frontend: calendar_set || benevolence_enabled).
-        bool(raw.get("calendar_set")) or benevolence,
+        # Calendar review is auto-satisfied for tax-exempt trusts (mirrors
+        # frontend: calendar_set || tax_exempt).
+        bool(raw.get("calendar_set")) or exempt,
     ]
     completed = sum(steps)
     points = int(mp * completed / FOUNDATION_STEPS_TOTAL)
@@ -1194,10 +1197,16 @@ async def _detect_onboarding_updates(user_id: str, trust_id: str, existing: dict
     if _should_update(existing.get("beneficiaries_added"), beneficiary_count > 0, manual_overrides, "beneficiaries_added"):
         updates["beneficiaries_added"] = beneficiary_count > 0
 
-    # Assets via entities
-    entity_count = await db.entities.count_documents({"trust_id": trust_id, "user_id": user_id})
-    if _should_update(existing.get("assets_added"), entity_count > 0, manual_overrides, "assets_added"):
-        updates["assets_added"] = entity_count > 0
+    # Assets via Schedule A items (NOT entities — the trust entity is auto-created
+    # on trust creation and would falsely mark this step complete for every trust).
+    # Hold-true guard: auto-detection may only CHECK this step, never UN-check it.
+    # Pre-deploy members were marked complete by the old entities-based bug; a
+    # silent downgrade on their first page load after deploy would be a visible
+    # regression (council review 2026-12-08). Manual uncheck stays the off-path
+    # (manual_overrides guard inside _should_update).
+    schedule_a_count = await db.schedule_a_items.count_documents({"trust_id": trust_id, "user_id": user_id})
+    if schedule_a_count > 0 and _should_update(bool(existing.get("assets_added")), True, manual_overrides, "assets_added"):
+        updates["assets_added"] = True
 
     # Calendar — only count user-created tasks, not auto-seeded ones
     user_task_count = await db.governance_tasks.count_documents({

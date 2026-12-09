@@ -1364,9 +1364,10 @@ async def auto_update_onboarding(user_id: str, trust_id: str):
     if beneficiary_count > 0:
         updates["beneficiaries_added"] = True
     
-    # Check assets (via entities)
-    entity_count = await db.entities.count_documents({"trust_id": trust_id, "user_id": user_id})
-    if entity_count > 0:
+    # Check assets (via Schedule A items — entities are auto-created on trust creation
+    # and would falsely mark this step complete for every trust).
+    schedule_a_count = await db.schedule_a_items.count_documents({"trust_id": trust_id, "user_id": user_id})
+    if schedule_a_count > 0:
         updates["assets_added"] = True
     
     # Check governance tasks (calendar)

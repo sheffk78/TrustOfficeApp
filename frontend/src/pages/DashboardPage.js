@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import PageHeader from '@/components/PageHeader';
 import { TrustManager } from '@/components/TrustManager';
 import BankingSummaryCard from '@/components/BankingSummaryCard';
 import SpendingThresholdCard from '@/components/SpendingThresholdCard';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 import { useDashboardData } from './dashboard/useDashboardData';
 import { DashboardBanners } from './dashboard/DashboardBanners';
@@ -24,6 +24,7 @@ import { DashboardQuickActionsCard } from './dashboard/DashboardQuickActionsCard
 import DashboardOrgWorkspacesCard from './org-console/DashboardOrgWorkspacesCard';
 import { DashboardTrustAdminCard } from './dashboard/DashboardTrustAdminCard';
 import { DashboardRecentActivity } from './dashboard/DashboardRecentActivity';
+import { DashboardWhatsNextSummary } from './dashboard/DashboardWhatsNextSummary';
 import { ReviewPromptModal } from '@/components/ReviewPromptModal';
 import { FeedbackPromptModal } from '@/components/FeedbackPromptModal';
 import { getOnboardingProgress, computeNextAction } from './dashboard/constants';
@@ -31,6 +32,7 @@ import AttentionPanel from '@/components/AttentionPanel';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   // Org-view session detection (council R3, 2026-10-09): when an advisor is
   // inside a client's workspace the dashboard must present THAT client's
   // account — own-trust management UI stays hidden. Reactive to enter/exit.
@@ -120,6 +122,11 @@ export default function DashboardPage() {
     onboardingProgress.completed >= onboardingProgress.total ||
     onboarding?.checklist_dismissed === true;
 
+  // Phase-1 pinning: when onboarding is incomplete, the checklist is the sole
+  // top element. Scorecard, attention panel, insights, etc collapse into one
+  // "What's next" summary below it. Normal dashboard restores when complete.
+  const isGettingStartedIncomplete = !onboardingComplete;
+
   // Review prompt: show when all onboarding steps are complete OR checklist is dismissed
   const showReviewPrompt = !loading && onboarding && (
     onboardingProgress.completed >= onboardingProgress.total ||
@@ -136,6 +143,18 @@ export default function DashboardPage() {
     ? Math.floor((Date.now() - new Date(trustCreatedAt).getTime()) / (1000 * 60 * 60 * 24))
     : 0;
   const isNewTrust = trustAgeDays < 14;
+
+  // Single-origin nav: if arriving from a trust card "Open", scroll the
+  // Getting Started checklist into view so the member lands where they
+  // need to act (addresses Jill's confusion, 26:48/27:14).
+  const checklistRef = useRef(null);
+  useEffect(() => {
+    if (location.state?.fromTrustCard && checklistRef.current) {
+      checklistRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Clear the flag so refresh doesn't re-scroll
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location, navigate]);
 
   // Empty state - no trusts
   if (!loading && trusts.length === 0) {
@@ -230,6 +249,31 @@ export default function DashboardPage() {
                 ))}
               </div>
             </div>
+          ) : isGettingStartedIncomplete ? (
+            <>
+              {/* Phase 1 — Getting Started dominates. Checklist is the sole top
+                  element; everything else collapses into a single preview. */}
+              <div ref={checklistRef}>
+                <DashboardOnboardingChecklist
+                  onboarding={onboarding}
+                  onboardingProgress={onboardingProgress}
+                  onboardingExpanded={onboardingExpanded}
+                  setOnboardingExpanded={setOnboardingExpanded}
+                  toggleOnboardingStep={toggleOnboardingStep}
+                  dismissOnboarding={dismissOnboarding}
+                  restoreChecklist={restoreChecklist}
+                  selectedTrust={selectedTrust}
+                />
+              </div>
+
+              <DashboardWhatsNextSummary
+                healthScore={healthScore}
+                insights={insights}
+                stats={stats}
+                nextAction={nextAction}
+                onboardingProgress={onboardingProgress}
+              />
+            </>
           ) : (
             <>
               <DashboardNextActionHero
@@ -246,9 +290,10 @@ export default function DashboardPage() {
                 toggleOnboardingStep={toggleOnboardingStep}
                 dismissOnboarding={dismissOnboarding}
                 restoreChecklist={restoreChecklist}
+                selectedTrust={selectedTrust}
               />
 
-              {/* Pending Quarterly Draft Hero (Fix 3) */}
+              {/* Pending Quarterly Draft Hero */}
               {dashboard?.pending_quarterly_draft && (
                 <div className="mb-6 card-trust border-l-4 border-l-gold bg-gold/5" data-testid="quarterly-draft-hero">
                   <div className="flex items-center justify-between p-4">
@@ -273,40 +318,25 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {/*
-               * Phase 2 — recommendations only appear once onboarding is
-               * complete or dismissed. New users (Phase 1) only see the
-               * Getting Started checklist (which dominates) and the single
-               * "Do This Next" hero that reinforces the next onboarding step.
-               *
-               * Priority order when shown: Today's Focus → Weekly Briefing
-               * → Tax Calendar. The "Do This Next" hero (above the checklist)
-               * already leads with the single top priority, so these flow as
-               * secondary recommendations rather than competing CTAs.
-               */}
-              {onboardingComplete && (
-                <>
-                  <DashboardTodaysFocus
-                    insights={insights}
-                    healthScore={healthScore}
-                    dismissInsight={dismissInsight}
-                    nextAction={nextAction}
-                    trustId={selectedTrust?.trust_id}
-                  />
+              <DashboardTodaysFocus
+                insights={insights}
+                healthScore={healthScore}
+                dismissInsight={dismissInsight}
+                nextAction={nextAction}
+                trustId={selectedTrust?.trust_id}
+              />
 
-                  <DashboardWeeklyBriefing
-                    weeklyBriefing={weeklyBriefingDismissed ? [] : weeklyBriefing}
-                    insights={insights}
-                    onDismiss={() => setWeeklyBriefingDismissed(true)}
-                  />
+              <DashboardWeeklyBriefing
+                weeklyBriefing={weeklyBriefingDismissed ? [] : weeklyBriefing}
+                insights={insights}
+                onDismiss={() => setWeeklyBriefingDismissed(true)}
+              />
 
-                  <DashboardTaxCalendar
-                    selectedTrust={selectedTrust}
-                    taxDeadlines={taxDeadlines}
-                    taxDeadlinesLoading={taxDeadlinesLoading}
-                  />
-                </>
-              )}
+              <DashboardTaxCalendar
+                selectedTrust={selectedTrust}
+                taxDeadlines={taxDeadlines}
+                taxDeadlinesLoading={taxDeadlinesLoading}
+              />
 
               {/* Banking Summary + Spending Threshold Cards */}
               {selectedTrust && (

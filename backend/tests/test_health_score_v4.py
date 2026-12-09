@@ -54,6 +54,7 @@ def _base_data(**overrides):
             "calendar_set": True,
         },
         "benevolence_enabled": True,
+        "tax_status": None,
     }
     data.update(overrides)
     return data
@@ -139,6 +140,46 @@ def test_benevolence_calendar_auto_credit():
     raw["calendar_set"] = False
     result = _compute_health_score(_base_data(onboarding_state_raw=raw))
     assert result["total_score"] == 100
+
+
+def test_508_calendar_auto_credit():
+    """508 trust with no benevolence_enabled flag AND no calendar_set still gets
+    the calendar step (same disjunction as calendar.py scoring exemption)."""
+    raw = {k: True for k in _base_data()["onboarding_state_raw"]}
+    raw["calendar_set"] = False
+    result = _compute_health_score(_base_data(
+        onboarding_state_raw=raw,
+        benevolence_enabled=False,
+        tax_status="508",
+    ))
+    assert result["total_score"] == 100
+
+
+def test_501c3_calendar_auto_credit():
+    """501c3 trust with no benevolence_enabled flag AND no calendar_set still gets
+    the calendar step (same disjunction)."""
+    raw = {k: True for k in _base_data()["onboarding_state_raw"]}
+    raw["calendar_set"] = False
+    result = _compute_health_score(_base_data(
+        onboarding_state_raw=raw,
+        benevolence_enabled=False,
+        tax_status="501c3",
+    ))
+    assert result["total_score"] == 100
+
+
+def test_private_no_calendar_no_credit():
+    """Private trust with no benevolence and no calendar_set does NOT get the
+    calendar step — guard against over-exemption."""
+    raw = {k: True for k in _base_data()["onboarding_state_raw"]}
+    raw["calendar_set"] = False
+    result = _compute_health_score(_base_data(
+        onboarding_state_raw=raw,
+        benevolence_enabled=False,
+        tax_status="private",
+    ))
+    # 9/10 steps → 13/15 foundation points; 15+15+15+13=58 / 60 → 96
+    assert result["total_score"] == 96
 
 
 # --- Quarterly minutes grace period ---

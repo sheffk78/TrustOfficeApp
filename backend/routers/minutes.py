@@ -370,6 +370,7 @@ async def _auto_create_draft_asset_from_minutes(
 
 from routers.template_registry import get_template_registry, get_template_definition, build_ai_prompt
 from routers.state_compliance import log_compliance_document
+from routers.legal_facts import check_critical_legal_facts
 from pdf_utils import NAVY, GRAY, create_doc_template
 
 router = APIRouter(tags=["minutes"])
@@ -386,6 +387,18 @@ async def create_minutes(minutes: MinutesCreate, background_tasks: BackgroundTas
         trust = await db.trusts.find_one({"trust_id": minutes.trust_id}, {"_id": 0})
     if not trust:
         raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")
+    
+    # Legal-fact gate: unconfirmed critical fields block minutes generation
+    unconfirmed = await check_critical_legal_facts(minutes.trust_id)
+    if unconfirmed:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "Unconfirmed critical legal facts",
+                "fields": unconfirmed,
+                "message": "Please confirm or reject the suggested values before generating minutes."
+            }
+        )
     
     minutes_id = f"minutes_{uuid.uuid4().hex[:12]}"
     minutes_doc = {
@@ -2073,6 +2086,7 @@ def _dispatch_template_content(template_type: str, trust: dict, template_data: d
         "beneficiary_distribution_notice": lambda d: generate_beneficiary_distribution_notice_content(d),
         "beneficiary_periodic_notice": lambda d: generate_beneficiary_periodic_notice_content(d),
         "evaluate_distribution": lambda d: generate_evaluate_distribution_content(d),
+        "trustee_direction": lambda d: generate_trustee_direction_content(d),
     }
     gen = _generators.get(template_type)
     if gen is None:
@@ -5472,6 +5486,54 @@ BE IT FURTHER RESOLVED that:
 • This authorization shall be documented in the Trust's records and entered into the Transaction Ledger.
 
 • The Trustees shall review the expenditure at the next regular meeting to confirm that the funds were used for the stated purpose.
+
+Vote: Unanimous approval
+Effective Date: Immediately upon adoption
+
+"""
+    return content
+
+
+def generate_trustee_direction_content(data: dict) -> str:
+    """Generate content for trustee direction on crypto custody"""
+    custodian_name = data.get("custodian_name", "[Custodian/Exchange Name]")
+    account_or_wallet_id = data.get("account_or_wallet_id", "")
+    storage_location = data.get("storage_location", "")
+    custody_docs_link = data.get("custody_docs_link", "")
+
+    content = """Resolution 1: Trustee Direction — Cryptocurrency Custody and Storage Arrangements
+
+WHEREAS, the Trust holds or may hold digital assets, including cryptocurrency, tokens, and other blockchain-based property (collectively, "Digital Assets");
+
+WHEREAS, the Board of Trustees has a fiduciary duty to safeguard Trust assets, including Digital Assets, in accordance with the Prudent Investor Rule and applicable principles of trust administration;
+
+WHEREAS, the Trustees have evaluated the custody and storage arrangements for the Trust's Digital Assets and desire to document their direction and approval of such arrangements;
+
+NOW, THEREFORE, BE IT RESOLVED that:
+
+"""
+
+    content += f"""• The Trustees hereby direct and approve the following custody and storage arrangement for the Trust's Digital Assets:
+
+CUSTODY ARRANGEMENT:
+    Custodian / Exchange: {custodian_name}
+"""
+
+    if account_or_wallet_id:
+        content += f"    Account / Wallet Identifier: {account_or_wallet_id}\n"
+    if storage_location:
+        content += f"    Storage Location: {storage_location}\n"
+    if custody_docs_link:
+        content += f"    Custody Documentation: {custody_docs_link}\n"
+
+    content += """
+• The Trustees acknowledge that:
+    - This direction records the custody arrangement approved by the Trustees.
+    - The Trustees retain ongoing fiduciary responsibility for the safekeeping and prudent administration of all Digital Assets.
+    - This direction may be amended or superseded by subsequent trustee resolution as circumstances require.
+    - No private keys, seed phrases, or wallet credentials are recorded herein, consistent with prudent security practices.
+
+• The Trustees are authorized to take all actions necessary to implement and maintain this custody arrangement, including executing custody agreements, updating security protocols, and engaging qualified advisors as needed.
 
 Vote: Unanimous approval
 Effective Date: Immediately upon adoption

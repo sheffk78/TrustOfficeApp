@@ -141,6 +141,8 @@ from routers.trust_doc_analysis import router as trust_doc_analysis_router
 from routers.marketing_expenses import router as marketing_expenses_router
 from routers.trust_parties import router as trust_parties_router
 from routers.trust_admin_kits import router as trust_admin_kits_router
+from routers.legal_facts import router as legal_facts_router
+
 from routers.page_agent import router as page_agent_router  # Page Agent LLM proxy
 from routers.analytics import router as analytics_router  # Analytics events + funnel
 from routers.feedback import router as feedback_router  # User product feedback
@@ -639,6 +641,8 @@ app.include_router(performance_router, prefix="/api")
 # Trust Administration Kits — auto-gathered paperwork packets (vehicle retitle, bank, real estate, etc.)
 app.include_router(trust_parties_router, prefix="/api")
 app.include_router(trust_admin_kits_router, prefix="/api")
+app.include_router(legal_facts_router, prefix="/api")
+
 # Page Agent — authenticated LLM proxy for the onboarding Page Agent pilot
 app.include_router(page_agent_router, prefix="/api")
 # Frontend error reporting endpoint (POST /api/report-error)
@@ -807,6 +811,9 @@ async def startup_event():
         await db.minutes_records.create_index([("user_id", 1), ("meeting_date", -1)])
         await db.minutes_records.create_index("minutes_id", unique=True)
         await db.minutes_records.create_index([("user_id", 1), ("status", 1)])  # For drafts filtering
+        await db.trust_legal_facts.create_index([("trust_id", 1), ("field_key", 1)])
+        await db.trust_legal_facts.create_index("fact_id", unique=True)
+
         
         # Distribution indexes
         await db.distribution_records.create_index([("trust_id", 1), ("user_id", 1)])

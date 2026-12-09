@@ -136,6 +136,7 @@ function FilterChip({ label, active, onClick, onClear }) {
 function TrustCard({
   trust,
   isSelected,
+  isActive,
   onToggleSelect,
   onSelect,
   onArchive,
@@ -149,9 +150,17 @@ function TrustCard({
     <div
       className={`card-trust transition-all hover:shadow-md ${
         isSelected ? 'ring-2 ring-gold ring-offset-2' : ''
-      }`}
+      } ${isActive ? 'border-l-4 border-l-gold' : ''}`}
       data-testid={`trust-card-${trust.trust_id}`}
     >
+      {/* Active trust badge */}
+      {isActive && (
+        <div className="flex items-center gap-1.5 mb-3">
+          <span className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-gold text-navy font-bold">
+            Active Trust
+          </span>
+        </div>
+      )}
       {/* Selection checkbox + header */}
       <div className="flex items-start gap-3 mb-4">
         <button
@@ -425,7 +434,7 @@ export const TrustManager = ({ embedded = false }) => {
 
   const handleSelectTrust = (trust) => {
     setSelectedTrust(trust);
-    navigate('/dashboard');
+    navigate('/dashboard', { state: { fromTrustCard: true } });
   };
 
   const handleBulkArchive = async () => {
@@ -958,6 +967,7 @@ export const TrustManager = ({ embedded = false }) => {
                     key={trust.trust_id}
                     trust={trust}
                     isSelected={selectedIds.has(trust.trust_id)}
+                    isActive={selectedTrust?.trust_id === trust.trust_id}
                     onToggleSelect={toggleSelect}
                     onSelect={handleSelectTrust}
                     onDelete={handleDeleteTrust}

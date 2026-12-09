@@ -2,13 +2,10 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  Award, Plus, ArrowRightLeft, MoreVertical, FileText, Pencil, XCircle,
+  Award, Plus, ArrowRightLeft, FileText, Pencil, XCircle,
   AlertCircle, Settings,
 } from 'lucide-react';
 import Spinner from '@/components/Spinner';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
 import {
   STATUS_FILTER_OPTIONS,
   filterCertificatesByStatus,
@@ -67,37 +64,61 @@ function CertRow({ cert, summary, handleViewPDF, openEditModal, setTransferForm,
         </div>
       </div>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" data-testid={`cert-menu-${cert.certificate_id}`}>
-            <MoreVertical className="w-4 h-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => handleViewPDF(cert)}>
-            <FileText className="w-4 h-4 mr-2" />
-            View Certificate PDF
-          </DropdownMenuItem>
-          {cert.status === 'active' && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => openEditModal(cert)}>
-                <Pencil className="w-4 h-4 mr-2" />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { setTransferForm({ ...transferForm, from_certificate_id: cert.certificate_id, to_certificate_id: '', to_holder_name: '', to_holder_identifier: '' }); setShowTransferModal(true); }}>
-                <ArrowRightLeft className="w-4 h-4 mr-2" />
-                Transfer Units
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setShowRevokeModal(cert)} className="text-error">
-                <XCircle className="w-4 h-4 mr-2" />
-                Revoke
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => handleViewPDF(cert)}
+          className="text-[10px] font-mono uppercase tracking-wider"
+          data-testid={`cert-view-${cert.certificate_id}`}
+        >
+          <FileText className="w-3.5 h-3.5 mr-1" />
+          View
+        </Button>
+        {cert.status === 'active' && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openEditModal(cert)}
+              className="text-[10px] font-mono uppercase tracking-wider"
+              data-testid={`cert-edit-${cert.certificate_id}`}
+            >
+              <Pencil className="w-3.5 h-3.5 mr-1" />
+              Edit
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setTransferForm({
+                  ...transferForm,
+                  from_certificate_id: cert.certificate_id,
+                  to_certificate_id: '',
+                  to_holder_name: '',
+                  to_holder_identifier: ''
+                });
+                setShowTransferModal(true);
+              }}
+              className="text-[10px] font-mono uppercase tracking-wider"
+              data-testid={`cert-transfer-${cert.certificate_id}`}
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5 mr-1" />
+              Transfer
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowRevokeModal(cert)}
+              className="text-[10px] font-mono uppercase tracking-wider border-rust/30 text-rust hover:bg-rust/10"
+              data-testid={`cert-revoke-${cert.certificate_id}`}
+            >
+              <XCircle className="w-3.5 h-3.5 mr-1" />
+              Revoke
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
