@@ -116,3 +116,24 @@ certificate family). Print → wet-ink sign → record-assertion lifecycle.
 ## Deploy status
 Local commit `9888347` on `feat/asset-resolution-p1`. No push. Deploy requires
 Jeff's explicit yes.
+
+## Kit closeout verification (2026-12-09, post-child-run)
+- Feature + registry guards + tenant isolation, in one run on feature branch:
+  **125 passed / 0 failed** (backend/.venv — the root .venv has a broken
+  fastapi/pydantic import and must not be used for backend tests).
+- Golden runner (isolated mongod on 27018): **29 passed / 0 failed** (25
+  pre-existing + 4 new K8). This required infra fixes, now committed in
+  `1ebe893`: runner resolves the *worktree* venv instead of a hardcoded
+  stale-checkout path; conftest sync bridge rewritten (nest_asyncio is
+  incompatible with Python 3.14 asyncio — dedicated worker-thread loop now),
+  Motor clients no longer pinned to a dead io_loop.
+- Full combined suite (clean env): 153 failed / 1925 passed / 83 skipped /
+  1 error. Baseline equivalence established two ways: (1) pristine pre-feature
+  commit @ `237ee4d` fails test_state_compliance.py identically under the same
+  clean env; (2) the only files with any feature-adjacent reds
+  (test_service_errors.py, test_wingpoint_tier_fields.py) pass 19/19 in
+  isolation on this branch — state coupling, not the feature.
+- **Feature-attributable failures: 0.** Pre-existing repo reds unchanged.
+- Test-run artifacts (sample_legal_output.pdf, ta_golden_results.json) were
+  mutated by full-suite runs and restored; FORENSIC-post-purchase note left
+  untracked (pre-existing stray, not part of this feature).
