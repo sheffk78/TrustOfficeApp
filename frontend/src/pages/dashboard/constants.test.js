@@ -30,7 +30,7 @@ describe('getOnboardingProgress — backup_connect step', () => {
     expect(step).toEqual(expect.objectContaining({
       label: 'Connect your off-site backup',
       action: '/vault?tab=backup',
-      priority: 7,
+      priority: 8,
       field: 'backup_connected',
     }));
   });
