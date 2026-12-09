@@ -451,9 +451,12 @@ export default function GovernancePage() {
                       </div>
                       
                       {/* Score labels */}
+                      {/* Wave-3 point scale: the criteria weights total 100, so
+                          max_score is 100. The old "115" label predated even the
+                          v4 scale and did not match the chart's maxScore. */}
                       <div className="absolute right-2 top-8 text-[10px] text-muted-foreground font-mono flex flex-col justify-between h-32">
-                        <span>115</span>
-                        <span>60</span>
+                        <span>{maxScore}</span>
+                        <span>{Math.round(maxScore * 0.6)}</span>
                         <span>0</span>
                       </div>
                     </>

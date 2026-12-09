@@ -51,7 +51,7 @@ CRITERIA_CONFIG = {
         "action_label": "View Tasks",
     },
     "Compensation Alignment": {
-        "max_points": 15,
+        "max_points": 10,
         "insight_type": "error",
         "insight_title": "Compensation Over Plan",
         "insight_desc": "YTD compensation exceeds approved amount",
@@ -59,7 +59,7 @@ CRITERIA_CONFIG = {
         "action_label": "Review",
     },
     "Distribution Documentation": {
-        "max_points": 15,
+        "max_points": 10,
         "insight_type": "warning",
         "insight_title": "Distribution Documentation",
         "insight_desc": "Log distributions and document benevolence details",
@@ -67,7 +67,7 @@ CRITERIA_CONFIG = {
         "action_label": "Review Distributions",
     },
     "Annual Review": {
-        "max_points": 15,
+        "max_points": 10,
         "insight_type": "warning",
         "insight_title": "Schedule Annual Review",
         "insight_desc": "Schedule your annual review for +{max_points} points",
@@ -75,7 +75,7 @@ CRITERIA_CONFIG = {
         "action_label": "Schedule Review",
     },
     "Asset Valuation Freshness": {
-        "max_points": 15,
+        "max_points": 10,
         "insight_type": "warning",
         "insight_title": "Asset Re-Valuation Needed",
         "insight_desc": "Update asset valuations to earn +{max_points} points",
@@ -99,7 +99,7 @@ CRITERIA_CONFIG = {
         "action_label": "View Alerts",
     },
     "Foundation & Setup": {
-        "max_points": 15,
+        "max_points": 5,
         "insight_type": "info",
         "insight_title": "Finish Getting Started",
         "insight_desc": "Complete the remaining Getting Started steps to earn +{max_points} points",
@@ -108,17 +108,26 @@ CRITERIA_CONFIG = {
     },
 }
 
-TOTAL_MAX_POINTS = sum(c["max_points"] for c in CRITERIA_CONFIG.values())  # 130
+# Total points across all criteria. Wave-3 point scale (council seat 2 §b):
+# the previous weights totalled 130 and had never been calibrated, so the
+# displayed 0-100 score was a scaled ratio against a distorted denominator.
+# The weights now total exactly 100, so max_points maps 1:1 to the display
+# scale with no scaling distortion. Ongoing governance disciplines
+# (Quarterly Minutes, Task Compliance, Separation Alert Health = 15 each)
+# outweigh one-time setup artifacts (Foundation & Setup = 5).
+TOTAL_MAX_POINTS = sum(c["max_points"] for c in CRITERIA_CONFIG.values())  # 100
 
 # --- Score color thresholds (single source of truth) ---
 # v4 rebalance: on the 0-100 scaled display, green was effectively unreachable
 # (>=96 after risk penalties). Green >=85, yellow 65-84, red <65.
+# Wave-3: thresholds are unchanged — the point-scale fix changes the
+# denominator (130 -> 100), not the meaning of the color bands.
 SCORE_GREEN_THRESHOLD = 85
 SCORE_YELLOW_THRESHOLD = 65
 
 # Foundation & Setup criterion: fraction of the Getting Started checklist
-# completed, credited in 15 equal steps. Must mirror getOnboardingProgress()
-# in frontend/src/pages/dashboard/constants.js (10 steps).
+# completed, credited across 10 equal steps (5 points / step). Must mirror
+# getOnboardingProgress() in frontend/src/pages/dashboard/constants.js (10 steps).
 FOUNDATION_STEPS_TOTAL = 10
 
 # Quarterly Minutes grace: in the first N days of a quarter, missing minutes
@@ -809,7 +818,18 @@ def _compute_health_score(data: dict) -> dict:
     # criteria (new-trust Annual Review / Asset Valuation) COUNT toward
     # base_score while their max stays excluded from the denominator — trusts
     # that bank grace points can display above 100. Intentional over-drive.
-    base_score = sum(c["points"] for c in [cr.model_dump() for cr in criteria])
+    #
+    # not_applicable criteria are different from no_data: a no_data rule is a
+    # duty that exists but is not yet measurable (Jeff's deliberate over-drive),
+    # while a not_applicable rule is OUTSIDE the trust's scope. Its points
+    # must not count toward base_score either, or a trust would collect credit
+    # for a rule it is never asked about — the same false confidence the
+    # applicability matrix exists to prevent. Excluded from both sides of
+    # the ratio, so removing a rule neither adds nor subtracts points.
+    base_score = sum(
+        c["points"] for c in [cr.model_dump() for cr in criteria]
+        if not c["not_applicable"]
+    )
 
     # --- Final Score with Critical Cap ---
     # Scale against effective_max (applicable criteria only), then convert to

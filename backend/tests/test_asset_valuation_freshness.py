@@ -65,7 +65,8 @@ def test_new_trust_assets_get_grace_not_penalty():
         _data(assets, trust_created=trust_created)
     )
     assert criterion.no_data is True
-    assert criterion.points == 15
+    # Asset Valuation Freshness is worth 10 points on the wave-3 scale.
+    assert criterion.points == 10
     assert criterion.achieved is True
 
 
@@ -77,7 +78,7 @@ def test_old_trust_with_stale_assets_still_scored_down():
         _data(assets, trust_created=trust_created)
     )
     assert criterion.no_data is False
-    assert criterion.points < 15
+    assert criterion.points < 10
 
 
 def test_old_trust_with_recent_valuation_scores_full():
@@ -87,7 +88,7 @@ def test_old_trust_with_recent_valuation_scores_full():
     criterion, points = _compute_asset_valuation_criterion(
         _data(assets, trust_created=trust_created)
     )
-    assert criterion.points == 15
+    assert criterion.points == 10
     assert criterion.achieved is True
 
 

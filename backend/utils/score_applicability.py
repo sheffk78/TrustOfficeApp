@@ -24,6 +24,18 @@ def _form_990_applicable(trust: dict) -> bool:
     return (trust.get("tax_status") or "private").lower() == "501c3"
 
 
+def _foundation_min_distribution_applicable(trust: dict) -> bool:
+    """Private-foundation minimum-distribution rule (IRC 4942, 5% rule).
+
+    The Trust schema has no dedicated private-foundation flag (no
+    `private_foundation` / `trust_structure` field — see models.py), so the
+    private-foundation classification is keyed on tax_status "501c3". 508
+    (church) and "private" trusts are never subject to the 5% rule and must
+    never see this finding.
+    """
+    return (trust.get("tax_status") or "private").lower() == "501c3"
+
+
 def _no_ein_applicable(trust: dict) -> bool:
     # A revocable living grantor trust has no independent EIN obligation.
     return not is_tax_exempt(trust) and trust.get("trust_type") != "revocable"
@@ -35,6 +47,7 @@ def _no_ein_applicable(trust: dict) -> bool:
 RULE_APPLICABILITY: Dict[str, TrustPredicate] = {
     "tax_deadline": _tax_deadline_applicable,
     "form_990": _form_990_applicable,
+    "foundation_min_distribution": _foundation_min_distribution_applicable,
     "no_ein": _no_ein_applicable,
     "utc_gap": _always_applicable,
     "notice_required": _always_applicable,

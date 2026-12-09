@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from models import HealthScoreResponse
-from routers.governance import CRITERIA_CONFIG, _compute_health_score
+from routers.governance import CRITERIA_CONFIG, TOTAL_MAX_POINTS, _compute_health_score
 from utils.score_applicability import (
     RULE_APPLICABILITY,
     apply_matrix,
@@ -40,14 +40,49 @@ class _FakeCursor:
         return list(self._items)
 
 
-def _make_db_stub(tax_entries=None):
+def _matches(doc: dict, query: dict) -> bool:
+    """Minimal Mongo query matcher for the stub (equality + $gte / $ne)."""
+    for field, condition in (query or {}).items():
+        value = doc.get(field)
+        if isinstance(condition, dict):
+            for op, operand in condition.items():
+                if op == "$gte":
+                    if value is None or value < operand:
+                        return False
+                elif op == "$ne":
+                    if value == operand:
+                        return False
+                elif op == "$exists":
+                    if (field in doc) != bool(operand):
+                        return False
+                elif op == "$nin":
+                    if value in operand:
+                        return False
+                else:
+                    return False
+        elif value != condition:
+            return False
+    return True
+
+
+def _make_db_stub(tax_entries=None, distribution_records=None,
+                  investments=None, schedule_a_items=None):
     tax_entries = tax_entries or []
+    distribution_records = distribution_records or []
+    investments = investments or []
+    schedule_a_items = schedule_a_items or []
 
     class FakeDB:
         class tax_calendar:
             @staticmethod
             def find(*args, **kwargs):
                 return _FakeCursor(tax_entries)
+
+        class distribution_records:
+            @staticmethod
+            def find(query=None, *args, **kwargs):
+                matched = [d for d in distribution_records if _matches(d, query or {})]
+                return _FakeCursor(matched)
 
         class state_compliance_profiles:
             @staticmethod
@@ -72,16 +107,16 @@ def _make_db_stub(tax_entries=None):
         class investments:
             @staticmethod
             async def count_documents(*args, **kwargs):
-                return 0
+                return len(investments)
 
             @staticmethod
             def find(*args, **kwargs):
-                return _AsyncIter([])
+                return _AsyncIter(investments)
 
         class schedule_a_items:
             @staticmethod
             def find(*args, **kwargs):
-                return _FakeCursor([])
+                return _FakeCursor(schedule_a_items)
 
         class separation_alerts:
             @staticmethod
@@ -101,13 +136,14 @@ def _make_db_stub(tax_entries=None):
     return FakeDB()
 
 
-async def _gather(trust_doc, tax_entries=None):
+async def _gather(trust_doc, tax_entries=None, distribution_records=None,
+                   investments=None, schedule_a_items=None):
     from services.risk_gathering import gather_risk_findings
 
     return await gather_risk_findings(
         trust_id="t_1",
         trust=trust_doc,
-        db=_make_db_stub(tax_entries),
+        db=_make_db_stub(tax_entries, distribution_records, investments, schedule_a_items),
         today=date(2026, 6, 15),
         include_separation_alerts=False,
         include_upcoming_tax=True,
@@ -211,7 +247,8 @@ class TestRuleApplicability:
 
     def test_all_existing_non_special_rules_default_to_applicable(self):
         for finding_type, predicate in RULE_APPLICABILITY.items():
-            if finding_type not in {"tax_deadline", "form_990", "no_ein"}:
+            if finding_type not in {"tax_deadline", "form_990", "no_ein",
+                                    "foundation_min_distribution"}:
                 assert predicate({"tax_status": "private"}) is True, finding_type
 
 
@@ -234,9 +271,30 @@ class TestCriterionApplicability:
         quarterly = next(c for c in result["criteria"] if c.name == "Quarterly Minutes")
         assert quarterly.not_applicable is True
         assert quarterly.no_data is False
-        assert result["applicable_max"] == 45  # annual + assets + foundation
+        assert result["applicable_max"] == 25  # annual 10 + assets 10 + foundation 5
         assert result["not_applicable_names"] == ["Quarterly Minutes"]
-        assert result["total_score"] == 100
+        # A not_applicable criterion is excluded from BOTH sides of the ratio:
+        # its points do not count toward base_score either. Otherwise the
+        # trust would collect credit for a rule it is never asked about.
+        assert result["base_score"] == 20  # annual 10 + assets 10 + foundation 0
+        assert result["scaled_base"] == 80  # 20 / 25
+
+    def test_not_applicable_criterion_points_do_not_count_toward_score(self, monkeypatch):
+        """Wave-3 fix: the wave-2 contract excluded a not_applicable criterion
+        from the denominator but still counted its points in base_score, which
+        inflated the score (and could push it above 100). Excluded from both.
+        """
+        baseline = _compute_health_score(_score_data())
+        monkeypatch.setattr(
+            "routers.governance.criterion_not_applicable",
+            lambda name, trust: name == "Quarterly Minutes",
+        )
+        excluded = _compute_health_score(_score_data())
+        # Quarterly Minutes earned 15 points in the baseline. With the rule out
+        # of scope, those points must not survive in the score.
+        assert baseline["base_score"] - excluded["base_score"] == 15
+        assert excluded["total_score"] < baseline["total_score"]
+        assert excluded["total_score"] <= 100
 
     def test_not_applicable_names_serialize_in_response_model(self):
         result = _compute_health_score(_score_data())
@@ -260,6 +318,223 @@ class TestCriterionApplicability:
             lambda name, trust: name != "Foundation & Setup",
         )
         result = _compute_health_score(_score_data())
-        assert result["applicable_max"] == 15
+        assert result["applicable_max"] == 5
         assert result["not_applicable_names"] != []
         assert "Foundation & Setup" not in result["not_applicable_names"]
+
+
+class TestPointScale:
+    """Wave-3 point scale (council seat 2 §b).
+
+    The nine criterion weights now total exactly 100 so max_points maps 1:1
+    to the displayed 0-100 score with no scaling distortion, and ongoing
+    governance disciplines outweigh one-time setup artifacts.
+    """
+
+    def test_criteria_weights_total_100(self):
+        assert TOTAL_MAX_POINTS == 100
+        assert sum(c["max_points"] for c in CRITERIA_CONFIG.values()) == 100
+
+    def test_ongoing_disciplines_outweigh_one_time_setup(self):
+        weights = {name: cfg["max_points"] for name, cfg in CRITERIA_CONFIG.items()}
+        # Ongoing governance disciplines carry the most weight.
+        assert weights["Quarterly Minutes"] == 15
+        assert weights["Task Compliance"] == 15
+        assert weights["Separation Alert Health"] == 15
+        # Foundation & Setup is a one-time onboarding checklist — it must not
+        # be worth the same as an ongoing quarterly discipline.
+        assert weights["Foundation & Setup"] == 5
+        assert weights["Foundation & Setup"] < weights["Quarterly Minutes"]
+
+    def test_weight_map_matches_council_target_scale(self):
+        weights = {name: cfg["max_points"] for name, cfg in CRITERIA_CONFIG.items()}
+        assert weights == {
+            "Quarterly Minutes": 15,
+            "Task Compliance": 15,
+            "Compensation Alignment": 10,
+            "Distribution Documentation": 10,
+            "Annual Review": 10,
+            "Asset Valuation Freshness": 10,
+            "Transaction Classification": 10,
+            "Separation Alert Health": 15,
+            "Foundation & Setup": 5,
+        }
+
+
+class TestFoundationMinDistribution:
+    """Private-foundation minimum-distribution finding (IRC 4942, 5% rule).
+
+    Keyed on tax_status "501c3" because the Trust schema has no dedicated
+    private-foundation field (verified: no `private_foundation`,
+    `trust_structure`, or `foreign_jurisdiction` in models.py). 508 and
+    private trusts must never see this finding.
+    """
+
+    def test_registered_in_rule_applicability(self):
+        assert "foundation_min_distribution" in RULE_APPLICABILITY
+
+    @pytest.mark.parametrize("tax_status,expected", [
+        ("501c3", True),
+        ("508", False),
+        ("private", False),
+        (None, False),
+    ])
+    def test_applicable_only_to_501c3(self, tax_status, expected):
+        trust = {"trust_id": "t_1", "tax_status": tax_status}
+        assert RULE_APPLICABILITY["foundation_min_distribution"](trust) is expected
+        assert bool(apply_matrix([_finding("foundation_min_distribution")], trust)) is expected
+
+    async def test_501c3_with_no_assets_fires_no_finding(self):
+        """No tracked investment assets -> no base to measure against."""
+        findings = await _gather({"tax_status": "501c3"})
+        assert not any(f["type"] == "foundation_min_distribution" for f in findings)
+
+    async def test_508_never_sees_the_finding(self):
+        """508 churches are never subject to the 5% rule."""
+        trust = {"tax_status": "508"}
+        findings = await _gather(trust)
+        assert not any(f["type"] == "foundation_min_distribution" for f in findings)
+
+    async def test_private_trust_never_sees_the_finding(self):
+        trust = {"tax_status": "private"}
+        findings = await _gather(trust)
+        assert not any(f["type"] == "foundation_min_distribution" for f in findings)
+
+    async def test_zero_asset_base_fires_no_finding(self):
+        """Net investment assets of zero -> nothing to distribute 5% of."""
+        findings = await _gather({"tax_status": "501c3"})
+        assert not any(f["type"] == "foundation_min_distribution" for f in findings)
+
+    async def test_501c3_below_five_percent_fires_high_finding(self):
+        """$1,000,000 in tracked investment assets, $0 distributed ->
+        5% = $50,000 required -> High finding."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+        )
+        finding = next(f for f in findings if f["type"] == "foundation_min_distribution")
+        assert finding["severity"] == "high"
+        assert finding["module"] == "distributions"
+        assert finding["deeplink"] == "/distributions"
+        assert "$50,000" in finding["detail"]
+        assert "5%" in finding["detail"]
+
+    async def test_501c3_at_or_above_five_percent_fires_no_finding(self):
+        """$1,000,000 assets with $50,000 charitable distributions meets the
+        5% minimum -> no finding."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+            distribution_records=[{
+                "trust_id": "t_1", "amount": 50_000, "date": "2026-03-01",
+                "is_benevolence": True, "status": "approved",
+            }],
+        )
+        assert not any(f["type"] == "foundation_min_distribution" for f in findings)
+
+    async def test_non_charitable_distributions_do_not_count(self):
+        """Only charitable (is_benevolence) distributions count toward the
+        4942 minimum — a beneficiary distribution is not a qualifying
+        distribution."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+            distribution_records=[{
+                "trust_id": "t_1", "amount": 50_000, "date": "2026-03-01",
+                "is_benevolence": False, "status": "approved",
+            }],
+        )
+        finding = next(f for f in findings if f["type"] == "foundation_min_distribution")
+        assert finding["severity"] == "high"
+
+    async def test_schedule_a_cash_counts_toward_investment_assets(self):
+        """Schedule A financial_accounts value is part of the investment base."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            schedule_a_items=[{
+                "trust_id": "t_1", "status": "active",
+                "category": "financial_accounts", "approximate_value": 400_000,
+            }],
+        )
+        finding = next(f for f in findings if f["type"] == "foundation_min_distribution")
+        # 5% of $400,000 = $20,000
+        assert "$20,000" in finding["detail"]
+
+    async def test_declined_distributions_excluded(self):
+        """A declined distribution is not a distribution."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+            distribution_records=[{
+                "trust_id": "t_1", "amount": 50_000, "date": "2026-03-01",
+                "is_benevolence": True, "status": "declined",
+            }],
+        )
+        finding = next(f for f in findings if f["type"] == "foundation_min_distribution")
+        assert finding["severity"] == "high"
+
+    async def test_distributions_outside_current_tax_year_excluded(self):
+        """A prior-year distribution does not satisfy the current year's
+        minimum."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+            distribution_records=[{
+                "trust_id": "t_1", "amount": 50_000, "date": "2025-03-01",
+                "is_benevolence": True, "status": "approved",
+            }],
+        )
+        finding = next(f for f in findings if f["type"] == "foundation_min_distribution")
+        assert finding["severity"] == "high"
+
+    async def test_501c3_assets_without_finding_still_pass_through_matrix(self):
+        """A 501c3 trust with a shortfall keeps the finding through the
+        applicability matrix (it is in scope for this trust)."""
+        findings = await _gather(
+            {"tax_status": "501c3"},
+            investments=[{
+                "trust_id": "t_1", "is_active": True,
+                "asset_name": "Brokerage", "current_value": 1_000_000,
+                "cost_basis": 1_000_000,
+            }],
+        )
+        kept = apply_matrix(findings, {"tax_status": "501c3"})
+        assert any(f["type"] == "foundation_min_distribution" for f in kept)
+
+    def test_fiscal_year_trust_uses_fiscal_tax_year_window(self):
+        """A fiscal-year trust's distribution window starts after its
+        configured year end, not January 1."""
+        from services.risk_gathering import _current_tax_year_start
+        trust = {
+            "is_fiscal_year": True,
+            "tax_year_end_month": 6,
+            "tax_year_end_day": 30,
+        }
+        # Mid-July 2026 -> the fiscal year that ended 2026-06-30 is current.
+        assert _current_tax_year_start(trust, date(2026, 7, 15)) == date(2026, 7, 1)
+        # Early January 2026 -> still inside the FY that ends 2026-06-30.
+        assert _current_tax_year_start(trust, date(2026, 1, 15)) == date(2025, 7, 1)
+
+    def test_calendar_year_trust_starts_january_first(self):
+        from services.risk_gathering import _current_tax_year_start
+        assert _current_tax_year_start({}, date(2026, 6, 15)) == date(2026, 1, 1)

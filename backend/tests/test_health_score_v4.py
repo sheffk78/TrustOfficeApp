@@ -76,16 +76,16 @@ def test_quiet_benevolence_trust_scores_100():
 
 
 def test_denominator_excludes_no_data_criteria():
-    """Only applicable criteria count: minutes 15 + annual 15 + assets 15 +
-    foundation 15 = 60. Comp plan / distributions / transactions (no_data)
+    """Only applicable criteria count: minutes 15 + annual 10 + assets 10 +
+    foundation 5 = 40. Comp plan / distributions / transactions (no_data)
     are excluded, not zeroed in."""
     result = _compute_health_score(_base_data())
-    assert result["applicable_max"] == 60
-    assert result["base_score"] == 60
+    assert result["applicable_max"] == 40
+    assert result["base_score"] == 40
 
 
 def test_no_35_point_floor():
-    """Fresh trust with nothing done: denominator = 45 (quarterly, annual,
+    """Fresh trust with nothing done: denominator = 30 (quarterly, annual,
     foundation — the ones that are applicable), not inflated by the old 35
     floor, and the empty criteria honestly score 0."""
     empty = _base_data(
@@ -97,7 +97,7 @@ def test_no_35_point_floor():
         benevolence_enabled=False,
     )
     result = _compute_health_score(empty)
-    assert result["applicable_max"] == 45
+    assert result["applicable_max"] == 30
     assert result["total_score"] == 0  # genuinely red, honestly
 
 
@@ -115,21 +115,22 @@ def test_denominator_never_below_foundation():
         benevolence_enabled=False,
     )
     result = _compute_health_score(empty)
-    assert result["applicable_max"] == 30
+    assert result["applicable_max"] == 15  # annual 10 + foundation 5
     assert result["total_score"] == 0
 
 
 def test_partial_setup_scores_partial_foundation():
     """6/10 setup steps done (benevolence auto-credits calendar), rest of
-    quiet trust perfect → 90 yellow→green boundary case: (15+15+15+9)/60 = 90."""
+    quiet trust perfect → (15+10+10+3)/40 = 95 green."""
     raw = {k: True for k in _base_data()["onboarding_state_raw"]}
     for k in ["backup_connected", "ein_entered", "ein_doc_uploaded",
               "calendar_set", "successor_trustee_added"]:
         raw[k] = False
     result = _compute_health_score(_base_data(onboarding_state_raw=raw))
     # benevolence auto-credits calendar → 6/10 done, not 5/10
-    assert _criterion(result, "Foundation & Setup").points == 9
-    assert result["total_score"] == 90
+    # Foundation is worth 5 points → 3/5 for 6/10 steps.
+    assert _criterion(result, "Foundation & Setup").points == 3
+    assert result["total_score"] == 95
     assert result["color"] == HealthColor.green
 
 
@@ -178,8 +179,8 @@ def test_private_no_calendar_no_credit():
         benevolence_enabled=False,
         tax_status="private",
     ))
-    # 9/10 steps → 13/15 foundation points; 15+15+15+13=58 / 60 → 96
-    assert result["total_score"] == 96
+    # 9/10 steps → 4/5 foundation points; (15+10+10+4)/40 → 97
+    assert result["total_score"] == 97
 
 
 # --- Quarterly minutes grace period ---
@@ -192,7 +193,7 @@ def test_quarter_start_grace_period():
     result = _compute_health_score(data)
     crit = _criterion(result, "Quarterly Minutes")
     assert crit.no_data is True
-    assert result["applicable_max"] == 45  # annual + assets + foundation
+    assert result["applicable_max"] == 25  # annual 10 + assets 10 + foundation 5
     assert result["total_score"] == 100
 
 
@@ -204,9 +205,12 @@ def test_after_grace_period_missing_minutes_count():
     crit = _criterion(result, "Quarterly Minutes")
     assert crit.no_data is False
     assert crit.points == 0
-    # (15+15+15+0)/60 → 75 yellow
-    assert result["total_score"] == 75
-    assert result["color"] == HealthColor.yellow
+    # (15+10+10+0)/40 → 62 red. The wave-3 point scale gives the ongoing
+    # Quarterly Minutes discipline 15 of 100 points, so on a quiet trust
+    # (40 applicable points) missing it costs proportionally more than it did
+    # under the old 130-point scale.
+    assert result["total_score"] == 62
+    assert result["color"] == HealthColor.red
 
 
 def test_tenure_grace_midquarter_created_trust():
@@ -221,8 +225,11 @@ def test_tenure_grace_midquarter_created_trust():
     result = _compute_health_score(data)
     crit = _criterion(result, "Quarterly Minutes")
     assert crit.no_data is True
-    # Bonus scoring (Jeff 2026-09-25): grace points count → 300 over-drive display
-    assert result["total_score"] == 300
+    # Bonus scoring (Jeff 2026-09-25): grace points count toward base_score
+    # while their max stays excluded from the denominator → over-drive display.
+    # Wave-3 scale: base 25 (annual 10 + assets 10 + foundation 5) over a
+    # 5-point denominator (foundation only) → 500.
+    assert result["total_score"] == 500
 
 
 def test_tenured_trust_midquarter_still_counts():

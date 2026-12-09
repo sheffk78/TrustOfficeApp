@@ -20,8 +20,39 @@ FINANCIAL_ASSET_CATEGORIES = {
 }
 
 
-from utils.tax_calendar_math import is_tax_exempt
+from utils.tax_calendar_math import is_tax_exempt, _clamp_day, _fy_start
 from utils.score_applicability import apply_matrix, rule_not_applicable
+
+# IRC 4942: a private foundation must distribute at least 5% of its net
+# investment assets each tax year, or pay an excise tax. The product tracks
+# the inputs (active investment holdings + Schedule A cash) but NOT trust
+# liabilities, so the base computed below is GROSS of liabilities. Gross > net
+# means the required amount computed here is an OVERSTATEMENT of the true
+# requirement, so the finding can fire on a foundation that is compliant once
+# liabilities are deducted. The detail line says "tracked investment assets"
+# and the action asks the member to confirm with their CPA, so the number is
+# presented as the product's own arithmetic, not as an IRS determination.
+FOUNDATION_MIN_DISTRIBUTION_RATE = 0.05
+
+
+def _current_tax_year_start(trust: dict, today: date) -> date:
+    """First day of the trust's current tax year.
+
+    Calendar-year trusts start on January 1. Fiscal-year trusts start after
+    their configured year end (tax_year_end_month / tax_year_end_day), using
+    the same year-end math as utils.tax_calendar_math so the distribution
+    window matches the trust's filing calendar.
+    """
+    if trust.get("is_fiscal_year") is True:
+        fy_month = trust.get("tax_year_end_month")
+        fy_day = trust.get("tax_year_end_day")
+        if fy_month and fy_day:
+            for end_year in (today.year, today.year + 1):
+                end_date = date(end_year, fy_month, _clamp_day(end_year, fy_month, fy_day))
+                if end_date >= today:
+                    return _fy_start(end_year, fy_month, fy_day)
+    return date(today.year, 1, 1)
+
 
 async def gather_risk_findings(
     trust_id: str,
@@ -251,13 +282,17 @@ async def gather_risk_findings(
                     "deeplink": "/investments",
                 })
 
+    # Tracked value of active investment holdings. Hoisted out of Rule B so
+    # the private-foundation minimum-distribution check can reuse the same
+    # query (same collection, same filter) instead of adding a second read.
+    total_invested = 0
+    async for inv in db.investments.find({"trust_id": trust_id, "is_active": True}):
+        total_invested += inv.get("current_value", 0) or 0
+
     # Rule B: Cash-heavy portfolio — financial accounts > 60% of total tracked investments
     if total_investments > 0:
         cash_items = [i for i in schedule_a_items if i.get("category") == "financial_accounts"]
         cash_value = sum(item.get("approximate_value", 0) or 0 for item in cash_items)
-        total_invested = 0
-        async for inv in db.investments.find({"trust_id": trust_id, "is_active": True}):
-            total_invested += inv.get("current_value", 0) or 0
 
         if cash_value > 0 and total_invested > 0 and (cash_value / (cash_value + total_invested)) > 0.6:
             cash_pct = (cash_value / (cash_value + total_invested)) * 100
@@ -284,6 +319,60 @@ async def gather_risk_findings(
                 "module": "investments",
                 "deeplink": "/investments",
             })
+
+    # === PRIVATE FOUNDATION MINIMUM DISTRIBUTION (IRC 4942, 5% rule) ===
+    # Applies only to private-foundation-classified trusts (tax_status
+    # "501c3" — the schema has no separate private_foundation flag, so the
+    # 501c3 classification is the marker; see score_applicability for the
+    # registry entry that keeps 508/private trusts out of this rule).
+    #
+    # Net investment assets: the product tracks active investment holdings
+    # (investments collection, current_value) and Schedule A cash
+    # (financial_accounts). Trust LIABILITIES are not tracked anywhere, so
+    # this base is gross — see FOUNDATION_MIN_DISTRIBUTION_RATE for why the
+    # High finding is only fired on a clear shortfall.
+    if not rule_not_applicable("foundation_min_distribution", trust):
+        cash_investment_value = sum(
+            item.get("approximate_value", 0) or 0
+            for item in schedule_a_items
+            if item.get("category") == "financial_accounts"
+        )
+        net_investment_assets = total_invested + cash_investment_value
+
+        if net_investment_assets > 0:
+            year_start = _current_tax_year_start(trust, today)
+            ytd_dists = await db.distribution_records.find(
+                {
+                    "trust_id": trust_id,
+                    "date": {"$gte": year_start.isoformat()},
+                    "status": {"$ne": "declined"},
+                },
+                {"_id": 0, "amount": 1, "is_benevolence": 1},
+            ).to_list(1000)
+            # Only charitable (benevolence) distributions count toward the
+            # 4942 minimum distribution requirement.
+            distributed = sum(
+                d.get("amount", 0) or 0
+                for d in ytd_dists
+                if d.get("is_benevolence") is True
+            )
+            required = net_investment_assets * FOUNDATION_MIN_DISTRIBUTION_RATE
+            if distributed < required:
+                risks.append({
+                    "type": "foundation_min_distribution",
+                    "severity": "high",
+                    "title": "Private foundation may be below the 5% minimum distribution",
+                    "detail": (
+                        f"Charitable distributions of ${distributed:,.0f} are below the "
+                        f"${required:,.0f} (5% of ${net_investment_assets:,.0f} tracked "
+                        "investment assets) required for this tax year. A private "
+                        "foundation that does not distribute 5% of its net investment "
+                        "assets may owe an excise tax."
+                    ),
+                    "action": "Make charitable distributions to reach the 5% minimum, or document the shortfall with your CPA",
+                    "module": "distributions",
+                    "deeplink": "/distributions",
+                })
 
     # === SEPARATION ALERTS (optionally excluded for score penalty) ===
     if include_separation_alerts:
