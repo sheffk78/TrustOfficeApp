@@ -45,6 +45,7 @@ export default function HealthDashboard() {
   const [trend, setTrend] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showAdvancedCriteria, setShowAdvancedCriteria] = useState(false);
   const [days, setDays] = useState(90);
 
   const loadHealth = useCallback(async () => {
@@ -105,6 +106,10 @@ export default function HealthDashboard() {
   const score = health?.total_score ?? health?.health_score ?? 0;
   const maxScore = health?.max_score || 100;
   const criteria = health?.criteria || [];
+  const excludedCriteriaCount = criteria.filter((criterion) => criterion.no_data || criterion.not_applicable).length;
+  const visibleCriteria = showAdvancedCriteria
+    ? criteria
+    : criteria.filter((criterion) => !criterion.no_data && !criterion.not_applicable);
   const riskFindings = alerts.length > 0 ? alerts : (health?.risk_findings || []);
 
   const getTrendDelta = () => {
@@ -199,11 +204,27 @@ export default function HealthDashboard() {
                         <p className="text-sm text-muted-foreground">No criteria data available.</p>
                       ) : (
                         <div className="space-y-3">
-                          {criteria.map((c, i) => (
+                          {excludedCriteriaCount > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                              <p className="text-xs text-muted-foreground">
+                                {excludedCriteriaCount} scoring rules not applicable to this trust are excluded.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setShowAdvancedCriteria((visible) => !visible)}
+                                className="text-xs font-mono uppercase tracking-wider text-navy hover:underline"
+                                aria-expanded={showAdvancedCriteria}
+                                data-testid="advanced-criteria-toggle"
+                              >
+                                {showAdvancedCriteria ? 'Hide advanced view' : 'Advanced view'}
+                              </button>
+                            </div>
+                          )}
+                          {visibleCriteria.map((c, i) => (
                             <div
-                              key={i}
+                              key={c.name || i}
                               className={`flex items-center justify-between p-3 border ${
-                                c.achieved ? 'border-success/30 bg-success/5' : 'border-navy/10'
+                                c.no_data || c.not_applicable ? 'opacity-60 border-navy/10 bg-muted/20' : c.achieved ? 'border-success/30 bg-success/5' : 'border-navy/10'
                               }`}
                               data-testid={`criterion-${i}`}
                             >
@@ -222,15 +243,22 @@ export default function HealthDashboard() {
                                     {c.name}
                                   </p>
                                   <p className="text-xs text-muted-foreground">{c.description}</p>
+                                  {c.not_applicable && (
+                                    <p className="text-xs text-muted-foreground mt-1">Not applicable to this trust type</p>
+                                  )}
                                 </div>
                               </div>
-                              <span
-                                className={`font-mono text-lg ${
-                                  c.achieved ? 'text-success' : 'text-muted-foreground'
-                                }`}
-                              >
-                                {c.points}/{c.max_points}
-                              </span>
+                              {c.not_applicable ? (
+                                <span className="text-xs font-mono text-muted-foreground">Excluded</span>
+                              ) : (
+                                <span
+                                  className={`font-mono text-lg ${
+                                    c.achieved ? 'text-success' : 'text-muted-foreground'
+                                  }`}
+                                >
+                                  {c.points}/{c.max_points}
+                                </span>
+                              )}
                             </div>
                           ))}
                         </div>

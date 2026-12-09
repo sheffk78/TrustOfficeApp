@@ -44,7 +44,7 @@ export function DashboardHealthScoreCard({ dashboard, selectedTrust, healthScore
         {/* 5-Criteria Display */}
         {healthScore?.criteria ? (
           <div className="flex-1 space-y-3">
-            {healthScore.criteria.map((criterion, i) => (
+            {healthScore.criteria.filter((criterion) => !criterion.no_data && !criterion.not_applicable).map((criterion, i) => (
               <div key={i} className="flex items-center justify-between" title={criterion.description || criterion.name}>
                 <span className="text-sm text-muted-foreground flex items-center gap-2">
                   {criterion.achieved ? (

@@ -33,6 +33,7 @@ export default function GovernancePage() {
   const [governance, setGovernance] = useState(null);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showAdvancedCriteria, setShowAdvancedCriteria] = useState(false);
 
   useEffect(() => {
     if (selectedTrust) {
@@ -307,36 +308,70 @@ export default function GovernancePage() {
                     <div className="flex-1 w-full">
                       <h3 className="font-serif text-lg text-navy mb-4">Governance Score</h3>
                       <div className="space-y-3">
-                        {governance?.criteria?.map((criterion, index) => (
-                          <div 
-                            key={index}
-                            className={`flex items-center justify-between p-3 border ${
-                              criterion.achieved ? 'border-success/30 bg-success/5' : 'border-navy/10'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              {criterion.achieved ? (
-                                <CheckCircle2 className="w-5 h-5 text-success" />
-                              ) : (
-                                <Circle className="w-5 h-5 text-navy/30" />
+                        {(() => {
+                          const criteria = governance?.criteria || [];
+                          const excludedCriteria = criteria.filter((criterion) => criterion.no_data || criterion.not_applicable);
+                          const visibleCriteria = showAdvancedCriteria
+                            ? criteria
+                            : criteria.filter((criterion) => !criterion.no_data && !criterion.not_applicable);
+                          return (
+                            <div className="space-y-3">
+                              {excludedCriteria.length > 0 && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                                  <p className="text-xs text-muted-foreground">
+                                    {excludedCriteria.length} scoring rules not applicable to this trust are excluded.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowAdvancedCriteria((visible) => !visible)}
+                                    className="text-xs font-mono uppercase tracking-wider text-navy hover:underline"
+                                    aria-expanded={showAdvancedCriteria}
+                                    data-testid="advanced-criteria-toggle"
+                                  >
+                                    {showAdvancedCriteria ? 'Hide advanced view' : 'Advanced view'}
+                                  </button>
+                                </div>
                               )}
-                              <div className={`w-8 h-8 flex items-center justify-center ${
-                                criterion.achieved ? 'bg-success/20 text-success' : 'bg-navy/10 text-navy/50'
-                              }`}>
-                                {getCriterionIcon(criterion.name)}
-                              </div>
-                              <div>
-                                <p className={`font-medium text-sm ${criterion.achieved ? 'text-navy' : 'text-muted-foreground'}`}>
-                                  {criterion.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">{criterion.description}</p>
-                              </div>
+                              {visibleCriteria.map((criterion) => {
+                                const isExcluded = criterion.no_data || criterion.not_applicable;
+                                return (
+                                  <div
+                                    key={criterion.name}
+                                    className={`flex items-center justify-between p-3 border ${isExcluded ? 'opacity-60 border-navy/10 bg-muted/20' : criterion.achieved ? 'border-success/30 bg-success/5' : 'border-navy/10'}`}
+                                    data-testid={`governance-criterion-${criterion.name}`}
+                                  >
+                                    <div className="flex items-center gap-3">
+                                      {criterion.achieved ? (
+                                        <CheckCircle2 className="w-5 h-5 text-success" />
+                                      ) : (
+                                        <Circle className="w-5 h-5 text-navy/30" />
+                                      )}
+                                      <div className={`w-8 h-8 flex items-center justify-center ${criterion.achieved ? 'bg-success/20 text-success' : 'bg-navy/10 text-navy/50'}`}>
+                                        {getCriterionIcon(criterion.name)}
+                                      </div>
+                                      <div>
+                                        <p className={`font-medium text-sm ${criterion.achieved ? 'text-navy' : 'text-muted-foreground'}`}>
+                                          {criterion.name}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">{criterion.description}</p>
+                                        {criterion.not_applicable && (
+                                          <p className="text-xs text-muted-foreground mt-1">Not applicable to this trust type</p>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {criterion.not_applicable ? (
+                                      <span className="text-xs font-mono text-muted-foreground">Excluded</span>
+                                    ) : (
+                                      <span className={`font-mono text-lg ${criterion.achieved ? 'text-success' : 'text-muted-foreground'}`}>
+                                        {criterion.points}/{criterion.max_points}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
-                            <span className={`font-mono text-lg ${criterion.achieved ? 'text-success' : 'text-muted-foreground'}`}>
-                              {criterion.points}/{criterion.max_points}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>
@@ -428,8 +463,12 @@ export default function GovernancePage() {
 
               {/* Risk Overview */}
               {governance?.criteria && (() => {
-                const atRisk = governance.criteria.filter(c => !c.achieved && !c.no_data);
-                const missingPoints = governance.criteria.reduce((sum, c) => sum + ((c.max_points || 15) - c.points), 0);
+                const atRisk = governance.criteria.filter(c => !c.achieved && !c.no_data && !c.not_applicable);
+                const missingPoints = governance.criteria.reduce((sum, c) => (
+                  c.no_data || c.not_applicable
+                    ? sum
+                    : sum + ((c.max_points || 15) - c.points)
+                ), 0);
                 const criticalCount = atRisk.filter(c => c.points === 0).length;
                 const partialCount = atRisk.filter(c => c.points > 0 && c.points < (c.max_points || 15)).length;
 
@@ -441,7 +480,7 @@ export default function GovernancePage() {
                         <div>
                           <h3 className="font-serif text-lg text-navy">Risk Overview</h3>
                           <p className="text-sm text-success">
-                            All criteria are met. Your trust is in good standing across all 8 areas.
+                            All applicable criteria are met. Your trust is in good standing across the rules that apply.
                           </p>
                         </div>
                       </div>

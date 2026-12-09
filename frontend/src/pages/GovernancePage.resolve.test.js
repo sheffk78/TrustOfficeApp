@@ -112,3 +112,108 @@ describe('GovernancePage risk-finding Resolve', () => {
     });
   });
 });
+
+const EXEMPT_CRITERIA = [
+  {
+    name: 'Completed Rule',
+    description: 'An applicable, satisfied rule',
+    points: 15,
+    max_points: 15,
+    achieved: true,
+    no_data: false,
+    not_applicable: false,
+  },
+  {
+    name: '508 Trust Rule',
+    description: 'Only applies to another trust type',
+    points: 0,
+    max_points: 15,
+    achieved: false,
+    no_data: false,
+    not_applicable: true,
+  },
+  {
+    name: 'Insufficient Data Rule',
+    description: 'Not enough information to score',
+    points: 0,
+    max_points: 15,
+    achieved: false,
+    no_data: true,
+    not_applicable: false,
+  },
+];
+
+function mockGovernanceCriteria(criteria, riskFindings = []) {
+  fetchWithAuth.mockImplementation((url) => {
+    const u = String(url);
+    if (u.includes('/history')) {
+      return Promise.resolve(jsonResponse({ history: [] }));
+    }
+    if (u.startsWith('/governance/')) {
+      return Promise.resolve(jsonResponse({
+        total_score: 100,
+        applicable_max: 15,
+        risk_penalty: 0,
+        risk_findings: riskFindings,
+        criteria,
+        health_color: 'green',
+      }));
+    }
+    return Promise.resolve(jsonResponse({}));
+  });
+}
+
+describe('GovernancePage applicable criteria', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAuth.mockReturnValue({ selectedTrust: { trust_id: 't1', trust_name: 'Test Trust' } });
+    mockGovernanceCriteria(EXEMPT_CRITERIA);
+  });
+
+  it('hides not-applicable and no-data rows by default and reveals them in Advanced view', async () => {
+    render(<GovernancePage />);
+
+    expect(await screen.findByText('Completed Rule')).toBeInTheDocument();
+    expect(screen.queryByText('508 Trust Rule')).not.toBeInTheDocument();
+    expect(screen.queryByText('Insufficient Data Rule')).not.toBeInTheDocument();
+    expect(screen.getByTestId('advanced-criteria-toggle').previousSibling).toHaveTextContent(
+      '2 scoring rules not applicable to this trust are excluded.'
+    );
+    expect(screen.getByText('All applicable criteria are met. Your trust is in good standing across the rules that apply.')).toBeInTheDocument();
+    expect(screen.queryByTestId('risk-overview')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced view' }));
+
+    const notApplicableRow = screen.getByTestId('governance-criterion-508 Trust Rule');
+    expect(notApplicableRow).toHaveTextContent('Not applicable to this trust type');
+    expect(notApplicableRow).toHaveTextContent('Excluded');
+    expect(notApplicableRow).not.toHaveTextContent('0/15');
+    expect(notApplicableRow.querySelector('button')).toBeNull();
+    expect(screen.getByText('Insufficient Data Rule')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide advanced view' }));
+    expect(screen.queryByText('508 Trust Rule')).not.toBeInTheDocument();
+    expect(screen.queryByText('Insufficient Data Rule')).not.toBeInTheDocument();
+  });
+
+  it('excludes non-applicable and no-data rows from at-risk counts and missing points', async () => {
+    mockGovernanceCriteria([
+      ...EXEMPT_CRITERIA,
+      {
+        name: 'Incomplete Applicable Rule',
+        description: 'Needs action',
+        points: 5,
+        max_points: 15,
+        achieved: false,
+        no_data: false,
+        not_applicable: false,
+      },
+    ]);
+
+    render(<GovernancePage />);
+
+    expect(await screen.findByTestId('risk-overview')).toHaveTextContent(
+      '10 points missing across 1 area'
+    );
+  });
+});
