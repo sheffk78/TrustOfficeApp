@@ -70,7 +70,15 @@ done
 
 SUMMARY="$RESULTSDIR/golden-api-summary.json"
 PYTEST_EXIT=0
-PY="/Users/socializerender/Projects/TrustOfficeApp/backend/.venv/bin/python"
+# Python: prefer THIS worktree's backend venv; fall back to the original checkout.
+if [ -x "$WORKTREE/backend/.venv/bin/python" ]; then
+    PY="$WORKTREE/backend/.venv/bin/python"
+elif [ -x "/Users/socializerender/Projects/TrustOfficeApp/backend/.venv/bin/python" ]; then
+    PY="/Users/socializerender/Projects/TrustOfficeApp/backend/.venv/bin/python"
+else
+    echo "ERROR: no backend/.venv/bin/python found (worktree or original checkout)" >&2
+    exit 3
+fi
 
 # Run only the golden suite with an 8-minute timeout and generate JSON summary
 "$PY" -m pytest backend/tests/golden -m golden -q --tb=short \

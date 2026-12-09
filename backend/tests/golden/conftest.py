@@ -59,17 +59,38 @@ _SHARED_LOOP = _shared_loop()
 
 
 def _run_sync(coro):
-    """Run a coroutine on the shared loop using nest_asyncio for reentrance."""
-    import nest_asyncio
-    nest_asyncio.apply(_SHARED_LOOP)
-    return _SHARED_LOOP.run_until_complete(coro)
+    """Run a coroutine on the shared loop.
+
+    On Python 3.14, nest_asyncio is incompatible with the new asyncio.Runner
+    internals (current_task() -> None inside its patched loop, causing
+    AttributeError in anyio task naming). Use a dedicated worker thread with
+    its own event loop instead — always-safe sync bridge, no reentrance needed.
+    """
+    import concurrent.futures
+
+    if not hasattr(_run_sync, "_pool"):
+        _run_sync._pool = concurrent.futures.ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="golden-sync-bridge")
+
+    def _run():
+        loop = getattr(_run_sync, "_loop", None)
+        if loop is None or loop.is_closed():
+            loop = asyncio.new_event_loop()
+            _run_sync._loop = loop
+        return loop.run_until_complete(coro)
+
+    return _run_sync._pool.submit(_run).result()
 
 
 def _get_db():
-    """Return a fresh Motor client/db bound to the shared loop."""
+    """Return a fresh Motor client/db.
+
+    No io_loop pinning: Motor binds to whatever loop is current when the
+    coroutine runs — which is now the _run_sync bridge thread's loop (Python
+    3.14 made nest_asyncio unusable, so the old main-thread shared loop is gone).
+    """
     client = motor.motor_asyncio.AsyncIOMotorClient(
         os.environ["MONGO_URL"],
-        io_loop=_SHARED_LOOP,
     )
     return client, client[os.environ["DB_NAME"]]
 
