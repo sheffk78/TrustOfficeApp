@@ -54,6 +54,12 @@ ROUTE_MAP = [
         ("PUT", "/api/minutes-templates/{minutes_id}", False),
         ("DELETE", "/api/minutes-templates/{minutes_id}", False),
     ]),
+    ("asset_resolution", [
+        ("GET", "/api/schedule-a/{item_id}/resolution", False),
+        ("POST", "/api/schedule-a/{item_id}/resolution/execute", False),
+        ("GET", "/api/schedule-a/{item_id}/resolution/download", False),
+        ("GET", "/api/schedule-a/{item_id}/resolution/history", False),
+    ]),
     ("banking", [
         ("GET", "/api/trusts/{trust_id}/bank-accounts", True),
         ("GET", "/api/trusts/{trust_id}/bank-accounts/summary", True),
@@ -333,7 +339,8 @@ DATA_ROUTER_MODULES = ("routers.trusts", "routers.vault", "routers.minutes",
                        "routers.client_notes", "routers.orgs",
                        "routers.org_search", "routers.org_queue",
                        "routers.defense_summary", "routers.trust_parties",
-                       "routers.leads_service", "routers.people_service")
+                       "routers.leads_service", "routers.people_service",
+                       "routers.asset_resolution")
 
 
 @pytest.fixture
@@ -363,6 +370,10 @@ def iso_db(monkeypatch):
                                   "user_id": USER_A["user_id"]})
     db.client_notes.docs.append({"_id": "nA", "note_id": "note_of_A",
                                  "user_id": USER_A["user_id"]})
+    # Per-asset resolution probes target account A's Schedule A item.
+    db.schedule_a_items.docs.append({"_id": "saA", "item_id": "asset_of_A",
+                                     "user_id": USER_A["user_id"], "trust_id": TRUST_A_ID,
+                                     "category": "real_property", "description": "A Asset"})
 
     monkeypatch.setattr(database, "db", db)
     monkeypatch.setattr(dependencies, "db", db)
@@ -380,13 +391,15 @@ def app(iso_db):
     import routers.client_notes, routers.actions
     import routers.org_search, routers.org_queue, routers.defense_summary
     import routers.leads_service, routers.people_service
+    import routers.asset_resolution
 
     app = FastAPI()
     for r in (routers.trusts, routers.vault, routers.minutes, routers.banking,
               routers.beneficiaries, routers.compensation, routers.calendar,
               routers.client_notes, routers.actions, routers.orgs,
               routers.org_search, routers.org_queue, routers.defense_summary,
-              routers.trust_parties, routers.leads_service, routers.people_service):
+              routers.trust_parties, routers.leads_service, routers.people_service,
+              routers.asset_resolution):
         app.include_router(r.router, prefix="/api")
     return app
 
@@ -415,6 +428,7 @@ def _render(path):
         "beneficiary_id": "bene_of_A",
         "note_id": "note_of_A",
         "client_email": EMAIL_A,
+        "item_id": "asset_of_A",
     }
     for seg in path.split("/"):
         if seg.startswith("{") and seg.endswith("}"):

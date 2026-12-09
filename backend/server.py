@@ -65,6 +65,7 @@ from routers.educational import router as educational_router
 from routers.exports_enhanced import router as exports_enhanced_router
 from routers.minutes import router as minutes_router
 from routers.schedule_a import router as schedule_a_router
+from routers.asset_resolution import router as asset_resolution_router
 from routers.compensation import router as compensation_router
 from routers.subscriptions import router as subscriptions_router
 from routers.benevolence import router as benevolence_router
@@ -545,6 +546,7 @@ app.include_router(tasks_router, prefix="/api")
 app.include_router(trust_units_router, prefix="/api")
 app.include_router(minutes_router, prefix="/api")
 app.include_router(schedule_a_router, prefix="/api")
+app.include_router(asset_resolution_router, prefix="/api")
 app.include_router(distributions_router, prefix="/api")
 app.include_router(benevolence_router, prefix="/api")
 app.include_router(benevolence_policy_router, prefix="/api")
@@ -803,6 +805,12 @@ async def startup_event():
         await db.minutes_records.create_index([("user_id", 1), ("meeting_date", -1)])
         await db.minutes_records.create_index("minutes_id", unique=True)
         await db.minutes_records.create_index([("user_id", 1), ("status", 1)])  # For drafts filtering
+        # Per-asset resolutions (Phase 1, 2026-12-08): one row per printed
+        # version; executed rows are append-only. Acknowledgment/seal metadata
+        # is deliberately absent per the owner override (msg 1580041853380730961).
+        await db.resolution_executions.create_index("resolution_id", unique=True)
+        await db.resolution_executions.create_index([("item_id", 1), ("created_at", -1)])
+        await db.resolution_executions.create_index([("item_id", 1), ("state", 1)])
         
         # Distribution indexes
         await db.distribution_records.create_index([("trust_id", 1), ("user_id", 1)])

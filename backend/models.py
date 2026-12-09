@@ -963,6 +963,40 @@ class ScheduleAItemResponse(BaseModel):
     disposition_minutes_ref: Optional[str] = None
     disposition_date: Optional[str] = None
     disposition_notes: Optional[str] = None
+    # Per-asset resolution (Phase 1): none/draft/executed/void + draft counter
+    # + stale flag (asset edited after execution; the pin is never mutated).
+    resolution_status: str = "none"
+    resolution_draft_version: int = 0
+    resolution_stale: bool = False
+
+
+# ==================== PER-ASSET RESOLUTION MODELS (Phase 1) ====================
+# resolution_executions collection rows (acknowledgment/seal metadata is
+# deliberately absent per owner override 2026-12-08 msg 1580041853380730961):
+#   resolution_id, item_id, trust_id, user_id, state (draft/executed/void),
+#   draft_version, printed_at, print_template_version, pdf_hash (SHA-256),
+#   executed_pdf_hash, vault_doc_id, asset_snapshot, asset_snapshot_hash,
+#   executed_at, executed_by, void_reason, voided_at, revision_of,
+#   created_at, updated_at
+
+
+class ResolutionExecutionResponse(BaseModel):
+    resolution_id: str
+    item_id: str
+    trust_id: str
+    state: str
+    draft_version: int
+    printed_at: Optional[str] = None
+    print_template_version: str
+    pdf_hash: str
+    vault_doc_id: Optional[str] = None
+    executed_at: Optional[str] = None
+    executed_by: Optional[str] = None
+    void_reason: Optional[str] = None
+    voided_at: Optional[str] = None
+    revision_of: Optional[str] = None
+    created_at: str
+    updated_at: Optional[str] = None
 
 
 # ==================== DISTRIBUTION MODELS ====================

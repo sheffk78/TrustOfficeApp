@@ -72,6 +72,14 @@ def _apply_legacy_defaults(item):
         item["disposition_date"] = None
     if "disposition_notes" not in item:
         item["disposition_notes"] = None
+    # Per-asset resolution fields (Phase 1, 2026-12-08) — legacy rows predate
+    # the resolution lifecycle entirely.
+    if "resolution_status" not in item:
+        item["resolution_status"] = "none"
+    if "resolution_draft_version" not in item:
+        item["resolution_draft_version"] = 0
+    if "resolution_stale" not in item:
+        item["resolution_stale"] = False
     # 2026-10-10: seeded rows (kit showcase demo) missing core string fields
     # crashed the whole list endpoint on ScheduleAItemResponse(**item) —
     # ValidationError "Input should be a valid string, input_value=None".
@@ -210,6 +218,9 @@ async def create_schedule_a_item(item: ScheduleAItemCreate, user: dict = Depends
         "disposition_minutes_ref": None,
         "disposition_date": None,
         "disposition_notes": None,
+        "resolution_status": "none",
+        "resolution_draft_version": 0,
+        "resolution_stale": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": None
     }
@@ -308,6 +319,19 @@ async def update_schedule_a_item(item_id: str, update: ScheduleAItemUpdate, user
 
     update_data = {k: v for k, v in update.model_dump().items() if v is not None}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    # Stale guard (verdict § stale): a CONTENT edit after execution flips the
+    # display to "Executed • Stale" WITHOUT mutating the pinned record. Only
+    # fields that appear in the printed instrument count — valuation-freshness
+    # pokes (last_valued_date alone) still count because the recital renders
+    # the estimate "as of" that date.
+    if item.get("resolution_status") == "executed":
+        content_fields = {
+            "description", "identifier", "location", "approximate_value",
+            "date_conveyed", "last_valued_date",
+        }
+        if content_fields.intersection(update_data.keys()):
+            update_data["resolution_stale"] = True
 
     await db.schedule_a_items.update_one(
         {"item_id": item_id},
