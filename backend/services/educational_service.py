@@ -102,7 +102,7 @@ _DEFAULT_WINGPOINT_RESOURCES = [
 _HEALTH_RESOURCE_MAP = {
     "Quarterly Minutes": {
         "title": "Meeting Minutes Are Not Optional (Trustee 101, Lesson 3)",
-        "description": "Learn why regular minutes are critical for trust governance and how to create them efficiently.",
+        "description": "Why the trustees' quarterly record of decisions matters, and how TrustOffice compiles it for you.",
         "url": "/courses/trustee-101/lesson/3",
         "type": "course",
         "relevance": "health_score",
@@ -130,7 +130,7 @@ _HEALTH_RESOURCE_MAP = {
     },
     "Annual Review": {
         "title": "Annual Trust Review Checklist",
-        "description": "A comprehensive checklist for conducting and documenting the annual trust review.",
+        "description": "A checklist for conducting and documenting the annual trust review, including when to run it relative to your Schedule A asset list.",
         "url": "/guides/annual-review-checklist",
         "type": "guide",
         "relevance": "health_score",

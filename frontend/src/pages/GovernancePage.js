@@ -680,7 +680,7 @@ export default function GovernancePage() {
                       <h4 className="font-medium text-sm">Quarterly Minutes</h4>
                     </div>
                     <p className="text-xs text-muted-foreground mb-2">
-                      Generate meeting minutes each quarter
+                      Record the quarter&rsquo;s trustee decisions — TrustOffice drafts it from your records
                     </p>
                     <span className="badge-trust">15 points</span>
                   </div>
@@ -724,7 +724,7 @@ export default function GovernancePage() {
                       <h4 className="font-medium text-sm">Annual Review</h4>
                     </div>
                     <p className="text-xs text-muted-foreground mb-2">
-                      Complete annual trust review
+                      Year-end review of the trust&rsquo;s actions and full asset picture — run it once most assets are on Schedule A
                     </p>
                     <span className="badge-trust">15 points</span>
                   </div>

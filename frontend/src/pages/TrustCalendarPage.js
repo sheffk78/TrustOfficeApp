@@ -93,7 +93,7 @@ export default function TrustCalendarPage() {
       setNewTask({
         task_type: 'annual_review',
         due_date: reviewDate,
-        description: 'Annual trust review',
+        description: 'Annual review of the trust’s actions and full asset picture. Run it once most assets are on Schedule A.',
       });
       setShowModal(true);
       // Clear the action query param so it doesn't re-trigger

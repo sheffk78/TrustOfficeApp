@@ -14,11 +14,11 @@ from database import db
 
 # Action suggestions per health criterion (mirrors CRITERIA_CONFIG in governance.py)
 _ACTION_SUGGESTIONS = {
-    "Quarterly Minutes": "Record quarterly minutes to document trustee decisions.",
+    "Quarterly Minutes": "Record this quarter's decisions — TrustOffice compiles the draft from your records.",
     "Task Compliance": "Complete overdue governance tasks on the calendar.",
     "Compensation Alignment": "Review trustee compensation against the approved plan.",
     "Distribution Documentation": "Log distributions with proper documentation.",
-    "Annual Review": "Schedule and complete the annual trust review.",
+    "Annual Review": "Run the annual review of the trust's actions and full asset picture, once most assets are on Schedule A.",
     "Asset Valuation Freshness": "Update asset valuations on Schedule A.",
     "Transaction Classification": "Classify untagged trust transactions.",
     "Separation Alert Health": "Review and resolve active separation alerts.",

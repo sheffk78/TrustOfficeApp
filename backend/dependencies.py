@@ -1447,7 +1447,7 @@ async def create_initial_governance_tasks(trust_id: str, user_id: str):
             "task_type": "annual_review",
             "due_date": annual_review_due.isoformat(),
             "completed_at": None,
-            "description": "Annual trust review and documentation",
+            "description": "Annual review of the trust's actions and full asset picture. Run it once most assets are on Schedule A.",
             "created_at": now.isoformat()
         },
         {
@@ -1457,7 +1457,7 @@ async def create_initial_governance_tasks(trust_id: str, user_id: str):
             "task_type": "quarterly_review",
             "due_date": (now + timedelta(days=90)).isoformat(),
             "completed_at": None,
-            "description": "Quarterly trust performance review",
+            "description": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
             "created_at": now.isoformat()
         },
         {

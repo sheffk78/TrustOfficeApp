@@ -732,6 +732,9 @@ export default function AnnualMinutesPage() {
         <p className="text-muted-foreground mt-2 max-w-md mx-auto">
           And the system checked. No income, expenses, distributions, asset changes, or governance events were found for fiscal year {year}.
         </p>
+        <p className="text-sm text-muted-foreground mt-3 max-w-md mx-auto">
+          No assets are on Schedule A either. An annual review with nothing to walk through does not tell you much. Add your assets first, then come back and record the review.
+        </p>
       </div>
       <div className="space-y-3 flex flex-col items-center">
         {periodClosed && (
@@ -881,7 +884,12 @@ export default function AnnualMinutesPage() {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="font-serif text-xl text-navy">Asset Walk</h2>
+          <div>
+            <h2 className="font-serif text-xl text-navy">Asset Walk</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Every active asset on Schedule A, with its current value and the date you last valued it. Carry a value forward, or enter a new one and say what it is based on.
+            </p>
+          </div>
           <div className="flex items-center gap-3">
             {autosaveStatus && (
               <span className="text-xs text-muted-foreground font-mono">{autosaveStatus}</span>
@@ -981,7 +989,12 @@ export default function AnnualMinutesPage() {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="font-serif text-xl text-navy">Year Activity</h2>
+          <div>
+            <h2 className="font-serif text-xl text-navy">Year Activity</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              What happened across the fiscal year: income and expenses, distributions, assets added or disposed of, and event minutes from other meetings.
+            </p>
+          </div>
           <span className="text-sm text-muted-foreground font-mono">
             Included {activityIncludedCount} of {activityTotalCount}
           </span>
@@ -1014,7 +1027,10 @@ export default function AnnualMinutesPage() {
         {/* Manual items */}
         <div className="card-trust corner-mark p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-serif text-base text-navy">Off-system items</h3>
+            <div>
+              <h3 className="font-serif text-base text-navy">Off-system items</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Anything that happened this year that TrustOffice did not track. It gets listed in the record with a trustee-declared marker.</p>
+            </div>
             <Button variant="outline" size="sm" onClick={addManualItem}>
               <Plus className="h-4 w-4 mr-1" /> Add an item not tracked here
             </Button>
@@ -1075,7 +1091,9 @@ export default function AnnualMinutesPage() {
     return (
       <div className="space-y-6">
         <h2 className="font-serif text-xl text-navy">Totals + Reconciliation</h2>
-        <p className="text-xs text-muted-foreground">Prefilled from records — check before finalizing.</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          The year&rsquo;s totals sit beside the four quarterly records. Any difference shows up as a variance for you to explain or correct.
+        </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div>
@@ -1276,6 +1294,9 @@ export default function AnnualMinutesPage() {
           </Button>
         </div>
       </div>
+      <p className="text-sm text-muted-foreground">
+        Read the record through. Fix anything that is wrong in the text box, then save it to the trust&rsquo;s minutes and download the PDF to sign and date.
+      </p>
       {!periodClosed && (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Draft only — finalize after the fiscal year ends.
@@ -1313,7 +1334,17 @@ export default function AnnualMinutesPage() {
               Annual Review — Fiscal Year {year}
             </h1>
             <p className="text-muted-foreground text-sm">
-              Walk assets, review the year's activity, reconcile totals, and generate the annual record.
+              The annual review is the trustees&rsquo; once-a-year look back. It confirms the actions taken over the year, checks the trust&rsquo;s full asset picture, and records that review itself as an event in the trust&rsquo;s history. TrustOffice walks you through four steps: the Schedule A asset walk, the year&rsquo;s activity, the totals reconciled against your quarterly records, and your sign-off.
+            </p>
+          </div>
+
+          {/* Timing guidance — the annual review needs a real asset list */}
+          <div className="rounded border border-gold/30 bg-gold/5 p-4 mb-6">
+            <p className="text-sm font-semibold text-navy">
+              Run this once most of your assets are on Schedule A
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              The annual review reads the trust&rsquo;s complete asset picture from Schedule A. An annual review of an empty asset list has nothing to walk through, so add your assets first and record the review after that.
             </p>
           </div>
 

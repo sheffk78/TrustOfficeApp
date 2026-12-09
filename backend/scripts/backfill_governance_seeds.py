@@ -33,8 +33,8 @@ db = client[DB_NAME]
 DRY_RUN = "--execute" not in sys.argv
 
 TASK_DESCRIPTIONS = {
-    "annual_review": "Annual trust review and documentation",
-    "quarterly_review": "Quarterly trust performance review",
+    "annual_review": "Annual review of the trust's actions and full asset picture. Run it once most assets are on Schedule A.",
+    "quarterly_review": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
     "compensation_review": "Review trustee compensation arrangements",
     "asset_revaluation": "Annual re-valuation of all Schedule A assets",
 }
