@@ -21,6 +21,7 @@ FINANCIAL_ASSET_CATEGORIES = {
 
 
 from utils.tax_calendar_math import is_tax_exempt
+from utils.score_applicability import apply_matrix, rule_not_applicable
 
 async def gather_risk_findings(
     trust_id: str,
@@ -50,7 +51,7 @@ async def gather_risk_findings(
 
     # === TAX RISK (with severity graduation) ===
     # Skip tax risk findings for tax-exempt trusts — they are not penalized
-    if not is_exempt:
+    if not rule_not_applicable("tax_deadline", trust):
         tax_entries = await db.tax_calendar.find(
             {"trust_id": trust_id, "tax_year": today.year, "filing_status": "pending"},
             {"_id": 0},
@@ -299,8 +300,9 @@ async def gather_risk_findings(
             })
 
     # === EIN / TAX PROFILE ===
-    # Tax-exempt trusts may not need an EIN for tax filing purposes
-    if not is_exempt and not trust.get("ein"):
+    # Tax-exempt and revocable living grantor trusts have no independent EIN
+    # obligation; keep generation aligned with the no_ein applicability rule.
+    if not rule_not_applicable("no_ein", trust) and not trust.get("ein"):
         risks.append({
             "type": "no_ein",
             "severity": "low",
@@ -359,7 +361,7 @@ async def gather_risk_findings(
                     "deeplink": "/benevolence",
                 })
 
-    return risks
+    return apply_matrix(risks, trust)
 
 
 # Penalty constants

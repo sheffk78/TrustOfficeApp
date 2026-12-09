@@ -24,6 +24,7 @@ from services.tasks_lifecycle import (
 )
 from routers.tasks import CHECKLIST_TEMPLATES
 from services.risk_gathering import gather_risk_findings, compute_risk_penalty
+from utils.score_applicability import criterion_not_applicable
 
 router = APIRouter(tags=["governance"])
 
@@ -774,11 +775,17 @@ def _compute_health_score(data: dict) -> dict:
     # 9: Foundation & Setup — always applicable, guarantees denominator > 0
     c, pts = _compute_foundation_criterion(data)
     criteria.append(c); total_score += pts
+    assert criterion_not_applicable("Foundation & Setup", data) is False
+
+    for c in criteria:
+        c.not_applicable = criterion_not_applicable(c.name, data)
+    not_applicable_names = [c.name for c in criteria if c.not_applicable]
 
     # --- Applicable-criteria denominator ---
     # Criteria with no_data=True have nothing to measure yet (no comp plan, no
     # distributions logged, annual review not due, no transactions). Counting
-    # them as 0/earned understates governance for new trusts.
+    # them as 0/earned understates governance for new trusts. Inapplicable
+    # criteria are excluded too: outside the trust's scope, not a missed duty.
     #
     # v4: score against the APPLICABLE max only. The old max(35, ...) floor
     # structurally capped quiet trusts (e.g. a benevolence trust with only
@@ -786,7 +793,7 @@ def _compute_health_score(data: dict) -> dict:
     # and is removed. Foundation & Setup is always applicable, so the
     # denominator is never 0.
     applicable_max = sum(
-        c.max_points for c in criteria if not c.no_data
+        c.max_points for c in criteria if not c.no_data and not c.not_applicable
     )
     effective_max = max(1, applicable_max)
 
@@ -821,6 +828,7 @@ def _compute_health_score(data: dict) -> dict:
 
     return {
         "criteria": criteria,
+        "not_applicable_names": not_applicable_names,
         "base_score": base_score,
         "applicable_max": effective_max,
         "scaled_base": scaled_base,
@@ -897,7 +905,7 @@ async def _save_health_snapshot(
         "color": color.value,
         "calculated_at": now.isoformat(),
         "criteria_breakdown": [
-            {"name": c.name, "points": c.points, "max_points": c.max_points, "achieved": c.achieved, "no_data": c.no_data}
+            {"name": c.name, "points": c.points, "max_points": c.max_points, "achieved": c.achieved, "no_data": c.no_data, "not_applicable": c.not_applicable}
             for c in criteria
         ],
         "risk_findings_count": {
@@ -924,6 +932,7 @@ async def calculate_health_score(trust_id: str, user_id: str, save_snapshot: boo
     # Compute score (pure, no DB)
     result = _compute_health_score(data)
     criteria = result["criteria"]
+    not_applicable_names = result["not_applicable_names"]
     base_score = result["base_score"]
     applicable_max = result["applicable_max"]
     scaled_base = result["scaled_base"]
@@ -959,6 +968,7 @@ async def calculate_health_score(trust_id: str, user_id: str, save_snapshot: boo
         "risk_penalty": risk_penalty,
         "has_critical_risk": has_critical_risk,
         "criteria": [c.model_dump() for c in criteria],
+        "not_applicable_names": not_applicable_names,
         "risk_findings": risk_findings,
         "risk_penalty_breakdown": risk_penalty_breakdown,
         "dismissed_risk_types": sorted(dismissed_risk_types),
@@ -991,7 +1001,7 @@ def generate_governance_insights(criteria: List[dict]) -> List[GovernanceInsight
     insights = []
 
     for c in criteria:
-        if c["achieved"] or c.get("no_data", False):
+        if c["achieved"] or c.get("no_data", False) or c.get("not_applicable", False):
             continue
         cfg = CRITERIA_CONFIG.get(c["name"])
         if not cfg:

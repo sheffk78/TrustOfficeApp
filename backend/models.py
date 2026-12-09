@@ -1310,6 +1310,7 @@ class HealthScoreCriterion(BaseModel):
     max_points: int = 15
     achieved: bool
     no_data: bool = False  # True when there's nothing to measure yet
+    not_applicable: bool = False  # True when the criterion is outside this trust's scope
 
 class RiskFinding(BaseModel):
     type: str
@@ -1338,6 +1339,7 @@ class HealthScoreResponse(BaseModel):
     risk_penalty: int = 0
     has_critical_risk: bool = False
     criteria: List[HealthScoreCriterion]
+    not_applicable_names: List[str] = []  # criteria outside this trust's scope
     risk_findings: List[RiskFinding] = []
     risk_penalty_breakdown: Optional[RiskPenaltyBreakdown] = None
     dismissed_risk_types: List[str] = []   # risk finding types the user dismissed
