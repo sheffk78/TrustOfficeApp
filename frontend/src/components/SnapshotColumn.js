@@ -20,8 +20,8 @@ import RecentActionsPanel from './RecentActionsPanel';
 // Map criterion names to actionable suggestions and chat prompts
 const CRITERION_SUGGESTIONS = {
   'Quarterly Minutes': {
-    label: 'Log quarterly minutes',
-    prompt: 'Help me create minutes for this quarter',
+    label: 'Record this quarter’s decisions',
+    prompt: 'Help me record this quarter’s trustee decisions — TrustOffice compiles the draft from my records',
   },
   'Task Compliance': {
     label: 'Review overdue tasks',
@@ -36,8 +36,8 @@ const CRITERION_SUGGESTIONS = {
     prompt: 'Help me document a trust distribution',
   },
   'Annual Review': {
-    label: 'Complete annual review',
-    prompt: 'Help me complete the annual trust review',
+    label: 'Run the annual review',
+    prompt: 'Help me run the annual trust review — most of my assets should be on Schedule A first',
   },
   'Asset Valuation Freshness': {
     label: 'Update asset valuations',

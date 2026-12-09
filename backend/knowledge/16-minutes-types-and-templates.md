@@ -22,8 +22,8 @@ The Trust Assistant can reference specific template types and direct users to th
 
 | Template ID | Name | When to Use |
 |---|---|---|
-| `annual_review` | Annual Review Meeting | Year-end financial and governance review with comprehensive report |
-| `quarterly_review` | Quarterly Review Meeting | Routine quarterly trustee meeting and financial review |
+| `annual_review` | Annual Review Meeting | Year-end review of the trustees' actions and the trust's full asset picture — run it once most assets are on Schedule A |
+| `quarterly_review` | Quarterly Review Meeting | Record the trustees' decisions for the quarter — TrustOffice compiles the draft from your records |
 | `general_meeting` | General Meeting | Record a general trustee meeting with multiple resolutions |
 
 ### Trustee Changes (5 templates)

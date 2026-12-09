@@ -209,7 +209,7 @@ export function DashboardOnboardingChecklist({
                           {step.id === 'trust_doc' && 'Upload your declaration of trust, certification, or binder-kit PDF to the vault.'}
                           {step.id === 'beneficiaries' && 'Add beneficiaries and issue unit certificates to track ownership shares.'}
                           {step.id === 'trustee_roles' && 'Name your successor trustee and optional trust protector.'}
-                          {step.id === 'assets' && 'Record real property, financial accounts, and other trust assets on Schedule A.'}
+                          {step.id === 'assets' && 'Record real property, financial accounts, and other trust assets on Schedule A. The annual review reads this list, so fill it in before you run the year-end review.'}
                           {step.id === 'minutes' && 'Document your initial trustee meeting to establish trust governance.'}
                           {step.id === 'ein_doc' && 'Upload your CP575 or IRS EIN confirmation letter to the vault.'}
                           {step.id === 'formation_date' && 'Enter the trust formation / notarization date in Settings.'}

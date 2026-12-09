@@ -572,6 +572,9 @@ export default function QuarterlyMinutesPage() {
     const groups = scanData?.groups || [];
     return (
       <div className="space-y-6">
+        <p className="text-sm text-muted-foreground">
+          TrustOffice pulled {totalCount} {totalCount === 1 ? 'item' : 'items'} from your records for this quarter. Tick what belongs in the record, untick anything that does not, and give a reason when you exclude a material item.
+        </p>
         {/* Global select-all */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -611,7 +614,10 @@ export default function QuarterlyMinutesPage() {
         {/* Manual items */}
         <div className="card-trust corner-mark p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-serif text-base text-navy">Off-system items</h3>
+            <div>
+              <h3 className="font-serif text-base text-navy">Off-system items</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Anything that happened this quarter that TrustOffice did not track. It gets listed in the record with a trustee-declared marker.</p>
+            </div>
             <Button variant="outline" size="sm" onClick={addManualItem}>
               <Plus className="h-4 w-4 mr-1" /> Add an item not tracked here
             </Button>
@@ -665,7 +671,7 @@ export default function QuarterlyMinutesPage() {
         {/* Totals */}
         <div className="card-trust corner-mark p-4">
           <h3 className="font-serif text-base text-navy mb-3">Quarter totals</h3>
-          <p className="text-xs text-muted-foreground mb-3">Prefilled from records — check before finalizing.</p>
+          <p className="text-xs text-muted-foreground mb-3">Income, expenses, and distributions come from your records. Add the beginning and ending balances, then check the totals before finalizing.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <Label className="label-trust text-xs">Income Received ($)</Label>
@@ -786,6 +792,9 @@ export default function QuarterlyMinutesPage() {
           </Button>
         </div>
       </div>
+      <p className="text-sm text-muted-foreground">
+        Read the record through. Fix anything that is wrong in the text box, then save it to the trust&rsquo;s minutes and download the PDF to sign and date.
+      </p>
       {!periodClosed && (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           Draft only — finalize after the quarter ends.
@@ -823,7 +832,7 @@ export default function QuarterlyMinutesPage() {
               Quarterly Review — {quarterLabel(quarter, year)}
             </h1>
             <p className="text-muted-foreground text-sm">
-              Review what happened this quarter, confirm or exclude items, and generate the record.
+              Quarterly minutes are the trustees&rsquo; record of what was decided and done each quarter, and they are what makes the trust&rsquo;s administration defensible if anyone ever asks. TrustOffice compiles the quarter for you: income and expenses, distributions, assets added or disposed of, and event minutes from other meetings, grouped and totaled. You review each item, exclude anything that does not belong, add the beginning and ending balances, then sign and date the record.
             </p>
           </div>
 

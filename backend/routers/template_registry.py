@@ -50,7 +50,7 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
     # ─── Quick Minutes (AI-assisted, bullet-point input) ─────
     "annual_review": {
         "display_name": "Annual Review Meeting",
-        "description": "Year-end financial and governance review with comprehensive report",
+        "description": "Year-end review of the trustees' actions and the trust's full asset picture — run it once most assets are on Schedule A",
         "icon": "calendar-check",
         "category": "quick_minutes",
         "fields": [
@@ -73,7 +73,7 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
 
     "quarterly_review": {
         "display_name": "Quarterly Review Meeting",
-        "description": "Routine quarterly trustee meeting and financial review",
+        "description": "Record the trustees' decisions for the quarter — TrustOffice compiles the draft from your records",
         "icon": "calendar-days",
         "category": "quick_minutes",
         "fields": [

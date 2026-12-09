@@ -327,7 +327,7 @@ def _standard_deadlines_for_year(year: int, trust: Optional[dict] = None) -> Lis
         {
             "category": DeadlineCategory.quarterly_review,
             "title": f"Q1 Quarterly Compliance Review ({year})",
-            "description": "Quarterly review of trust governance, tasks, and financials.",
+            "description": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
             "due_date": f"{year}-03-31",
             "priority": DeadlinePriority.high,
             "recurrence": "quarterly",
@@ -336,7 +336,7 @@ def _standard_deadlines_for_year(year: int, trust: Optional[dict] = None) -> Lis
         {
             "category": DeadlineCategory.quarterly_review,
             "title": f"Q2 Quarterly Compliance Review ({year})",
-            "description": "Quarterly review of trust governance, tasks, and financials.",
+            "description": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
             "due_date": f"{year}-06-30",
             "priority": DeadlinePriority.high,
             "recurrence": "quarterly",
@@ -345,7 +345,7 @@ def _standard_deadlines_for_year(year: int, trust: Optional[dict] = None) -> Lis
         {
             "category": DeadlineCategory.quarterly_review,
             "title": f"Q3 Quarterly Compliance Review ({year})",
-            "description": "Quarterly review of trust governance, tasks, and financials.",
+            "description": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
             "due_date": f"{year}-09-30",
             "priority": DeadlinePriority.high,
             "recurrence": "quarterly",
@@ -354,7 +354,7 @@ def _standard_deadlines_for_year(year: int, trust: Optional[dict] = None) -> Lis
         {
             "category": DeadlineCategory.quarterly_review,
             "title": f"Q4 Quarterly Compliance Review ({year})",
-            "description": "Quarterly review of trust governance, tasks, and financials.",
+            "description": "Record this quarter's trustee decisions. TrustOffice compiles the draft from your records.",
             "due_date": f"{year}-12-31",
             "priority": DeadlinePriority.high,
             "recurrence": "quarterly",
@@ -364,7 +364,7 @@ def _standard_deadlines_for_year(year: int, trust: Optional[dict] = None) -> Lis
         {
             "category": DeadlineCategory.annual_review,
             "title": f"Annual Trust Review ({year})",
-            "description": "Comprehensive annual review of trust administration.",
+            "description": "Year-end review of the trust's actions and full asset picture. Run it once most assets are on Schedule A.",
             "due_date": f"{year}-12-31",
             "priority": DeadlinePriority.critical,
             "recurrence": "annual",
