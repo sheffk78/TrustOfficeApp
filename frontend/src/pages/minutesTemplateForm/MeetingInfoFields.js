@@ -33,7 +33,7 @@ export const MeetingInfoFields = ({
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Meeting Information</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Minute Number</Label>
           <Input

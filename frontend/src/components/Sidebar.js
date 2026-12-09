@@ -28,6 +28,7 @@ import {
   Clock,
   Activity,
   ChevronRight,
+  ChevronUp,
   Layers,
   Send,
   MapPin,
@@ -330,36 +331,60 @@ const TrustSelector = ({ trusts, selectedTrust, onSelect }) => (
   </div>
 );
 
-const UserSection = ({ user, onLogout }) => (
-  <div className="p-4 border-t border-white/10">
-    {/* Notification center moved to Admin page */}
-    <div className="flex items-center gap-3 mb-4">
-      {user?.picture ? (
-        <img src={user.picture} alt={user.name} className="w-10 h-10 object-cover" />
-      ) : (
-        <div className="w-10 h-10 bg-gold flex items-center justify-center">
-          <span className="font-serif font-bold text-[#010079]">
-            {user?.name?.charAt(0) || 'U'}
-          </span>
+const SidebarUtility = ({ user, onLogout, pathname, onLinkClick, pinned, onTogglePin }) => (
+  <div className="sidebar-utility">
+    <button
+      onClick={onTogglePin}
+      className="sidebar-utility-trigger"
+      aria-expanded={pinned}
+      aria-label={pinned ? 'Collapse utility panel' : 'Expand utility panel'}
+      data-testid="utility-toggle"
+    >
+      <Settings className="w-4 h-4" />
+      <span className="font-mono text-xs uppercase tracking-widest">Settings</span>
+      <ChevronUp className={`w-4 h-4 transition-transform ${pinned ? 'rotate-180' : ''}`} />
+    </button>
+
+    <div className="sidebar-utility-content">
+      <div className="p-4">
+        <Link
+          to="/settings"
+          className={`flex items-center gap-3 py-2 text-sm text-white/80 hover:text-white mb-2 ${pathname === '/settings' ? 'text-white font-medium' : ''}`}
+          onClick={onLinkClick}
+          data-testid="nav-settings-bottom"
+        >
+          <Settings className="w-5 h-5" />
+          <span>Settings</span>
+        </Link>
+
+        <div className="flex items-center gap-3 mb-4">
+          {user?.picture ? (
+            <img src={user.picture} alt={user.name} className="w-10 h-10 object-cover" />
+          ) : (
+            <div className="w-10 h-10 bg-gold flex items-center justify-center">
+              <span className="font-serif font-bold text-[#010079]">
+                {user?.name?.charAt(0) || 'U'}
+              </span>
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-white text-sm font-medium truncate">{user?.name}</p>
+            <p className="font-mono text-[10px] text-white/40 truncate">{user?.email}</p>
+          </div>
         </div>
-      )}
-      <div className="flex-1 min-w-0">
-        <p className="text-white text-sm font-medium truncate">{user?.name}</p>
-        <p className="font-mono text-[10px] text-white/40 truncate">{user?.email}</p>
+
+        <ThemeToggle className="text-white/60 hover:text-white w-full mb-3" />
+
+        <button
+          onClick={onLogout}
+          className="flex items-center gap-2 text-white/60 hover:text-white w-full"
+          data-testid="logout-btn"
+        >
+          <LogOut className="w-4 h-4" />
+          <span className="font-mono text-xs uppercase tracking-widest">Sign Out</span>
+        </button>
       </div>
     </div>
-
-    {/* Theme Toggle */}
-    <ThemeToggle className="text-white/60 hover:text-white w-full mb-3" />
-
-    <button
-      onClick={onLogout}
-      className="flex items-center gap-2 text-white/60 hover:text-white w-full"
-      data-testid="logout-btn"
-    >
-      <LogOut className="w-4 h-4" />
-      <span className="font-mono text-xs uppercase tracking-widest">Sign Out</span>
-    </button>
   </div>
 );
 
@@ -553,6 +578,7 @@ export const Sidebar = () => {
   const navigate = useNavigate();
   const { user, trusts: allTrusts, activeTrust, activeTrustId, setActiveTrust, setSelectedTrust, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [utilityPinned, setUtilityPinned] = useState(false);
   const navRef = useRef(null);
 
   // 2026-10-09 (Jeff): the Active Trust selector is for the advisor's OWN
@@ -582,6 +608,7 @@ export const Sidebar = () => {
   const handleLinkClick = () => {
     saveScrollPosition();
     setMobileOpen(false);
+    setUtilityPinned(false);
   };
 
   return (
@@ -604,7 +631,7 @@ export const Sidebar = () => {
       />
 
       {/* Sidebar */}
-      <aside className={`sidebar-trust ${mobileOpen ? 'open' : ''}`} data-testid="sidebar">
+      <aside className={`sidebar-trust ${mobileOpen ? 'open' : ''} ${utilityPinned ? 'utility-pinned' : ''}`} data-testid="sidebar">
         {/* Close button for mobile */}
         <button
           className="lg:hidden absolute top-4 right-4 text-white/60 hover:text-white"
@@ -648,7 +675,14 @@ export const Sidebar = () => {
           />
         </nav>
 
-        <UserSection user={user} onLogout={handleLogout} />
+        <SidebarUtility
+          user={user}
+          onLogout={handleLogout}
+          pathname={location.pathname}
+          onLinkClick={handleLinkClick}
+          pinned={utilityPinned}
+          onTogglePin={() => setUtilityPinned(prev => !prev)}
+        />
       </aside>
     </>
   );

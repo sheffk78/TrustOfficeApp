@@ -360,6 +360,116 @@
     @apply border-blue-600 text-blue-700 bg-blue-50/50;
 }
 
+/* ─── Sidebar utility block: collapses at laptop widths (1025–1440px) ───
+   Desktop (≥1441px): fully expanded as before.
+   Laptop (1025–1440px): collapsed to a slim pill row; expands on hover or when
+   the 'utility-pinned' class is present (toggled by click). Clicking any nav item
+   unpins the block.
+   Mobile (≤1024px): sidebar is off-canvas; these rules do not apply. */
+
+.sidebar-utility {
+  border-top: 1px solid rgba(255,255,255,0.10);
+  background-color: var(--navy);
+  transition: background-color 0.15s ease;
+}
+
+/* ── Collapsed trigger row (default on laptop) ── */
+.sidebar-utility-trigger {
+  display: none;               /* hidden on desktop & mobile */
+}
+
+/* ── The expandable content area ── */
+.sidebar-utility-content {
+  overflow: hidden;
+  transition: max-height 0.18s ease, opacity 0.15s ease;
+}
+
+/* ═══════════════════════ LAPTOP WIDTH (1025–1440px) ═══════════════════════ */
+@media (min-width: 1025px) and (max-width: 1440px) {
+  .sidebar-utility {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  /* Always visible trigger pill */
+  .sidebar-utility-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 40px;
+    padding: 0 16px;
+    background: transparent;
+    border: none;
+    color: rgba(255,255,255,0.60);
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .sidebar-utility-trigger:hover,
+  .sidebar-utility-trigger:focus-visible {
+    color: #ffffff;
+    background-color: rgba(255,255,255,0.08);
+    outline: none;
+  }
+
+  .sidebar-utility-trigger .lucide {
+    flex-shrink: 0;
+  }
+
+  /* Trigger text hidden in default collapsed state */
+  .sidebar-utility-trigger span {
+    display: none;
+  }
+
+  /* Collapsed: only the 40px trigger row shows */
+  .sidebar-utility .sidebar-utility-content {
+    max-height: 0;
+    opacity: 0;
+  }
+
+  /* Hover reveal */
+  .sidebar-utility:hover .sidebar-utility-content {
+    max-height: 280px;
+    opacity: 1;
+  }
+
+  /* Click-pin reveal: when the aside has .utility-pinned */
+  .sidebar-trust.utility-pinned .sidebar-utility-content {
+    max-height: 280px;
+    opacity: 1;
+  }
+
+  /* Show "Settings" label in trigger when pinned or hovered */
+  .sidebar-trust.utility-pinned .sidebar-utility-trigger span,
+  .sidebar-utility:hover .sidebar-utility-trigger span {
+    display: inline;
+  }
+
+  /* Chevron direction indicator */
+  .sidebar-utility-trigger .rotate-180 {
+    transform: rotate(180deg);
+  }
+}
+
+/* ═══════════════════════ DESKTOP (≥1441px) — always expanded ═══════════════════════ */
+@media (min-width: 1441px) {
+  .sidebar-utility-trigger {
+    display: none;
+  }
+  .sidebar-utility-content {
+    max-height: none;
+    opacity: 1;
+  }
+}
+
+/* Dark-mode theme override for the utility block */
+.dark .sidebar-utility {
+  background-color: #0f172a;
+  border-color: rgba(255,255,255,0.06);
+}
+
 /* Sidebar styles */
 .sidebar-trust {
     @apply w-64 fixed left-0 top-0 h-full text-white border-r border-primary z-50 flex flex-col;

@@ -72,6 +72,17 @@ export const ASSET_CATEGORIES = [
   { value: 'other_property', label: 'Other Property' },
 ];
 
+export const CATEGORY_DESCRIPTIONS = {
+  real_property: 'Land, houses, raw land — deeded property',
+  personal_property: 'Vehicles, jewelry, furniture, collections',
+  financial_accounts: 'Bank, brokerage, retirement, crypto accounts',
+  business_interests: 'LLC memberships, stock, partnership shares',
+  digital_assets: 'Crypto wallets, domains, digital accounts',
+  intellectual_property: 'Patents, copyrights, trademarks, royalties',
+  notes_receivable: 'Promissory notes and loans owed to the trust',
+  other_property: "Anything that doesn't fit above",
+};
+
 /** Resolutions included in the initial trustee meeting template. */
 export const INITIAL_MEETING_RESOLUTIONS = [
   { key: 'accept_trusteeship', label: 'Adoption of Trust & Accept Trusteeship', desc: 'Acknowledge the Declaration of Trust and accept your role as Trustee' },

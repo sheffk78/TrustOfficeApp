@@ -151,7 +151,7 @@ describe('MinutesDetailPage save/delete routing', () => {
     });
   });
 
-  test('template minutes DELETEs via /minutes-templates/{id}', async () => {
+  test('template minutes DELETE via unified /minutes/{id} (backend handles both collections)', async () => {
     mockFetch.mockImplementation((ep) => {
       if (ep === '/minutes/min_test_seed') {
         return Promise.resolve(okJson({
@@ -177,7 +177,11 @@ describe('MinutesDetailPage save/delete routing', () => {
     await waitFor(() => {
       const deleteCall = mockFetch.mock.calls.find(([path, opts]) => opts?.method === 'DELETE');
       expect(deleteCall).toBeTruthy();
-      expect(deleteCall[0]).toBe('/minutes-templates/min_test_seed');
+      // MinutesDetailPage routes ALL deletes to /minutes/{minutes_id} — the
+      // backend endpoint resolves minutes_templates rows too (see routers/
+      // minutes.py DELETE /minutes/{minutes_id}, tries minutes_records first,
+      // then minutes_templates). Saves still use /minutes-templates/{id}.
+      expect(deleteCall[0]).toBe('/minutes/min_test_seed');
     });
   });
 

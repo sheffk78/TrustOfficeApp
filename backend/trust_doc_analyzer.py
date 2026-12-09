@@ -11,11 +11,14 @@ import os
 import json
 import logging
 import asyncio
+import re
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 from database import db
-from routers.legal_facts import ingest_legal_fact_suggestion
+from routers.legal_facts import ingest_legal_fact_suggestion, _upsert_suggestion
+from utils.audit import log_audit_event
 from ai_client import ai_sonnet
 
 logger = logging.getLogger(__name__)
@@ -58,6 +61,7 @@ from the trust document text below. Return ONLY valid JSON with these exact fiel
     "article_reference": "string"
   },
   "formation_date": "YYYY-MM-DD or null",
+  "ein": "XX-XXXXXXX or null — the Employer Identification Number",
   "ein_required": true
 }
 
@@ -291,12 +295,174 @@ async def _update_onboarding_step(trust_id: str, user_id: str):
         logger.warning(f"Failed to update onboarding step: {e}")
 
 
+# ==================== EIN EXTRACTION + APPLICATION ====================
+
+_EIN_RE_HYPHENATED = re.compile(r"\b\d{2}-\d{7}\b")
+_EIN_RE_BARE = re.compile(r"\b\d{9}\b")
+_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_EIN_CONTEXT_KEYWORDS = ("employer identification", "employer identification number", "ein")
+
+
+def extract_ein_from_text(text: Optional[str]) -> Optional[str]:
+    """
+    Extract a US EIN from free-form document text (accepts None/empty).
+
+    Rules:
+      1. Hyphenated XX-XXXXXXX anywhere in the text is accepted immediately.
+      2. Bare 9-digit string is accepted ONLY if 'employer identification'
+         or 'ein' appears within ~100 characters.
+      3. SSN pattern XXX-XX-XXXX is explicitly excluded.
+      4. Returns XX-XXXXXXX (normalized). Validates 9 digits total.
+      5. Returns None when no valid EIN is found.
+    """
+    if not text:
+        return None
+
+    # Explicitly exclude SSNs first (don't accidentally extract from them)
+    text_without_ssn = _SSN_RE.sub("", text)
+
+    # Priority 1: hyphenated XX-XXXXXXX
+    hyphenated = _EIN_RE_HYPHENATED.search(text_without_ssn)
+    if hyphenated:
+        candidate = hyphenated.group(0)
+        digits = candidate.replace("-", "")
+        if len(digits) == 9 and digits.isdigit() and digits != "0" * 9:
+            return candidate
+
+    # Priority 2: bare 9-digit near EIN context
+    for match in _EIN_RE_BARE.finditer(text_without_ssn):
+        start = max(0, match.start() - 100)
+        end = min(len(text_without_ssn), match.end() + 100)
+        context = text_without_ssn[start:end].lower()
+        if any(kw in context for kw in _EIN_CONTEXT_KEYWORDS):
+            digits = match.group(0)
+            if len(digits) == 9 and digits.isdigit() and digits != "0" * 9:
+                return f"{digits[:2]}-{digits[2:]}"
+
+    return None
+
+
+async def apply_or_suggest_ein(
+    trust_id: str,
+    user_id: str,
+    ein: Optional[str],
+    source_type: str,
+    confidence: float,
+    source_doc_category: Optional[str] = None,
+) -> dict:
+    """
+    Apply an extracted EIN to a trust or record it as a legal-fact suggestion.
+
+    Cases:
+      - trust.ein empty → set trust.ein, upsert onboarding ein_entered=True,
+        create a CONFIRMED legal fact, audit-log 'ein_auto_applied_from_document'.
+      - trust.ein exists and differs → _upsert_suggestion with conflict metadata
+        so the SettingsPage banner fires. Audit-log 'ein_detected_conflict'.
+      - trust.ein exists and identical → no-op. Audit-log 'ein_detected_from_document'.
+    """
+    if not ein:
+        return {"action": "none", "reason": "no_ein"}
+
+    trust = await db.trusts.find_one({"trust_id": trust_id}, {"_id": 0, "ein": 1, "user_id": 1})
+    if not trust:
+        logger.warning(f"apply_or_suggest_ein: trust {trust_id} not found")
+        return {"action": "none", "reason": "trust_not_found"}
+
+    existing_ein = (trust.get("ein") or "").strip()
+    normalized_ein = ein.strip()
+
+    # Case 1: empty trust → auto-apply
+    if not existing_ein:
+        await db.trusts.update_one(
+            {"trust_id": trust_id},
+            {"$set": {"ein": normalized_ein, "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        await db.user_onboarding.update_one(
+            {"user_id": user_id},
+            {
+                "$set": {
+                    "ein_entered": True,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            },
+            upsert=True,
+        )
+        # Confirmed legal fact (council: suggestions never propagate downstream
+        # until confirmed — but here the source is deterministic regex on an
+        # IRS-issued document, so we auto-confirm via the legal-fact row itself)
+        now = datetime.now(timezone.utc).isoformat()
+        fact_doc = {
+            "fact_id": f"lfact_{uuid.uuid4().hex[:12]}",
+            "trust_id": trust_id,
+            "user_id": user_id,
+            "field_key": "ein",
+            "suggested_value": normalized_ein,
+            "confirmed_value": normalized_ein,
+            "source_type": source_type,
+            "confidence": confidence,
+            "status": "confirmed",
+            "source_metadata": {"doc_category": source_doc_category} if source_doc_category else {},
+            "created_at": now,
+            "updated_at": now,
+            "confirmed_at": now,
+            "confirmed_by": None,
+            "rejected_at": None,
+            "rejected_by": None,
+        }
+        await db.trust_legal_facts.insert_one(fact_doc)
+        await log_audit_event(
+            user_id, "ein_auto_applied_from_document", "trust", trust_id,
+            {"ein": normalized_ein, "source_type": source_type, "confidence": confidence},
+        )
+        logger.info(f"EIN auto-applied from {source_type} for trust {trust_id}")
+        return {"action": "applied", "ein": normalized_ein}
+
+    # Normalize both for comparison
+    def _norm(e):
+        return e.replace("-", "").strip()
+
+    if _norm(existing_ein) == _norm(normalized_ein):
+        await log_audit_event(
+            user_id, "ein_detected_from_document", "trust", trust_id,
+            {"ein": normalized_ein, "source_type": source_type},
+        )
+        return {"action": "none", "reason": "identical"}
+
+    # Case 2: conflict — create suggestion (but NEVER overwrite a confirmed fact)
+    existing = await db.trust_legal_facts.find_one(
+        {"trust_id": trust_id, "field_key": "ein"},
+        {"_id": 0}
+    )
+    if existing and existing.get("status") == "confirmed":
+        await log_audit_event(
+            user_id, "ein_detected_conflict", "trust", trust_id,
+            {"suggested": normalized_ein, "existing": existing_ein, "source_type": source_type, "note": "existing_confirmed"},
+        )
+        return {"action": "none", "reason": "existing_confirmed"}
+
+    await _upsert_suggestion(
+        trust_id, user_id, "ein", normalized_ein,
+        source_type, confidence,
+        source_metadata={
+            "conflict": True,
+            "existing_value": existing_ein,
+            "doc_category": source_doc_category,
+        },
+    )
+    await log_audit_event(
+        user_id, "ein_detected_conflict", "trust", trust_id,
+        {"suggested": normalized_ein, "existing": existing_ein, "source_type": source_type},
+    )
+    return {"action": "suggested", "reason": "conflict"}
+
+
 async def analyze_trust_document(
     trust_id: str,
     user_id: str,
     doc_id: str,
     file_content: bytes,
-    is_amendment: bool = False
+    is_amendment: bool = False,
+    source_doc_category: Optional[str] = None,
 ) -> dict:
     """
     Full pipeline: extract text → AI analysis → store results → populate fields.
@@ -308,6 +474,7 @@ async def analyze_trust_document(
         doc_id: The vault document ID
         file_content: Raw PDF bytes
         is_amendment: If True, this is an amendment (merge with existing analysis)
+        source_doc_category: Vault category (e.g. 'ein_letter', 'irs_notice')
 
     Returns:
         dict with status and extracted_fields (or error)
@@ -347,6 +514,28 @@ async def analyze_trust_document(
                 }}
             )
             return {"status": "failed", "error": "Text extraction failed — likely scanned or unsupported format"}
+
+        # For EIN-specific categories, try deterministic regex extraction first
+        # and skip the AI call entirely on a match.
+        if source_doc_category in ("ein_letter", "irs_notice"):
+            ein = extract_ein_from_text(text)
+            if ein:
+                await apply_or_suggest_ein(
+                    trust_id, user_id, ein,
+                    source_type="REGEX_EIN_LETTER", confidence=0.99,
+                    source_doc_category=source_doc_category,
+                )
+                await db.trust_document_analysis.update_one(
+                    {"analysis_id": analysis_id},
+                    {"$set": {
+                        "status": "complete",
+                        "extracted_fields": {"ein": ein},
+                        "note": "regex-deterministic",
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }}
+                )
+                await _update_onboarding_step(trust_id, user_id)
+                return {"status": "complete", "extracted_fields": {"ein": ein}}
 
         # Step 2: Update status to analyzing
         await db.trust_document_analysis.update_one(
@@ -389,6 +578,16 @@ async def analyze_trust_document(
         # Step 6: Flow data into existing collections
         await _populate_trust_fields(trust_id, user_id, extracted)
         await _populate_entity_fields(trust_id, user_id, extracted)
+
+        # Step 7: If AI found an EIN, apply or suggest it
+        ai_ein = extracted.get("ein")
+        if ai_ein:
+            await apply_or_suggest_ein(
+                trust_id, user_id, ai_ein,
+                source_type="AI_EXTRACTION", confidence=0.90,
+                source_doc_category=source_doc_category,
+            )
+
         await _update_onboarding_step(trust_id, user_id)
 
         logger.info(f"Trust document analysis complete for trust {trust_id}, doc {doc_id}")
