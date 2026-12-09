@@ -12,6 +12,9 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from 'lucide-react';
+import { useLegalFacts } from '@/hooks/useLegalFacts';
+import { ConfirmChip } from '@/components/ConfirmChip';
+import { useAuth } from '@/context/AuthContext';
 
 export const MeetingInfoFields = ({
   formData,
@@ -21,6 +24,7 @@ export const MeetingInfoFields = ({
   onAddTrustee,
   onRemoveTrustee,
   onTrusteeChange,
+  trustEntityLoading,
 }) => {
   const showMeetingTime = templateType !== 'initial_trustee_meeting';
   const isInPerson = formData.meeting_type === 'in_person';
@@ -85,12 +89,17 @@ export const MeetingInfoFields = ({
         )}
         <div className="md:col-span-2">
           <Label className="label-trust">Trust Formation Date</Label>
+          <TrustFormationDateChip formData={formData} setFormData={setFormData} />
           <Input
             type="date"
             value={formData.trust_formation_date}
             onChange={(e) => setFormData({ ...formData, trust_formation_date: e.target.value })}
             className="mt-1 input-trust"
+            disabled={trustEntityLoading}
           />
+          {trustEntityLoading && (
+            <p className="text-xs text-muted-foreground mt-1">Loading trust data…</p>
+          )}
         </div>
       </div>
 
@@ -130,3 +139,30 @@ export const MeetingInfoFields = ({
     </div>
   );
 };
+
+/** Sub-component: renders a ConfirmChip above the Trust Formation Date field
+ *  when formation_date is unconfirmed (endpoint 404 → current behavior unchanged). */
+function TrustFormationDateChip({ formData, setFormData }) {
+  const { selectedTrust } = useAuth();
+  const { getFact, confirmFact, rejectFact } = useLegalFacts(selectedTrust?.trust_id);
+  const fact = getFact('formation_date');
+
+  if (!fact || fact.status !== 'suggested') return null;
+
+  return (
+    <div className="mb-2">
+      <ConfirmChip
+        fact={fact}
+        onConfirm={async () => {
+          await confirmFact('formation_date');
+          if (fact.suggested_value) {
+            const isoDate = String(fact.suggested_value).slice(0, 10);
+            setFormData((prev) => ({ ...prev, trust_formation_date: isoDate }));
+          }
+        }}
+        onReject={() => rejectFact('formation_date')}
+        compact
+      />
+    </div>
+  );
+}

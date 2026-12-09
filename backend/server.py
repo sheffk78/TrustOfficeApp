@@ -105,6 +105,8 @@ from routers.leads_service import router as leads_service_router
 from routers.bland_webhook import router as bland_webhook_router
 from routers.service_errors import router as service_errors_router
 from routers.internal_agent import router as internal_agent_router
+from routers.quarterly_scanner import router as quarterly_scanner_router
+from routers.annual_scanner import router as annual_scanner_router
 from routers.stats import router as stats_router
 from routers.transactions import router as transactions_router
 from routers.alerts import router as alerts_router
@@ -140,6 +142,8 @@ from routers.trust_doc_analysis import router as trust_doc_analysis_router
 from routers.marketing_expenses import router as marketing_expenses_router
 from routers.trust_parties import router as trust_parties_router
 from routers.trust_admin_kits import router as trust_admin_kits_router
+from routers.legal_facts import router as legal_facts_router
+
 from routers.page_agent import router as page_agent_router  # Page Agent LLM proxy
 from routers.analytics import router as analytics_router  # Analytics events + funnel
 from routers.feedback import router as feedback_router  # User product feedback
@@ -538,6 +542,8 @@ app.include_router(org_queue_router, prefix="/api")
 app.include_router(defense_summary_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(totp_2fa_router, prefix="/api")
+app.include_router(quarterly_scanner_router, prefix="/api")
+app.include_router(annual_scanner_router, prefix="/api")
 app.include_router(actions_router, prefix="/api")
 app.include_router(trusts_router, prefix="/api")
 app.include_router(successor_router, prefix="/api")
@@ -637,6 +643,8 @@ app.include_router(performance_router, prefix="/api")
 # Trust Administration Kits — auto-gathered paperwork packets (vehicle retitle, bank, real estate, etc.)
 app.include_router(trust_parties_router, prefix="/api")
 app.include_router(trust_admin_kits_router, prefix="/api")
+app.include_router(legal_facts_router, prefix="/api")
+
 # Page Agent — authenticated LLM proxy for the onboarding Page Agent pilot
 app.include_router(page_agent_router, prefix="/api")
 # Frontend error reporting endpoint (POST /api/report-error)
@@ -811,6 +819,9 @@ async def startup_event():
         await db.resolution_executions.create_index("resolution_id", unique=True)
         await db.resolution_executions.create_index([("item_id", 1), ("created_at", -1)])
         await db.resolution_executions.create_index([("item_id", 1), ("state", 1)])
+        await db.trust_legal_facts.create_index([("trust_id", 1), ("field_key", 1)])
+        await db.trust_legal_facts.create_index("fact_id", unique=True)
+
         
         # Distribution indexes
         await db.distribution_records.create_index([("trust_id", 1), ("user_id", 1)])

@@ -171,6 +171,41 @@ const TrustAssistantPage = () => {
           ),
         };
       }));
+      // Confirmation toast with verified outcome — never a generic 'Done'
+      const ex = result?.execution_result;
+      if (ex?.success) {
+        const recordName = ex.record_name || card.title || ex.record_id || 'Record';
+        const recordId = ex.record_id || ex.minutes_id || ex.schedule_a_id || ex.distribution_id || ex.plan_id;
+        toast.success(`Created ${recordName}${recordId ? ` (${recordId})` : ''}`, {
+          description: result?.message || 'Action completed successfully',
+          action: {
+            label: 'View',
+            onClick: () => {
+              // Derive the member-facing route from the action type (mirrors ActionCard.getRecordRoute)
+              const route = (() => {
+                const type = card.type;
+                if (!recordId) return null;
+                if (type?.startsWith('minutes')) return `/minutes/${recordId}`;
+                if (type?.startsWith('distribution')) return `/distributions`;
+                if (type?.startsWith('compensation')) return `/compensation`;
+                if (type?.startsWith('investment')) return `/investments`;
+                if (type?.startsWith('asset')) return `/assets`;
+                if (type?.startsWith('beneficiary') || type?.startsWith('class_beneficiary')) return `/trust/beneficiaries`;
+                if (type?.startsWith('document')) return `/vault`;
+                if (type?.startsWith('settings')) return `/settings`;
+                if (type?.startsWith('trustee')) return `/trust-roles`;
+                if (type?.startsWith('bank')) return `/banking`;
+                return null;
+              })();
+              if (route) window.location.href = route;
+            },
+          },
+        });
+      } else if (ex?.success === false) {
+        toast.error('Action failed', {
+          description: ex.error || result?.message || 'Nothing was saved. Please try again.',
+        });
+      }
     } catch (err) {
       console.error('[TrustAssistant] Action approve error:', err);
       toast.error('Failed to approve action: ' + (err.message || 'Please try again'));
@@ -200,6 +235,40 @@ const TrustAssistantPage = () => {
           ),
         };
       }));
+      // Confirmation toast with verified outcome — never a generic 'Done'
+      const ex = result?.execution_result;
+      if (ex?.success) {
+        const recordName = ex.record_name || card.title || ex.record_id || 'Record';
+        const recordId = ex.record_id || ex.minutes_id || ex.schedule_a_id || ex.distribution_id || ex.plan_id;
+        toast.success(`Created ${recordName}${recordId ? ` (${recordId})` : ''}`, {
+          description: result?.message || 'Action completed successfully',
+          action: {
+            label: 'View',
+            onClick: () => {
+              const route = (() => {
+                const type = card.type;
+                if (!recordId) return null;
+                if (type?.startsWith('minutes')) return `/minutes/${recordId}`;
+                if (type?.startsWith('distribution')) return `/distributions`;
+                if (type?.startsWith('compensation')) return `/compensation`;
+                if (type?.startsWith('investment')) return `/investments`;
+                if (type?.startsWith('asset')) return `/assets`;
+                if (type?.startsWith('beneficiary') || type?.startsWith('class_beneficiary')) return `/trust/beneficiaries`;
+                if (type?.startsWith('document')) return `/vault`;
+                if (type?.startsWith('settings')) return `/settings`;
+                if (type?.startsWith('trustee')) return `/trust-roles`;
+                if (type?.startsWith('bank')) return `/banking`;
+                return null;
+              })();
+              if (route) window.location.href = route;
+            },
+          },
+        });
+      } else if (ex?.success === false) {
+        toast.error('Action failed', {
+          description: ex.error || result?.message || 'Nothing was saved. Please try again.',
+        });
+      }
     } catch (err) {
       console.error('[TrustAssistant] Action retry error:', err);
       toast.error('Failed to retry action: ' + (err.message || 'Please try again'));

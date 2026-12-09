@@ -22,7 +22,6 @@ os.environ.setdefault("DB_NAME", "trustoffice_wave1_contracts")
 os.environ.setdefault("RATE_LIMIT_DISABLED", "1")
 os.environ["MAILERCLOUD_API_KEY"] = ""
 os.environ["POSTMARK_SERVER_TOKEN"] = ""
-os.environ["TIDYCAL_API_TOKEN"] = ""
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 

@@ -41,7 +41,6 @@ os.environ.setdefault("RATE_LIMIT_DISABLED", "1")
 os.environ.setdefault("MAILERCLOUD_API_KEY", "")
 os.environ.setdefault("DISCORD_WEBHOOK_URL", "")
 os.environ.setdefault("POSTMARK_SERVER_TOKEN", "")
-os.environ.setdefault("TIDYCAL_API_TOKEN", "")
 
 import pytest
 
@@ -436,7 +435,7 @@ async def test_readback_skipped_is_reported_honestly(seeded):
         action_type="totally_unknown_type",
     )
 
-    assert out["success"] is True, "the action itself still succeeded"
+    assert out["success"] is False, "unmapped endpoint_type must fail closed (success=False)"
     assert out["verified"] is False, "an unverified action must not claim verified"
     assert "verification_skipped" in out
     assert "totally_unknown_type" in out["verification_skipped"]
@@ -813,7 +812,8 @@ def test_success_message_carries_the_link():
         "minutes",
     )
     assert "/minutes/min_xyz789" in text, text
-    assert "Done" in text
+    assert "Draft minutes saved" in text
+    assert "Done" not in text
 
 
 def test_success_message_surfaces_the_caveat():

@@ -1,0 +1,111 @@
+{
+  "conversation_id": "conv_d7a30863cd82",
+  "user_id": "user_5c853559b1e8",
+  "trust_id": "trust_52799b4041b5",
+  "title": "Missing Governance Documents Alert",
+  "message_count": 16,
+  "created_at": "2026-11-05T18:14:15.710306+00:00",
+  "updated_at": "2026-11-05T18:18:12.549165+00:00",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Schedule A (Assets) not found in Document Vault\n\nCritical governance documents should be organized and accessible.\n\n-2 pts\nResolve\nDismiss\n\u2022\nMeeting Minutes not found in Document Vault\n\nCritical governance documents should be organized and accessible.\n\n-2 pts\nResolve\nDismiss",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:14:19.785734+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "It looks like you're seeing some alerts about your Schedule A and Meeting Minutes not being found in your Document Vault. This is a common point of confusion, so let's clarify.\n\nFrom your WingPoint training, Module 4: Governance Best Practices, it emphasizes that \"All records must be organized and accessible for IRS audit.\"\n\nHere's how TrustOffice handles these records:\n\n*   **Schedule A (Assets):** Your Schedule A is a live, dynamic record of your trust's assets, their values, and acquisition dates. It's maintained directly on the **Schedule A page** (`/schedule-a`) in TrustOffice, not as a static document in the Vault. You can export a PDF of your Schedule A from that page if you need a static copy for your records, which you could then upload to the Vault.\n*   **Meeting Minutes:** Your minutes are created and stored on the **Minutes page** (`/minutes`). While you can export a PDF of finalized minutes and upload them to the Vault for long-term storage, the primary record is managed directly within the Minutes section of TrustOffice.\n\nThe alerts you're seeing are nudging you to ensure these critical records are easily accessible, which they are within their respective sections of TrustOffice. If you'd like to generate a PDF of your current Schedule A or any past minutes to store in your Vault, I can walk you through how to do that.\n\nWould you like to generate a PDF of your Schedule A to upload to the Vault?",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 92/100; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 21 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-11-05T18:14:19.785766+00:00"
+    },
+    {
+      "role": "user",
+      "content": "yes, generate PDF's of both the Meeting Minutes and Schedule A, and place them in the Vault",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:15:16.720674+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I'll prepare the PDFs for your Meeting Minutes and Schedule A and place them in the Vault.\n\nHere's the action card to confirm:\n\n**Action: Upload Documents to Vault**\n* **Document 1:** Meeting Minutes (PDF)\n* **Document 2:** Schedule A (PDF)\n* **Location:** Vault\n\nOnce you approve, I'll generate these documents and add them to your Vault.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 92/100; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 21 asset(s), $5,786,500.00 total; Vault documents referenced: Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt), Vehicle Title \u2014 1982 Toyota SR5 Pickup (VIN JT4RN38S8C0030741)",
+      "timestamp": "2026-11-05T18:15:16.720741+00:00",
+      "action_card": {
+        "title": null,
+        "status": null
+      }
+    },
+    {
+      "role": "user",
+      "content": "approve",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:15:25.441496+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Done \u2014 vault upload has been created. Open it: /vault",
+      "citation_note": "Action card approval processed directly.",
+      "timestamp": "2026-11-05T18:15:25.441516+00:00"
+    },
+    {
+      "role": "user",
+      "content": "where is the vault",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:16:04.526758+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "The Vault is located at `/vault` in TrustOffice. You can find it in the main navigation menu.\n\nFrom your WingPoint training, Module 3: Funding the Trust, emphasizes the importance of keeping all trust-related documents organized and accessible. The Vault is where you'll store all your essential trust records, such as your trust instrument, deeds, tax returns, and meeting minutes.\n\nWhat are you looking to do in the Vault today? I can help you find a specific document or upload a new one.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 92/100; 5 active beneficiary record(s); Entities: 1 structure(s); Schedule A: 21 asset(s), $5,786,500.00 total; Vault documents referenced: Meeting Minutes, Vehicle Title \u2014 2017 Forest River Vibe Travel Trailer (VIN 4X4TVBD2XH9113803), Vehicle Title \u2014 2015 Carson Utility Trailer (VIN 4HXS01220FC172585), Vehicle Title \u2014 2019 Kawasaki Mule OHV (VIN JKBAFSB1KBS13674), Vehicle Title \u2014 1994 CM Stock Trailer (VIN 49TSB1628R1014631, owners Jerel or Jessy Kratt)",
+      "timestamp": "2026-11-05T18:16:04.526798+00:00"
+    },
+    {
+      "role": "user",
+      "content": "i cannot find it in the main menu",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:16:55.858071+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "I'm sorry about that! It sounds like you're having trouble locating the Vault.\n\nSometimes, depending on your screen size or current view, the main navigation menu might collapse or look slightly different.\n\nTo help you find it, could you tell me if you're accessing TrustOffice on a desktop computer, a tablet, or a mobile phone? This will help me give you more precise instructions.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 94/100",
+      "timestamp": "2026-11-05T18:16:55.858107+00:00"
+    },
+    {
+      "role": "user",
+      "content": "desktop",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:17:05.079744+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Ah, I see! You're on a desktop computer. On a desktop, the main navigation menu is usually on the left-hand side of your screen.\n\nThe Vault should be listed there. If you're still not seeing it, could you tell me what you *do* see in your main navigation? That might help me guide you to it.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 94/100",
+      "timestamp": "2026-11-05T18:17:05.079781+00:00"
+    },
+    {
+      "role": "user",
+      "content": "Dashboard, Trust Assistant, Money, Governance, Trust Structure, Communication, Health and Compliance, Learn, Org Console, Settings, Stats",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:17:45.298946+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "Thank you for listing those! It sounds like you're describing the items you see in your main navigation menu.\n\nBased on that list, it looks like the \"Vault\" might be nested under one of those categories, or perhaps it's named something slightly different in your current view.\n\nCould you tell me which of those options you've clicked on, or if any of them expand to show more options? Sometimes \"Governance\" or \"Trust Structure\" might contain document-related sections.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 94/100",
+      "timestamp": "2026-11-05T18:17:45.298978+00:00"
+    },
+    {
+      "role": "user",
+      "content": "Neither of those contain Vault",
+      "citation_note": null,
+      "timestamp": "2026-11-05T18:18:12.549128+00:00"
+    },
+    {
+      "role": "assistant",
+      "content": "My apologies for the confusion! It seems the \"Vault\" isn't directly visible in your main navigation menu.\n\nSometimes, depending on how your TrustOffice account is configured or if there have been recent updates, some features might be grouped differently.\n\nTo help you find it, could you tell me if you see an option like \"Documents,\" \"Files,\" or \"Records\" anywhere in your menu or under one of the categories you listed (like \"Trust Structure\" or \"Governance\")?\n\nIf not, I can also guide you directly to the Vault page. You can access it by going to `/vault` in your browser's address bar.",
+      "citation_note": "Trust profile for Kratt Family Estate; Defensibility score: 94/100",
+      "timestamp": "2026-11-05T18:18:12.549159+00:00"
+    }
+  ]
+}

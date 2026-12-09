@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from database import db
+from routers.legal_facts import ingest_legal_fact_suggestion
 from ai_client import ai_sonnet
 
 logger = logging.getLogger(__name__)
@@ -226,71 +227,53 @@ def _clean_json_response(response: str) -> str:
 
 async def _populate_trust_fields(trust_id: str, user_id: str, extracted: dict):
     """
-    Flow extracted data into the trusts collection (Settings → Trust Profile).
-    Only fills EMPTY fields — never overwrites user-entered data.
+    Flow extracted data into trust_legal_facts as SUGGESTIONS only.
+    Never writes directly to trusts collection.
     """
-    trust = await db.trusts.find_one(
-        {"trust_id": trust_id, "user_id": user_id},
-        {"_id": 0, "start_date": 1, "beneficiary_standard": 1, "trust_type": 1}
-    )
-    if not trust:
-        return
-
-    safe_updates = {}
-
-    # Formation date → start_date (only if not already set)
-    if extracted.get("formation_date") and not trust.get("start_date"):
-        safe_updates["start_date"] = extracted["formation_date"]
-
-    # Distribution standard → beneficiary_standard (only if not already set)
-    dist_std = extracted.get("distribution_standard", {})
-    if dist_std.get("exact_language") and not trust.get("beneficiary_standard"):
-        safe_updates["beneficiary_standard"] = dist_std["exact_language"]
-
-    # Trust type note (always set — doesn't overwrite the enum trust_type field)
-    if extracted.get("trust_type") and extracted["trust_type"] != "unknown":
-        safe_updates["trust_type_note"] = extracted["trust_type"]
-
-    if safe_updates:
-        safe_updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-        await db.trusts.update_one(
-            {"trust_id": trust_id, "user_id": user_id},
-            {"$set": safe_updates}
+    # Formation date → suggestion
+    if extracted.get("formation_date"):
+        await ingest_legal_fact_suggestion(
+            trust_id, user_id, "formation_date", extracted["formation_date"],
+            "TDI_EXTRACTION", 0.85, {"analyzer": "trust_doc_analyzer"}
         )
-        logger.info(f"Populated trust fields for {trust_id}: {list(safe_updates.keys())}")
+
+    # Distribution standard → suggestion (exact_language)
+    dist_std = extracted.get("distribution_standard", {})
+    if dist_std.get("exact_language"):
+        await ingest_legal_fact_suggestion(
+            trust_id, user_id, "beneficiary_standard", dist_std["exact_language"],
+            "TDI_EXTRACTION", 0.80, {"analyzer": "trust_doc_analyzer"}
+        )
+
+    # Trust type note → suggestion
+    if extracted.get("trust_type") and extracted["trust_type"] != "unknown":
+        await ingest_legal_fact_suggestion(
+            trust_id, user_id, "trust_type", extracted["trust_type"],
+            "TDI_EXTRACTION", 0.80, {"analyzer": "trust_doc_analyzer"}
+        )
+
+    logger.info(f"Populated trust field suggestions for {trust_id}")
 
 
 async def _populate_entity_fields(trust_id: str, user_id: str, extracted: dict):
     """
-    Flow extracted data into the entities collection.
-    Updates the primary trust entity with trustee names and distribution article ref.
+    Flow extracted entity data into trust_legal_facts as SUGGESTIONS only.
+    Never writes directly to entities collection.
     """
-    entity = await db.entities.find_one({
-        "trust_id": trust_id, "user_id": user_id, "entity_type": "trust"
-    })
-
-    if not entity:
-        return
-
-    updates = {}
-
     if extracted.get("trustee_names"):
-        # Only set if not already populated
-        if not entity.get("trustee_names"):
-            updates["trustee_names"] = extracted["trustee_names"]
+        await ingest_legal_fact_suggestion(
+            trust_id, user_id, "trustee_names", json.dumps(extracted["trustee_names"]),
+            "TDI_EXTRACTION", 0.80, {"analyzer": "trust_doc_analyzer"}
+        )
 
     dist_std = extracted.get("distribution_standard", {})
     if dist_std.get("article_reference"):
-        if not entity.get("article_ref_distribution"):
-            updates["article_ref_distribution"] = dist_std["article_reference"]
-
-    if updates:
-        updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-        await db.entities.update_one(
-            {"entity_id": entity["entity_id"]},
-            {"$set": updates}
+        await ingest_legal_fact_suggestion(
+            trust_id, user_id, "article_ref_distribution", dist_std["article_reference"],
+            "TDI_EXTRACTION", 0.75, {"analyzer": "trust_doc_analyzer"}
         )
-        logger.info(f"Populated entity fields for trust {trust_id}: {list(updates.keys())}")
+
+    logger.info(f"Populated entity field suggestions for trust {trust_id}")
 
 
 async def _update_onboarding_step(trust_id: str, user_id: str):
@@ -391,12 +374,14 @@ async def analyze_trust_document(
         cleaned = _clean_json_response(response)
         extracted = json.loads(cleaned)
 
-        # Step 5: Store results
+        # Step 5: Store results (include raw_text for citation hardening)
+        raw_text_for_storage = text[:200_000] if len(text) > 200_000 else text
         await db.trust_document_analysis.update_one(
             {"analysis_id": analysis_id},
             {"$set": {
                 "status": "complete",
                 "extracted_fields": extracted,
+                "raw_text": raw_text_for_storage,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
         )

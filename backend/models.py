@@ -125,6 +125,18 @@ class PlanType(str, Enum):
     monthly = "monthly"
     annual = "annual"
 
+class LegalFactSourceType(str, Enum):
+    wingpoint_packet = "WINGPOINT_PACKET"
+    tdi_extraction = "TDI_EXTRACTION"
+    manual = "MANUAL"
+    trustee_meeting = "TRUSTEE_MEETING"
+
+class LegalFactStatus(str, Enum):
+    suggested = "suggested"
+    confirmed = "confirmed"
+    rejected = "rejected"
+
+
 class SubscriptionStatus(str, Enum):
     trialing = "trialing"
     active = "active"
@@ -191,6 +203,8 @@ class MinutesTemplateType(str, Enum):
     trustee_indemnification_release = "trustee_indemnification_release"
     grantor_trust_election = "grantor_trust_election"
     reserve_account_resolution = "reserve_account_resolution"
+    # Crypto custody trustee-direction (batch 4, 2026-12-08)
+    trustee_direction = "trustee_direction"
 
 class AssetStatus(str, Enum):
     active = "active"
@@ -318,7 +332,11 @@ class TrustStatus(str, Enum):
 
 
 class TrustCreate(BaseModel):
-    name: str
+    # 2026-12-03: Optional so a MISSING name takes the same path as an EMPTY
+    # one - create_trust's 422 guard returns one readable message
+    # ("Trust name is required.") instead of Pydantic's "name: Field required".
+    # Route code runs only after that guard, so name is never None past it.
+    name: Optional[str] = None
     trust_type: TrustType = TrustType.family
     jurisdiction: str = ""
     role: Optional[str] = "Trustee"
@@ -734,6 +752,13 @@ class GovernanceTaskResponse(BaseModel):
     created_at: str
 
 
+class GovernanceTaskUpdate(BaseModel):
+    task_type: Optional[str] = None
+    description: Optional[str] = None
+    due_date: Optional[str] = None
+    priority: Optional[str] = None
+
+
 # ==================== MINUTES MODELS ====================
 
 class MinutesCreate(BaseModel):
@@ -829,6 +854,10 @@ class MinutesTemplateData(BaseModel):
     executive_trustee: str = ""
     secretary_trustee: str = ""
     treasurer_trustee: str = ""
+    # Phase-1 quarterly minutes auto-assembly payload (optional, backward-compat)
+    quarterly_change_items: List[dict] = []
+    # Phase-1 annual minutes auto-assembly payload (optional, backward-compat)
+    annual_review_items: List[dict] = []
 
     @model_validator(mode='after')
     def map_legacy_indenture_date(self):
@@ -932,6 +961,8 @@ class ScheduleAItemCreate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: str
     last_valued_date: Optional[str] = None  # valuation freshness for health score; falls back to date_conveyed
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: str = ""
     minutes_ref: Optional[str] = None
 
@@ -942,6 +973,8 @@ class ScheduleAItemUpdate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: Optional[str] = None
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: Optional[str] = None
     minutes_ref: Optional[str] = None
 
@@ -955,6 +988,8 @@ class ScheduleAItemResponse(BaseModel):
     approximate_value: Optional[float]
     date_conveyed: str
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = None
     notes: str
     created_at: str
     updated_at: Optional[str] = None
@@ -2761,3 +2796,41 @@ class PartyAudit(BaseModel):
     attribution: str
     at: str
     meta: dict = {}
+
+
+class TrustLegalFactCreate(BaseModel):
+    trust_id: str
+    field_key: str
+    suggested_value: Optional[str] = None
+    confirmed_value: Optional[str] = None
+    source_type: LegalFactSourceType
+    confidence: float = Field(0.0, ge=0.0, le=1.0)
+    status: LegalFactStatus = LegalFactStatus.suggested
+    source_metadata: Optional[dict] = None
+
+class TrustLegalFactConfirmRequest(BaseModel):
+    confirmed_value: Optional[str] = None
+
+class TrustLegalFactResponse(BaseModel):
+    fact_id: str
+    trust_id: str
+    user_id: str
+    field_key: str
+    suggested_value: Optional[str] = None
+    confirmed_value: Optional[str] = None
+    source_type: str
+    confidence: float
+    status: str
+    source_metadata: Optional[dict] = None
+    created_at: str
+    updated_at: str
+    confirmed_at: Optional[str] = None
+    confirmed_by: Optional[str] = None
+    rejected_at: Optional[str] = None
+    rejected_by: Optional[str] = None
+
+class TrustLegalFactListResponse(BaseModel):
+    trust_id: str
+    facts: List[TrustLegalFactResponse]
+
+

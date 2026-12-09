@@ -23,6 +23,8 @@ import MinutesPage from "@/pages/MinutesPage";
 import MinutesDetailPage from "@/pages/MinutesDetailPage";
 import MinutesTemplateFormPage from "@/pages/MinutesTemplateFormPage";
 import CreateMinutesPage from "@/pages/CreateMinutesPage";
+import QuarterlyMinutesPage from "@/pages/QuarterlyMinutesPage";
+import AnnualMinutesPage from "@/pages/AnnualMinutesPage";
 import DistributionsPage from "@/pages/DistributionsPage";
 import ExpensesPage from "@/pages/ExpensesPage";
 import GovernancePage from "@/pages/GovernancePage";
@@ -68,6 +70,7 @@ import SuccessorPacketPage from "@/pages/SuccessorPacketPage";
 import SuccessorAccessPage from "@/pages/SuccessorAccessPage";
 import AcceptInvitePage from "@/pages/AcceptInvitePage";
 import TrustAssistantPage from "@/pages/TrustAssistantPage";
+import WeeklyDigestPage from "@/pages/WeeklyDigestPage";
 import BeneficiaryReportPage from "@/pages/BeneficiaryReportPage";
 import ExportDashboard from "@/pages/ExportDashboard";
 import WingPointWelcomePage from "@/pages/WingPointWelcomePage";
@@ -349,7 +352,16 @@ const AppRouter = () => {
       <Route path="/minutes/new" element={<Navigate to="/minutes/create" replace />} />
       {/* Redirect old templates list to new unified wizard */}
       <Route path="/minutes/templates" element={<Navigate to="/minutes/create" replace />} />
-      {/* Template form — used by CreateMinutesPage template selection */}
+      <Route path="/minutes/template/quarterly_review" element={
+        <SubscriptionProtectedRoute>
+          <QuarterlyMinutesPage />
+        </SubscriptionProtectedRoute>
+      } />
+      <Route path="/minutes/template/annual_review" element={
+        <SubscriptionProtectedRoute>
+          <AnnualMinutesPage />
+        </SubscriptionProtectedRoute>
+      } />
       <Route path="/minutes/template/:templateType" element={
         <SubscriptionProtectedRoute>
           <MinutesTemplateFormPage />
@@ -526,6 +538,11 @@ const AppRouter = () => {
       <Route path="/trust-assistant" element={
         <FullSubscriptionProtectedRoute>
           <TrustAssistantPage />
+        </FullSubscriptionProtectedRoute>
+      } />
+      <Route path="/weekly-digest" element={
+        <FullSubscriptionProtectedRoute>
+          <WeeklyDigestPage />
         </FullSubscriptionProtectedRoute>
       } />
 <Route path="/course" element={<ProtectedRoute><CoursePage /></ProtectedRoute>} />

@@ -58,6 +58,7 @@ export const TEMPLATE_TITLES = {
   'general_assignment': 'Resolution for General Assignment',
   'spending_authorization': 'Resolution to Authorize Spending',
   'beneficiary_periodic_notice': 'Beneficiary Periodic Notice',
+  'trustee_direction': 'Resolution — Trustee Direction on Crypto Custody',
 };
 
 export const ASSET_CATEGORIES = [

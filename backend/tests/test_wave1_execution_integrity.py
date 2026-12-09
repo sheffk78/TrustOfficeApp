@@ -79,7 +79,6 @@ def live():
         "RATE_LIMIT_DISABLED": "1",
         "MAILERCLOUD_API_KEY": "",
         "POSTMARK_SERVER_TOKEN": "",
-        "TIDYCAL_API_TOKEN": "",
         "CORS_ORIGINS": "http://localhost:3000",
     }
     proc = subprocess.Popen(

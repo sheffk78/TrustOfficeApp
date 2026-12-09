@@ -305,12 +305,18 @@ ACTION_INTENTS = {
     "check_deadlines", "health_check",
     "check_amendment_preconditions", "run_minutes_cadence",
     "log_distribution_minutes",
+    # Wave 2 — Talk to Your Documents (read-only cards)
+    "ask_document", "check_compliance", "financial_overview",
+    # Wave 4 — Goals 3-5 (read-only cards)
+    "change_brief", "deadline_inbox", "weekly_digest",
 }
 ESCALATION_INTENTS = ACTION_INTENTS | {"ask_knowledge", "emergency"}
 # SAFE read-only intents: no approval card, no confirmation.
 SAFE_INTENTS = {"switch_trust", "ask_knowledge", "check_deadlines", "health_check",
                 "recommend_action", "review_document", "check_amendment_preconditions",
-                "run_minutes_cadence", "whats_needs_attention"}
+                "run_minutes_cadence", "whats_needs_attention",
+                "ask_document", "check_compliance", "financial_overview",
+                "change_brief", "deadline_inbox", "weekly_digest"}
 
 # --------------------------------------------------------------------------- #
 # Retrieval-ranked knowledge slice (P2a, 2026-10-23)
@@ -369,6 +375,9 @@ INTENT_CONCEPTS = {
     "upload_document": ("document", "vault"),
     "emergency": ("crisis", "escalation", "urgent"),
     "whats_needs_attention": ("attention", "scan", "missing", "catch up"),
+    "change_brief": ("change", "brief", "changed", "recent changes", "what changed", "update", "new"),
+    "deadline_inbox": ("deadline", "inbox", "upcoming", "due", "calendar", "filing", "what is due"),
+    "weekly_digest": ("weekly", "digest", "this week", "week summary", "report", "summary"),
 }
 
 

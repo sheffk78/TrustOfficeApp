@@ -537,3 +537,32 @@ export const BeneficiaryLoanFields = ({ data, setData }) => (
     </div>
   </div>
 );
+
+/* ── Trustee Direction — Crypto Custody ─────────────────── */
+export const TrusteeDirectionFields = ({ data, setData }) => (
+  <div className="card-trust corner-mark p-6">
+    <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Crypto Custody Direction</h2>
+    <p className="text-sm text-muted-foreground mb-4">
+      Document the trustees' direction regarding custody and storage of digital assets. This records the approved arrangement without storing sensitive credentials.
+    </p>
+    <div className="grid md:grid-cols-2 gap-4">
+      <div>
+        <Label className="label-trust">Custodian / Exchange Name</Label>
+        <Input value={data.custodian_name || ''} onChange={(e) => setData({ ...data, custodian_name: e.target.value })} className="mt-1 input-trust" placeholder="e.g., Coinbase, Fidelity Digital Assets" />
+      </div>
+      <div>
+        <Label className="label-trust">Account or Wallet Identifier</Label>
+        <Input value={data.account_or_wallet_id || ''} onChange={(e) => setData({ ...data, account_or_wallet_id: e.target.value })} className="mt-1 input-trust" placeholder="e.g., ending in ...4a2f" />
+        <p className="text-xs text-error mt-1">Never paste private keys or seed phrases</p>
+      </div>
+      <div>
+        <Label className="label-trust">Storage Location</Label>
+        <Input value={data.storage_location || ''} onChange={(e) => setData({ ...data, storage_location: e.target.value })} className="mt-1 input-trust" placeholder="e.g., cold wallet, exchange custody" />
+      </div>
+      <div>
+        <Label className="label-trust">Link to Custody Documentation</Label>
+        <Input value={data.custody_docs_link || ''} onChange={(e) => setData({ ...data, custody_docs_link: e.target.value })} className="mt-1 input-trust" placeholder="https://..." />
+      </div>
+    </div>
+  </div>
+);

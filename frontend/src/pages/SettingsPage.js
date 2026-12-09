@@ -1069,7 +1069,7 @@ export default function SettingsPage() {
                       <div>
                         <h3 className="font-medium text-navy">Benevolence Mode</h3>
                         <p className="text-sm text-muted-foreground mt-1">
-                          Enable charitable assistance tracking for 501/508-type trusts. 
+                          Enable charitable assistance tracking for 501(c)(3) / 508 type trust.
                           This adds a dedicated benevolence log and specialized minutes templates.
                         </p>
                       </div>

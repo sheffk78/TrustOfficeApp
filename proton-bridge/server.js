@@ -70,7 +70,16 @@ app.post('/connect/start', requireAuth, async (req, res) => {
       console.log(`[bridge] connect ${connectId}: sign-in URL ready`);
     });
 
-    completion.catch((error) => {
+    completion.then((result) => {
+      const entry = pendingConnects.get(connectId);
+      if (entry) {
+        entry.completed = true;
+        // Proton fork may carry Username in the completion payload;
+        // if absent the Python /verify endpoint will fetch email later.
+        entry.email = result?.username || null;
+      }
+      console.log(`[bridge] connect ${connectId} completed`);
+    }).catch((error) => {
       console.error(`[bridge] connect ${connectId} failed:`, error.message);
       pendingConnects.set(connectId, {
         ...(pendingConnects.get(connectId) || {}),
