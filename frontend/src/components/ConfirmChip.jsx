@@ -12,7 +12,7 @@
  *   - compact?: boolean — smaller variant for inline use (e.g. minutes wizard)
  */
 import { useState, useEffect } from 'react';
-import { CheckCircle2, XCircle, AlertCircle, User, Bot, FileText, MessageSquare } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertCircle, Clock, User, Bot, FileText, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const SOURCE_LABELS = {
@@ -107,6 +107,9 @@ export function ConfirmChip({ fact, onConfirm, onReject, compact = false }) {
         {isConfirmed && (
           <CheckCircle2 className="w-4 h-4 text-success mt-0.5 flex-shrink-0" />
         )}
+        {isSuggested && (
+          <Clock className="w-4 h-4 text-warning mt-0.5 flex-shrink-0" />
+        )}
         {isRejected && (
           <XCircle className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
         )}
@@ -128,6 +131,17 @@ export function ConfirmChip({ fact, onConfirm, onReject, compact = false }) {
           {isManual && !isRejected && (
             <div className="mt-1">
               <ManualFallback />
+            </div>
+          )}
+
+          {/* An unconfirmed suggestion is pending review, not a failed legal fact. */}
+          {isSuggested && (
+            <div
+              className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider bg-warning/10 text-warning border border-warning/30"
+              data-testid={`confirm-chip-${fact.field_key}-pending`}
+            >
+              <Clock className="w-3 h-3" />
+              Pending
             </div>
           )}
 
