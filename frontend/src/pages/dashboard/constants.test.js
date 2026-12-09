@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { getOnboardingProgress } from '@/pages/dashboard/constants';
 
-describe('getOnboardingProgress — backup_connect step', () => {
+describe('getOnboardingProgress — step order and benevolence calendar rules', () => {
   const base = {
     trust_doc_uploaded: true,
     beneficiaries_added: true,
@@ -30,7 +30,7 @@ describe('getOnboardingProgress — backup_connect step', () => {
     expect(step).toEqual(expect.objectContaining({
       label: 'Connect your off-site backup',
       action: '/vault?tab=backup',
-      priority: 8,
+      priority: 10,
       field: 'backup_connected',
     }));
   });
@@ -55,5 +55,74 @@ describe('getOnboardingProgress — backup_connect step', () => {
     expect(fields).not.toContain(undefined);
     expect(fields).toContain('trust_doc_uploaded');
     expect(fields).toContain('calendar_set');
+  });
+
+  // Jeff 2026-12-09 reorder
+  it('ein is priority 3', () => {
+    const { allSteps } = getOnboardingProgress(base, null);
+    const step = allSteps.find((s) => s.id === 'ein');
+    expect(step.priority).toBe(3);
+  });
+
+  it('backup_connect is last (priority 10)', () => {
+    const { allSteps } = getOnboardingProgress(base, null);
+    const priorities = allSteps.map((s) => s.priority);
+    expect(Math.max(...priorities)).toBe(10);
+    const last = allSteps[allSteps.length - 1];
+    expect(last.id).toBe('backup_connect');
+  });
+
+  it('canonical array order matches priority sequence', () => {
+    const { allSteps } = getOnboardingProgress(base, null);
+    const ids = allSteps.map((s) => s.id);
+    expect(ids).toEqual([
+      'trust_doc',
+      'beneficiaries',
+      'ein',
+      'assets',
+      'ein_doc',
+      'formation_date',
+      'minutes',
+      'calendar',
+      'trustee_roles',
+      'backup_connect',
+    ]);
+  });
+
+  // Jeff 2026-12-09 benevolence calendar rules
+  it('calendar auto-done when benevolence_enabled + tax_status 508', () => {
+    const { allSteps } = getOnboardingProgress(
+      { ...base, calendar_set: false },
+      { benevolence_enabled: true, tax_status: '508' }
+    );
+    const step = allSteps.find((s) => s.id === 'calendar');
+    expect(step.done).toBe(true);
+  });
+
+  it('calendar auto-done when benevolence_enabled + tax_status 501c3', () => {
+    const { allSteps } = getOnboardingProgress(
+      { ...base, calendar_set: false },
+      { benevolence_enabled: true, tax_status: '501c3' }
+    );
+    const step = allSteps.find((s) => s.id === 'calendar');
+    expect(step.done).toBe(true);
+  });
+
+  it('calendar NOT auto-done when benevolence_enabled + tax_status private', () => {
+    const { allSteps } = getOnboardingProgress(
+      { ...base, calendar_set: false },
+      { benevolence_enabled: true, tax_status: 'private' }
+    );
+    const step = allSteps.find((s) => s.id === 'calendar');
+    expect(step.done).toBe(false);
+  });
+
+  it('calendar NOT auto-done when benevolence disabled', () => {
+    const { allSteps } = getOnboardingProgress(
+      { ...base, calendar_set: false },
+      { benevolence_enabled: false, tax_status: '508' }
+    );
+    const step = allSteps.find((s) => s.id === 'calendar');
+    expect(step.done).toBe(false);
   });
 });
