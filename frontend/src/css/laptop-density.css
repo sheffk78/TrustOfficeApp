@@ -1,0 +1,25 @@
+/* TrustOffice — Laptop Density Pass (P0, 2026-12-09)
+ * Target: 1366×768 laptops where users currently zoom Chrome to 80-90%.
+ * Scope: horizontal density only (padding, grids, title). No vertical changes.
+ * 1920px desktop experience must stay untouched.
+ */
+
+/* ── PAGE PADDING ───────────────────────────────────────────── */
+/* At viewport ≤1280px, drop page-container padding from 32px to 20px.
+   App.css:40 already sets padding:32px; the existing ≤768px override
+   drops to 16px. This rule bridges the gap. */
+@media (max-width: 1280px) {
+  .page-container {
+    padding: 20px;
+  }
+}
+
+/* ── CARD PADDING ───────────────────────────────────────────── */
+/* At viewport ≤1280px, reduce card-trust padding from p-6 (24px)
+   to 16px.  index.css:328 applies @apply p-6; we override here
+   instead of touching index.css (sibling owns it). */
+@media (max-width: 1280px) {
+  .card-trust {
+    padding: 16px;
+  }
+}

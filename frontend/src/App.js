@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "@/App.css";
+import "@/css/laptop-density.css";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { stashConnectResumeParams } from '@/utils/wingpointConnect';
 import { Toaster } from "@/components/ui/sonner";

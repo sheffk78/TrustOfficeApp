@@ -8,11 +8,20 @@ jest.mock('lucide-react', () => {
   return new Proxy({}, { get: () => Stub });
 });
 
-// Use date strings with explicit T00:00:00 so date-fns differenceInDays is deterministic
-const overdueStr = '2026-11-20';
-const todayStr = '2026-12-04';
-const thisWeekStr = '2026-12-08';
-const laterStr = '2026-12-20';
+// Dates relative to the real clock — hardcoded calendar strings drift as time
+// passes (this file broke 2026-12-09 when its 'this week' date became
+// yesterday). addDays offsets keep every bucket stable forever:
+//   dl_1 = 5 days ago (status overdue) → Overdue
+//   dl_2 = today (daysRemaining 0, ≤7) → This Week
+//   dl_3 = 3 days out (≤7, and safe even if it crosses a Sunday — the
+//          daysRemaining<=7 rule buckets it This Week regardless of calendar week)
+//   dl_4 = 25 days out (>7) → Later
+import { addDays, format } from 'date-fns';
+const rel = (n) => format(addDays(new Date(), n), 'yyyy-MM-dd');
+const overdueStr = rel(-5);
+const todayStr = rel(0);
+const thisWeekStr = rel(3);
+const laterStr = rel(25);
 
 const mockDeadlines = [
   { id: 'dl_1', title: 'File Form 1041', due_date: overdueStr, category: 'tax', priority: 'critical', status: 'overdue', link: '/calendar' },

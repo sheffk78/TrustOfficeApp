@@ -17,7 +17,7 @@ import { formatCurrency, parseCurrencyInput } from './constants';
 export const InvestmentPolicyFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Investment Policy Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Policy Action</Label>
         <Select value={data.policy_type} onValueChange={(v) => setData({ ...data, policy_type: v })}>
@@ -62,7 +62,7 @@ export const LoanAuthFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Loan Authorization Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Loan Direction</Label>
           <Select value={data.loan_direction} onValueChange={(v) => setData({ ...data, loan_direction: v })}>
@@ -111,7 +111,7 @@ export const LoanAuthFields = ({ data, setData }) => {
 export const InsuranceFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Insurance Authorization Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Insurance Type</Label>
         <Select value={data.insurance_type} onValueChange={(v) => setData({ ...data, insurance_type: v })}>
@@ -166,7 +166,7 @@ export const InsuranceFields = ({ data, setData }) => (
 export const AnnualReviewFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Annual Review Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Fiscal Year</Label>
         <Input value={data.fiscal_year} onChange={(e) => setData({ ...data, fiscal_year: e.target.value })} className="mt-1 input-trust" placeholder="2025" />
@@ -217,7 +217,7 @@ export const QuarterlyReviewFields = ({ data, setData }) => (
         <Input value={data.year} onChange={(e) => setData({ ...data, year: e.target.value })} className="mt-1 input-trust" placeholder="2026" />
       </div>
     </div>
-    <div className="grid md:grid-cols-2 gap-4 mt-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
       <div>
         <Label className="label-trust">Beginning Balance ($)</Label>
         <Input type="text" inputMode="numeric" value={formatCurrency(data.beginning_balance)} onChange={(e) => setData({ ...data, beginning_balance: parseCurrencyInput(e.target.value) })} className="mt-1 input-trust" placeholder="$500,000" />
@@ -244,7 +244,7 @@ export const TrusteeCompensationFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trustee Compensation Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div className="md:col-span-2 flex items-center gap-3">
           <Checkbox checked={data.all_trustees} onCheckedChange={(c) => setData({ ...data, all_trustees: c })} id="all-trustees" />
           <Label htmlFor="all-trustees" className="cursor-pointer">Apply to all trustees</Label>
@@ -290,7 +290,7 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trustee Departure Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Departing Trustee Name</Label>
           <Select value={data.departing_trustee_name} onValueChange={(value) => setData({ ...data, departing_trustee_name: value })}>
@@ -356,7 +356,7 @@ export const DenialFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Request Denial Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Beneficiary Name</Label>
           <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
@@ -416,7 +416,7 @@ export const DenialFields = ({ data, setData }) => {
 export const HemsFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">HEMS Distribution Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Beneficiary Name</Label>
         <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
@@ -467,7 +467,7 @@ export const HemsFields = ({ data, setData }) => (
 export const DistributionNoticeFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Distribution Notice Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Beneficiary Name</Label>
         <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
@@ -496,7 +496,7 @@ export const DistributionNoticeFields = ({ data, setData }) => (
 export const BeneficiaryLoanFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Beneficiary Loan Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Beneficiary Name</Label>
         <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
@@ -545,7 +545,7 @@ export const TrusteeDirectionFields = ({ data, setData }) => (
     <p className="text-sm text-muted-foreground mb-4">
       Document the trustees' direction regarding custody and storage of digital assets. This records the approved arrangement without storing sensitive credentials.
     </p>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div>
         <Label className="label-trust">Custodian / Exchange Name</Label>
         <Input value={data.custodian_name || ''} onChange={(e) => setData({ ...data, custodian_name: e.target.value })} className="mt-1 input-trust" placeholder="e.g., Coinbase, Fidelity Digital Assets" />

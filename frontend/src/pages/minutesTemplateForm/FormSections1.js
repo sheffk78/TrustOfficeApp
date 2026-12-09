@@ -33,7 +33,7 @@ export const DistributionFields = ({ data, setData, onAddItem, onRemoveItem, onI
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Distribution Details</h2>
-      <div className="grid md:grid-cols-2 gap-4 mb-6">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mb-6">
         <div>
           <Label className="label-trust">Total Distribution Amount ($)</Label>
           <Input
@@ -170,7 +170,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
           {items.length === 1 && (
             <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Property Details</h2>
           )}
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <Label className="label-trust">Grantor/Creator Name</Label>
               <Input
@@ -298,7 +298,7 @@ export const DispositionFields = ({ data, setData, scheduleAAssets, loadingAsset
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Asset Disposition Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div className="md:col-span-2">
           <Label className="label-trust">Select Asset from Schedule A</Label>
           {loadingAssets ? (
@@ -421,7 +421,7 @@ export const TrusteeAppointmentFields = ({ data, setData, templateType }) => {
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">
         {isSuccessor ? 'Successor Trustee Details' : 'New Trustee Details'}
       </h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">New Trustee Name</Label>
           <Input
@@ -532,7 +532,7 @@ export const BeneficiaryDesignationFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Beneficiary Designation</h2>
-      <div className="grid md:grid-cols-2 gap-4 mb-6">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mb-6">
         <div>
           <Label className="label-trust">Designation Type</Label>
           <Select value={data.designation_type} onValueChange={(v) => setData({ ...data, designation_type: v })}>
@@ -627,7 +627,7 @@ export const BankAccountFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Bank Account Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Bank/Institution Name</Label>
           <Input
@@ -751,7 +751,7 @@ export const SitusFields = ({ data, setData }) => {
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Change of Situs Details</h2>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Current Situs (State/Jurisdiction)</Label>
           <Input
@@ -813,7 +813,7 @@ export const SitusFields = ({ data, setData }) => {
 export const BenevolenceFields = ({ data, setData }) => (
   <div className="card-trust corner-mark p-6">
     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Benevolence Grant Details</h2>
-    <div className="grid md:grid-cols-2 gap-4">
+    <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
       <div className="md:col-span-2">
         <Label className="label-trust">Beneficiary Name *</Label>
         <Input

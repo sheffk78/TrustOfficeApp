@@ -1092,7 +1092,7 @@ export default function MinutesTemplateFormPage() {
                   <p className="text-sm text-muted-foreground mb-4">
                     Enter the details of a beneficiary's distribution request. The AI assistant will evaluate it against your trust document and trust law, then provide a recommendation.
                   </p>
-                  <div className="grid md:grid-cols-2 gap-4">
+                  <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Beneficiary Name</Label>
                       <Input value={evalData.beneficiary_name} onChange={(e) => setEvalData({ ...evalData, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
@@ -1189,7 +1189,7 @@ export default function MinutesTemplateFormPage() {
                   <p className="text-sm text-muted-foreground mb-4">
                     Document trustee approval of an expenditure that exceeds the spending threshold established in the trust's governance policy.
                   </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Expenditure Amount *</Label>
                       <Input
@@ -1245,7 +1245,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'trust_amendment' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trust Amendment Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Amendment Type</Label>
                       <Select value={amendmentData.amendment_type} onValueChange={(v) => setAmendmentData({ ...amendmentData, amendment_type: v })}>
@@ -1285,7 +1285,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'power_of_attorney' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Power of Attorney Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Agent Name *</Label>
                       <Input value={poaData.agent_name} onChange={(e) => setPoaData({ ...poaData, agent_name: e.target.value })} className="mt-1 input-trust" placeholder="Full legal name of agent" />
@@ -1320,7 +1320,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'trust_termination' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trust Termination Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Termination Date *</Label>
                       <Input value={terminationData.termination_date} onChange={(e) => setTerminationData({ ...terminationData, termination_date: e.target.value })} className="mt-1 input-trust" />
@@ -1348,7 +1348,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'real_estate_purchase' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Real Estate Purchase Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div className="md:col-span-2">
                       <Label className="label-trust">Property Address *</Label>
                       <Input value={realEstatePurchaseData.property_address} onChange={(e) => setRealEstatePurchaseData({ ...realEstatePurchaseData, property_address: e.target.value })} className="mt-1 input-trust" placeholder="123 Main Street, City, State ZIP" />
@@ -1397,7 +1397,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'business_interest_acquisition' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Business Interest Acquisition Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Entity Name *</Label>
                       <Input value={businessInterestData.entity_name} onChange={(e) => setBusinessInterestData({ ...businessInterestData, entity_name: e.target.value })} className="mt-1 input-trust" placeholder="ABC Holdings, LLC" />
@@ -1438,7 +1438,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'real_estate_lease' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Real Estate Lease Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div className="md:col-span-2">
                       <Label className="label-trust">Property Address *</Label>
                       <Input value={realEstateLeaseData.property_address} onChange={(e) => setRealEstateLeaseData({ ...realEstateLeaseData, property_address: e.target.value })} className="mt-1 input-trust" placeholder="123 Main Street, City, State ZIP" />
@@ -1470,7 +1470,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'fiscal_year_election' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Fiscal Year Election Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Fiscal Year End *</Label>
                       <Select value={fiscalYearData.fiscal_year_end} onValueChange={(v) => setFiscalYearData({ ...fiscalYearData, fiscal_year_end: v })}>
@@ -1509,7 +1509,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'tax_filing_authorization' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Tax Filing Authorization Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Tax Year *</Label>
                       <Input value={taxFilingData.tax_year} onChange={(e) => setTaxFilingData({ ...taxFilingData, tax_year: e.target.value })} className="mt-1 input-trust" placeholder="2023" />
@@ -1537,7 +1537,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'emergency_ratification' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Emergency Action Ratification Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Date of Emergency *</Label>
                       <Input value={emergencyData.action_date} onChange={(e) => setEmergencyData({ ...emergencyData, action_date: e.target.value })} className="mt-1 input-trust" />
@@ -1569,7 +1569,7 @@ export default function MinutesTemplateFormPage() {
               {templateType === 'conflict_of_interest' && (
                 <div className="card-trust corner-mark p-6">
                   <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Conflict of Interest Disclosure Details</h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                     <div>
                       <Label className="label-trust">Trustee with Conflict *</Label>
                       <Input value={conflictData.trustee_name} onChange={(e) => setConflictData({ ...conflictData, trustee_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith" />
@@ -1620,7 +1620,7 @@ export default function MinutesTemplateFormPage() {
                     <p className="text-sm text-muted-foreground mb-6">
                       This is your trust's first organizational meeting. It covers one-time actions, accepting trusteeship, confirming your EIN, and establishing the trust's foundation.
                     </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                       <div>
                         <Label className="label-trust">Meeting Location</Label>
                         <Input
@@ -1656,7 +1656,7 @@ export default function MinutesTemplateFormPage() {
                     <p className="text-sm text-muted-foreground mb-6">
                       The trust will open its bank account and accept the initial deposit at this meeting. Entering the account number and type here will automatically create a bank account record in your trust's Banking section when these minutes are finalized.
                     </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                       <div>
                         <Label className="label-trust">Bank Name</Label>
                         <Input
@@ -1726,7 +1726,7 @@ export default function MinutesTemplateFormPage() {
 
                   <div className="card-trust corner-mark p-6">
                     <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trustee Compensation</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-1 xl:grid-cols-2 gap-4">
                       <div>
                         <Label className="label-trust">Compensation Type</Label>
                         <select
