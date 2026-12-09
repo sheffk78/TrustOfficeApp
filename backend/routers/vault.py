@@ -371,12 +371,29 @@ async def upload_document(
             asyncio.create_task(
                 analyze_trust_document(
                     trust_id, user["user_id"], doc_id, file_content,
-                    is_amendment=(category == "amendment")
+                    is_amendment=(category == "amendment"),
+                    source_doc_category=category,
                 )
             )
             logger.info(f"Triggered trust doc analysis for trust {trust_id}, doc {doc_id}")
         except Exception as e:
             logger.warning(f"Failed to trigger trust doc analysis: {e}")
+
+    # Trigger EIN document analysis for ein_letter / irs_notice
+    if category in ("ein_letter", "irs_notice") and file_content:
+        try:
+            from trust_doc_analyzer import analyze_trust_document
+            import asyncio
+            asyncio.create_task(
+                analyze_trust_document(
+                    trust_id, user["user_id"], doc_id, file_content,
+                    is_amendment=False,
+                    source_doc_category=category,
+                )
+            )
+            logger.info(f"Triggered EIN doc analysis for trust {trust_id}, doc {doc_id}")
+        except Exception as e:
+            logger.warning(f"Failed to trigger EIN doc analysis: {e}")
 
     # Trigger bank statement analysis if this is a bank statement
     if category == "bank_statement" and file_content:
