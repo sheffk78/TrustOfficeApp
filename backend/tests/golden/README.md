@@ -34,6 +34,7 @@ python -m pytest backend/tests/golden -m golden -q
 | K5 | `test_k5_billing_contract.py` | create-checkout contract, no active subscription persisted, inactive state |
 | K6 | `test_k6_cross_tenant_isolation.py` | cross-account list/read/update/sub-resource isolation |
 | K7 | `test_k7_admin_health_surface.py` | /health + /api/health, authed business op, unauthorized rejection |
+| K8 | `test_k8_asset_resolution.py` | per-asset resolution: render/execute/download/history, hash pinning, stale flag, cross-tenant isolation, currency exchange clause, DRAFT watermark |
 
 ## Markers
 

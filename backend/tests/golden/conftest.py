@@ -42,34 +42,38 @@ os.environ.setdefault("RATE_LIMIT_DISABLED", "1")  # bypass in-memory per-IP rat
 import motor.motor_asyncio  # noqa: E402
 
 
-# Global event loop shared by all sync-style fixtures/tests
-def _shared_loop():
-    try:
-        loop = asyncio.get_event_loop()
-        if not loop.is_running():
-            return loop
-    except RuntimeError:
-        pass
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    return loop
+# Global event loop shared by all sync-style fixtures/tests — created ON the
+# bridge thread at import so Motor clients and coroutines always see one loop.
+import concurrent.futures
 
+_BRIDGE_POOL = concurrent.futures.ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="golden-sync-bridge")
 
-_SHARED_LOOP = _shared_loop()
+_BRIDGE_LOOP_FUTURE = _BRIDGE_POOL.submit(lambda: asyncio.new_event_loop())
+_BRIDGE_LOOP = _BRIDGE_LOOP_FUTURE.result()
 
 
 def _run_sync(coro):
-    """Run a coroutine on the shared loop using nest_asyncio for reentrance."""
-    import nest_asyncio
-    nest_asyncio.apply(_SHARED_LOOP)
-    return _SHARED_LOOP.run_until_complete(coro)
+    """Run a coroutine on the bridge loop.
+
+    On Python 3.14, nest_asyncio is incompatible with the new asyncio.Runner
+    internals (current_task() -> None inside its patched loop, causing
+    AttributeError in anyio task naming). The bridge is a dedicated worker
+    thread owning _BRIDGE_LOOP; every caller awaits onto that same loop so
+    Motor futures and coroutines never mix loops.
+    """
+    # Ensure the bridge thread treats _BRIDGE_LOOP as its running loop.
+    _BRIDGE_POOL.submit(
+        asyncio.set_event_loop, _BRIDGE_LOOP).result()
+
+    return _BRIDGE_POOL.submit(_BRIDGE_LOOP.run_until_complete, coro).result()
 
 
 def _get_db():
-    """Return a fresh Motor client/db bound to the shared loop."""
+    """Return a fresh Motor client/db pinned to the bridge loop."""
     client = motor.motor_asyncio.AsyncIOMotorClient(
         os.environ["MONGO_URL"],
-        io_loop=_SHARED_LOOP,
+        io_loop=_BRIDGE_LOOP,
     )
     return client, client[os.environ["DB_NAME"]]
 

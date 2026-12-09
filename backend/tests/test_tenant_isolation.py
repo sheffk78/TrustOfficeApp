@@ -54,6 +54,23 @@ ROUTE_MAP = [
         ("PUT", "/api/minutes-templates/{minutes_id}", False),
         ("DELETE", "/api/minutes-templates/{minutes_id}", False),
     ]),
+    ("asset_resolution", [
+        ("GET", "/api/schedule-a/{item_id}/resolution", False),
+        ("POST", "/api/schedule-a/{item_id}/resolution/execute", False),
+        ("GET", "/api/schedule-a/{item_id}/resolution/download", False),
+        ("GET", "/api/schedule-a/{item_id}/resolution/history", False),
+    ]),
+    # Quarterly minutes auto-assembly (2026-12-07 phase-1): trust-scoped
+    # read-only digest; owner/org-viewer enforced inside the handler; missing
+    # required year/quarter query params also yield non-2xx pre-auth.
+    ("quarterly_scanner", [
+        ("GET", "/api/quarterly-scan/{trust_id}?year=2024&quarter=1", False),
+    ]),
+    # Annual minutes auto-assembly (2026-12-08 phase-1): trust-scoped
+    # read-only digest; owner/org-viewer enforced inside the handler.
+    ("annual_scanner", [
+        ("GET", "/api/annual-scan/{trust_id}?year=2023", False),
+    ]),
     ("banking", [
         ("GET", "/api/trusts/{trust_id}/bank-accounts", True),
         ("GET", "/api/trusts/{trust_id}/bank-accounts/summary", True),
@@ -95,6 +112,13 @@ ROUTE_MAP = [
     # the ROUTE_MAP coverage gate stays exhaustive for data routers.
     ("orgs", [
         ("GET", "/api/orgs", False),
+    ]),
+    # legal_facts (p2 trustee-dir merge 2026-12-08): per-user trust ownership
+    # guard on all 3 endpoints (trusts.find_one user_id + 404 cross-tenant).
+    ("legal_facts", [
+        ("GET", "/api/trusts/{trust_id}/legal-facts", False),
+        ("POST", "/api/trusts/{trust_id}/legal-facts/{field_key}/confirm", False),
+        ("POST", "/api/trusts/{trust_id}/legal-facts/{field_key}/reject", False),
     ]),
     ("org_search", [
         ("GET", "/api/orgs/{org_id}/trusts/search", False),
@@ -333,7 +357,9 @@ DATA_ROUTER_MODULES = ("routers.trusts", "routers.vault", "routers.minutes",
                        "routers.client_notes", "routers.orgs",
                        "routers.org_search", "routers.org_queue",
                        "routers.defense_summary", "routers.trust_parties",
-                       "routers.leads_service", "routers.people_service")
+                       "routers.leads_service", "routers.people_service",
+                       "routers.asset_resolution",
+                       "routers.quarterly_scanner", "routers.annual_scanner")
 
 
 @pytest.fixture
@@ -363,6 +389,10 @@ def iso_db(monkeypatch):
                                   "user_id": USER_A["user_id"]})
     db.client_notes.docs.append({"_id": "nA", "note_id": "note_of_A",
                                  "user_id": USER_A["user_id"]})
+    # Per-asset resolution probes target account A's Schedule A item.
+    db.schedule_a_items.docs.append({"_id": "saA", "item_id": "asset_of_A",
+                                     "user_id": USER_A["user_id"], "trust_id": TRUST_A_ID,
+                                     "category": "real_property", "description": "A Asset"})
 
     monkeypatch.setattr(database, "db", db)
     monkeypatch.setattr(dependencies, "db", db)
@@ -380,13 +410,19 @@ def app(iso_db):
     import routers.client_notes, routers.actions
     import routers.org_search, routers.org_queue, routers.defense_summary
     import routers.leads_service, routers.people_service
+    import routers.asset_resolution
+    import routers.quarterly_scanner, routers.annual_scanner  # phase-1 digest routers (2026-12-07/08)
+    import routers.legal_facts  # p2 trustee-dir merge (2026-12-08)
 
     app = FastAPI()
     for r in (routers.trusts, routers.vault, routers.minutes, routers.banking,
               routers.beneficiaries, routers.compensation, routers.calendar,
               routers.client_notes, routers.actions, routers.orgs,
               routers.org_search, routers.org_queue, routers.defense_summary,
-              routers.trust_parties, routers.leads_service, routers.people_service):
+              routers.trust_parties, routers.leads_service, routers.people_service,
+              routers.asset_resolution,
+              routers.quarterly_scanner, routers.annual_scanner,
+              routers.legal_facts):
         app.include_router(r.router, prefix="/api")
     return app
 
@@ -415,6 +451,7 @@ def _render(path):
         "beneficiary_id": "bene_of_A",
         "note_id": "note_of_A",
         "client_email": EMAIL_A,
+        "item_id": "asset_of_A",
     }
     for seg in path.split("/"):
         if seg.startswith("{") and seg.endswith("}"):

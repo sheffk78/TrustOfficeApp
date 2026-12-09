@@ -23,6 +23,8 @@ import MinutesPage from "@/pages/MinutesPage";
 import MinutesDetailPage from "@/pages/MinutesDetailPage";
 import MinutesTemplateFormPage from "@/pages/MinutesTemplateFormPage";
 import CreateMinutesPage from "@/pages/CreateMinutesPage";
+import QuarterlyMinutesPage from "@/pages/QuarterlyMinutesPage";
+import AnnualMinutesPage from "@/pages/AnnualMinutesPage";
 import DistributionsPage from "@/pages/DistributionsPage";
 import ExpensesPage from "@/pages/ExpensesPage";
 import GovernancePage from "@/pages/GovernancePage";
@@ -350,7 +352,16 @@ const AppRouter = () => {
       <Route path="/minutes/new" element={<Navigate to="/minutes/create" replace />} />
       {/* Redirect old templates list to new unified wizard */}
       <Route path="/minutes/templates" element={<Navigate to="/minutes/create" replace />} />
-      {/* Template form — used by CreateMinutesPage template selection */}
+      <Route path="/minutes/template/quarterly_review" element={
+        <SubscriptionProtectedRoute>
+          <QuarterlyMinutesPage />
+        </SubscriptionProtectedRoute>
+      } />
+      <Route path="/minutes/template/annual_review" element={
+        <SubscriptionProtectedRoute>
+          <AnnualMinutesPage />
+        </SubscriptionProtectedRoute>
+      } />
       <Route path="/minutes/template/:templateType" element={
         <SubscriptionProtectedRoute>
           <MinutesTemplateFormPage />

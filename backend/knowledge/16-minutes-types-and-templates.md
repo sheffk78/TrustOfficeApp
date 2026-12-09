@@ -2,7 +2,7 @@
 
 ## Overview
 
-TrustOffice supports 43 minutes template types across 9 categories. When a user asks the Trust Assistant to "create minutes," "draft minutes," or "document a meeting," the assistant should identify the appropriate template type and guide the user to it.
+TrustOffice supports 44 minutes template types across 9 categories. When a user asks the Trust Assistant to "create minutes," "draft minutes," or "document a meeting," the assistant should identify the appropriate template type and guide the user to it.
 
 ## How to Create Minutes in TrustOffice
 
@@ -10,7 +10,7 @@ Users create minutes via **Minutes → Create Minutes** (`/minutes/create`), whi
 
 The Trust Assistant can reference specific template types and direct users to the correct one. When a user says "create my initial trust minutes" or "document my first trustee meeting," that maps to the `initial_trustee_meeting` template.
 
-## All 43 Template Types
+## All 44 Template Types
 
 ### First Meeting (1 template)
 
@@ -49,7 +49,7 @@ The Trust Assistant can reference specific template types and direct users to th
 | `assignment_of_personal_property` | Assignment of Personal Property (Art/Jewelry/Collectibles) | Assign artwork, antiques, jewelry, or collectibles to the trust |
 | `general_assignment` | General Assignment (Intangible Assets) | Assign intangible assets (notes, IP, business interests, digital assets) |
 
-### Financial (6 templates)
+### Financial (7 templates)
 
 | Template ID | Name | When to Use |
 |---|---|---|
@@ -59,6 +59,7 @@ The Trust Assistant can reference specific template types and direct users to th
 | `insurance_authorization` | Insurance Authorization | Approve trust insurance policies and coverage |
 | `spending_authorization` | Spending Authorization | Document trustee approval of an expenditure that exceeds the spending threshold |
 | `reserve_account_resolution` | Reserve Account / Corpus Preservation | Establish or adjust a reserve policy preserving trust corpus against anticipated obligations |
+| `trustee_direction` | Trustee Direction — Crypto Custody | Document trustee direction regarding cryptocurrency custody and storage arrangements (custodian name, wallet identifiers — never private keys) |
 
 ### Distributions (7 templates)
 
@@ -117,6 +118,7 @@ When a user asks the Trust Assistant to create or draft minutes, map their reque
 | "successor accepts" / "successor qualification" / "accept appointment" | `successor_trustee_acceptance` |
 | "buy real estate" / "purchase property" | `real_estate_purchase` |
 | "accept property" / "add asset to trust" / "convey property" | `acceptance_of_property` |
+| "crypto custody" / "custodial direction" / "digital asset custody" | `trustee_direction` |
 | "sell asset" / "dispose of asset" / "remove from schedule A" | `disposition_of_asset` |
 | "buy LLC" / "business interest" / "acquire business" | `business_interest_acquisition` |
 | "lease property" / "rent out trust property" | `real_estate_lease` |

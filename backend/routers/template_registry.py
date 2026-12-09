@@ -238,6 +238,19 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         ),
     },
 
+    # Per-asset printable resolution (owner override 2026-12-08): standalone
+    # one-page instrument per Schedule A asset — NOT minutes, no meeting
+    # machinery. Rendered by routers/asset_resolution.py from the asset row +
+    # trust record; closing language locked to RESOLUTION-TEXT-v3.md §A.
+    "asset_resolution": {
+        "display_name": "Per-Asset Trustee Resolution",
+        "description": "One-page printable resolution documenting a single asset's acceptance into the trust and evidencing trust ownership (print → wet-ink sign)",
+        "icon": "gavel",
+        "category": "property_assets",
+        "fields": [],
+        "standalone_document": True,  # not a minutes template — no AI prompt
+    },
+
     "acceptance_of_property": {
         "display_name": "Accept Property into Trust",
         "description": "Accept additional property into the trust corpus and update Schedule A",

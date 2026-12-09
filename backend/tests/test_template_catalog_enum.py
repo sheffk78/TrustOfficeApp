@@ -20,7 +20,13 @@ def test_every_registry_template_is_valid_enum():
     from models import MinutesTemplateType
 
     valid = {t.value for t in MinutesTemplateType}
-    missing = [k for k in TEMPLATE_REGISTRY if k not in valid]
+    missing = [
+        k for k, spec in TEMPLATE_REGISTRY.items()
+        if k not in valid and not spec.get("standalone_document")
+        # standalone_document entries (e.g. asset_resolution, Phase 1 2026-12-08)
+        # are not minutes templates — they never flow through POST
+        # /minutes-templates, so the MinutesTemplateType enum does not apply.
+    ]
     assert not missing, f"registry types missing from MinutesTemplateType: {missing}"
 
 

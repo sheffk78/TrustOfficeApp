@@ -87,6 +87,13 @@ export default function ScheduleAPage() {
     minutes_ref: null
   });
   const [exporting, setExporting] = useState(false);
+
+  // Per-asset resolution (Phase 1) — print → wet-ink sign → record assertion
+  const [resolutionBusy, setResolutionBusy] = useState({}); // item_id → bool
+  const [execDialogAsset, setExecDialogAsset] = useState(null);
+  const [execForm, setExecForm] = useState({ executed_at: getLocalDateStr(), executed_by: '', confirm: false });
+  const [historyAsset, setHistoryAsset] = useState(null);
+  const [historyData, setHistoryData] = useState(null);
   
   // Show a "create resolution" suggestion banner after adding an asset via direct CRUD
   const [showResolutionPrompt, setShowResolutionPrompt] = useState(false);
@@ -425,6 +432,72 @@ export default function ScheduleAPage() {
       showError(toast, error, { operation: 'export', page: 'ScheduleA' });
     } finally {
       setExporting(false);
+    }
+  };
+
+  // ---- Per-asset resolution handlers (Phase 1) ----
+  // Print = render a pinned DRAFT-watermarked PDF and open it for printing.
+  // Printing never advances state; Record Execution is a separate explicit act.
+  const handlePrintResolution = async (asset) => {
+    setResolutionBusy(prev => ({ ...prev, [asset.item_id]: true }));
+    try {
+      const response = await fetchWithAuth(`/schedule-a/${asset.item_id}/resolution`);
+      if (response.ok) {
+        const data = await response.json();
+        const blob = await (await fetch(`data:application/pdf;base64,${data.pdf_base64}`)).blob();
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        toast.success(`Resolution draft v${data.draft_version} rendered — DRAFT watermark until you record execution`);
+        loadAssets();
+      } else {
+        const errBody = await response.json().catch(() => ({}));
+        showError(toast, errBody || { detail: 'Failed to render resolution' }, { operation: 'print-resolution', page: 'ScheduleA' });
+      }
+    } catch (error) {
+      showError(toast, error, { operation: 'print-resolution', page: 'ScheduleA' });
+    } finally {
+      setResolutionBusy(prev => ({ ...prev, [asset.item_id]: false }));
+    }
+  };
+
+  const handleOpenExecute = (asset) => {
+    setExecForm({ executed_at: getLocalDateStr(), executed_by: (selectedTrust?.trustees || [])[0] || '', confirm: false });
+    setExecDialogAsset(asset);
+  };
+
+  const handleExecuteSubmit = async () => {
+    if (!execDialogAsset || !execForm.confirm || !execForm.executed_by.trim()) return;
+    try {
+      const response = await fetchWithAuth(`/schedule-a/${execDialogAsset.item_id}/resolution/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          executed_at: execForm.executed_at,
+          executed_by: execForm.executed_by.trim(),
+          confirm_user_assertion: execForm.confirm
+        })
+      });
+      if (response.ok) {
+        toast.success('Execution recorded (your assertion — TrustOffice cannot verify signing)');
+        setExecDialogAsset(null);
+        loadAssets();
+      } else {
+        const errBody = await response.json().catch(() => ({}));
+        showError(toast, errBody || { detail: 'Failed to record execution' }, { operation: 'execute-resolution', page: 'ScheduleA' });
+      }
+    } catch (error) {
+      showError(toast, error, { operation: 'execute-resolution', page: 'ScheduleA' });
+    }
+  };
+
+  const handleOpenHistory = async (asset) => {
+    setHistoryAsset(asset);
+    setHistoryData(null);
+    try {
+      const response = await fetchWithAuth(`/schedule-a/${asset.item_id}/resolution/history`);
+      if (response.ok) setHistoryData(await response.json());
+    } catch (error) {
+      console.error('Failed to load resolution history:', error);
     }
   };
 
@@ -820,6 +893,31 @@ export default function ScheduleAPage() {
                                     Active
                                   </span>
                                 )}
+                                {/* Per-asset resolution chip (Phase 1) — "Executed" is a recorded
+                                    trustee assertion, never a verified signature. */}
+                                <div className="mt-1">
+                                  {(asset.resolution_status || 'none') === 'none' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted text-muted-foreground" data-testid={`resolution-chip-${asset.item_id}`}>
+                                      Resolution: None
+                                    </span>
+                                  ) : asset.resolution_status === 'draft' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gold/10 text-gold" data-testid={`resolution-chip-${asset.item_id}`}>
+                                      Resolution: Draft v{asset.resolution_draft_version}
+                                    </span>
+                                  ) : asset.resolution_status === 'executed' ? (
+                                    <span
+                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-success/10 text-success"
+                                      title="TrustOffice cannot verify signing; the signed paper original is the instrument"
+                                      data-testid={`resolution-chip-${asset.item_id}`}
+                                    >
+                                      Executed{asset.resolution_stale ? ' • Stale' : ''} — as recorded by trustee
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted text-muted-foreground" data-testid={`resolution-chip-${asset.item_id}`}>
+                                      Resolution: Void
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="p-3 text-center">
                                 {asset.status === 'draft' ? (
@@ -887,6 +985,45 @@ export default function ScheduleAPage() {
                                   </div>
                                 ) : (
                                   <span className="text-xs text-muted-foreground">—</span>
+                                )}
+                                {/* Per-asset resolution actions (Phase 1) */}
+                                {asset.status !== 'draft' && asset.status !== 'disposed' && (
+                                  <div className="flex flex-wrap justify-center gap-1 mt-2">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-xs px-2 py-1 h-7"
+                                      disabled={!!resolutionBusy[asset.item_id]}
+                                      onClick={() => handlePrintResolution(asset)}
+                                      title="Render a DRAFT-watermarked one-page resolution for wet-ink signing"
+                                      data-testid={`print-resolution-${asset.item_id}`}
+                                    >
+                                      <FileDown className="w-3 h-3 mr-1" />
+                                      {resolutionBusy[asset.item_id] ? 'Rendering…' : 'Print Resolution'}
+                                    </Button>
+                                    {(asset.resolution_status === 'draft' || asset.resolution_stale) && (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="text-xs px-2 py-1 h-7 text-gold border-gold/40"
+                                        onClick={() => handleOpenExecute(asset)}
+                                        data-testid={`record-execution-${asset.item_id}`}
+                                      >
+                                        Record Execution
+                                      </Button>
+                                    )}
+                                    {asset.resolution_status && asset.resolution_status !== 'none' && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="text-xs px-2 py-1 h-7"
+                                        onClick={() => handleOpenHistory(asset)}
+                                        data-testid={`resolution-history-${asset.item_id}`}
+                                      >
+                                        History
+                                      </Button>
+                                    )}
+                                  </div>
                                 )}
                               </td>
                             </tr>
@@ -1047,6 +1184,100 @@ export default function ScheduleAPage() {
               )}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Record Execution Dialog — records the trustee's ASSERTION of wet-ink
+          signing. TrustOffice never claims or verifies a signature. */}
+      <Dialog open={!!execDialogAsset} onOpenChange={(open) => { if (!open) setExecDialogAsset(null); }}>
+        <DialogContent className="max-w-md" data-testid="record-execution-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-xl text-navy">Record Execution</DialogTitle>
+            <DialogDescription>
+              This records that you signed the printed resolution. TrustOffice cannot verify signing;
+              the signed paper original is the instrument.
+            </DialogDescription>
+          </DialogHeader>
+          {execDialogAsset && (
+            <div className="space-y-4 mt-4">
+              <div className="bg-muted/50 p-3 rounded">
+                <p className="font-medium text-navy">{execDialogAsset.description}</p>
+                <p className="text-xs text-muted-foreground">Draft v{execDialogAsset.resolution_draft_version}</p>
+              </div>
+              <div>
+                <Label className="label-trust">Date Signed</Label>
+                <Input
+                  type="date"
+                  value={execForm.executed_at}
+                  onChange={(e) => setExecForm({ ...execForm, executed_at: e.target.value })}
+                  className="mt-1 input-trust"
+                  data-testid="execution-date-input"
+                />
+              </div>
+              <div>
+                <Label className="label-trust">Signed By (trustee)</Label>
+                <Input
+                  value={execForm.executed_by}
+                  onChange={(e) => setExecForm({ ...execForm, executed_by: e.target.value })}
+                  placeholder="Trustee name"
+                  className="mt-1 input-trust"
+                  data-testid="execution-by-input"
+                />
+              </div>
+              <div className="flex items-start space-x-2 pt-2 border-t">
+                <Checkbox
+                  id="confirm-execution"
+                  checked={execForm.confirm}
+                  onCheckedChange={(checked) => setExecForm({ ...execForm, confirm: !!checked })}
+                  data-testid="confirm-execution-checkbox"
+                />
+                <label htmlFor="confirm-execution" className="text-sm leading-snug cursor-pointer">
+                  I confirm that I signed the printed resolution in wet ink. I understand TrustOffice
+                  only records my assertion and cannot verify signing.
+                </label>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="mt-6">
+            <Button variant="outline" onClick={() => setExecDialogAsset(null)}>Cancel</Button>
+            <Button
+              className="btn-gold"
+              disabled={!execForm.confirm || !execForm.executed_by.trim()}
+              onClick={handleExecuteSubmit}
+              data-testid="confirm-execution-submit"
+            >
+              Record Execution
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Resolution History — compact popover-style dialog, newest first */}
+      <Dialog open={!!historyAsset} onOpenChange={(open) => { if (!open) setHistoryAsset(null); }}>
+        <DialogContent className="max-w-md" data-testid="resolution-history-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-xl text-navy">Resolution History</DialogTitle>
+            <DialogDescription>{historyAsset?.description}</DialogDescription>
+          </DialogHeader>
+          <div className="mt-2 max-h-80 overflow-y-auto">
+            {!historyData ? (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : historyData.events.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No resolution events yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {historyData.events.map((evt, i) => (
+                  <li key={i} className="text-sm border-l-2 border-gold/40 pl-3 py-1">
+                    <p className="font-medium text-navy capitalize">{evt.event.replace('_', ' ')}</p>
+                    <p className="text-xs text-muted-foreground">{evt.at || ''}</p>
+                    {evt.draft_version && <p className="text-xs">Draft v{evt.draft_version}</p>}
+                    {evt.executed_by && <p className="text-xs">By: {evt.executed_by} (user assertion)</p>}
+                    {evt.reason && <p className="text-xs">Reason: {evt.reason}</p>}
+                    {evt.pdf_hash && <p className="text-[10px] font-mono text-muted-foreground">hash {evt.pdf_hash.slice(0, 16)}…</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

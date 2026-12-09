@@ -37,7 +37,14 @@ def _load_kb() -> str:
 
 def _registry() -> dict:
     from routers.template_registry import TEMPLATE_REGISTRY
-    return TEMPLATE_REGISTRY
+    # Standalone documents (e.g. asset_resolution, Phase 1 2026-12-08) are NOT
+    # minutes templates — the assistant must never list them as one. This KB
+    # file is scoped to minutes template types, so the drift gate compares
+    # against the minutes-only view of the registry.
+    return {
+        k: v for k, v in TEMPLATE_REGISTRY.items()
+        if not v.get("standalone_document")
+    }
 
 
 class TestMinutesKnowledgeMatchesRegistry:

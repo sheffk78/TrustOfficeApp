@@ -854,6 +854,10 @@ class MinutesTemplateData(BaseModel):
     executive_trustee: str = ""
     secretary_trustee: str = ""
     treasurer_trustee: str = ""
+    # Phase-1 quarterly minutes auto-assembly payload (optional, backward-compat)
+    quarterly_change_items: List[dict] = []
+    # Phase-1 annual minutes auto-assembly payload (optional, backward-compat)
+    annual_review_items: List[dict] = []
 
     @model_validator(mode='after')
     def map_legacy_indenture_date(self):
@@ -957,6 +961,8 @@ class ScheduleAItemCreate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: str
     last_valued_date: Optional[str] = None  # valuation freshness for health score; falls back to date_conveyed
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: str = ""
     minutes_ref: Optional[str] = None
 
@@ -967,6 +973,8 @@ class ScheduleAItemUpdate(BaseModel):
     approximate_value: Optional[float] = Field(None, ge=0)
     date_conveyed: Optional[str] = None
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = Field(None, ge=0)
     notes: Optional[str] = None
     minutes_ref: Optional[str] = None
 
@@ -980,6 +988,8 @@ class ScheduleAItemResponse(BaseModel):
     approximate_value: Optional[float]
     date_conveyed: str
     last_valued_date: Optional[str] = None
+    last_confirmed_date: Optional[str] = None
+    confirmed_value: Optional[float] = None
     notes: str
     created_at: str
     updated_at: Optional[str] = None
@@ -988,6 +998,40 @@ class ScheduleAItemResponse(BaseModel):
     disposition_minutes_ref: Optional[str] = None
     disposition_date: Optional[str] = None
     disposition_notes: Optional[str] = None
+    # Per-asset resolution (Phase 1): none/draft/executed/void + draft counter
+    # + stale flag (asset edited after execution; the pin is never mutated).
+    resolution_status: str = "none"
+    resolution_draft_version: int = 0
+    resolution_stale: bool = False
+
+
+# ==================== PER-ASSET RESOLUTION MODELS (Phase 1) ====================
+# resolution_executions collection rows (acknowledgment/seal metadata is
+# deliberately absent per owner override 2026-12-08 msg 1580041853380730961):
+#   resolution_id, item_id, trust_id, user_id, state (draft/executed/void),
+#   draft_version, printed_at, print_template_version, pdf_hash (SHA-256),
+#   executed_pdf_hash, vault_doc_id, asset_snapshot, asset_snapshot_hash,
+#   executed_at, executed_by, void_reason, voided_at, revision_of,
+#   created_at, updated_at
+
+
+class ResolutionExecutionResponse(BaseModel):
+    resolution_id: str
+    item_id: str
+    trust_id: str
+    state: str
+    draft_version: int
+    printed_at: Optional[str] = None
+    print_template_version: str
+    pdf_hash: str
+    vault_doc_id: Optional[str] = None
+    executed_at: Optional[str] = None
+    executed_by: Optional[str] = None
+    void_reason: Optional[str] = None
+    voided_at: Optional[str] = None
+    revision_of: Optional[str] = None
+    created_at: str
+    updated_at: Optional[str] = None
 
 
 # ==================== DISTRIBUTION MODELS ====================

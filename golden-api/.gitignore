@@ -2,4 +2,5 @@
 .mongodb-data/
 results/
 mongod.log
+mongod.log.*
 *.pid
