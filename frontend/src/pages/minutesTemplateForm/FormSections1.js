@@ -158,7 +158,7 @@ export const PropertyFields = ({ data, setData, templateType }) => {
   return (
     <div className="space-y-6">
       {items.map((item, index) => (
-        <div key={index} className="card-trust corner-mark p-6 relative">
+        <div key={index} data-property-item-index={index} className="card-trust corner-mark p-6 relative">
           {items.length > 1 && (
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-navy/20">
               <h2 className="font-serif text-xl text-navy">Property Item {index + 1}</h2>

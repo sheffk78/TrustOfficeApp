@@ -14,6 +14,7 @@ from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 from reportlab.lib import colors
 
 from database import db
+from minutes_summary import build_minutes_summary
 from dependencies import get_current_user, require_write_access, require_org_grant, require_trust_party_access, should_show_watermark, auto_update_onboarding, is_white_label
 from trustee_utils import parse_trustees
 from models import (
@@ -568,7 +569,22 @@ async def get_minutes(
         tdata = tm.get("template_data", {})
         participants = tdata.get("participants_text", tdata.get("trustee_name", ""))
         decisions = tdata.get("decisions_text", tm.get("generated_document", "")[:200] if tm.get("generated_document") else "")
-        
+
+        # Stored summary/details, or compute on-the-fly for retro-fit
+        stored_summary = tm.get("summary")
+        stored_details = tm.get("details")
+        if not stored_summary or not stored_details:
+            computed = build_minutes_summary(
+                tm.get("template_type", ""),
+                tdata,
+                meeting_date=tm.get("meeting_date", tm.get("created_at", "")),
+            )
+            summary = stored_summary or computed["title"]
+            details = stored_details or computed["description"]
+        else:
+            summary = stored_summary
+            details = stored_details
+
         normalized = MinutesResponse(
             minutes_id=tm.get("minutes_id", ""),
             trust_id=tm.get("trust_id", ""),
@@ -581,6 +597,8 @@ async def get_minutes(
             template_type=tm.get("template_type"),
             template_data=tm.get("template_data"),
             status=tm.get("status", "draft"),
+            summary=summary,
+            details=details,
         )
         result.append(normalized)
     
@@ -5717,6 +5735,18 @@ Effective Date: Immediately upon adoption
     return content
 
 
+_CONVEYANCE_TYPE_NAMES = {
+    "acceptance_of_property": "acceptance of property",
+    "bill_of_sale": "bill of sale",
+    "assignment_of_personal_property": "assignment of personal property",
+    "general_assignment": "general assignment",
+}
+
+
+def _template_type_human(template_type: str) -> str:
+    return _CONVEYANCE_TYPE_NAMES.get(template_type, template_type.replace("_", " "))
+
+
 @router.post("/minutes-templates")
 async def create_minutes_from_template(template: MinutesTemplateCreate, user: dict = Depends(require_write_access)):
     """Create minutes from a template"""
@@ -5787,9 +5817,77 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
         pass  # draft creation always allowed; finalize blocked downstream
     # ── end guard ───────────────────────────────────────────────────────────
 
+    # ── conveyance completeness gate (Jeff 2026-12-09) ───────────────────────
+    # Jeff: users must NOT be able to turn property minutes into completed
+    # documents with blank critical fields, and incomplete Schedule A items
+    # must never be created.
+    # Rule per property item:
+    #   - Property Description: always required (a blank description makes the
+    #     resolution/minutes itself incomplete).
+    #   - Approximate Value > 0: required for acceptance_of_property (Jeff's
+    #     named case) AND for any item feeding Schedule A. The other conveyance
+    #     types legitimately allow "$1.00 consideration" (no stated value) when
+    #     the item is explicitly excluded from Schedule A.
+    if template.template_type.value in ("acceptance_of_property", "bill_of_sale",
+                                        "assignment_of_personal_property", "general_assignment"):
+        _tdata = template.template_data
+        _bad_items = []   # description missing
+        _no_value = []    # value missing/zero where required
+        _property_items = _tdata.get("property_items")
+        _is_multi = isinstance(_property_items, list) and bool(_property_items)
+        _item_list = list(_property_items or []) if _is_multi else [_tdata]
+        for idx, item in enumerate(_item_list, start=1):
+            if not isinstance(item, dict):
+                item = {}
+            _desc = str(item.get("property_description", "") or "").strip()
+            _val = item.get("property_value")
+            try:
+                _val_num = float(_val) if _val is not None else 0
+            except (TypeError, ValueError):
+                _val_num = 0
+            _value_required = (
+                template.template_type.value == "acceptance_of_property"
+                or item.get("add_to_schedule_a") is not False
+            )
+            if not _desc:
+                _bad_items.append(idx)
+            elif _value_required and _val_num <= 0:
+                _no_value.append(idx)
+        if _bad_items or _no_value:
+            _single_legacy = not _is_multi
+            if _single_legacy:
+                if _bad_items:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="The property is missing Property Description. Incomplete property items cannot be turned into minutes or Schedule A entries.",
+                    )
+                raise HTTPException(
+                    status_code=422,
+                    detail="The property is missing Approximate Value. Incomplete property items cannot be turned into minutes or Schedule A entries.",
+                )
+            _parts = []
+            if _bad_items:
+                _parts.append(f"missing Property Description: item(s) {', '.join(str(i) for i in _bad_items)}")
+            if _no_value:
+                _parts.append(f"missing/invalid Approximate Value: item(s) {', '.join(str(i) for i in _no_value)}")
+            raise HTTPException(
+                status_code=422,
+                detail=f"Property {_template_type_human(template.template_type.value)} incomplete — " +
+                       "; ".join(_parts) +
+                       ". Incomplete property items cannot be turned into minutes or Schedule A entries.",
+            )
+    # ── end conveyance gate ──────────────────────────────────────────────────
+
     # Extract meeting date from template data
     meeting_date = template.template_data.get("meeting_date", datetime.now(timezone.utc).strftime("%Y-%m-%d"))
     
+    # Compute glanceable summary/details and store on doc
+    _computed_summary = build_minutes_summary(
+        template.template_type.value,
+        template.template_data,
+        meeting_date=meeting_date,
+    )
+
     minutes_doc = {
         "minutes_id": minutes_id,
         "trust_id": template.trust_id,
@@ -5802,7 +5900,9 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
         "status": "draft",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": None,
-        "updated_by": None
+        "updated_by": None,
+        "summary": _computed_summary["title"],
+        "details": _computed_summary["description"],
     }
     
     await db.minutes_templates.insert_one(minutes_doc)

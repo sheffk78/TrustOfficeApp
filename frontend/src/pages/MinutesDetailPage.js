@@ -182,17 +182,15 @@ export default function MinutesDetailPage() {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      const isTemplate = !!(minutes.template_type || minutes.template_data);
-      const url = isTemplate ? `/minutes-templates/${minutesId}` : `/minutes/${minutesId}`;
-      const response = await fetchWithAuth(url, {
+      const response = await fetchWithAuth(`/minutes/${minutesId}`, {
         method: 'DELETE',
       });
       if (response.ok) {
-        toast.success('Minutes deleted successfully.');
+        toast.success('Minutes deleted.');
         navigate('/minutes');
       } else {
         const errBody = await response.json().catch(() => ({}));
-        toast.error(errBody.detail || 'Failed to delete minutes. Please try again.');
+        toast.error(errBody.detail || 'Failed to delete minutes.');
       }
     } catch (error) {
       showError(toast, error, { operation: 'delete', page: 'MinutesDetail' });
@@ -260,6 +258,10 @@ export default function MinutesDetailPage() {
   const isRetroactive = minutes.is_retroactive === true;
   const isAiGenerated = minutes.source === 'ai_generated';
   const isDraft = minutes.status === 'draft';
+  // Template minutes finalize to status 'final' (minutes_records uses
+  // 'finalized') — both are protected by the API's 403, so neither shows
+  // a delete button.
+  const canDelete = minutes.status !== 'finalized' && minutes.status !== 'final';
 
   return (
     <div className="min-h-screen bg-background">
@@ -343,10 +345,10 @@ export default function MinutesDetailPage() {
                       {finalizing ? 'Finalizing...' : 'Finalize Minutes'}
                     </Button>
                   )}
-                  {isDraft && (
+                  {canDelete && (
                     <Button variant="ghost" onClick={() => setShowDeleteConfirm(true)} disabled={deleting} className="text-error hover:bg-error/10" data-testid="delete-minutes-btn">
                       <Trash2 className="w-4 h-4 mr-2" />
-                      Delete Draft
+                      {isDraft ? 'Delete Draft' : 'Delete'}
                     </Button>
                   )}
                 </>

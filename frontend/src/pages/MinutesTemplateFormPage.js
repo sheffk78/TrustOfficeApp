@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/Sidebar';
@@ -57,6 +57,7 @@ import {
   TrusteeDirectionFields,
 } from './minutesTemplateForm/FormSections2';
 import { buildTemplateData } from './minutesTemplateForm/templateDataBuilders';
+import { validateAcceptPropertyItems } from './minutesTemplateForm/validate';
 import { useTrustEntityData } from './minutesTemplateForm/useTrustEntityData';
 import { loadDraft, clearDraft, createDraftSaver, draftKeyFor } from './minutesTemplateForm/draftStorage';
 
@@ -521,6 +522,16 @@ export default function MinutesTemplateFormPage() {
   // Cancel any pending flush on unmount (no stray writes after navigation)
   useEffect(() => () => { draftSaverRef.current?.cancel(); }, []);
 
+  // Visual disable of Generate button for acceptance-of-property when items are invalid
+  const isAcceptProperty = ['acceptance_of_property', 'bill_of_sale', 'assignment_of_personal_property', 'general_assignment'].includes(templateType);
+  const itemsForValidation = propertyData.items || [propertyData];
+  const propertyValidation = useMemo(() => {
+    if (!isAcceptProperty) return { valid: true };
+    return validateAcceptPropertyItems(itemsForValidation);
+  }, [isAcceptProperty, itemsForValidation]);
+
+  const generateDisabled = loading || trustEntityLoading || (isAcceptProperty && !propertyValidation.valid);
+
   const handleAddTrustee = () => {
     setFormData(prev => ({
       ...prev,
@@ -622,6 +633,24 @@ export default function MinutesTemplateFormPage() {
     if (!selectedTrust) {
       toast.error('Please select a trust');
       return;
+    }
+
+    // Gate: acceptance-of-property templates must not submit with blank critical fields
+    if (['acceptance_of_property', 'bill_of_sale', 'assignment_of_personal_property', 'general_assignment'].includes(templateType)) {
+      const items = propertyData.items || [propertyData];
+      const validation = validateAcceptPropertyItems(items);
+      if (!validation.valid) {
+        toast.error(validation.message);
+        // Scroll/focus first offending field if cheap
+        const firstOffender = validation.invalidIndices[0];
+        const el = document.querySelector(`[data-property-item-index="${firstOffender}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const textarea = el.querySelector('textarea');
+          if (textarea) textarea.focus();
+        }
+        return;
+      }
     }
 
     setLoading(true);
@@ -1801,7 +1830,7 @@ export default function MinutesTemplateFormPage() {
                   Cancel
                 </Button>
                 {templateType !== 'evaluate_distribution' && (
-                  <Button className="btn-primary" onClick={handleGeneratePreview} disabled={loading || trustEntityLoading}>
+                  <Button className="btn-primary" onClick={handleGeneratePreview} disabled={generateDisabled}>
                     <Eye className="w-4 h-4 mr-2" />
                     {loading ? 'Generating...' : 'Generate Preview'}
                   </Button>
