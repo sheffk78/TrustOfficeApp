@@ -98,6 +98,10 @@ async def test_booking_time_push_creates_booked_lead(monkeypatch):
     monkeypatch.setattr(leads_mod, "db", _DB())
     monkeypatch.setattr(leads_mod, "notify_new_lead", _noop)
     monkeypatch.setattr(leads_mod, "record_lead_capture", _noop)
+    # 2026-12-10: create_notification binds the real shared db at module import
+    # and the fake _DB has no .notifications — batch runs hit the closed real
+    # event loop. Stub it like the other hooks.
+    monkeypatch.setattr(leads_mod, "create_notification", _noop)
 
     res = await booking_webhook(_fake_request(_booking_body(confirmed=False)))
     assert res["success"] is True

@@ -130,6 +130,7 @@ async def notify_new_lead(
     lead_stage: str = "new",
     phone: Optional[str] = None,
     ping_on_phone: bool = False,
+    notes: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Send a new lead notification to the leads Discord channel.
 
@@ -138,6 +139,9 @@ async def notify_new_lead(
     must actually interrupt him (web-form + FB-lead-ad capture both use this).
     Booking-app notifications omit the flag: that's an appointment, not a
     cold lead to call.
+
+    notes (2026-12-10): the booker's "Anything we should know?" answer — shown
+    in the embed so the call context is visible without opening the CRM.
     """
     if not DISCORD_LEADS_WEBHOOK_URL:
         logger.info("Discord leads webhook not configured — skipping lead notification")
@@ -163,16 +167,20 @@ async def notify_new_lead(
     else:
         content = f"**New lead** — {name} ({email}) via {source}"
 
+    fields = [
+        {"name": "Name", "value": name or "Not provided", "inline": True},
+        {"name": "Email", "value": email, "inline": True},
+        {"name": "Phone", "value": phone or "Not provided", "inline": True},
+        {"name": "Source", "value": source or "direct", "inline": True},
+        {"name": "Stage", "value": lead_stage.replace("_", " ").title(), "inline": True},
+    ]
+    # 2026-12-10: surface the booker's "Anything we should know?" note
+    if notes:
+        fields.append({"name": "Knows / Notes", "value": notes[:1000], "inline": False})
     embed = {
         "title": f"{_stage_emoji(lead_stage)} New Lead: {name}",
         "color": NAVY,
-        "fields": [
-            {"name": "Name", "value": name or "Not provided", "inline": True},
-            {"name": "Email", "value": email, "inline": True},
-            {"name": "Phone", "value": phone or "Not provided", "inline": True},
-            {"name": "Source", "value": source or "direct", "inline": True},
-            {"name": "Stage", "value": lead_stage.replace("_", " ").title(), "inline": True},
-        ],
+        "fields": fields,
         "footer": {"text": "TrustOffice Lead Management"},
         "timestamp": datetime.now(timezone.utc).isoformat()
     }

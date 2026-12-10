@@ -13,7 +13,7 @@ import hmac
 import hashlib
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from fastapi.responses import StreamingResponse, PlainTextResponse
@@ -605,6 +605,35 @@ async def log_marketing_activity(body: MarketingActivityIn):
     return {"success": True, "lead_id": lead["lead_id"]}
 
 
+async def _match_customer_account(email: str) -> Optional[Dict[str, Any]]:
+    """Return {user_id, status} when the email already owns an account.
+
+    2026-12-10 Kenneth data-hygiene directive: "you should know when someone
+    books if they're a customer or not." Checks the app users collection first
+    (registered or paying), then the subscriptions collection by email
+    (checkout-first accounts that never made a login). Never raises — a lookup
+    problem must not fail the booking webhook.
+    """
+    try:
+        user = await db.users.find_one(
+            {"email": email}, {"_id": 0, "user_id": 1, "email": 1}
+        )
+        if user:
+            sub = await db.subscriptions.find_one(
+                {"user_id": user.get("user_id")}, {"_id": 0, "status": 1}
+            )
+            status = "active" if (sub or {}).get("status") == "active" else "registered"
+            return {"user_id": user.get("user_id"), "status": status}
+        sub = await db.subscriptions.find_one(
+            {"email": email, "status": "active"}, {"_id": 0, "user_id": 1, "email": 1}
+        )
+        if sub:
+            return {"user_id": sub.get("user_id"), "status": "active"}
+    except Exception as e:
+        logger.warning(f"_match_customer_account({email}) failed: {e}")
+    return None
+
+
 @router.post("/booking-webhook")
 async def booking_webhook(request: Request):
     """Canonical webhook endpoint for booking-app lead pushes."""
@@ -689,21 +718,39 @@ async def _booking_webhook_handler(request: Request):
                 update_fields["score"] = 70
         if phone_in:
             update_fields["phone"] = str(phone_in)[:40]
+        # 2026-12-10 Kenneth directive: the per-booking Meet link rides the
+        # lead_push from the booking app so the day-before / 1-hour reminder
+        # emails can offer a real join link instead of the booking-page
+        # fallback. Empty (Meet creation failed) never overwrites a good value.
+        meet_in = str(body.get("meet_link") or "").strip()
+        if meet_in:
+            update_fields["meeting_url"] = meet_in[:500]
         if attribution:
             update_fields["booking_attribution"] = {
                 **attribution, "captured_at": datetime.now(timezone.utc).isoformat()
             }
+        # 2026-12-10 Kenneth data-hygiene directive: a returning booker who is
+        # already a customer/staff account must be flagged on the lead — no
+        # duplicate contact entries, stage stays put for converted leads.
+        customer = await _match_customer_account(email)
+        if customer:
+            update_fields["customer_status"] = customer["status"]
+            update_fields["customer_user_id"] = customer["user_id"]
+            if existing.get("stage") not in ("converted",):
+                update_fields["stage"] = "customer_booked"
+                update_fields["manual_stage_override"] = False
         await db.leads.update_one({"lead_id": existing["lead_id"]}, {"$set": update_fields})
         lead_id = existing["lead_id"]
         attr_note = (
             " — attribution: " + ", ".join(f"{k}={v}" for k, v in attribution.items())
             if attribution else ""
         )
+        cust_note = f" — KNOWN {customer['status'].upper()} account ({customer['user_id']})" if customer else ""
         action = (
             f"Booking confirmed by visitor (email click) for {booked_at} — lead score bumped"
             if booking_confirmed
             else f"Booked a TrustOffice Governance Consultation at {booked_at}"
-        ) + attr_note
+        ) + attr_note + cust_note
         await _log_activity(lead_id, "booked_call", action)
         logger.info(f"Lead {lead_id} booked call (confirmed={booking_confirmed}) — {email}")
         return {"success": True, "lead_id": lead_id, "is_returning": True}
@@ -736,6 +783,16 @@ async def _booking_webhook_handler(request: Request):
         "created_at": now.isoformat(),
         "updated_at": now.isoformat(),
     }
+    # 2026-12-10: per-booking Meet link → reminder emails join button.
+    if body.get("meet_link"):
+        lead_doc["meeting_url"] = str(body["meet_link"]).strip()[:500]
+    # 2026-12-10 data-hygiene directive: stamp customer status at creation too
+    # (booking-app-only customers never pass through capture_lead).
+    customer = await _match_customer_account(email)
+    if customer:
+        lead_doc["customer_status"] = customer["status"]
+        lead_doc["customer_user_id"] = customer["user_id"]
+        lead_doc["stage"] = "customer_booked"
     if attribution:
         lead_doc["booking_attribution"] = {**attribution, "captured_at": now.isoformat()}
     if phone_in:
@@ -761,7 +818,8 @@ async def _booking_webhook_handler(request: Request):
         name=name,
         email=email,
         source="booked-call",
-        lead_stage="new"
+        lead_stage=lead_doc.get("stage", "new"),
+        notes=lead_doc.get("notes") or None,
     )
 
     # Add to MailerCloud leads list
