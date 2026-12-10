@@ -39,7 +39,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 # the patch already happened (loud failure, never silent mock contamination).
 import motor.motor_asyncio as _motor_aio
 # conftest captures the PRISTINE class before any suite's mongomock patch:
-from conftest import REAL_MOTOR_CLIENT_CLASS as _REAL_ASYNC_CLIENT
+from tests.conftest import REAL_MOTOR_CLIENT_CLASS as _REAL_ASYNC_CLIENT
 
 # ============ scratch replica-set fixture (module scope) ============
 REPLSET_PORT = None
