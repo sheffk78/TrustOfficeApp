@@ -38,6 +38,7 @@ const ChatPanel = ({
   onActionApprove,
   onActionEdit,
   onActionDiscard,
+  onActionRetry,
   onVideoClick,
   loadingConversation,
   trustId,
@@ -279,7 +280,9 @@ const ChatPanel = ({
                   onActionApprove={onActionApprove}
                   onActionEdit={onActionEdit}
                   onActionDiscard={onActionDiscard}
+                  onActionRetry={onActionRetry}
                   onVideoClick={onVideoClick}
+                  onSuggestedReply={onSendMessage}
                 />
               ))}
 
