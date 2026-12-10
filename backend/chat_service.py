@@ -18,6 +18,7 @@ from action_registry import (
     requires_confirmation,
     get_required_fields,
 )
+from guided_minutes_chat_integration import dispatch_guided_minutes
 from attention import doctrine_hint_for_action, scan_needs_attention, format_attention_summary
 from database import db
 
@@ -305,6 +306,7 @@ ACTION_INTENTS = {
     "check_deadlines", "health_check",
     "check_amendment_preconditions", "run_minutes_cadence",
     "log_distribution_minutes",
+    "guided_minutes",
     # Wave 2 — Talk to Your Documents (read-only cards)
     "ask_document", "check_compliance", "financial_overview",
     # Wave 4 — Goals 3-5 (read-only cards)

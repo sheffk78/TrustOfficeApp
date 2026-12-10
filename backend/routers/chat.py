@@ -27,6 +27,7 @@ from chat_service import (
     generate_action_card,
     build_citation_notes,
 )
+from guided_minutes_chat_integration import dispatch_guided_minutes
 from action_registry import requires_confirmation, get_action, ACTION_REGISTRY
 from approval_handler import (
     is_approval_message,
@@ -602,6 +603,64 @@ async def chat(
                 "beneficiary_count": len(ctx.get("beneficiaries", [])),
             },
             has_pending_actions=False,
+        )
+
+    # 6e. Guided Minutes deterministic branch (Phase 1, 2026-12-10)
+    if intent == "guided_minutes":
+        gm_result = await dispatch_guided_minutes(
+            user_message=request.message,
+            intent=intent,
+            entities=entities,
+            user_id=user_id,
+            trust_id=trust_id,
+            trust_context=trust_context,
+            conversation_history=history_for_ai,
+        )
+        assistant_msg_doc = ChatMessage(
+            role="assistant",
+            content=gm_result.get("message", ""),
+            action_card=ChatAction(
+                type=gm_result.get("action_card", {}).get("type", "guided_minutes_preview"),
+                data=gm_result.get("action_card", {}).get("data", {}),
+                requires_confirmation=gm_result.get("action_card", {}).get("requires_confirmation", False),
+                confirmation_status="pending",
+                conversation_id=conv_id,
+                assistant_message_id=None,
+            ) if gm_result.get("action_card") else None,
+            citation_note=gm_result.get("citation_note"),
+            unknown_note=gm_result.get("unknown_note"),
+            caveat=gm_result.get("caveat"),
+        )
+        user_msg_doc = ChatMessage(role="user", content=request.message)
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_conversations.update_one(
+            {"conversation_id": conv_id, "user_id": user_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [
+                            user_msg_doc.model_dump(),
+                            assistant_msg_doc.model_dump(),
+                        ]
+                    }
+                },
+                "$set": {"updated_at": now},
+                "$inc": {"message_count": 2},
+            }
+        )
+        ctx = trust_context
+        return ChatResponse(
+            message=assistant_msg_doc,
+            conversation_id=conv_id,
+            trust_context_summary={
+                "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                "health_score": ctx.get("health_score", {}).get("total", 0),
+                "health_color": ctx.get("health_score", {}).get("color", "red"),
+                "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                "pending_items": ctx.get("pending_items", [])[:3],
+                "beneficiary_count": len(ctx.get("beneficiaries", [])),
+            },
+            has_pending_actions=bool(gm_result.get("action_card")),
         )
 
     # 5b. AI budget gate (2026-10-17 deep-audit C1): chat was the untracked AI

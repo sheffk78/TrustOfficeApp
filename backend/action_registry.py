@@ -83,6 +83,18 @@ ACTION_REGISTRY = {
             {"name": "trust_name", "type": "string", "required": False, "description": "Name of the trust"},
         ],
     },
+    "guided_minutes": {
+        "type": "guided_minutes_preview",
+        "requires_write": True,
+        "confirmation_required": True,
+        "description": "Start a conversational guided walkthrough for quarterly or annual minutes",
+        "api_endpoint": "POST /api/minutes",
+        "fields": [
+            {"name": "minutes_type", "type": "string", "required": True, "description": "Type of minutes (quarterly, annual)"},
+            {"name": "meeting_date", "type": "string", "required": False, "description": "ISO date of the meeting"},
+            {"name": "participants", "type": "list", "required": False, "description": "List of meeting participants"},
+        ],
+    },
     "add_asset": {
         "type": "asset_preview",
         "requires_write": True,

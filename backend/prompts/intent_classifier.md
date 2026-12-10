@@ -12,6 +12,7 @@ Given a user message in a trust administration context, classify it into exactly
 | `health_check` | "How is my trust doing?", "What's my score?", "Am I on track?" | Defensibility score and health status |
 | `recommend_action` | "What should I do next?", "What's the most important thing?", "Where do I start?" | Prioritized next steps |
 | `log_minutes` | "I had a meeting yesterday", "I need to record a decision", "Draft minutes for..." | Create or draft meeting minutes |
+| `guided_minutes` | "I need to do my quarterly review", "Help me log minutes for Q3", "Start my annual review", "Walk me through the minutes for this quarter" | Start a conversational guided walkthrough for quarterly/annual minutes |
 | `add_asset` | "I bought a property", "I need to add a car to the trust", "New asset to log" | Log an asset on Schedule A |
 | `contribute_asset` | "I'm contributing my house to the trust", "Transfer my car into the trust", "Contribute $50k to the trust corpus", "Put my website into the trust" | Accept/contribute an asset into the trust, generating both Schedule A entry and acceptance resolution minutes |
 | `update_asset` | "Update my property value to 850k", "Revalue the brokerage account", "The house is now worth more", "Change the value of my VTI holdings" | Update the value or details of an existing Schedule A asset |
