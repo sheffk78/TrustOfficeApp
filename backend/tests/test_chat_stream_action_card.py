@@ -271,7 +271,7 @@ def live():
            "JWT_SECRET": os.environ.get("JWT_SECRET", "stream-action-card-test-secret")}
 
     proc = subprocess.Popen(
-        [os.path.join(os.path.dirname(__file__), "..", ".venv-test", "bin", "python"), wrapper],
+        [sys.executable, wrapper],
         cwd=BACKEND_DIR,
         env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

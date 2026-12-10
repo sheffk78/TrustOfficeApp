@@ -15,9 +15,11 @@ import os
 import subprocess
 import sys
 
+import sys
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.join(HERE, "..")
-PY = os.path.join(BACKEND, ".venv-test", "bin", "python")
+PY = sys.executable
 RUNNER = os.path.join(HERE, "_wave1_contracts_runner.py")
 
 REQUIRED = {"would_succeed", "expected_record_id", "validation_errors",
@@ -27,7 +29,7 @@ REQUIRED = {"would_succeed", "expected_record_id", "validation_errors",
 def test_universal_dry_run_contract_subprocess():
     """Dry-run contract across the full registered action set — fresh loop."""
     if not os.path.exists(PY):
-        __import__("pytest").skip("no .venv-test interpreter next to tests/")
+        __import__("pytest").skip("Python interpreter not found — dry-run runner unavailable")
     r = subprocess.run([PY, RUNNER], cwd=BACKEND, capture_output=True,
                        text=True, timeout=240)
     try:

@@ -82,7 +82,7 @@ def live():
         "CORS_ORIGINS": "http://localhost:3000",
     }
     proc = subprocess.Popen(
-        [os.path.join(os.path.dirname(__file__), "..", ".venv-test", "bin", "uvicorn"),
+        [sys.executable, "-m", "uvicorn",
          "server:app", "--host", "127.0.0.1", "--port", str(port)],
         cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."),
         env=env,
