@@ -357,6 +357,7 @@ const TITLE_RULES = [
   { match: 'asset', fmt: d => `New Asset: ${d.description || d.asset_type || 'Asset'}` },
   { match: 'minutes', fmt: d => `Minutes: ${d.minutes_type || 'Meeting'} — ${d.meeting_date || ''}` },
   { match: 'beneficiary', fmt: d => `Add Beneficiary: ${d.name || 'New Beneficiary'}` },
+  { match: 'draft_link', fmt: d => d.headline || 'Draft Minutes' },
 ];
 
 const SUMMARY_RULES = [
@@ -367,6 +368,7 @@ const SUMMARY_RULES = [
   { match: 'asset', fmt: d => `${d.asset_type || 'Asset'}: ${d.description || ''} (Value: $${(d.value || 0).toLocaleString()})` },
   { match: 'minutes', fmt: d => `${d.minutes_type || ''} meeting on ${d.meeting_date || 'TBD'} with ${(d.participants || []).join(', ') || 'participants TBD'}` },
   { match: 'beneficiary', fmt: d => `${d.name || 'Beneficiary'}${d.allocation_pct ? ` — ${d.allocation_pct}% allocation` : ''}` },
+  { match: 'draft_link', fmt: d => d.summary || '' },
 ];
 
 function deriveTitle(actionCard) {

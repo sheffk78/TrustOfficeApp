@@ -33,6 +33,7 @@ const TYPE_CONFIG = {
   settings_update: { icon: Building2, label: 'Trust Profile', color: 'bg-navy/10 text-navy' },
   bank_account: { icon: Building2, label: 'Bank Account', color: 'bg-navy/10 text-navy' },
   switch_trust: { icon: ArrowRightLeft, label: 'Switch Trust', color: 'bg-gold/10 text-gold' },
+  draft_link: { icon: FileText, label: 'Draft', color: 'bg-navy/10 text-navy' },
 };
 
 const GERUND_MAP = {
@@ -341,6 +342,8 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
     </>
   );
 
+  const isDraftLink = card.type === 'draft_link';
+
   return (
     <div className={`action-card card-trust relative ${isIrreversible ? 'action-card-irreversible' : ''} ${isExecuting ? 'action-card-executing' : ''}`}>
       {/* Corner marks */}
@@ -366,6 +369,20 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
       </div>
 
       {dataSection}
+
+      {/* Draft link card — navigates to /minutes/:id, no approve/edit/discard */}
+      {isDraftLink && (
+        <div className="mb-3">
+          <Link
+            to={card.data?.url || `/minutes/${card.data?.minutes_id || card.minutes_id || ''}`}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[40px] transition-colors bg-gold text-navy border-gold hover:bg-gold/90 w-full"
+            data-testid="draft-link-button"
+          >
+            <FileText className="w-4 h-4" />
+            Review &amp; approve draft
+          </Link>
+        </div>
+      )}
 
       {/* Validation errors — visible warning banner (reuses warning token) */}
       {hasValidationErrors && (
@@ -476,7 +493,7 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
       )}
 
       {/* Action buttons */}
-      {!isDisabled && !isExecuting && (
+      {!isDisabled && !isExecuting && !isDraftLink && (
         <>
           {card.doctrine_hint && (
             <DoctrineBlock doctrine={card.doctrine_hint} />
