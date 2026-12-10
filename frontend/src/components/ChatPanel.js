@@ -372,6 +372,7 @@ const ChatPanel = ({
         <div className="chat-input-wrapper max-w-3xl mx-auto w-full flex items-end gap-2">
           {/* Paperclip — opens file upload card */}
           <button
+            type="button"
             onClick={() => setShowUploadCard(!showUploadCard)}
             className={`p-2 transition-colors flex-shrink-0 mb-1 ${showUploadCard ? 'text-gold bg-gold/10' : 'text-muted-foreground hover:text-navy hover:bg-navy/5'}`}
             title={trustId ? "Upload a document to the vault" : "Select a trust first"}
@@ -397,6 +398,7 @@ const ChatPanel = ({
           {/* Send / Stop button */}
           {isStreaming ? (
             <button
+              type="button"
               onClick={onStopStreaming}
               className="chat-stop-btn flex-shrink-0 mb-1"
               title="Stop generating"
