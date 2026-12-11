@@ -58,10 +58,27 @@ def test_gate_blocks_action_and_write_intents():
     import os
 
     os.environ.setdefault("JWT_SECRET", "test-jwt-secret-education-links")
-    os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017/edu-link-test")
-    os.environ.setdefault("DB_NAME", "edu-link-test")
     os.environ.setdefault("CORS_ORIGINS", "https://app.trustoffice.app")
     import routers.chat as rc
+
+    # DB-free isolation (session pollution fix 2026-12-12): this file used to
+    # drive real Motor I/O inside asyncio.run() temp loops, which bound
+    # database.client to a loop that closes at function exit — poisoning the
+    # shared Motor pool for any suite whose app client rides the SAME module
+    # singleton later in the process (golden k1/k2 4x RuntimeError: Event loop
+    # is closed when both suites ran in one pytest run). The gate under test
+    # sits ABOVE the db read — stub it out and never touch Mongo here.
+    class _StubColl:
+        def find(self, *a, **k):
+            raise AssertionError("db must not be touched before the intent gate")
+
+        def __aiter__(self):
+            return iter(()).__aiter__()
+
+    class _StubDB:
+        knowledge_articles = _StubColl()
+
+    rc.db = _StubDB()
 
     async def _run():
         return await rc._education_library_block("what is HEMS", "create_distribution")
@@ -115,3 +132,59 @@ def test_block_format_has_markdown_links():
 
 def test_empty_matches_no_block():
     assert format_education_block([]) == ""
+
+
+
+# ============================================================================
+# Stream-path education + preference interception parity (council lane A P1)
+# The /ai/chat/stream generator (routers/chat.py) must:
+#   - call _education_library_block(message, intent) with the SAME gate set as
+#     the batch path (ask_knowledge + general_chat only),
+#   - place preference interception (line ~4255) BEFORE the education block is
+#     consumed at the LLM call so intercepted preference turns never carry
+#     education text,
+#   - emit education-block content only on non-intercepted turns.
+
+def _read_chat_source():
+    return open(
+        os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "routers",
+            "chat.py",
+        )
+    ).read()
+
+
+def test_stream_path_uses_same_education_gate_as_batch():
+    """Both LLM call sites (batch ~line 844, stream ~line 4418) feed the
+    education block through the identical helper — the intent gate lives in
+    _education_library_block itself, so one gate covers both paths."""
+    src = _read_chat_source()
+    assert src.count("await _education_library_block(") == 2, "batch + stream call sites"
+    # batch site uses request.message, stream site uses message
+    assert "await _education_library_block(request.message, intent)" in src
+    assert "await _education_library_block(message, intent)" in src
+
+
+def test_stream_path_preference_interception_precedes_llm_and_education():
+    """Stream generator order: prepare context → preference interception →
+    budget gate → LLM (education block rides the same user_message). The
+    interception block must sit between context prep and the LLM call so an
+    intercepted preference turn returns before any education injection."""
+    src = _read_chat_source()
+    intercept = src.index("await _preferences_response_text(user_id, message, intent)")
+    budget = src.index("from ai_budget import guard_chat_ai_call, record_ai_usage", intercept)
+    llm_call = src.index("generate_response_stream(", budget)
+    assert intercept < budget < llm_call, (
+        "stream order broken: interception must precede budget gate and LLM"
+    )
+    # intercepted turns return before the LLM stream begins
+    ret = src.index("return", src.index("logger.info(f\"CHAT_STREAM_PREFERENCE", intercept))
+    assert ret < llm_call
+
+
+def test_stream_chat_stream_preference_marker_persists():
+    """Regression beacon: the stream path's logged interception marker must
+    exist — if the interception block is moved/removed, this fails."""
+    src = _read_chat_source()
+    assert "CHAT_STREAM_PREFERENCE" in src

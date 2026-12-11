@@ -73,6 +73,7 @@ from routers.benevolence_policy import router as benevolence_policy_router
 from routers.benevolence_policy import router as benevolence_policy_router, ensure_indexes as ensure_benevolence_policy_indexes
 from routers.assistant_preferences import router as assistant_preferences_router
 from services.class_member_indexes import ensure_class_member_indexes
+from services.user_preferences import ensure_indexes as ensure_user_preferences_indexes
 from routers.exports import router as exports_router
 from routers.full_export import router as full_export_router
 from routers.mcp_bridge import router as mcp_bridge_router
@@ -1121,6 +1122,12 @@ async def startup_event():
         # Org activity feed indexes (item 5: org console activity panel)
         await db.org_activity.create_index([("org_id", 1), ("created_at", -1)])
         await db.org_activity.create_index([("trust_id", 1), ("created_at", -1)])
+
+        # Member preference file indexes (chat customization): one doc per
+        # user on ta_preferences — the unique user_id index is the
+        # serialization boundary for the race-safe cap path in
+        # add_preference (guarded insert + DuplicateKeyError retry).
+        await ensure_user_preferences_indexes()
 
         logger.info("Database indexes created/verified successfully")
         
