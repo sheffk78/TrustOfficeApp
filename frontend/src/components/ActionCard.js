@@ -34,6 +34,8 @@ const TYPE_CONFIG = {
   bank_account: { icon: Building2, label: 'Bank Account', color: 'bg-navy/10 text-navy' },
   switch_trust: { icon: ArrowRightLeft, label: 'Switch Trust', color: 'bg-gold/10 text-gold' },
   draft_link: { icon: FileText, label: 'Draft', color: 'bg-navy/10 text-navy' },
+  guided_asset: { icon: Building2, label: 'Asset', color: 'bg-navy/10 text-navy' },
+  guided_minutes_batch_confirm: { icon: FileText, label: 'Batch Confirm', color: 'bg-gold/10 text-gold' },
 };
 
 const GERUND_MAP = {
@@ -204,7 +206,7 @@ function DoctrineBlock({ doctrine }) {
   );
 }
 
-function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
+function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage, disabled }) {
   const auth = useContext(AuthContext);
   const setActiveTrust = auth?.setActiveTrust;
   const [switchReceipt, setSwitchReceipt] = useState(null);
@@ -381,6 +383,106 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, disabled }) {
             <FileText className="w-4 h-4" />
             Review &amp; approve draft
           </Link>
+        </div>
+      )}
+
+      {/* Guided asset walk card — per-asset confirmation with chips */}
+      {card.type === 'guided_asset' && (
+        <div className="mb-3" data-testid="guided-asset-card">
+          {/* Progress headline */}
+          {card.data?.asset_progress && (
+            <div className="mb-2" data-testid="asset-progress">
+              <p className="font-serif font-semibold text-sm text-foreground">
+                {card.data.asset_progress.label}
+              </p>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Asset {card.data.asset_progress.index} of {card.data.asset_progress.total}
+              </p>
+            </div>
+          )}
+
+          {/* Asset description verbatim */}
+          <p className="font-serif font-medium text-sm text-foreground mb-1" data-testid="asset-description">
+            {card.data?.description}
+          </p>
+
+          {/* Last value + as-of date */}
+          <div className="flex items-baseline gap-2 mb-2">
+            <span className="font-mono text-xs text-foreground" data-testid="asset-value">
+              {typeof card.data?.value === 'number'
+                ? `$${card.data.value.toLocaleString()}`
+                : card.data?.value || '—'}
+            </span>
+            {card.data?.value_date && (
+              <span className="font-mono text-[10px] text-muted-foreground" data-testid="asset-value-date">
+                as of {card.data.value_date}
+              </span>
+            )}
+          </div>
+
+          {/* Provenance tag */}
+          {card.data?.provenance && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider border mb-3 ${
+                card.data.provenance === 'app_verified'
+                  ? 'bg-navy/5 text-navy border-navy/20'
+                  : 'bg-gold/5 text-gold border-gold/20'
+              }`}
+              data-testid="asset-provenance"
+            >
+              {card.data.provenance === 'app_verified' ? 'From your records' : 'Per trustee statement'}
+            </span>
+          )}
+
+          {/* Chip row — sends via onSendMessage */}
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-navy/10" data-testid="asset-chips">
+            {[
+              { label: 'Confirm', message: 'Confirm' },
+              { label: 'Update value', message: 'Update value' },
+              { label: 'Disposed', message: 'Disposed' },
+              { label: 'Exclude from minutes', message: 'Exclude from minutes' },
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                onClick={() => onSendMessage?.(chip.message)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[32px] transition-colors bg-navy/5 text-navy border-navy/20 hover:bg-gold/10 hover:border-gold/30"
+                data-testid={`asset-chip-${chip.label.toLowerCase().replace(/\s+/g, '-')}`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Batch confirm card — unchanged routine assets */}
+      {card.type === 'guided_minutes_batch_confirm' && (
+        <div className="mb-3" data-testid="batch-confirm-card">
+          {/* Progress line */}
+          {card.data?.asset_progress && (
+            <div className="mb-2" data-testid="batch-progress">
+              <p className="font-serif font-semibold text-sm text-foreground">
+                {card.data.asset_progress.label}
+              </p>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Asset {card.data.asset_progress.index} of {card.data.asset_progress.total}
+              </p>
+            </div>
+          )}
+
+          <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3" data-testid="batch-summary">
+            {card.data?.count} assets unchanged from last quarter
+            {typeof card.data?.total_value === 'number' && ` (total $${card.data.total_value.toLocaleString()})`}
+          </p>
+
+          <button
+            onClick={() => onSendMessage?.('Confirm all unchanged')}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border min-h-[40px] transition-colors bg-gold text-navy border-gold hover:bg-gold/90 w-full"
+            data-testid="batch-confirm-button"
+          >
+            <Check className="w-4 h-4" />
+            Confirm all unchanged
+          </button>
         </div>
       )}
 
