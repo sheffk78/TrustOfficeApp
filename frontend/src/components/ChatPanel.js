@@ -283,6 +283,7 @@ const ChatPanel = ({
                   onActionRetry={onActionRetry}
                   onVideoClick={onVideoClick}
                   onSuggestedReply={onSendMessage}
+                  onSendMessage={onSendMessage}
                 />
               ))}
 

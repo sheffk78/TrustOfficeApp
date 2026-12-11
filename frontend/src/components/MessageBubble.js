@@ -127,7 +127,7 @@ function detectCardType(message) {
   return null;
 }
 
-const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard, onActionRetry, onVideoClick, onSuggestedReply }) => {
+const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard, onActionRetry, onVideoClick, onSuggestedReply, onSendMessage }) => {
   const isUser = message.role === 'user';
   const [citationsExpanded, setCitationsExpanded] = useState(false);
   const isStreaming = message.isStreaming;
@@ -227,6 +227,7 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                 onEdit={onActionEdit}
                 onDiscard={onActionDiscard}
                 onRetry={onActionRetry}
+                onSendMessage={onSendMessage}
                 disabled={card.status === 'approved' || card.status === 'discarded'}
               />
             ))}
@@ -236,16 +237,23 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
         {/* Suggested reply chips (guided minutes quick chips) */}
         {message.suggested_replies?.length > 0 && !isStreaming && (
           <div className="mt-3 flex flex-wrap gap-2" data-testid="suggested-replies-container">
-            {message.suggested_replies.map((chip, i) => (
-              <button
-                key={`chip-${i}`}
-                onClick={() => onSuggestedReply?.(chip.message)}
-                className="text-[10px] uppercase tracking-wider px-3 py-1.5 border border-navy/10 bg-navy/5 text-navy hover:bg-gold/10 hover:border-gold/30 hover:text-navy/70 transition-colors dark:border-white/10 dark:bg-white/5 dark:text-white/80 dark:hover:bg-gold/10 dark:hover:border-gold/30"
-                data-testid={`suggested-chip-${i}`}
-              >
-                {chip.label}
-              </button>
-            ))}
+            {message.suggested_replies.map((chip, i) => {
+              const isPrimary = chip.id === 'same_as_last_quarter' || /same as last quarter/i.test(chip.label || '');
+              return (
+                <button
+                  key={`chip-${i}`}
+                  onClick={() => onSuggestedReply?.(chip.message)}
+                  className={`text-[10px] uppercase tracking-wider px-3 py-1.5 border transition-colors dark:border-white/10 dark:text-white/80 dark:hover:bg-gold/10 dark:hover:border-gold/30 ${
+                    isPrimary
+                      ? 'border-gold bg-gold text-navy hover:bg-gold/90'
+                      : 'border-navy/10 bg-navy/5 text-navy hover:bg-gold/10 hover:border-gold/30 hover:text-navy/70'
+                  }`}
+                  data-testid={`suggested-chip-${i}`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
           </div>
         )}
 
