@@ -32,6 +32,8 @@ from guided_minutes_service import (
     enforce_banned_phrase_gate,
     resume_or_offer,
     classify_banned_phrases,
+    build_asset_progress,
+    record_guided_minutes_event,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,27 +70,67 @@ async def dispatch_guided_minutes(
     if any(w in (user_message or "").lower() for w in ("discard", "abandon", "cancel")):
         pass  # fall through to state handlers which handle discard
     else:
-        # 1. Resume check
+        # 1. Resume check — only offer when user is NOT actively in-flow
         resume_offer = await resume_or_offer(trust_id, user_id, period_type)
         if resume_offer and not _is_resume_acceptance(user_message):
-            return {
-                "message": (
-                    f"You were working on {resume_offer['period_type']} minutes last time. "
-                    "Resume where you left off?"
-                ),
-                "action_card": {
-                    "type": "guided_minutes_resume",
-                    "data": {
-                        "session_id": resume_offer["session_id"],
-                        "state": resume_offer["state"],
-                        "period_type": resume_offer["period_type"],
+            # If session was updated very recently, user is actively in-flow; skip resume offer
+            session_for_resume = await get_active_session(trust_id, user_id)
+            if session_for_resume:
+                updated_at = session_for_resume.get("updated_at", "")
+                try:
+                    updated_dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+                    if (datetime.now(timezone.utc) - updated_dt).total_seconds() < 60:
+                        pass  # user is actively responding; skip resume offer
+                    else:
+                        return {
+                            "message": (
+                                f"You were working on {resume_offer['period_type']} minutes last time. "
+                                "Resume where you left off?"
+                            ),
+                            "action_card": {
+                                "type": "guided_minutes_resume",
+                                "data": {
+                                    "session_id": resume_offer["session_id"],
+                                    "state": resume_offer["state"],
+                                    "period_type": resume_offer["period_type"],
+                                },
+                                "requires_confirmation": True,
+                            },
+                            "asset_progress": build_asset_progress(
+                                state=resume_offer["state"],
+                                label="Review draft" if resume_offer["state"] == STATE_DRAFT_READY else "Meeting logistics",
+                            ),
+                            "suggested_replies": None,
+                            "citation_note": "Resuming prior guided minutes session.",
+                            "unknown_note": None,
+                            "caveat": None,
+                        }
+                except Exception:
+                    pass
+            else:
+                return {
+                    "message": (
+                        f"You were working on {resume_offer['period_type']} minutes last time. "
+                        "Resume where you left off?"
+                    ),
+                    "action_card": {
+                        "type": "guided_minutes_resume",
+                        "data": {
+                            "session_id": resume_offer["session_id"],
+                            "state": resume_offer["state"],
+                            "period_type": resume_offer["period_type"],
+                        },
+                        "requires_confirmation": True,
                     },
-                    "requires_confirmation": True,
-                },
-                "citation_note": "Resuming prior guided minutes session.",
-                "unknown_note": None,
-                "caveat": None,
-            }
+                    "asset_progress": build_asset_progress(
+                        state=resume_offer["state"],
+                        label="Review draft" if resume_offer["state"] == STATE_DRAFT_READY else "Meeting logistics",
+                    ),
+                    "suggested_replies": None,
+                    "citation_note": "Resuming prior guided minutes session.",
+                    "unknown_note": None,
+                    "caveat": None,
+                }
 
     # If resume acceptance, fetch the session and continue below
     session = await get_active_session(trust_id, user_id)
@@ -140,6 +182,16 @@ def _is_resume_acceptance(msg: str) -> bool:
     return any(w in lowered for w in ("resume", "yes", "continue", "go ahead", "ok"))
 
 
+_SHORTCUT_VARIANTS = (
+    "same as last quarter", "skip the rest", "skip the walk"
+)
+
+
+def _is_same_as_last_quarter(msg: str) -> bool:
+    lowered = (msg or "").lower()
+    return any(v in lowered for v in _SHORTCUT_VARIANTS)
+
+
 # ── LOGISTICS handler ────────────────────────────────────────────────────────
 
 async def _handle_logistics(
@@ -154,8 +206,6 @@ async def _handle_logistics(
     manual_mode = scanner.get("manual_mode", False)
 
     # If user already confirmed or provided edits, capture them
-    # Simplistic heuristic: if message contains a date-like string or participant name
-    # In practice the FE action card will submit structured data via entities
     new_date = entities.get("meeting_date") or collected.get("meeting_date")
     new_participants = entities.get("participants") or collected.get("participants", [])
     if not isinstance(new_participants, list):
@@ -173,7 +223,7 @@ async def _handle_logistics(
         )
         collected = session.get("collected", {})
 
-    # Determine if user has confirmed logistics (heuristic: "confirm" in msg or no further edits)
+    # Determine if user has confirmed logistics
     confirmed = ("confirm" in user_message.lower()) or ("yes" in user_message.lower()) or bool(entities.get("confirmed_logistics"))
 
     if not confirmed:
@@ -201,12 +251,19 @@ async def _handle_logistics(
                 },
                 "requires_confirmation": True,
             },
+            "asset_progress": build_asset_progress(state=STATE_LOGISTICS, label="Meeting logistics"),
+            "suggested_replies": None,
             "citation_note": "Prefilled from trust profile and scanner data.",
             "unknown_note": None,
             "caveat": "Review meeting details for accuracy.",
         }
 
-    # Transition to ASSET_WALK
+    # Transition to ASSET_WALK + analytics
+    await record_guided_minutes_event(
+        session["session_id"], session["trust_id"], session["user_id"],
+        event_type="logistics_confirmed",
+        step=STATE_LOGISTICS,
+    )
     session = await update_session_state(session["session_id"], STATE_ASSET_WALK)
     return await _handle_asset_walk(session, "", {}, trust_context)
 
@@ -231,16 +288,77 @@ async def _handle_asset_walk(
     asset_updates = collected.get("asset_updates", {})
     idx = session.get("current_asset_index", 0)
 
-    # Combine walk order: material, stale, routine
+    # Combine walk order: material, stale
     walk_order = material + stale
     total_individual = len(walk_order)
+    total_walk = total_individual + len(routine)
+
+    # ── Same-as-last-quarter shortcut handling ──
+    if _is_same_as_last_quarter(user_message):
+        # Mark ALL remaining assets (individual + routine) as carried_forward
+        for asset in walk_order[idx:]:
+            asset_updates[asset["item_id"]] = {
+                "description": asset["description"],
+                "value": asset.get("value"),
+                "value_source": "carried_forward",
+                "value_date": asset.get("last_valued_date", ""),
+                "confirmed": True,
+            }
+        for asset in routine:
+            asset_updates[asset["item_id"]] = {
+                "description": asset["description"],
+                "value": asset.get("value"),
+                "value_source": "carried_forward",
+                "value_date": asset.get("last_valued_date", ""),
+                "confirmed": True,
+            }
+        session = await update_session_state(
+            session["session_id"],
+            STATE_ASSET_WALK,
+            collected_patch={"asset_updates": asset_updates},
+            current_asset_index=total_individual,
+        )
+        await record_guided_minutes_event(
+            session["session_id"], session["trust_id"], session["user_id"],
+            event_type="shortcut_used",
+            step=STATE_ASSET_WALK,
+            asset_index=total_walk,
+            asset_total=total_walk,
+            value_source="carried_forward",
+        )
+        # Emit batch-confirm card with {index: total} then proceed to DRAFT_READY
+        return {
+            "message": "All remaining assets are carried forward from last quarter. Confirm?",
+            "action_card": {
+                "type": "guided_minutes_batch_confirm",
+                "data": {
+                    "count": total_walk - idx,
+                    "total_value": sum(
+                        (a.get("value") or 0) for a in (walk_order[idx:] + routine)
+                    ),
+                    "asset_ids": [a["item_id"] for a in (walk_order[idx:] + routine)],
+                    "carried_forward": True,
+                },
+                "requires_confirmation": True,
+            },
+            "asset_progress": build_asset_progress(
+                state=STATE_ASSET_WALK,
+                index=total_walk,
+                total=total_walk,
+                label=f"Asset {total_walk} of {total_walk}",
+            ),
+            "suggested_replies": None,
+            "citation_note": "All remaining assets carried forward from last quarter.",
+            "unknown_note": None,
+            "caveat": "Confirm only if these assets are unchanged.",
+        }
 
     # Process user input for current asset if applicable
     if idx < total_individual and user_message:
         current_asset = walk_order[idx]
         asset_id = current_asset["item_id"]
-        # Heuristic chips: confirm, update, disposed, skip
         lowered = user_message.lower()
+        event_type = None
         if "dispose" in lowered or "sold" in lowered:
             asset_updates[asset_id] = {
                 "description": current_asset["description"],
@@ -250,6 +368,7 @@ async def _handle_asset_walk(
                 "confirmed": True,
                 "status": "disposed",
             }
+            event_type = "asset_disposed"
         elif "skip" in lowered:
             asset_updates[asset_id] = {
                 "description": current_asset["description"],
@@ -259,6 +378,7 @@ async def _handle_asset_walk(
                 "confirmed": False,
                 "status": "skipped",
             }
+            event_type = "asset_skipped"
         elif "confirm" in lowered or "yes" in lowered or "still" in lowered:
             asset_updates[asset_id] = {
                 "description": current_asset["description"],
@@ -267,6 +387,7 @@ async def _handle_asset_walk(
                 "value_date": current_asset.get("last_valued_date", ""),
                 "confirmed": True,
             }
+            event_type = "asset_confirmed"
         else:
             # Treat as user-stated value if numeric
             nums = re.findall(r"[\d,]+", user_message)
@@ -280,8 +401,19 @@ async def _handle_asset_walk(
                         "value_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
                         "confirmed": True,
                     }
+                    event_type = "asset_updated"
                 except ValueError:
                     pass
+
+        if event_type:
+            await record_guided_minutes_event(
+                session["session_id"], session["trust_id"], session["user_id"],
+                event_type=event_type,
+                step=STATE_ASSET_WALK,
+                asset_index=idx,
+                asset_total=total_walk,
+                value_source=asset_updates[asset_id].get("value_source"),
+            )
 
         # Persist update and advance index
         session = await update_session_state(
@@ -299,6 +431,11 @@ async def _handle_asset_walk(
         val = next_asset.get("value")
         val_str = f"${val:,.0f}" if val else "unknown value"
         stale_note = " (value is >12 months old — update?)" if next_asset.get("stale") else ""
+        suggested = None
+        if routine:
+            suggested = [
+                {"id": "same_as_last_quarter", "text": "Same as last quarter"}
+            ]
         return {
             "message": (
                 f"Your {desc} — current value is listed at {val_str}{stale_note}. "
@@ -314,6 +451,13 @@ async def _handle_asset_walk(
                 },
                 "requires_confirmation": True,
             },
+            "asset_progress": build_asset_progress(
+                state=STATE_ASSET_WALK,
+                index=idx + 1,
+                total=total_walk,
+                label=f"Asset {idx + 1} of {total_walk}",
+            ),
+            "suggested_replies": suggested,
             "citation_note": "From your records." if not stale_note else "Value is stale; update recommended.",
             "unknown_note": None,
             "caveat": "Asset values in minutes are as stated by the trustees and are not audited.",
@@ -337,6 +481,13 @@ async def _handle_asset_walk(
                 },
                 "requires_confirmation": True,
             },
+            "asset_progress": build_asset_progress(
+                state=STATE_ASSET_WALK,
+                index=total_walk,
+                total=total_walk,
+                label=f"Asset {total_walk} of {total_walk}",
+            ),
+            "suggested_replies": None,
             "citation_note": "Routine assets — no changes flagged.",
             "unknown_note": None,
             "caveat": "Confirm only if these assets are unchanged.",
@@ -365,9 +516,16 @@ async def _handle_draft_ready(
     # If user explicitly discards / abandons
     if "discard" in lowered or "abandon" in lowered or "no" in lowered:
         await abandon_session(session["session_id"])
+        await record_guided_minutes_event(
+            session["session_id"], session["trust_id"], session["user_id"],
+            event_type="draft_discarded",
+            step=STATE_DRAFT_READY,
+        )
         return {
             "message": "No problem. Your records are unchanged.",
             "action_card": None,
+            "asset_progress": build_asset_progress(state=STATE_DRAFT_READY, label="Review draft"),
+            "suggested_replies": None,
             "citation_note": None,
             "unknown_note": None,
             "caveat": None,
@@ -375,7 +533,6 @@ async def _handle_draft_ready(
 
     # If user says edit / go back, offer targeted re-entry
     if "edit" in lowered or "go back" in lowered:
-        # Simplified: re-enter asset walk for any asset edits
         session = await update_session_state(session["session_id"], STATE_ASSET_WALK)
         return await _handle_asset_walk(session, "", {}, trust_context)
 
@@ -393,6 +550,8 @@ async def _handle_draft_ready(
                 "Please review and rephrase."
             ),
             "action_card": None,
+            "asset_progress": build_asset_progress(state=STATE_DRAFT_READY, label="Review draft"),
+            "suggested_replies": None,
             "citation_note": f"Banned phrases: {', '.join(found)}",
             "unknown_note": None,
             "caveat": "Legal review recommended before finalizing.",
@@ -406,6 +565,11 @@ async def _handle_draft_ready(
     minutes_id = draft_result["minutes_id"]
     await update_session_state(
         session["session_id"], STATE_DRAFT_READY, draft_minutes_id=minutes_id
+    )
+    await record_guided_minutes_event(
+        session["session_id"], session["trust_id"], session["user_id"],
+        event_type="draft_saved",
+        step=STATE_DRAFT_READY,
     )
 
     # Emit draft_link card
@@ -421,6 +585,8 @@ async def _handle_draft_ready(
             "data": card,
             "requires_confirmation": False,
         },
+        "asset_progress": build_asset_progress(state=STATE_DRAFT_READY, label="Review draft"),
+        "suggested_replies": None,
         "citation_note": "Draft generated from confirmed asset values and scanner data.",
         "unknown_note": None,
         "caveat": "Asset values are as stated by the trustees and are not audited or appraised unless noted.",

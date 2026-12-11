@@ -112,6 +112,8 @@ class ChatMessage(BaseModel):
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     card_type: Optional[str] = Field(None, description="Wave 2 card type: ask_document, check_compliance, financial_overview")
     document_grounded: Optional[bool] = Field(None, description="Whether document-QA answer is grounded in trust-document passages")
+    suggested_replies: Optional[List[Dict[str, str]]] = Field(None, description="Quick-reply chips for this message")
+    asset_progress: Optional[Dict[str, Any]] = Field(None, description="Guided minutes progress indicator")
 
     class Config:
         # Allow Pydantic v2-style extra fields; keep v1 compatibility.
@@ -630,6 +632,8 @@ async def chat(
             citation_note=gm_result.get("citation_note"),
             unknown_note=gm_result.get("unknown_note"),
             caveat=gm_result.get("caveat"),
+            suggested_replies=gm_result.get("suggested_replies"),
+            asset_progress=gm_result.get("asset_progress"),
         )
         user_msg_doc = ChatMessage(role="user", content=request.message)
         now = datetime.now(timezone.utc).isoformat()

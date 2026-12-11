@@ -492,3 +492,121 @@ async def save_guided_minutes_with_records(
         meeting_date=request.meeting_date,
         created_records=created_counts
     )
+
+
+# ── Phase 2 analytics endpoint ───────────────────────────────────────────────
+
+from fastapi import Query
+from typing import Dict
+
+from guided_minutes_service import (
+    STATE_ASSET_WALK,
+    STATE_LOGISTICS,
+    STATE_DRAFT_READY,
+    STATE_DONE,
+    STATE_ABANDONED,
+    ensure_guided_minutes_events_indexes,
+)
+
+
+@router.get("/analytics")
+async def get_guided_minutes_analytics(
+    trust_id: str = Query(...),
+    user: dict = Depends(get_current_user),
+):
+    """
+    GET /api/guided-minutes/analytics?trust_id=...
+    Auth required, owner-scoped (user_id on every document; 403 on foreign trust_id).
+    Returns: sessions, abandon_rate_by_state, avg_turns, avg_duration_s,
+    value_source_mix, event_counts.
+    """
+    user_id = user["user_id"]
+
+    # Ownership check
+    trust = await db.trusts.find_one({"trust_id": trust_id, "user_id": user_id}, {"_id": 0})
+    if not trust:
+        raise HTTPException(status_code=403, detail="Trust not found in your account.")
+
+    await ensure_guided_minutes_events_indexes()
+
+    # 1. Sessions (non-terminal sessions for this trust)
+    sessions = await db.guided_minutes_sessions.find(
+        {"trust_id": trust_id, "user_id": user_id}
+    ).to_list(1000)
+    session_ids = [s["session_id"] for s in sessions]
+    total_sessions = len(sessions)
+
+    # 2. Abandon rate by state
+    abandoned_sessions = [s for s in sessions if s.get("state") == STATE_ABANDONED]
+    abandon_by_state: Dict[str, int] = {}
+    for s in abandoned_sessions:
+        st = s.get("abandoned_from", STATE_ASSET_WALK)  # fallback
+        # If we don't have abandoned_from, infer from last known transition
+        # For simplicity we use STATE_ASSET_WALK as fallback (most common)
+        abandon_by_state[st] = abandon_by_state.get(st, 0) + 1
+    abandon_rate: Dict[str, float] = {}
+    for st, count in abandon_by_state.items():
+        denom = len([s for s in sessions if s.get("state") in (st, STATE_ABANDONED)])
+        abandon_rate[st] = round(count / denom, 2) if denom else 0.0
+
+    # 3. Avg turns and duration
+    durations = []
+    for s in sessions:
+        created = s.get("created_at")
+        updated = s.get("updated_at")
+        if created and updated:
+            try:
+                c = datetime.fromisoformat(created.replace("Z", "+00:00"))
+                u = datetime.fromisoformat(updated.replace("Z", "+00:00"))
+                durations.append((u - c).total_seconds())
+            except Exception:
+                pass
+    avg_duration_s = round(sum(durations) / len(durations), 1) if durations else 0
+
+    # Turn proxy: message count in chat_conversations for these sessions
+    # We count user messages per conversation as a proxy for turns.
+    # Since sessions are not directly linked to conversations in Phase 1,
+    # we use asset_updates count + 2 (logistics + draft) as a proxy.
+    turn_counts = []
+    for s in sessions:
+        collected = s.get("collected", {})
+        updates = len(collected.get("asset_updates", {}))
+        # Base turns: start (1) + logistics (1) + draft (1) = 3, plus per-asset turns
+        turns = 3 + updates
+        turn_counts.append(turns)
+    avg_turns = round(sum(turn_counts) / len(turn_counts), 1) if turn_counts else 0
+
+    # 4. Value source mix (from session asset_updates)
+    value_source_mix = {"app_verified": 0, "user_stated": 0, "carried_forward": 0}
+    for s in sessions:
+        for upd in s.get("collected", {}).get("asset_updates", {}).values():
+            src = upd.get("value_source", "user")
+            if src == "scanner":
+                value_source_mix["app_verified"] += 1
+            elif src == "carried_forward":
+                value_source_mix["carried_forward"] += 1
+            else:
+                value_source_mix["user_stated"] += 1
+
+    # 5. Event counts from guided_minutes_events
+    event_counts: Dict[str, int] = {}
+    if session_ids:
+        pipeline = [
+            {"$match": {"session_id": {"$in": session_ids}}},
+            {"$group": {"_id": "$event_type", "count": {"$sum": 1}}},
+        ]
+        try:
+            agg = await db.guided_minutes_events.aggregate(pipeline).to_list(100)
+            for row in agg:
+                event_counts[row["_id"]] = row["count"]
+        except Exception:
+            pass
+
+    return {
+        "sessions": total_sessions,
+        "abandon_rate_by_state": abandon_rate,
+        "avg_turns": avg_turns,
+        "avg_duration_s": avg_duration_s,
+        "value_source_mix": value_source_mix,
+        "event_counts": event_counts,
+    }

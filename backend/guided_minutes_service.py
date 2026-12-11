@@ -83,6 +83,73 @@ def _new_session_id() -> str:
     return f"gms_{uuid.uuid4().hex[:12]}"
 
 
+def build_asset_progress(
+    state: str,
+    index: Optional[int] = None,
+    total: Optional[int] = None,
+    label: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build asset_progress payload per P2 contract §1."""
+    return {
+        "state": state,
+        "index": index,
+        "total": total,
+        "label": label or state,
+    }
+
+
+# ── Analytics best-effort event logging ──────────────────────────────────────
+
+async def record_guided_minutes_event(
+    session_id: str,
+    trust_id: str,
+    user_id: str,
+    event_type: str,
+    step: Optional[str] = None,
+    asset_index: Optional[int] = None,
+    asset_total: Optional[int] = None,
+    value_source: Optional[str] = None,
+) -> None:
+    """
+    Write an event to guided_minutes_events.  Best-effort: any failure is
+    logged and swallowed — must NEVER break chat flow.
+    """
+    EVENT_TYPES = {
+        "session_started", "logistics_confirmed", "asset_confirmed",
+        "asset_updated", "asset_disposed", "asset_skipped", "batch_confirmed",
+        "shortcut_used", "abandoned", "draft_saved", "draft_discarded", "finalized",
+    }
+    if event_type not in EVENT_TYPES:
+        logger.warning(f"Unknown guided_minutes event_type: {event_type}")
+    doc = {
+        "event_id": f"gme_{uuid.uuid4().hex[:12]}",
+        "session_id": session_id,
+        "trust_id": trust_id,
+        "user_id": user_id,
+        "event_type": event_type,
+        "step": step,
+        "asset_index": asset_index,
+        "asset_total": asset_total,
+        "value_source": value_source,
+        "ts": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        await db.guided_minutes_events.insert_one(doc)
+    except Exception as e:
+        logger.warning(f"guided_minutes analytics event failed (ignored): {e}")
+
+
+async def ensure_guided_minutes_events_indexes() -> None:
+    """Ensure indexes for analytics reads."""
+    try:
+        await db.guided_minutes_events.create_index("trust_id")
+        await db.guided_minutes_events.create_index("user_id")
+        await db.guided_minutes_events.create_index("event_type")
+        await db.guided_minutes_events.create_index("ts")
+    except Exception as e:
+        logger.warning(f"guided_minutes_events index creation failed (may already exist): {e}")
+
+
 async def create_session(
     trust_id: str,
     user_id: str,
@@ -117,6 +184,17 @@ async def create_session(
     }
     await db.guided_minutes_sessions.insert_one(doc)
     doc.pop("_id", None)
+    # Best-effort analytics — never block
+    try:
+        await record_guided_minutes_event(
+            session_id=doc["session_id"],
+            trust_id=doc["trust_id"],
+            user_id=doc["user_id"],
+            event_type="session_started",
+            step=STATE_ASSEMBLING,
+        )
+    except Exception:
+        pass
     return doc
 
 
@@ -184,8 +262,26 @@ async def update_session_state(
 
 
 async def abandon_session(session_id: str) -> Optional[Dict[str, Any]]:
-    """Mark session as ABANDONED."""
-    return await update_session_state(session_id, STATE_ABANDONED)
+    """Mark session as ABANDONED and record the state it came from."""
+    existing = await db.guided_minutes_sessions.find_one({"session_id": session_id})
+    if not existing:
+        return None
+    from_state = existing.get("state", STATE_ASSET_WALK)
+    updated = await update_session_state(session_id, STATE_ABANDONED)
+    if updated:
+        await db.guided_minutes_sessions.update_one(
+            {"session_id": session_id},
+            {"$set": {"abandoned_from": from_state}}
+        )
+        updated["abandoned_from"] = from_state
+        await record_guided_minutes_event(
+            session_id=session_id,
+            trust_id=updated.get("trust_id", ""),
+            user_id=updated.get("user_id", ""),
+            event_type="abandoned",
+            step=from_state,
+        )
+    return updated
 
 
 # ── Asset categorisation ─────────────────────────────────────────────────────
@@ -330,10 +426,16 @@ def assemble_template_data(
     asset_walk: List[Dict[str, Any]] = []
     for asset_id, update in asset_updates.items():
         src = update.get("value_source", "user")
+        if src == "scanner":
+            mapped_src = "app_verified"
+        elif src == "carried_forward":
+            mapped_src = "carried_forward"
+        else:
+            mapped_src = "user_stated"
         asset_walk.append({
             "description": update.get("description", "Asset"),
             "value": update.get("value"),
-            "value_source": "app_verified" if src == "scanner" else "user_stated",
+            "value_source": mapped_src,
             "value_date": update.get("value_date", ""),
             "user_confirmed": update.get("confirmed", False),
             "asset_id": asset_id,
