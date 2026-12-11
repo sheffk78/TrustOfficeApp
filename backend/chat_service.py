@@ -2552,7 +2552,7 @@ When a user asks about evaluating a distribution request, help them evaluate it 
 2. Check whether the request falls within the trust's permitted distribution categories
 3. Reference past distribution patterns to ensure equitable treatment
 4. Note any quantitative parameters mentioned in the trust document (e.g., tuition coverage limits, reasonable amounts)
-5. Provide a clear recommendation: approved, denied, or needs further review
+5. Present the evaluation neutrally: which factors weigh toward approval, which toward denial or further review — the distribution decision stays with the trustee
 6. Draft a beneficiary notification if the distribution is approved
 
 When evaluating, always cite the specific trust document language and article references you're basing the recommendation on.
@@ -2638,10 +2638,8 @@ Do NOT wrap your response in JSON. Do NOT include code blocks around your entire
     return (
         shared_header
         + f'Confirmation required: {needs_confirm}\n\n'
-        + 'Respond as the Trust Assistant. Include:\n'
-        + '1. "What I\'m basing this on" — cite specific data from the context above\n'
-        + '2. "What I don\'t know" — call out information gaps\n'
-        + "3. Caveat language for any action proposals\n\n"
+        + 'Respond as the Trust Assistant. Follow the tone rules in your constitution\n'
+        + '(educate first, chunked conversational responses, one varied offer)\n\n'
         + "When referencing trust document details, cite the specific article/section if available\n"
         + '(e.g., "According to your trust instrument, Article 4, Section 4.2...").\n'
         + "If vault documents are listed, reference them by title when relevant to the user's question.\n\n"

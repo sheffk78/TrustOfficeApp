@@ -1,0 +1,2382 @@
+[
+ {
+  "title": "What Is a Trust?",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/1",
+  "topic_keywords": [
+   "trustee role",
+   "trust definition",
+   "fiduciary introduction",
+   "trust responsibilities"
+  ],
+  "duration": "~7 min",
+  "description": "Introduction to what a trustee is, how you became one, and why the role matters."
+ },
+ {
+  "title": "Should You Accept?",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/2",
+  "topic_keywords": [
+   "fiduciary duties",
+   "loyalty",
+   "prudence",
+   "impartiality",
+   "trustee acceptance",
+   "trustee duties"
+  ],
+  "duration": "~6 min",
+  "description": "The three core fiduciary duties and what they mean in practice, including court enforcement."
+ },
+ {
+  "title": "Meeting Minutes Are Not Optional",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/3",
+  "topic_keywords": [
+   "meeting minutes",
+   "UTC 703",
+   "5-minute minute",
+   "court-ready records",
+   "minute templates"
+  ],
+  "duration": "~8 min",
+  "description": "Why minutes are non-negotiable for trustees, with the Florida surcharge case and AI Minutes Builder."
+ },
+ {
+  "title": "HEMS Decoded",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/4",
+  "topic_keywords": [
+   "HEMS",
+   "health education maintenance support",
+   "distribution standards",
+   "lawsuit prevention"
+  ],
+  "duration": "~10 min",
+  "description": "Health, Education, Maintenance, Support \u2014 the distribution standard and the 4-question test before approving."
+ },
+ {
+  "title": "The Commingling Trap",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/5",
+  "topic_keywords": [
+   "commingling",
+   "UTC 802",
+   "duty of loyalty",
+   "asset separation",
+   "constructive trust"
+  ],
+  "duration": "~12 min",
+  "description": "Six real cases of trustees who mixed trust and personal money, and the Simple Separation Rule."
+ },
+ {
+  "title": "Trust Taxes in Plain English",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/6",
+  "topic_keywords": [
+   "Form 1041",
+   "K-1",
+   "trust tax brackets",
+   "65-day rule",
+   "tax calendar"
+  ],
+  "duration": "~12 min",
+  "description": "Form 1041, pass-through taxation, compressed brackets, and common trustee tax mistakes."
+ },
+ {
+  "title": "Prudent Investor Rule",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/7",
+  "topic_keywords": [
+   "UPIA",
+   "prudent investor",
+   "diversification",
+   "investment policy statement",
+   "delegation"
+  ],
+  "duration": "~12 min",
+  "description": "The Uniform Prudent Investor Act, three principles, and when to delegate to a professional advisor."
+ },
+ {
+  "title": "Beneficiary Communication",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/8",
+  "topic_keywords": [
+   "UTC 813",
+   "beneficiary notification",
+   "communication log",
+   "transparency",
+   "dispute prevention"
+  ],
+  "duration": "~13 min",
+  "description": "The UTC 813 notification requirement and proactive communication strategies to prevent disputes."
+ },
+ {
+  "title": "Family Trusts and Sibling Dynamics",
+  "kind": "course-video",
+  "route_or_url": "/course/lesson/9",
+  "topic_keywords": [
+   "family trust",
+   "sibling dynamics",
+   "two-hat problem",
+   "co-trustee",
+   "letter of wishes"
+  ],
+  "duration": "~12 min",
+  "description": "Managing money for people you love \u2014 family trust traps, co-trustee agreements, and governance frameworks."
+ },
+ {
+  "title": "Minute Templates (Lesson 3)",
+  "kind": "checklist",
+  "route_or_url": "https://trustoffice.app/pdfs/minute-templates-l3.pdf",
+  "topic_keywords": [
+   "meeting minutes",
+   "template",
+   "resolution",
+   "trustee record"
+  ],
+  "duration": null,
+  "description": "Downloadable minute templates for generating court-ready resolutions."
+ },
+ {
+  "title": "HEMS Decision Framework (Lesson 4)",
+  "kind": "checklist",
+  "route_or_url": "https://trustoffice.app/pdfs/hems-decision-framework.pdf",
+  "topic_keywords": [
+   "HEMS",
+   "distribution decision",
+   "framework",
+   "approval test"
+  ],
+  "duration": null,
+  "description": "Quick reference card and decision framework for HEMS distribution approvals."
+ },
+ {
+  "title": "Separation Checklist (Lesson 5)",
+  "kind": "checklist",
+  "route_or_url": "https://trustoffice.app/pdfs/separation-checklist.pdf",
+  "topic_keywords": [
+   "commingling",
+   "asset separation",
+   "checklist",
+   "UTC 810"
+  ],
+  "duration": null,
+  "description": "Checklist to ensure trust assets remain separate from personal assets."
+ },
+ {
+  "title": "Trust Tax Calendar (Lesson 6)",
+  "kind": "checklist",
+  "route_or_url": "https://trustoffice.app/pdfs/trust-tax-calendar-l6.pdf",
+  "topic_keywords": [
+   "tax calendar",
+   "Form 1041",
+   "deadlines",
+   "65-day rule"
+  ],
+  "duration": null,
+  "description": "PDF calendar of key trust tax deadlines and filing checkpoints."
+ },
+ {
+  "title": "Investment Policy Statement Template (Lesson 7)",
+  "kind": "guide",
+  "route_or_url": "https://trustoffice.app/pdfs/investment-policy-statement-template-l7.pdf",
+  "topic_keywords": [
+   "IPS",
+   "investment policy",
+   "prudent investor",
+   "template"
+  ],
+  "duration": null,
+  "description": "Template for documenting investment strategy and prudence standards."
+ },
+ {
+  "title": "Beneficiary Communication Templates (Lesson 8)",
+  "kind": "guide",
+  "route_or_url": "https://trustoffice.app/pdfs/beneficiary-communication-templates-l8.pdf",
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "template",
+   "UTC 813",
+   "notification"
+  ],
+  "duration": null,
+  "description": "Templates for beneficiary appointment, accounting, approval, and denial letters."
+ },
+ {
+  "title": "Family Governance Framework (Lesson 9)",
+  "kind": "guide",
+  "route_or_url": "https://trustoffice.app/pdfs/family-governance-framework-l9.pdf",
+  "topic_keywords": [
+   "family trust",
+   "governance",
+   "framework",
+   "sibling dynamics",
+   "co-trustee"
+  ],
+  "duration": null,
+  "description": "Framework and Letter of Wishes template for family trust administration."
+ },
+ {
+  "title": "Real Estate Transfer Checklist",
+  "kind": "checklist",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "real estate",
+   "property transfer",
+   "deed recording",
+   "insurance",
+   "mortgage"
+  ],
+  "duration": null,
+  "description": "Step-by-step printable checklist for transferring real property into or out of a trust."
+ },
+ {
+  "title": "Vehicle Transfer Checklist",
+  "kind": "checklist",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "vehicle",
+   "title transfer",
+   "DMV",
+   "insurance",
+   "registration"
+  ],
+  "duration": null,
+  "description": "Step-by-step printable checklist for transferring vehicle titles to trust ownership."
+ },
+ {
+  "title": "Trustee Quick Reference Card",
+  "kind": "guide",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "fiduciary duties",
+   "decision filter",
+   "signing rule",
+   "emergency contacts",
+   "reference"
+  ],
+  "duration": null,
+  "description": "Single-page printable cheat sheet covering duties, decision filter, signing rules, and emergency protocols."
+ },
+ {
+  "title": "Resolution Template",
+  "kind": "guide",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "resolution",
+   "WHEREAS",
+   "BE IT RESOLVED",
+   "template",
+   "signature"
+  ],
+  "duration": null,
+  "description": "Blank WHEREAS/BE IT RESOLVED template with signature, witness, and notary blocks."
+ },
+ {
+  "title": "Financial Records Printout",
+  "kind": "guide",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "transaction ledger",
+   "distribution history",
+   "compensation",
+   "investment portfolio",
+   "financial snapshot"
+  ],
+  "duration": null,
+  "description": "Comprehensive printable financial snapshot of the trust."
+ },
+ {
+  "title": "Entity Structure Printout",
+  "kind": "guide",
+  "route_or_url": "/vault?tab=binder",
+  "topic_keywords": [
+   "entity list",
+   "beneficiary roster",
+   "Schedule A",
+   "communications log",
+   "structure"
+  ],
+  "duration": null,
+  "description": "Printable structural overview of the trust including entities, beneficiaries, and assets."
+ },
+ {
+  "title": "The Trustee's First 7 Days Checklist",
+  "kind": "checklist",
+  "route_or_url": "https://api.trustoffice.app/static/trustees-first-7-days-checklist.pdf",
+  "topic_keywords": [
+   "onboarding",
+   "first week",
+   "checklist",
+   "new trustee",
+   "action plan"
+  ],
+  "duration": null,
+  "description": "Free PDF checklist covering exactly what to do in the first week as trustee."
+ },
+ {
+  "title": "Knowledge Base Articles",
+  "kind": "article",
+  "route_or_url": "/knowledge",
+  "topic_keywords": [
+   "trust education",
+   "articles",
+   "resources",
+   "blog",
+   "guides"
+  ],
+  "duration": null,
+  "description": "Dynamic collection of trust education articles synced from the marketing site (blog posts and resource guides). Articles are categorized and searchable."
+ },
+ {
+  "title": "HEMS Distribution Standard",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "HEMS",
+   "health education maintenance support",
+   "distribution standard"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: HEMS Distribution Standard",
+  "source_file": "backend/knowledge/01-hems-standard.md"
+ },
+ {
+  "title": "Form 1041: Trust Tax Returns",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "tax",
+   "Form 1041",
+   "trust tax"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Form 1041: Trust Tax Returns",
+  "source_file": "backend/knowledge/02-1041-tax-returns.md"
+ },
+ {
+  "title": "Trustee Fiduciary Duties",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "trustee duties",
+   "fiduciary duties",
+   "loyalty",
+   "prudence"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trustee Fiduciary Duties",
+  "source_file": "backend/knowledge/03-trustee-duties.md"
+ },
+ {
+  "title": "Schedule A: Trust Assets",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Schedule A",
+   "assets",
+   "inventory"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Schedule A: Trust Assets",
+  "source_file": "backend/knowledge/04-schedule-a-assets.md"
+ },
+ {
+  "title": "Trust Meeting Minutes",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "minutes",
+   "meeting records",
+   "governance"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Meeting Minutes",
+  "source_file": "backend/knowledge/05-trust-minutes.md"
+ },
+ {
+  "title": "State Trust Compliance",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: State Trust Compliance",
+  "source_file": "backend/knowledge/06-state-compliance.md"
+ },
+ {
+  "title": "Trust Distributions",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "distributions",
+   "HEMS",
+   "discretionary"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Distributions",
+  "source_file": "backend/knowledge/07-distributions.md"
+ },
+ {
+  "title": "TrustOffice Defensibility Score",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "defensibility",
+   "health score",
+   "compliance"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Defensibility Score",
+  "source_file": "backend/knowledge/08-defensibility-score.md"
+ },
+ {
+  "title": "TrustOffice Guided Minutes",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "guided minutes",
+   "AI minutes",
+   "template"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Guided Minutes",
+  "source_file": "backend/knowledge/09-guided-minutes.md"
+ },
+ {
+  "title": "Getting Started as a New Trustee",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "onboarding",
+   "getting started",
+   "setup"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Getting Started as a New Trustee",
+  "source_file": "backend/knowledge/10-getting-started.md"
+ },
+ {
+  "title": "TrustOffice Video Library \u2014 Knowledge Base Guide",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "video",
+   "course",
+   "Trustee 101"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Video Library \u2014 Knowledge Base Guide",
+  "source_file": "backend/knowledge/11-video-library.md"
+ },
+ {
+  "title": "TrustOffice Features Guide \u2014 Product Knowledge Base",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "TrustOffice",
+   "features",
+   "software"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Features Guide \u2014 Product Knowledge Base",
+  "source_file": "backend/knowledge/12-trustoffice-features.md"
+ },
+ {
+  "title": "TrustOffice Workflow Guide \u2014 How Trustees Use the App",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "TrustOffice",
+   "workflows",
+   "processes"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Workflow Guide \u2014 How Trustees Use the App",
+  "source_file": "backend/knowledge/13-trustoffice-workflows.md"
+ },
+ {
+  "title": "TrustOffice Page Playbooks \u2014 Screen-by-Screen Operating Guide",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "TrustOffice",
+   "playbooks",
+   "pages"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Page Playbooks \u2014 Screen-by-Screen Operating Guide",
+  "source_file": "backend/knowledge/14-trustoffice-page-playbooks.md"
+ },
+ {
+  "title": "TrustOffice Scenario Training \u2014 Real Trustee Situations",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "TrustOffice",
+   "scenarios",
+   "examples"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: TrustOffice Scenario Training \u2014 Real Trustee Situations",
+  "source_file": "backend/knowledge/15-trustoffice-scenarios.md"
+ },
+ {
+  "title": "Minutes Types & Templates \u2014 Complete Reference",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "minutes",
+   "templates",
+   "types"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Minutes Types & Templates \u2014 Complete Reference",
+  "source_file": "backend/knowledge/16-minutes-types-and-templates.md"
+ },
+ {
+  "title": "Trust Amendments and Modifications \u2014 Guide for Trustees",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "amendments",
+   "modification",
+   "restatement"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Amendments and Modifications \u2014 Guide for Trustees",
+  "source_file": "backend/knowledge/16-trust-amendments.md"
+ },
+ {
+  "title": "Asset Protection Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "asset protection",
+   "trust type",
+   "structure"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Asset Protection Trust",
+  "source_file": "backend/knowledge/17-asset-protection-trust.md"
+ },
+ {
+  "title": "Blind Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "blind trust",
+   "conflict of interest",
+   "politics"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Blind Trust",
+  "source_file": "backend/knowledge/17-blind-trust.md"
+ },
+ {
+  "title": "Bypass Trust (Credit Shelter Trust)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "bypass trust",
+   "estate tax",
+   "marital deduction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Bypass Trust (Credit Shelter Trust)",
+  "source_file": "backend/knowledge/17-bypass-trust.md"
+ },
+ {
+  "title": "Charitable Lead Trust (CLT)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "charitable lead trust",
+   "CLT",
+   "charitable giving"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Charitable Lead Trust (CLT)",
+  "source_file": "backend/knowledge/17-charitable-lead-trust.md"
+ },
+ {
+  "title": "Charitable Remainder Trust (CRT)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "charitable remainder trust",
+   "CRT",
+   "income beneficiary"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Charitable Remainder Trust (CRT)",
+  "source_file": "backend/knowledge/17-charitable-remainder-trust.md"
+ },
+ {
+  "title": "Dynasty Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "dynasty trust",
+   "generation skipping",
+   "perpetuity"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Dynasty Trust",
+  "source_file": "backend/knowledge/17-dynasty-trust.md"
+ },
+ {
+  "title": "Generation-Skipping Transfer (GST) Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "generation skipping trust",
+   "GST",
+   "dynasty"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Generation-Skipping Transfer (GST) Trust",
+  "source_file": "backend/knowledge/17-generation-skipping-trust.md"
+ },
+ {
+  "title": "Grantor Retained Annuity Trust (GRAT)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "GRAT",
+   "grantor retained annuity trust",
+   "estate planning"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Grantor Retained Annuity Trust (GRAT)",
+  "source_file": "backend/knowledge/17-grat.md"
+ },
+ {
+  "title": "Irrevocable Life Insurance Trust (ILIT)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "ILIT",
+   "life insurance",
+   "irrevocable trust"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Irrevocable Life Insurance Trust (ILIT)",
+  "source_file": "backend/knowledge/17-irrevocable-life-insurance-trust.md"
+ },
+ {
+  "title": "Irrevocable Trust (General)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "irrevocable trust",
+   "general",
+   "structure"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Irrevocable Trust (General)",
+  "source_file": "backend/knowledge/17-irrevocable-trust-general.md"
+ },
+ {
+  "title": "Land Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "land trust",
+   "real estate",
+   "property"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Land Trust",
+  "source_file": "backend/knowledge/17-land-trust.md"
+ },
+ {
+  "title": "Marital Deduction Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "marital deduction trust",
+   "estate tax",
+   "spouse"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Marital Deduction Trust",
+  "source_file": "backend/knowledge/17-marital-deduction-trust.md"
+ },
+ {
+  "title": "Minor's Trust (2503(c))",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "minors trust",
+   "UTMA",
+   "children"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Minor's Trust (2503(c))",
+  "source_file": "backend/knowledge/17-minors-trust.md"
+ },
+ {
+  "title": "Qualified Terminal Interest Property (QTIP) Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "QTIP trust",
+   "qualified terminable interest",
+   "spouse"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Qualified Terminal Interest Property (QTIP) Trust",
+  "source_file": "backend/knowledge/17-qtip-trust.md"
+ },
+ {
+  "title": "Qualified Personal Residence Trust (QPRT)",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "QPRT",
+   "personal residence",
+   "estate tax"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Qualified Personal Residence Trust (QPRT)",
+  "source_file": "backend/knowledge/17-qualified-personal-residence-trust.md"
+ },
+ {
+  "title": "Revocable Living Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "revocable living trust",
+   "RLT",
+   "living trust"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Revocable Living Trust",
+  "source_file": "backend/knowledge/17-revocable-living-trust.md"
+ },
+ {
+  "title": "Special Needs Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "special needs trust",
+   "SSI",
+   "Medicaid",
+   "disability"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Special Needs Trust",
+  "source_file": "backend/knowledge/17-special-needs-trust.md"
+ },
+ {
+  "title": "Spendthrift Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "spendthrift trust",
+   "creditor protection",
+   "beneficiary"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Spendthrift Trust",
+  "source_file": "backend/knowledge/17-spendthrift-trust.md"
+ },
+ {
+  "title": "Testamentary Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "testamentary trust",
+   "will",
+   "probate"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Testamentary Trust",
+  "source_file": "backend/knowledge/17-testamentary-trust.md"
+ },
+ {
+  "title": "Totten Trust",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Totten trust",
+   "payable on death",
+   "POD"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Totten Trust",
+  "source_file": "backend/knowledge/17-totten-trust.md"
+ },
+ {
+  "title": "Benevolence Policy Requirements \u2014 IRS Compliance Reference",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "benevolence",
+   "charitable giving",
+   "IRS compliance"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Benevolence Policy Requirements \u2014 IRS Compliance Reference",
+  "source_file": "backend/knowledge/18-benevolence-policy-requirements.md"
+ },
+ {
+  "title": "Trust Compliance: Alabama",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Alabama",
+  "source_file": "backend/knowledge/18-state-compliance-alabama.md"
+ },
+ {
+  "title": "Trust Compliance: Alaska",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Alaska",
+  "source_file": "backend/knowledge/18-state-compliance-alaska.md"
+ },
+ {
+  "title": "Trust Compliance: Arizona",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Arizona",
+  "source_file": "backend/knowledge/18-state-compliance-arizona.md"
+ },
+ {
+  "title": "Trust Compliance: Arkansas",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Arkansas",
+  "source_file": "backend/knowledge/18-state-compliance-arkansas.md"
+ },
+ {
+  "title": "Trust Compliance: California",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: California",
+  "source_file": "backend/knowledge/18-state-compliance-california.md"
+ },
+ {
+  "title": "Trust Compliance: Colorado",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Colorado",
+  "source_file": "backend/knowledge/18-state-compliance-colorado.md"
+ },
+ {
+  "title": "Trust Compliance: Connecticut",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Connecticut",
+  "source_file": "backend/knowledge/18-state-compliance-connecticut.md"
+ },
+ {
+  "title": "Trust Compliance: Delaware",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Delaware",
+  "source_file": "backend/knowledge/18-state-compliance-delaware.md"
+ },
+ {
+  "title": "Trust Compliance: Florida",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Florida",
+  "source_file": "backend/knowledge/18-state-compliance-florida.md"
+ },
+ {
+  "title": "Trust Compliance: Georgia",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Georgia",
+  "source_file": "backend/knowledge/18-state-compliance-georgia.md"
+ },
+ {
+  "title": "Trust Compliance: Hawaii",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Hawaii",
+  "source_file": "backend/knowledge/18-state-compliance-hawaii.md"
+ },
+ {
+  "title": "Trust Compliance: Idaho",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Idaho",
+  "source_file": "backend/knowledge/18-state-compliance-idaho.md"
+ },
+ {
+  "title": "Trust Compliance: Illinois",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Illinois",
+  "source_file": "backend/knowledge/18-state-compliance-illinois.md"
+ },
+ {
+  "title": "Trust Compliance: Indiana",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Indiana",
+  "source_file": "backend/knowledge/18-state-compliance-indiana.md"
+ },
+ {
+  "title": "Trust Compliance: Iowa",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Iowa",
+  "source_file": "backend/knowledge/18-state-compliance-iowa.md"
+ },
+ {
+  "title": "Trust Compliance: Kansas",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Kansas",
+  "source_file": "backend/knowledge/18-state-compliance-kansas.md"
+ },
+ {
+  "title": "Trust Compliance: Kentucky",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Kentucky",
+  "source_file": "backend/knowledge/18-state-compliance-kentucky.md"
+ },
+ {
+  "title": "Trust Compliance: Louisiana",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Louisiana",
+  "source_file": "backend/knowledge/18-state-compliance-louisiana.md"
+ },
+ {
+  "title": "Trust Compliance: Maine",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Maine",
+  "source_file": "backend/knowledge/18-state-compliance-maine.md"
+ },
+ {
+  "title": "Trust Compliance: Maryland",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Maryland",
+  "source_file": "backend/knowledge/18-state-compliance-maryland.md"
+ },
+ {
+  "title": "Trust Compliance: Massachusetts",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Massachusetts",
+  "source_file": "backend/knowledge/18-state-compliance-massachusetts.md"
+ },
+ {
+  "title": "Trust Compliance: Michigan",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Michigan",
+  "source_file": "backend/knowledge/18-state-compliance-michigan.md"
+ },
+ {
+  "title": "Trust Compliance: Minnesota",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Minnesota",
+  "source_file": "backend/knowledge/18-state-compliance-minnesota.md"
+ },
+ {
+  "title": "Trust Compliance: Mississippi",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Mississippi",
+  "source_file": "backend/knowledge/18-state-compliance-mississippi.md"
+ },
+ {
+  "title": "Trust Compliance: Missouri",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Missouri",
+  "source_file": "backend/knowledge/18-state-compliance-missouri.md"
+ },
+ {
+  "title": "Trust Compliance: Montana",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Montana",
+  "source_file": "backend/knowledge/18-state-compliance-montana.md"
+ },
+ {
+  "title": "Trust Compliance: Nebraska",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Nebraska",
+  "source_file": "backend/knowledge/18-state-compliance-nebraska.md"
+ },
+ {
+  "title": "Trust Compliance: Nevada",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Nevada",
+  "source_file": "backend/knowledge/18-state-compliance-nevada.md"
+ },
+ {
+  "title": "Trust Compliance: New Hampshire",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: New Hampshire",
+  "source_file": "backend/knowledge/18-state-compliance-new-hampshire.md"
+ },
+ {
+  "title": "Trust Compliance: New Jersey",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: New Jersey",
+  "source_file": "backend/knowledge/18-state-compliance-new-jersey.md"
+ },
+ {
+  "title": "Trust Compliance: New Mexico",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: New Mexico",
+  "source_file": "backend/knowledge/18-state-compliance-new-mexico.md"
+ },
+ {
+  "title": "Trust Compliance: New York",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: New York",
+  "source_file": "backend/knowledge/18-state-compliance-new-york.md"
+ },
+ {
+  "title": "Trust Compliance: North Carolina",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: North Carolina",
+  "source_file": "backend/knowledge/18-state-compliance-north-carolina.md"
+ },
+ {
+  "title": "Trust Compliance: North Dakota",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: North Dakota",
+  "source_file": "backend/knowledge/18-state-compliance-north-dakota.md"
+ },
+ {
+  "title": "Trust Compliance: Ohio",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Ohio",
+  "source_file": "backend/knowledge/18-state-compliance-ohio.md"
+ },
+ {
+  "title": "Trust Compliance: Oklahoma",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Oklahoma",
+  "source_file": "backend/knowledge/18-state-compliance-oklahoma.md"
+ },
+ {
+  "title": "Trust Compliance: Oregon",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Oregon",
+  "source_file": "backend/knowledge/18-state-compliance-oregon.md"
+ },
+ {
+  "title": "Trust Compliance: Pennsylvania",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Pennsylvania",
+  "source_file": "backend/knowledge/18-state-compliance-pennsylvania.md"
+ },
+ {
+  "title": "Trust Compliance: Rhode Island",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Rhode Island",
+  "source_file": "backend/knowledge/18-state-compliance-rhode-island.md"
+ },
+ {
+  "title": "Trust Compliance: South Carolina",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: South Carolina",
+  "source_file": "backend/knowledge/18-state-compliance-south-carolina.md"
+ },
+ {
+  "title": "Trust Compliance: South Dakota",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: South Dakota",
+  "source_file": "backend/knowledge/18-state-compliance-south-dakota.md"
+ },
+ {
+  "title": "Trust Compliance: Tennessee",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Tennessee",
+  "source_file": "backend/knowledge/18-state-compliance-tennessee.md"
+ },
+ {
+  "title": "Trust Compliance: Texas",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Texas",
+  "source_file": "backend/knowledge/18-state-compliance-texas.md"
+ },
+ {
+  "title": "Trust Compliance: Utah",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Utah",
+  "source_file": "backend/knowledge/18-state-compliance-utah.md"
+ },
+ {
+  "title": "Trust Compliance: Vermont",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Vermont",
+  "source_file": "backend/knowledge/18-state-compliance-vermont.md"
+ },
+ {
+  "title": "Trust Compliance: Virginia",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Virginia",
+  "source_file": "backend/knowledge/18-state-compliance-virginia.md"
+ },
+ {
+  "title": "Trust Compliance: Washington",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Washington",
+  "source_file": "backend/knowledge/18-state-compliance-washington.md"
+ },
+ {
+  "title": "Trust Compliance: West Virginia",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: West Virginia",
+  "source_file": "backend/knowledge/18-state-compliance-west-virginia.md"
+ },
+ {
+  "title": "Trust Compliance: Wisconsin",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Wisconsin",
+  "source_file": "backend/knowledge/18-state-compliance-wisconsin.md"
+ },
+ {
+  "title": "Trust Compliance: Wyoming",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "state compliance",
+   "UTC adoption",
+   "jurisdiction"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Compliance: Wyoming",
+  "source_file": "backend/knowledge/18-state-compliance-wyoming.md"
+ },
+ {
+  "title": "Beneficiary Communication Templates",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Beneficiary Communication Templates",
+  "source_file": "backend/knowledge/19-beneficiary-communication-templates.md"
+ },
+ {
+  "title": "Trust Lifecycle Stages",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "trust lifecycle",
+   "stages",
+   "administration"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Trust Lifecycle Stages",
+  "source_file": "backend/knowledge/20-trust-lifecycle-stages.md"
+ },
+ {
+  "title": "Crisis and Emergency Escalation",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "crisis",
+   "escalation",
+   "emergency",
+   "dispute"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Crisis and Emergency Escalation",
+  "source_file": "backend/knowledge/21-crisis-escalation.md"
+ },
+ {
+  "title": "Quarterly Review Guide \u2014 What a Quarterly Trust Review Covers",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "quarterly review",
+   "governance",
+   "checklist"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Quarterly Review Guide \u2014 What a Quarterly Trust Review Covers",
+  "source_file": "backend/knowledge/22-quarterly-review-guide.md"
+ },
+ {
+  "title": "Beneficiary Types and Allocation Models",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary types",
+   "allocations",
+   "per capita",
+   "per stirpes"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Beneficiary Types and Allocation Models",
+  "source_file": "backend/knowledge/23-beneficiary-types-and-allocations.md"
+ },
+ {
+  "title": "24 Utc 01 Definitions Scope",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "definitions",
+   "scope",
+   "Uniform Trust Code"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 01 Definitions Scope",
+  "source_file": "backend/knowledge/24-utc-01-definitions-scope.md"
+ },
+ {
+  "title": "24 Utc 02 Trustee Duties",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "trustee duties",
+   "fiduciary duties",
+   "loyalty",
+   "prudence",
+   "UTC",
+   "fiduciary"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 02 Trustee Duties",
+  "source_file": "backend/knowledge/24-utc-02-trustee-duties.md"
+ },
+ {
+  "title": "24 Utc 03 Distributions",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "distributions",
+   "HEMS",
+   "discretionary",
+   "UTC",
+   "spending"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 03 Distributions",
+  "source_file": "backend/knowledge/24-utc-03-distributions.md"
+ },
+ {
+  "title": "24 Utc 04 Accounting Reports",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "accounting",
+   "reports",
+   "beneficiaries"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 04 Accounting Reports",
+  "source_file": "backend/knowledge/24-utc-04-accounting-reports.md"
+ },
+ {
+  "title": "24 Utc 05 Amendments Revocation",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "amendments",
+   "revocation",
+   "modification"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 05 Amendments Revocation",
+  "source_file": "backend/knowledge/24-utc-05-amendments-revocation.md"
+ },
+ {
+  "title": "24 Utc 06 Successor Trustees Vacancy",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "successor trustees",
+   "vacancy",
+   "resignation"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 06 Successor Trustees Vacancy",
+  "source_file": "backend/knowledge/24-utc-06-successor-trustees-vacancy.md"
+ },
+ {
+  "title": "24 Utc 07 Creditors Protection",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "creditors",
+   "spendthrift",
+   "protection"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 07 Creditors Protection",
+  "source_file": "backend/knowledge/24-utc-07-creditors-protection.md"
+ },
+ {
+  "title": "24 Utc 08 Termination",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "termination",
+   "closing",
+   "winding down"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 08 Termination",
+  "source_file": "backend/knowledge/24-utc-08-termination.md"
+ },
+ {
+  "title": "24 Utc 09 Notification Register",
+  "kind": "article",
+  "route_or_url": null,
+  "topic_keywords": [
+   "UTC",
+   "notification",
+   "register",
+   "deadlines"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 24 Utc 09 Notification Register",
+  "source_file": "backend/knowledge/24-utc-09-notification-register.md"
+ },
+ {
+  "title": "26 Trustee 101 Minute Templates",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Trustee 101",
+   "minute templates",
+   "Lesson 3"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 26 Trustee 101 Minute Templates",
+  "source_file": "backend/knowledge/26-trustee-101-minute-templates.md"
+ },
+ {
+  "title": "27 Trustee 101 Hems Decision Framework",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "HEMS",
+   "health education maintenance support",
+   "distribution standard",
+   "Trustee 101",
+   "HEMS framework",
+   "Lesson 4"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 27 Trustee 101 Hems Decision Framework",
+  "source_file": "backend/knowledge/27-trustee-101-hems-decision-framework.md"
+ },
+ {
+  "title": "28 Trustee 101 Separation Checklist",
+  "kind": "checklist",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Trustee 101",
+   "separation checklist",
+   "Lesson 5"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 28 Trustee 101 Separation Checklist",
+  "source_file": "backend/knowledge/28-trustee-101-separation-checklist.md"
+ },
+ {
+  "title": "29 Trustee 101 Trust Tax Calendar",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Trustee 101",
+   "tax calendar",
+   "Lesson 6"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 29 Trustee 101 Trust Tax Calendar",
+  "source_file": "backend/knowledge/29-trustee-101-trust-tax-calendar.md"
+ },
+ {
+  "title": "30 Trustee 101 Investment Policy Statement",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Trustee 101",
+   "IPS",
+   "Lesson 7"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 30 Trustee 101 Investment Policy Statement",
+  "source_file": "backend/knowledge/30-trustee-101-investment-policy-statement.md"
+ },
+ {
+  "title": "31 Trustee 101 Beneficiary Communication Templates 01",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters",
+   "Trustee 101",
+   "communication templates"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 31 Trustee 101 Beneficiary Communication Templates 01",
+  "source_file": "backend/knowledge/31-trustee-101-beneficiary-communication-templates-01.md"
+ },
+ {
+  "title": "31 Trustee 101 Beneficiary Communication Templates 02",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters",
+   "Trustee 101",
+   "communication templates"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 31 Trustee 101 Beneficiary Communication Templates 02",
+  "source_file": "backend/knowledge/31-trustee-101-beneficiary-communication-templates-02.md"
+ },
+ {
+  "title": "31 Trustee 101 Beneficiary Communication Templates 03",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters",
+   "Trustee 101",
+   "communication templates"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 31 Trustee 101 Beneficiary Communication Templates 03",
+  "source_file": "backend/knowledge/31-trustee-101-beneficiary-communication-templates-03.md"
+ },
+ {
+  "title": "31 Trustee 101 Beneficiary Communication Templates 04",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters",
+   "Trustee 101",
+   "communication templates"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 31 Trustee 101 Beneficiary Communication Templates 04",
+  "source_file": "backend/knowledge/31-trustee-101-beneficiary-communication-templates-04.md"
+ },
+ {
+  "title": "31 Trustee 101 Beneficiary Communication Templates 05",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "beneficiary",
+   "communication",
+   "templates",
+   "letters",
+   "Trustee 101",
+   "communication templates"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 31 Trustee 101 Beneficiary Communication Templates 05",
+  "source_file": "backend/knowledge/31-trustee-101-beneficiary-communication-templates-05.md"
+ },
+ {
+  "title": "32 Trustee 101 Family Governance Framework",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "Trustee 101",
+   "family governance",
+   "Lesson 9"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: 32 Trustee 101 Family Governance Framework",
+  "source_file": "backend/knowledge/32-trustee-101-family-governance-framework.md"
+ },
+ {
+  "title": "Lesson 1: What You Were Never Told",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 1: What You Were Never Told",
+  "source_file": "backend/knowledge/40-wingpoint-wp-tax-101-lesson-01-what-you-were-never-told.md"
+ },
+ {
+  "title": "Lesson 2: The Constitutional Question",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 2: The Constitutional Question",
+  "source_file": "backend/knowledge/41-wingpoint-wp-tax-101-lesson-02-the-constitutional-question.md"
+ },
+ {
+  "title": "Lesson 3: The Withholding Illusion",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 3: The Withholding Illusion",
+  "source_file": "backend/knowledge/42-wingpoint-wp-tax-101-lesson-03-the-withholding-illusion.md"
+ },
+ {
+  "title": "W-4 Response Kit \u2014 Supplemental Materials for Lesson 3",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: W-4 Response Kit \u2014 Supplemental Materials for Lesson 3",
+  "source_file": "backend/knowledge/43-wingpoint-wp-tax-101-companion-03-supplement-w4-response-kit.md"
+ },
+ {
+  "title": "Lesson 4: Who the Law Actually Addresses",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 4: Who the Law Actually Addresses",
+  "source_file": "backend/knowledge/44-wingpoint-wp-tax-101-lesson-04-who-the-law-actually-addresses.md"
+ },
+ {
+  "title": "Lesson 5: Correcting the Record \u2014 W-2s, 1099s, K-1s, and Your Return",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 5: Correcting the Record \u2014 W-2s, 1099s, K-1s, and Your Return",
+  "source_file": "backend/knowledge/45-wingpoint-wp-tax-101-lesson-05-correcting-the-record.md"
+ },
+ {
+  "title": "Lesson 6: Where the Trust Fits \u2014 508(c)(1)(a) and the Church Question",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 6: Where the Trust Fits \u2014 508(c)(1)(a) and the Church Question",
+  "source_file": "backend/knowledge/46-wingpoint-wp-tax-101-lesson-06-where-the-trust-fits.md"
+ },
+ {
+  "title": "Lesson 7: Standing Firm \u2014 Handling Challenges to Your 508(c)(1)(a) Status",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 7: Standing Firm \u2014 Handling Challenges to Your 508(c)(1)(a) Status",
+  "source_file": "backend/knowledge/47-wingpoint-wp-tax-101-lesson-07-your-path-forward.md"
+ },
+ {
+  "title": "Lesson 7b: First Time in the Trust \u2014 What You're Actually Building",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 7b: First Time in the Trust \u2014 What You're Actually Building",
+  "source_file": "backend/knowledge/48-wingpoint-wp-tax-101-companion-07b-what-youre-building.md"
+ },
+ {
+  "title": "The Called-Out Body: What an Ecclesiastical Organization Actually Is",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: The Called-Out Body: What an Ecclesiastical Organization Actually Is",
+  "source_file": "backend/knowledge/49-wingpoint-wp-tax-101-companion-07c-the-called-out-body.md"
+ },
+ {
+  "title": "Research Briefing: Why 508(c)(1)(a) Exists \u2014 The Constitutional and Legal Foundation",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Research Briefing: Why 508(c)(1)(a) Exists \u2014 The Constitutional and Legal Foundation",
+  "source_file": "backend/knowledge/50-wingpoint-wp-tax-101-research-research-508c1a-why-the-door-exists.md"
+ },
+ {
+  "title": "First Time in the Trust \u2014 The Questions People Ask When Getting Into an Ecclesiastical Trust",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: First Time in the Trust \u2014 The Questions People Ask When Getting Into an Ecclesiastical Trust",
+  "source_file": "backend/knowledge/51-wingpoint-wp-tax-101-walkthrough-508c1aet-first-time-trust-questions.md"
+ },
+ {
+  "title": "Course Outline \u2014 The Tax Question: What You Were Never Told",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Course Outline \u2014 The Tax Question: What You Were Never Told",
+  "source_file": "backend/knowledge/52-wingpoint-wp-tax-101-outline-TAX-TRUTH-COURSE-OUTLINE.md"
+ },
+ {
+  "title": "Course Companion Packet \u2014 The Tax Question: What You Were Never Told",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Course Companion Packet \u2014 The Tax Question: What You Were Never Told",
+  "source_file": "backend/knowledge/53-wingpoint-wp-tax-101-companion-TAX-TRUTH-COURSE-COMPANION-PACKET.md"
+ },
+ {
+  "title": "WP-TAX-101 \u2014 Statutory Definitions Quick Reference",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: WP-TAX-101 \u2014 Statutory Definitions Quick Reference",
+  "source_file": "backend/knowledge/54-wingpoint-wp-tax-101-companion-01-Statutory-Definitions-Quick-Reference.md"
+ },
+ {
+  "title": "WP-TAX-101 \u2014 W-4 Decision Guide",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: WP-TAX-101 \u2014 W-4 Decision Guide",
+  "source_file": "backend/knowledge/55-wingpoint-wp-tax-101-companion-02-W4-Decision-Guide.md"
+ },
+ {
+  "title": "WP-TAX-101 \u2014 Corrected Filing Checklist",
+  "kind": "checklist",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: WP-TAX-101 \u2014 Corrected Filing Checklist",
+  "source_file": "backend/knowledge/56-wingpoint-wp-tax-101-companion-03-Corrected-Filing-Checklist.md"
+ },
+ {
+  "title": "WP-TAX-101 \u2014 Key Cases & Statutes Reference Card",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: WP-TAX-101 \u2014 Key Cases & Statutes Reference Card",
+  "source_file": "backend/knowledge/57-wingpoint-wp-tax-101-companion-04-Key-Cases-and-Statutes-Reference-Card.md"
+ },
+ {
+  "title": "WP-TAX-101 \u2014 Reading Path Guide",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "Tax 101",
+   "withholding",
+   "constitutional"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: WP-TAX-101 \u2014 Reading Path Guide",
+  "source_file": "backend/knowledge/58-wingpoint-wp-tax-101-companion-05-Reading-Path-Guide.md"
+ },
+ {
+  "title": "Lesson 1: Why Challenges Come and What They Really Mean",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 1: Why Challenges Come and What They Really Mean",
+  "source_file": "backend/knowledge/59-wingpoint-wp-defend-lesson-01-why-challenges-come.md"
+ },
+ {
+  "title": "Lesson 2: Your Power Position \u2014 Why the Law Is on Your Side",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 2: Your Power Position \u2014 Why the Law Is on Your Side",
+  "source_file": "backend/knowledge/60-wingpoint-wp-defend-lesson-02-your-power-position.md"
+ },
+ {
+  "title": "Lesson 3: IRS Notices \u2014 What to Expect and How to Handle Them",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 3: IRS Notices \u2014 What to Expect and How to Handle Them",
+  "source_file": "backend/knowledge/61-wingpoint-wp-defend-lesson-03-irs-notices-what-to-expect.md"
+ },
+ {
+  "title": "Lesson 4: When They Push Back \u2014 Escalation, Your Rights, and Making the IRS Prove Its Position",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 4: When They Push Back \u2014 Escalation, Your Rights, and Making the IRS Prove Its Position",
+  "source_file": "backend/knowledge/62-wingpoint-wp-defend-lesson-04-when-they-push-back.md"
+ },
+ {
+  "title": "Lesson 5: When the World Pushes Back \u2014 Standing as a Trustee",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 5: When the World Pushes Back \u2014 Standing as a Trustee",
+  "source_file": "backend/knowledge/63-wingpoint-wp-defend-lesson-05-when-the-world-pushes-back.md"
+ },
+ {
+  "title": "Lesson 6: Tickets, Courts, and the Administrative Process",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 6: Tickets, Courts, and the Administrative Process",
+  "source_file": "backend/knowledge/64-wingpoint-wp-defend-lesson-06-tickets-courts-administrative-process.md"
+ },
+ {
+  "title": "Lesson 7: Your Records Are Your Defense",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 7: Your Records Are Your Defense",
+  "source_file": "backend/knowledge/65-wingpoint-wp-defend-lesson-07-your-records-are-your-defense.md"
+ },
+ {
+  "title": "Lesson 8: When You Need Help \u2014 Finding the Right Counsel",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 8: When You Need Help \u2014 Finding the Right Counsel",
+  "source_file": "backend/knowledge/66-wingpoint-wp-defend-lesson-08-finding-the-right-counsel.md"
+ },
+ {
+  "title": "Lesson 9: Court Cases and Precedent \u2014 What Has Actually Been Tested",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 9: Court Cases and Precedent \u2014 What Has Actually Been Tested",
+  "source_file": "backend/knowledge/67-wingpoint-wp-defend-lesson-09-court-cases-and-precedent.md"
+ },
+ {
+  "title": "Lesson 10: The Quiet Confidence of Clean Hands",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 10: The Quiet Confidence of Clean Hands",
+  "source_file": "backend/knowledge/68-wingpoint-wp-defend-lesson-10-quiet-confidence-clean-hands.md"
+ },
+ {
+  "title": "Course: Standing Strong: Defending Your Trust and Your Position",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "defend",
+   "IRS notices",
+   "court cases"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Course: Standing Strong: Defending Your Trust and Your Position",
+  "source_file": "backend/knowledge/69-wingpoint-wp-defend-outline-outline-status-estate-two-worlds.md"
+ },
+ {
+  "title": "Lesson 1: The Construct Itself \u2014 What Is an \"Enemy\" and Why You Built One",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 1: The Construct Itself \u2014 What Is an \"Enemy\" and Why You Built One",
+  "source_file": "backend/knowledge/70-wingpoint-wp-inner-work-lesson-01-the-construct-itself.md"
+ },
+ {
+  "title": "Lesson 2: Clean Hands \u2014 What Equity Actually Requires of You",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 2: Clean Hands \u2014 What Equity Actually Requires of You",
+  "source_file": "backend/knowledge/71-wingpoint-wp-inner-work-lesson-02-clean-hands.md"
+ },
+ {
+  "title": "Lesson 3: Victimhood and Sovereignty Cannot Coexist",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 3: Victimhood and Sovereignty Cannot Coexist",
+  "source_file": "backend/knowledge/72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty.md"
+ },
+ {
+  "title": "Lesson 4: Anger as Data, Not Fuel",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 4: Anger as Data, Not Fuel",
+  "source_file": "backend/knowledge/73-wingpoint-wp-inner-work-lesson-04-anger-as-data.md"
+ },
+ {
+  "title": "Lesson 5: The Consent Problem Starts Inside",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 5: The Consent Problem Starts Inside",
+  "source_file": "backend/knowledge/74-wingpoint-wp-inner-work-lesson-05-consent-problem-inside.md"
+ },
+ {
+  "title": "Lesson 6: Releasing the Story \u2014 From Identity to Posture",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 6: Releasing the Story \u2014 From Identity to Posture",
+  "source_file": "backend/knowledge/75-wingpoint-wp-inner-work-lesson-06-releasing-the-story.md"
+ },
+ {
+  "title": "Lesson 7: Standing \u2014 Who You Are When No One Is Watching",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 7: Standing \u2014 Who You Are When No One Is Watching",
+  "source_file": "backend/knowledge/76-wingpoint-wp-inner-work-lesson-07-standing.md"
+ },
+ {
+  "title": "Lesson 8: The People Around You \u2014 Navigating Relationships After the Shift",
+  "kind": "course-video",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Lesson 8: The People Around You \u2014 Navigating Relationships After the Shift",
+  "source_file": "backend/knowledge/77-wingpoint-wp-inner-work-lesson-08-navigating-relationships.md"
+ },
+ {
+  "title": "Inner Work \u2013 The Enemy Construct",
+  "kind": "guide",
+  "route_or_url": null,
+  "topic_keywords": [
+   "WingPoint",
+   "inner work",
+   "sovereignty",
+   "clean hands"
+  ],
+  "duration": null,
+  "description": "Backend knowledge file: Inner Work \u2013 The Enemy Construct",
+  "source_file": "backend/knowledge/78-wingpoint-wp-inner-work-outline-outline-inner-work-enemy-construct.md"
+ }
+]

@@ -303,6 +303,45 @@ public_config_router = APIRouter(tags=["ai", "chat"])
 
 
 @public_config_router.get("/config/public")
+async def _education_library_block(message: str, intent: str) -> str:
+    """Matched TrustOffice education content for this turn (Jeff 2026-12-11).
+
+    Trustee 101 course videos, checklists and live knowledge articles, matched
+    to the member's question and injected into THIS turn's user content only —
+    never stored in history. Education intents only: the member drives, so
+    action turns never volunteer links. Return "" when nothing matches.
+    """
+    if intent not in ("ask_knowledge", "general_chat"):
+        return ""
+    from services.education_matcher import format_education_block, match_education_content
+    try:
+        cursor = db.knowledge_articles.find(
+            {"published": True},
+            {"id": 1, "title": 1, "tags": 1, "summary": 1, "slug": 1, "_id": 0},
+        )
+        article_candidates = [doc async for doc in cursor]
+    except Exception:
+        logger.warning("education article candidates unavailable; static manifest only")
+        article_candidates = []
+    try:
+        matches = match_education_content(message, article_candidates=article_candidates)
+        block = format_education_block(matches)
+    except Exception:
+        logger.exception("education matcher failed; continuing without education links")
+        block = ""
+    if not block:
+        return ""
+    return (
+        "\n\n---\n"
+        "EDUCATION LIBRARY (TrustOffice education content matched to this question):\n"
+        "Where it genuinely helps the member, point them to ONE of these items — with its\n"
+        "link exactly as written (the app opens education links in a new window). These links\n"
+        "may also appear in a follow-up turn when the member wants related material. Never\n"
+        "mention or link content that is not listed here:\n"
+        + block
+    )
+
+
 async def public_config():
     """Public, unauthenticated config endpoint for the Trust Assistant."""
     from ta_reliability_config import TAConfig
@@ -676,7 +715,8 @@ async def chat(
     ai_response = await generate_response(
         intent=intent,
         entities=entities,
-        user_message=inject_into_user_content(request.message, retrieval_block),
+        user_message=inject_into_user_content(request.message, retrieval_block)
+            + await _education_library_block(request.message, intent),
         trust_context=trust_context,
         conversation_history=history_for_ai,
         ai_client_module=None,
@@ -4215,7 +4255,8 @@ async def _chat_stream_generator(
         stream_gen = generate_response_stream(
             intent=intent,
             entities=entities,
-            user_message=inject_into_user_content(message, retrieval_block),
+            user_message=inject_into_user_content(message, retrieval_block)
+            + await _education_library_block(message, intent),
             trust_context=trust_context,
             conversation_history=history_for_ai,
             ai_client_module=None,
