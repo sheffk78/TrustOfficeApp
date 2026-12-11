@@ -1,6 +1,6 @@
 # DEPRECATED — Replaced by Trust Assistant conversational AI. Kept for backward compatibility.
 # Guided Minutes router - AI-assisted wizard for creating minutes
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from datetime import datetime, timezone
 from typing import Optional, List
 import re
