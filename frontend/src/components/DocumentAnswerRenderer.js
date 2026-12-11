@@ -47,6 +47,13 @@ function SectionChip({ heading, anchor }) {
 const MarkdownComponents = {
   a: ({ href, children }) => {
     if (href && href.startsWith('/')) {
+      if (href.startsWith('/course') || href.startsWith('/knowledge')) {
+        return (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline font-medium">
+            {children}
+          </a>
+        );
+      }
       return <Link to={href} className="text-gold hover:underline font-medium">{children}</Link>;
     }
     return (

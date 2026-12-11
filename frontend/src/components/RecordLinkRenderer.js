@@ -6,8 +6,14 @@ import remarkGfm from 'remark-gfm';
 // Match internal routes: /path or /path/segment or /path?query
 const PATH_RE = /(\/[a-zA-Z0-9_\-/?=&]+)/g;
 
+const isEducationLink = (href) =>
+  href && (href.startsWith('/course') || href.startsWith('/knowledge'));
+
 const MarkdownLink = ({ href, children }) => {
   if (href && href.startsWith('/')) {
+    if (isEducationLink(href)) {
+      return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+    }
     return <Link to={href}>{children}</Link>;
   }
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
@@ -20,25 +26,48 @@ const markdownComponents = {
 /**
  * Split text into segments, turning bare internal paths into markdown links.
  * Avoids double-linking paths that are already inside `[...](...)`. We do this
- * by a simple breadth-first split: every /path match becomes a link segment.
+ * by temporarily replacing markdown links with placeholders before scanning.
  */
 function segmentize(text) {
   if (!text) return [];
+
+  // Protect markdown links [label](url) so their URLs aren't extracted as bare paths
+  const mdLinks = [];
+  const placeholderText = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) => {
+    mdLinks.push({ label, url });
+    return `__MDLINK_${mdLinks.length - 1}__`;
+  });
+
   const segments = [];
   let lastIndex = 0;
   let match;
-  while ((match = PATH_RE.exec(text)) !== null) {
+  while ((match = PATH_RE.exec(placeholderText)) !== null) {
     const start = match.index;
     if (start > lastIndex) {
-      segments.push({ type: 'text', value: text.slice(lastIndex, start) });
+      segments.push({ type: 'text', value: placeholderText.slice(lastIndex, start) });
     }
     segments.push({ type: 'path', value: match[1] });
     lastIndex = PATH_RE.lastIndex;
   }
-  if (lastIndex < text.length) {
-    segments.push({ type: 'text', value: text.slice(lastIndex) });
+  if (lastIndex < placeholderText.length) {
+    segments.push({ type: 'text', value: placeholderText.slice(lastIndex) });
   }
-  return segments;
+
+  // Restore markdown links in text segments
+  const restoredSegments = [];
+  for (const seg of segments) {
+    if (seg.type === 'text') {
+      let value = seg.value;
+      for (let i = 0; i < mdLinks.length; i++) {
+        value = value.replace(`__MDLINK_${i}__`, `[${mdLinks[i].label}](${mdLinks[i].url})`);
+      }
+      restoredSegments.push({ type: 'text', value });
+    } else {
+      restoredSegments.push(seg);
+    }
+  }
+
+  return restoredSegments;
 }
 
 /**
@@ -58,6 +87,20 @@ const RecordLinkRenderer = ({ content }) => {
     <>
       {segments.map((seg, i) => {
         if (seg.type === 'path') {
+          const isEdu = seg.value.startsWith('/course') || seg.value.startsWith('/knowledge');
+          if (isEdu) {
+            return (
+              <a
+                key={i}
+                href={seg.value}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gold hover:underline font-medium"
+              >
+                {seg.value}
+              </a>
+            );
+          }
           return (
             <Link
               key={i}
