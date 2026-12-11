@@ -81,6 +81,8 @@ def match_education_content(user_message: str, user_tokens: set | None = None,
         route = item.get("route_or_url") or ""
         if not (route.startswith("/") and route != "/" or route.startswith("http")):
             continue  # placeholder/unknown destination — never link blind
+        if not item.get("topic_keywords"):
+            continue  # manifest hygiene: no keywords means accidental broad matches
         s = _score_item(item, msg_tokens, msg_lower)
         if s >= _MIN_SCORE:
             scored.append({**item, "_score": s})

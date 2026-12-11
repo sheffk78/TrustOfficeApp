@@ -358,7 +358,7 @@ async def _preferences_response_text(user_id: str, message: str, intent: str) ->
     text: Optional[str] = None
 
     # ---- SHOW ----
-    if PREF_SHOW_PAT.search(msg) and len(msg) < 120:
+    if PREF_SHOW_PAT.search(msg) and len(msg) < 120 and intent in ("general_chat", "change_settings", "ask_knowledge", "manage_preferences"):
         prefs_block = await get_preferences_text(db, user_id)
         if "\n- " in prefs_block:
             listing = prefs_block.split("\n", 3)[-1]
@@ -377,10 +377,12 @@ async def _preferences_response_text(user_id: str, message: str, intent: str) ->
 
     # ---- DELETE ----
     m_del = PREF_DEL_PAT.search(msg)
-    if m_del and len(msg) < 200:
+    if m_del and len(msg) < 200 and intent in ("general_chat", "change_settings", "ask_knowledge", "manage_preferences"):
         frag = m_del.group(1).strip().strip(".,!?")
         res = await remove_preference_by_text(db, user_id, frag)
-        if res.get("removed"):
+        if res.get("too_short"):
+            text = "Tell me a bit more about which preference to remove — a few words describing it works best."
+        elif res.get("removed"):
             c = res["count"]
             text = f"Removed. Your preference file now has {c} entr{'y' if c == 1 else 'ies'}."
         elif res.get("ambiguous"):
@@ -395,7 +397,7 @@ async def _preferences_response_text(user_id: str, message: str, intent: str) ->
 
     # ---- ADD ----
     m_add = PREF_ADD_PAT.search(msg)
-    if m_add and intent in ("general_chat", "change_settings", "ask_knowledge"):
+    if m_add and intent in ("general_chat", "change_settings", "ask_knowledge", "manage_preferences"):
         pref_text = m_add.group("pref").strip().strip(".,!?")
         res = await add_preference(db, user_id, pref_text)
         if res["action"] == "added":

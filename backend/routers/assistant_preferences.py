@@ -19,6 +19,25 @@ from services.user_preferences import (
 
 logger = logging.getLogger(__name__)
 
+# P3 hardening (council 2026-12-11): naive per-user POST rate limit.
+# Single-process backend — in-memory is correct here; revisit when horizontally scaled.
+from time import monotonic
+
+_RATE_WINDOW_S = 60.0
+_RATE_MAX_POSTS = 10
+_post_times: Dict[str, List[float]] = {}
+
+
+def _rate_ok(user_id: str) -> bool:
+    now = monotonic()
+    window = [t for t in _post_times.get(user_id, []) if now - t < _RATE_WINDOW_S]
+    if len(window) >= _RATE_MAX_POSTS:
+        _post_times[user_id] = window
+        return False
+    window.append(now)
+    _post_times[user_id] = window
+    return True
+
 router = APIRouter(prefix="/assistant-preferences", tags=["assistant_preferences"])
 
 
@@ -51,6 +70,8 @@ async def list_preferences(user: dict = Depends(get_current_user)):
 
 @router.post("", response_model=PreferenceActionResponse)
 async def create_preference(body: PreferenceCreate, user: dict = Depends(get_current_user)):
+    if not _rate_ok(user["user_id"]):
+        raise HTTPException(status_code=429, detail="Too many preference updates — try again in a minute.")
     res = await add_preference(db, user["user_id"], body.text)
     if res["action"] == "added":
         return PreferenceActionResponse(ok=True, action="added", count=res["count"])
