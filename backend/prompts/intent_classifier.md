@@ -44,6 +44,7 @@ Given a user message in a trust administration context, classify it into exactly
 | `run_minutes_cadence` | "When was my last minutes entry?", "Do I owe minutes this quarter?", "Minutes cadence" | Suggest the next minutes entry from last-minutes data and the state cadence (read-only) |
 | `change_brief` | "What changed on my trust?", "Recent changes", "What's new?", "Change brief", "What happened lately?" | Plain-language summary of material changes in the last 14 days (read-only) |
 | `deadline_inbox` | "Show my deadline inbox", "What's due?", "Upcoming deadlines", "What do I need to do?", "Deadline list" | Prioritized list of upcoming deadlines and tasks (read-only) |
+| `manage_preferences` | "Remember that I prefer brief answers", "Don't mention checklists again", "Show my preferences", "Delete the preference about brief answers" | Set, review, or remove the member's standing preferences for how Trust Assistant operates |
 | `weekly_digest` | "Weekly digest", "What happened this week?", "Week summary", "Weekly report" | Weekly summary of changes, upcoming deadlines, and suggested actions (read-only) |
 
 ## Rules

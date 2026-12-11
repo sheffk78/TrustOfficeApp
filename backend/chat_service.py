@@ -314,7 +314,7 @@ ACTION_INTENTS = {
 }
 ESCALATION_INTENTS = ACTION_INTENTS | {"ask_knowledge", "emergency"}
 # SAFE read-only intents: no approval card, no confirmation.
-SAFE_INTENTS = {"switch_trust", "ask_knowledge", "check_deadlines", "health_check",
+SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_deadlines", "health_check",
                 "recommend_action", "review_document", "check_amendment_preconditions",
                 "run_minutes_cadence", "whats_needs_attention",
                 "ask_document", "check_compliance", "financial_overview",
@@ -1864,6 +1864,17 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
     # 11. Structure section summary (entities, beneficiaries, schedule A, communications)
     context["structure_summary"] = await _build_structure_summary(trust_id, user_id)
 
+    # 12. Member preferences (Jeff 2026-12-11): per-user operating-preference
+    # file rendered into the prompt via _build_system_prompt. Soft-fail: prefs
+    # must never break a chat turn.
+    try:
+        from services.user_preferences import get_preferences_text
+        prefs_text = await get_preferences_text(db, user_id)
+        if prefs_text:
+            context["member_preferences"] = prefs_text
+    except Exception:
+        pass
+
     return context
 
 
@@ -2504,6 +2515,10 @@ def _build_system_prompt(
     benevolence_line = _fmt_benevolence_policy(
         ctx.get("benevolence_policy", None), ctx.get("benevolence_summary", None)
     )
+    prefs_block = ""
+    prefs_text = (ctx or {}).get("member_preferences") or ""
+    if prefs_text:
+        prefs_block = f"{prefs_text}\n\n"
 
     # --- Assemble system prompt from split constitution ---
     # Core is always loaded (~3K chars).
@@ -2608,7 +2623,7 @@ You are scoped to the ACTIVE TRUST. When the user references a trust by a differ
 ## Benevolence Policy
 {benevolence_line}
 
-{trust_type_guidance}
+{prefs_block}{trust_type_guidance}
 
 ## Knowledge Base
 {knowledge_context if knowledge_context else "No knowledge base available."}

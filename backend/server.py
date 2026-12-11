@@ -69,7 +69,9 @@ from routers.asset_resolution import router as asset_resolution_router
 from routers.compensation import router as compensation_router
 from routers.subscriptions import router as subscriptions_router
 from routers.benevolence import router as benevolence_router
+from routers.benevolence_policy import router as benevolence_policy_router
 from routers.benevolence_policy import router as benevolence_policy_router, ensure_indexes as ensure_benevolence_policy_indexes
+from routers.assistant_preferences import router as assistant_preferences_router
 from services.class_member_indexes import ensure_class_member_indexes
 from routers.exports import router as exports_router
 from routers.full_export import router as full_export_router
@@ -556,6 +558,7 @@ app.include_router(asset_resolution_router, prefix="/api")
 app.include_router(distributions_router, prefix="/api")
 app.include_router(benevolence_router, prefix="/api")
 app.include_router(benevolence_policy_router, prefix="/api")
+app.include_router(assistant_preferences_router, prefix="/api")
 app.include_router(compensation_router, prefix="/api")
 app.include_router(governance_router, prefix="/api")
 app.include_router(meetings_router, prefix="/api")

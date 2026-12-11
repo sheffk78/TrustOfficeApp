@@ -342,6 +342,121 @@ async def _education_library_block(message: str, intent: str) -> str:
     )
 
 
+async def _preferences_response_text(user_id: str, message: str, intent: str) -> Optional[str]:
+    """Compute the deterministic response text for preference-file traffic.
+
+    Returns None when the message is not preference traffic. All storage
+    operations happen here (ADD/DELETE); SHOW just renders. Used by both the
+    batch and stream chat paths (Jeff 2026-12-11).
+    """
+    from services.user_preferences import (
+        PREF_ADD_PAT, PREF_DEL_PAT, PREF_SHOW_PAT,
+        add_preference, get_preferences_text, remove_preference_by_text,
+    )
+
+    msg = (message or "").strip()
+    text: Optional[str] = None
+
+    # ---- SHOW ----
+    if PREF_SHOW_PAT.search(msg) and len(msg) < 120:
+        prefs_block = await get_preferences_text(db, user_id)
+        if "\n- " in prefs_block:
+            listing = prefs_block.split("\n", 3)[-1]
+            text = (
+                "Here's your preference file:\n\n"
+                + "\n".join(ln for ln in listing.split("\n"))
+                + "\n\nRemove any of them by saying 'delete the preference about ...'."
+            )
+        else:
+            text = (
+                "Your preference file is empty. If there's something you'd like me to do "
+                "differently — like 'keep answers brief' or 'don't suggest checklists' — "
+                "just say 'remember that ...' and I'll save it as a standing preference."
+            )
+        return text
+
+    # ---- DELETE ----
+    m_del = PREF_DEL_PAT.search(msg)
+    if m_del and len(msg) < 200:
+        frag = m_del.group(1).strip().strip(".,!?")
+        res = await remove_preference_by_text(db, user_id, frag)
+        if res.get("removed"):
+            c = res["count"]
+            text = f"Removed. Your preference file now has {c} entr{'y' if c == 1 else 'ies'}."
+        elif res.get("ambiguous"):
+            matches = "\n".join(f"- {t}" for t in res["matches"])
+            text = (
+                "A few preferences match that description:\n" + matches
+                + "\n\nTell me which one — e.g. 'delete the preference about brief answers'."
+            )
+        else:
+            text = "I couldn't find a preference matching that. Say 'show my preferences' to see the full list."
+        return text
+
+    # ---- ADD ----
+    m_add = PREF_ADD_PAT.search(msg)
+    if m_add and intent in ("general_chat", "change_settings", "ask_knowledge"):
+        pref_text = m_add.group("pref").strip().strip(".,!?")
+        res = await add_preference(db, user_id, pref_text)
+        if res["action"] == "added":
+            c = res["count"]
+            text = (
+                f"Saved. I'll keep that in mind ({c} preference{'s' if c != 1 else ''} stored). "
+                "Say 'show my preferences' any time to review them."
+            )
+        elif res["action"] == "noop":
+            text = "That one's already in your preference file — still on file."
+        elif res["action"] == "rejected_cap":
+            text = res["reason"]
+        else:
+            text = res["reason"]
+        return text
+
+    return None
+
+
+async def _try_preferences_interception(
+    user_id: str, message: str, conv_id: str, trust_context: dict, trust_name: str, intent: str
+) -> Optional[ChatResponse]:
+    """Batch-path interception: persist the exchange and return a ChatResponse
+    when the message was preference-file traffic. None = continue to the LLM."""
+    text = await _preferences_response_text(user_id, message, intent)
+    if text is None:
+        return None
+    assistant_msg_doc = ChatMessage(
+        role="assistant",
+        content=text,
+        action_card=None,
+        citation_note="Trust Assistant preference file operation.",
+        unknown_note=None,
+        caveat=None,
+    )
+    user_msg_doc = ChatMessage(role="user", content=message)
+    now = datetime.now(timezone.utc).isoformat()
+    await db.chat_conversations.update_one(
+        {"conversation_id": conv_id, "user_id": user_id},
+        {
+            "$push": {"messages": {"$each": [user_msg_doc.model_dump(), assistant_msg_doc.model_dump()]}},
+            "$set": {"updated_at": now},
+            "$inc": {"message_count": 2},
+        },
+    )
+    ctx = trust_context or {}
+    return ChatResponse(
+        message=assistant_msg_doc,
+        conversation_id=conv_id,
+        trust_context_summary={
+            "trust_name": ctx.get("trust", {}).get("name", trust_name),
+            "health_score": ctx.get("health_score", {}).get("total", 0),
+            "health_color": ctx.get("health_score", {}).get("color", "red"),
+            "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+            "pending_items": ctx.get("pending_items", [])[:3],
+            "beneficiary_count": len(ctx.get("beneficiaries", [])),
+        },
+        has_pending_actions=False,
+    )
+
+
 async def public_config():
     """Public, unauthenticated config endpoint for the Trust Assistant."""
     from ta_reliability_config import TAConfig
@@ -473,6 +588,14 @@ async def chat(
 
     # 5. Build trust context (intent-aware: lightweight intents skip heavy DB queries)
     trust_context = await build_trust_context(user_id, trust_id, intent=intent)
+
+    # 5b. Preference-file interception (Jeff 2026-12-11): deterministic before
+    # the LLM — 'remember that ...', 'show my preferences', deletions.
+    pref_response = await _try_preferences_interception(
+        user_id, request.message, conv_id, trust_context, trust_name, intent
+    )
+    if pref_response is not None:
+        return pref_response
 
     # 6. Generate response
     # On-demand retrieval (Layer 2, council-approved 2026-09-14): minutes
@@ -4125,6 +4248,40 @@ async def _chat_stream_generator(
                 # Send SSE comment (ignored by client parser, keeps
                 # the connection alive through proxy idle timeouts)
                 yield ": heartbeat\n\n"
+
+        # 5c. Preference-file interception (deterministic, Jeff 2026-12-11).
+        _pref_text = await _preferences_response_text(user_id, message, intent)
+        if _pref_text is not None:
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=_pref_text,
+                action_card=None,
+                citation_note="Trust Assistant preference file operation.",
+                unknown_note=None,
+                caveat=None,
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {"messages": {"$each": [user_msg_doc.model_dump(), assistant_msg_doc.model_dump()]}},
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                },
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for i in range(0, len(_pref_text), 80):
+                yield await _sse_event("token", {"text": _pref_text[i:i + 80]})
+            yield await _sse_event("done", {
+                "action_card": None,
+                "citation_note": "Trust Assistant preference file operation.",
+                "unknown_note": None,
+                "caveat": None,
+                "intent": intent,
+            })
+            logger.info(f"CHAT_STREAM_PREFERENCE | user={user_id} | conversation={conv_id}")
+            return
 
         # 6. Safe read-only intents bypass the LLM and answer deterministically.
         if intent == "whats_needs_attention":
