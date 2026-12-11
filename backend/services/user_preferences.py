@@ -150,7 +150,7 @@ async def remove_preference_by_text(db, user_id: str, text_fragment: str) -> Dic
 # --------------------------------------------------------------------------- #
 
 PREF_ADD_PAT = re.compile(
-    r"(?:^|[.!?]\s+)(?:please\s+)?(remember|note)\s+that\s+(?P<pref>.{3,500})$",
+    r"(?:^|[.!?]\s+)(?:please\s+)?(?:kindly\s+)?(?:remember|note)\s+(?:that\s+|to\s+)?(?P<pref>.{3,500})$",
     re.I,
 )
 PREF_SHOW_PAT = re.compile(r"(?:show|list|what are)\s+(?:my\s+)?(?:assistant\s+)?preferences", re.I)
