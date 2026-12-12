@@ -361,6 +361,11 @@ export default function VaultPage() {
               resetForm={upload.resetForm}
               fileInputRef={upload.fileInputRef}
               categories={categories}
+              uploadResult={upload.uploadResult}
+              confirmAutoCategory={upload.confirmAutoCategory}
+              overrideCategory={upload.overrideCategory}
+              dismissUploadResult={upload.dismissUploadResult}
+              openCategoryPicker={upload.openCategoryPicker}
             />
             </div>
           )}

@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { Upload, Link2, File, X, CloudUpload } from 'lucide-react';
+import { Upload, Link2, File, X, CloudUpload, Check, AlertCircle } from 'lucide-react';
 import {
   ACCEPTED_TYPES,
   STORAGE_PROVIDERS,
+  DOC_CATEGORIES,
 } from './vaultConstants';
 
 /**
@@ -21,6 +22,12 @@ export default function VaultAddForm({
   resetForm,
   fileInputRef,
   categories,
+  // BackendLane A auto-classification review props (feature-detected)
+  uploadResult,
+  confirmAutoCategory,
+  overrideCategory,
+  dismissUploadResult,
+  openCategoryPicker,
 }) {
   const isUpload = addMode === 'upload';
   const submitHandler = isUpload ? handleUpload : addDocument;
@@ -32,6 +39,12 @@ export default function VaultAddForm({
         ? 'border-gold text-navy'
         : 'border-transparent text-muted-foreground hover:text-navy'
     }`;
+
+  // Is the backend holding an auto-classification review UI?
+  const isReview = Boolean(uploadResult) && !uploading;
+  const autoLabel = isReview
+    ? (DOC_CATEGORIES[uploadResult.autoCategory] || uploadResult.autoCategory)
+    : null;
 
   return (
     <Card className="mb-6 border-border">
@@ -116,9 +129,12 @@ export default function VaultAddForm({
         {/* Common Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
           <Input placeholder="Document title *" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
-          <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="input-trust text-sm">
-            {Object.entries(categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          {/* Category: hidden during upload review when showing the compact chip */}
+          {!(isUpload && isReview && !uploadResult.showPicker) && (
+            <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="input-trust text-sm">
+              {Object.entries(categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          )}
           <div>
             <label className="block text-[10px] font-mono uppercase tracking-wider text-muted-foreground mb-1">
               Date document was signed or executed
@@ -212,19 +228,107 @@ export default function VaultAddForm({
           </div>
         )}
 
-        <div className="flex gap-2">
-          <Button className="btn-primary" onClick={submitHandler} disabled={submitDisabled}>
-            {isUpload ? (
-              <>
-                <Upload className="w-4 h-4 mr-2" />
-                {uploading ? 'Uploading...' : 'Upload to Vault'}
-              </>
+        {/* BackendLane A review UI: compact confirm chip vs. picker with preselect */}
+        {isReview && (
+          <div className="mb-3 p-3 border border-navy/10 bg-navy/5 rounded">
+            {uploadResult.showPicker ? (
+              /* Low-confidence / needs-review path: show the existing picker pre-selected to AI suggestion */
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-warning" />
+                  <p className="text-sm font-medium text-foreground">
+                    {uploadResult.needsReview
+                      ? 'This document needs a quick review'
+                      : 'Confidence is a bit low — please confirm the category'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                    AI suggested: <span className="text-navy font-semibold">{autoLabel}</span>
+                  </label>
+                </div>
+                <select
+                  value={form.category}
+                  onChange={e => setForm({ ...form, category: e.target.value })}
+                  className="input-trust text-sm w-full"
+                >
+                  {Object.entries(categories).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-2 pt-1">
+                  <Button
+                    className="btn-primary"
+                    onClick={() => overrideCategory(form.category)}
+                    disabled={!form.category}
+                  >
+                    <Check className="w-4 h-4 mr-2" />
+                    Confirm Category
+                  </Button>
+                  <Button variant="outline" onClick={dismissUploadResult} className="btn-secondary">
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
             ) : (
-              'Save to Vault'
+              /* High-confidence chip path */
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-success/10 border border-success/20 rounded">
+                  <Check className="w-3.5 h-3.5 text-success" />
+                  <span className="text-sm font-medium text-success">
+                    Filed under {autoLabel}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={openCategoryPicker}
+                    className="text-[10px] font-mono uppercase tracking-wider text-navy hover:text-navy/70 transition-colors underline underline-offset-2"
+                  >
+                    Change
+                  </button>
+                  <span className="text-[10px] text-muted-foreground/60">
+                    {uploadResult.autoClassifiedVia
+                      ? `via ${uploadResult.autoClassifiedVia}`
+                      : null}
+                    {uploadResult.autoConfidence != null
+                      ? ` (${Math.round(uploadResult.autoConfidence * 100)}%)`
+                      : null}
+                  </span>
+                </div>
+              </div>
             )}
-          </Button>
-          <Button variant="outline" onClick={resetForm} className="btn-secondary">Cancel</Button>
-        </div>
+          </div>
+        )}
+
+        {/* Submit row — hidden when we're in the compact chip review state */}
+        {!(isUpload && isReview && !uploadResult.showPicker) && (
+          <div className="flex gap-2">
+            <Button className="btn-primary" onClick={submitHandler} disabled={submitDisabled}>
+              {isUpload ? (
+                <>
+                  <Upload className="w-4 h-4 mr-2" />
+                  {uploading ? 'Uploading...' : 'Upload to Vault'}
+                </>
+              ) : (
+                'Save to Vault'
+              )}
+            </Button>
+            <Button variant="outline" onClick={resetForm} className="btn-secondary">Cancel</Button>
+          </div>
+        )}
+
+        {/* When in the compact chip path, show a confirm-only row */}
+        {isUpload && isReview && !uploadResult.showPicker && (
+          <div className="flex items-center gap-2 pt-1">
+            <Button className="btn-primary" onClick={confirmAutoCategory}>
+              <Check className="w-4 h-4 mr-2" />
+              Looks Good
+            </Button>
+            <Button variant="outline" onClick={dismissUploadResult} className="btn-secondary">
+              Dismiss
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

@@ -18,6 +18,23 @@ export function register2faStepUpRunner(runner) {
 
 const API_BASE = () => (process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app') + '/api';
 
+/** Update a vault document by id (PATCH). */
+export async function updateDocument(docId, updateData, onSuccess) {
+  try {
+    const res = await fetchWithAuth(`/vault/documents/${docId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updateData),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Update failed');
+    toast.success('Document updated');
+    if (onSuccess) onSuccess();
+  } catch (e) {
+    showError(toast, e, { operation: 'update_vault_doc', page: 'Vault' });
+  }
+}
+
 /** Delete a vault document by id. */
 export async function deleteDocument(id, loadData) {
   try {

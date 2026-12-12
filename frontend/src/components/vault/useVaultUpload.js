@@ -4,7 +4,7 @@ import { showError } from '@/utils/errors';
 import { fetchWithAuth } from '@/utils/api';
 import { uploadWithProgress } from '@/utils/uploadWithProgress';
 import { validateVaultFile } from '@/utils/uploadValidation';
-import { INITIAL_FORM } from './vaultConstants';
+import { INITIAL_FORM, DOC_CATEGORIES } from './vaultConstants';
 
 /**
  * Custom hook that encapsulates vault document upload and link logic.
@@ -21,6 +21,7 @@ export function useVaultUpload(selectedTrust, loadData) {
   const [uploadError, setUploadError] = useState(null); // persistent inline error display
   const [uploadFile, setUploadFile] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [uploadResult, setUploadResult] = useState(null); // BackendLane A auto-classification review
   const fileInputRef = useRef(null);
 
   const resetForm = useCallback(() => {
@@ -29,6 +30,7 @@ export function useVaultUpload(selectedTrust, loadData) {
     setAddMode('upload');
     setUploadProgress('');
     setUploadError(null);
+    setUploadResult(null);
     setForm(INITIAL_FORM);
   }, []);
 
@@ -75,6 +77,8 @@ export function useVaultUpload(selectedTrust, loadData) {
 
     setUploading(true);
     setUploadProgress('Uploading 0%');
+    setUploadError(null);
+    setUploadResult(null);
 
     try {
       const formData = new FormData();
@@ -107,10 +111,36 @@ export function useVaultUpload(selectedTrust, loadData) {
 
       if (!res.ok) throw new Error(res.data.detail || `Upload failed (${res.status})`);
 
-      setUploadProgress('Upload complete!');
-      toast.success('File uploaded to vault');
-      resetForm();
-      loadData();
+      // Feature-detect BackendLane A auto-classification fields.
+      const resultData = res.data || {};
+      const autoCategory = resultData.doc_category;
+      const autoConfidence = resultData.doc_classification_confidence;
+      const autoClassifiedVia = resultData.doc_classified_via;
+      const needsReview = resultData.doc_needs_review;
+
+      const hasAutoClassification = autoCategory != null;
+      const isLowConfidence = autoConfidence == null || autoConfidence < 0.6;
+
+      if (hasAutoClassification) {
+        // Hold the review UI instead of immediately resetting.
+        setUploadResult({
+          docId: resultData.doc_id,
+          autoCategory,
+          autoConfidence,
+          autoClassifiedVia,
+          needsReview: Boolean(needsReview),
+          showPicker: Boolean(needsReview) || isLowConfidence,
+        });
+        // Pre-select the AI suggestion in the category picker for the override path.
+        setForm(f => ({ ...f, category: autoCategory || f.category }));
+        setUploadProgress('Upload complete!');
+      } else {
+        // Legacy path: no AI fields — behave exactly as before.
+        setUploadProgress('Upload complete!');
+        toast.success('File uploaded to vault');
+        resetForm();
+        loadData();
+      }
     } catch (e) {
       setUploadProgress('');
       let errorMsg = e.message || 'Upload failed';
@@ -125,6 +155,69 @@ export function useVaultUpload(selectedTrust, loadData) {
       setUploading(false);
     }
   }, [uploadFile, form, selectedTrust, resetForm, loadData]);
+
+  /** Confirm the AI-suggested category (chip path). */
+  const confirmAutoCategory = useCallback(async () => {
+    if (!uploadResult?.docId || !uploadResult?.autoCategory) {
+      resetForm();
+      loadData();
+      return;
+    }
+    try {
+      const res = await fetchWithAuth(`/vault/documents/${uploadResult.docId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: uploadResult.autoCategory }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Failed to confirm category');
+      toast.success(`Filed under ${DOC_CATEGORIES[uploadResult.autoCategory] || uploadResult.autoCategory}`);
+      setUploadResult(null);
+      resetForm();
+      loadData();
+    } catch (e) {
+      showError(toast, e, { operation: 'confirm_auto_category', page: 'Vault' });
+    }
+  }, [uploadResult, resetForm, loadData]);
+
+  /** Override with a user-selected category (picker path). */
+  const overrideCategory = useCallback(async (newCategory) => {
+    if (!uploadResult?.docId) {
+      resetForm();
+      loadData();
+      return;
+    }
+    try {
+      const res = await fetchWithAuth(`/vault/documents/${uploadResult.docId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: newCategory }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Failed to update category');
+      toast.success('Category updated');
+      setUploadResult(null);
+      resetForm();
+      loadData();
+    } catch (e) {
+      showError(toast, e, { operation: 'override_category', page: 'Vault' });
+    }
+  }, [uploadResult, resetForm, loadData]);
+
+  /** Open the category picker for override (from compact chip "Change"). */
+  const openCategoryPicker = useCallback(() => {
+    setUploadResult(prev => ({
+      ...(prev || {}),
+      showPicker: true,
+    }));
+  }, []);
+
+  /** Dismiss the review UI without making changes. */
+  const dismissUploadResult = useCallback(() => {
+    setUploadResult(null);
+    resetForm();
+    loadData();
+  }, [resetForm, loadData]);
 
   /** Check whether a file's name suggests it's an EIN confirmation letter. */
   const isEinLetterName = (name) => {
@@ -149,6 +242,7 @@ export function useVaultUpload(selectedTrust, loadData) {
 
     setUploadFile(file);
     setUploadError(null); // clear any previous error when a fresh file is chosen
+    setUploadResult(null); // clear any previous review state
     const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
     setForm(f => ({
       ...f,
@@ -170,6 +264,7 @@ export function useVaultUpload(selectedTrust, loadData) {
     uploading, uploadProgress,
     uploadError,
     uploadFile,
+    uploadResult,
     form, setForm,
     fileInputRef,
     addDocument,
@@ -177,5 +272,9 @@ export function useVaultUpload(selectedTrust, loadData) {
     handleFileSelect,
     clearUploadFile,
     resetForm,
+    confirmAutoCategory,
+    overrideCategory,
+    dismissUploadResult,
+    openCategoryPicker,
   };
 }
