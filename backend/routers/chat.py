@@ -864,6 +864,72 @@ async def chat(
             has_pending_actions=bool(gm_result.get("action_card")),
         )
 
+    # 6f. Trust Funding Preparation deterministic branch (v1, 2026-12-12)
+    if intent == "prepare_funding":
+        from funding_flow_engine import dispatch_funding_flow
+        ff_result = await dispatch_funding_flow(
+            user_message=request.message,
+            intent=intent,
+            entities=entities,
+            user_id=user_id,
+            trust_id=trust_id,
+            trust_context=trust_context,
+            conversation_history=history_for_ai,
+        )
+        action_card_data = ff_result.get("action_card")
+        assistant_msg_doc = ChatMessage(
+            role="assistant",
+            content=ff_result.get("message", ""),
+            action_card=ChatAction(
+                type=action_card_data.get("type", "funding_flow"),
+                data=action_card_data.get("data", {}),
+                requires_confirmation=action_card_data.get("requires_confirmation", True),
+                confirmation_status="pending",
+                conversation_id=conv_id,
+                assistant_message_id=None,
+                warning_summary=None,
+                doctrine_hint=None,
+            ) if action_card_data else None,
+            citation_note=ff_result.get("citation_note"),
+            unknown_note=ff_result.get("unknown_note"),
+            caveat=ff_result.get("caveat"),
+            card_type=None,
+            document_grounded=None,
+            suggested_replies=None,
+            asset_progress=None,
+        )
+        user_msg_doc = ChatMessage(role="user", content=request.message)
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_conversations.update_one(
+            {"conversation_id": conv_id, "user_id": user_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [
+                            user_msg_doc.model_dump(),
+                            assistant_msg_doc.model_dump(),
+                        ]
+                    }
+                },
+                "$set": {"updated_at": now},
+                "$inc": {"message_count": 2},
+            }
+        )
+        ctx = trust_context
+        return ChatResponse(
+            message=assistant_msg_doc,
+            conversation_id=conv_id,
+            trust_context_summary={
+                "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                "health_score": ctx.get("health_score", {}).get("total", 0),
+                "health_color": ctx.get("health_score", {}).get("color", "red"),
+                "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                "pending_items": ctx.get("pending_items", [])[:3],
+                "beneficiary_count": len(ctx.get("beneficiaries", [])),
+            },
+            has_pending_actions=bool(ff_result.get("action_card")),
+        )
+
     # 5b. AI budget gate (2026-10-17 deep-audit C1): chat was the untracked AI
     # spend hole — 120/hour + 200/day caps + monthly budget + usage recording now
     # wrap every chat LLM call, batch and stream alike.

@@ -307,6 +307,8 @@ ACTION_INTENTS = {
     "check_amendment_preconditions", "run_minutes_cadence",
     "log_distribution_minutes",
     "guided_minutes",
+    # Trust Funding Preparation v1 (deterministic stage flow)
+    "prepare_funding",
     # Wave 2 — Talk to Your Documents (read-only cards)
     "ask_document", "check_compliance", "financial_overview",
     # Wave 4 — Goals 3-5 (read-only cards)

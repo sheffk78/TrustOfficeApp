@@ -394,6 +394,13 @@ ACTION_REGISTRY = {
         "description": "Fiduciary concern or distress — provide reassurance and guidance",
         "fields": [],
     },
+    "prepare_funding": {
+        "type": "funding_flow",
+        "requires_write": False,
+        "confirmation_required": True,
+        "description": "Trust Funding Preparation — deterministic stage flow for preparing an asset transfer",
+        "fields": [],
+    },
     "whats_needs_attention": {
         "type": "needs_attention_summary",
         "requires_write": False,
