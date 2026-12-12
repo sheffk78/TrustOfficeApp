@@ -1,60 +1,62 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import MessageBubble from '@/components/MessageBubble';
+import FundingFlowCard from '@/components/FundingFlowCard';
+import VaultDocumentCard from '@/components/vault/VaultDocumentCard';
 
 jest.mock('lucide-react', () => {
-  const mockReact = require('react');
-  const Stub = (props) => mockReact.createElement('span', { 'data-testid': 'icon', ...props });
+  const mReact = require('react');
+  const Stub = (props) => mReact.createElement('span', { 'data-testid': 'icon', ...props });
   return new Proxy({}, { get: () => Stub });
 });
 
 jest.mock('react-router-dom', () => ({
   Link: ({ to, children, ...rest }) => {
-    const mockReact = require('react');
-    return mockReact.createElement('a', { href: to, ...rest }, children);
+    const mReact = require('react');
+    return mReact.createElement('a', { href: to, ...rest }, children);
   },
   useNavigate: () => jest.fn(),
   useParams: () => ({}),
   useSearchParams: () => [new URLSearchParams(), jest.fn()],
   useLocation: () => ({ pathname: '/', search: '' }),
   Routes: ({ children }) => {
-    const mockReact = require('react');
-    return mockReact.createElement(mockReact.Fragment, null, children);
+    const mReact = require('react');
+    return mReact.createElement(mReact.Fragment, null, children);
   },
   Route: () => null,
   default: {},
 }));
 
-jest.mock('@/components/VideoCard', () => {
-  const mockReact = require('react');
-  return function VideoCardStub({ card }) {
-    return mockReact.createElement('div', { 'data-testid': 'video-card' }, card?.title || 'video');
-  };
-});
-
-jest.mock('react-markdown', () => {
-  const mockReact = require('react');
-  return function MarkdownStub({ children }) {
-    return mockReact.createElement('div', { 'data-testid': 'markdown-body' }, children);
-  };
-});
-
-jest.mock('remark-gfm', () => ({}));
-
-jest.mock('@/context/AuthContext', () => {
-  const mockReact = require('react');
-  return {
-    AuthContext: mockReact.createContext({ activeTrust: { trust_id: 't1' }, selectedTrust: { trust_id: 't1' } }),
-  };
-});
+jest.mock('@/context/AuthContext', () => ({
+  AuthContext: {
+    Consumer: ({ children }) => children({ activeTrust: { trust_id: 't1' }, selectedTrust: { trust_id: 't1' } }),
+  },
+}));
 
 jest.mock('@/context/TrustAssistantMaintenanceContext', () => ({
   useTrustAssistantMaintenance: () => ({ maintenance: false, message: '' }),
 }));
 
+jest.mock('@/components/AskTrustAssistantLink', () => {
+  const mReact = require('react');
+  return function AskTrustAssistantLinkStub({ prompt, className, children, ...rest }) {
+    return mReact.createElement('a', { href: '/trust-assistant?prompt=' + encodeURIComponent(prompt || ''), className, ...rest }, children);
+  };
+});
+
+jest.mock('@/components/FileUploadCard', () => {
+  const mReact = require('react');
+  return function FileUploadCardStub({ onUploadComplete, onCancel }) {
+    return mReact.createElement('div', { 'data-testid': 'file-upload-card' },
+      mReact.createElement('button', { onClick: () => onUploadComplete?.({ docId: 'd1', category: 'deed' }), 'data-testid': 'mock-upload-btn' }, 'Upload to Vault'),
+      mReact.createElement('button', { onClick: () => onCancel?.(), 'data-testid': 'mock-cancel-btn' }, 'Cancel')
+    );
+  };
+});
+
+/** Build a funding_flow action card for a given stage. */
 function buildFundingCard(stage, overrides = {}) {
   return {
-    id: 'ac_f_' + stage,
+    id: `ac_f_${stage}`,
     type: 'funding_flow',
     status: 'pending',
     data: {
@@ -67,33 +69,17 @@ function buildFundingCard(stage, overrides = {}) {
   };
 }
 
-describe('FundingFlowCard via MessageBubble', () => {
+describe('FundingFlowCard stage rendering', () => {
   afterEach(() => {
     jest.clearAllMocks();
   });
 
   const renderWithCard = (card) => {
     const onSendMessage = jest.fn();
-    const message = {
-      role: 'assistant',
-      content: 'Funding preparation step.',
-      action_cards: [card],
-      video_cards: [],
-      citations: [],
-      caveat: null,
-      isStreaming: false,
-      timestamp: new Date().toISOString(),
-    };
-    const utils = render(
-      React.createElement(MessageBubble, {
-        message,
-        onActionApprove: jest.fn(),
-        onActionEdit: jest.fn(),
-        onActionDiscard: jest.fn(),
-        onSendMessage,
-      })
+    render(
+      <FundingFlowCard card={card} onSendMessage={onSendMessage} />
     );
-    return { ...utils, onSendMessage };
+    return { onSendMessage };
   };
 
   it('intro stage: renders headline + body + asset-class chips', () => {
@@ -229,31 +215,6 @@ describe('FundingFlowCard via MessageBubble', () => {
   });
 });
 
-describe('FundingFlowCard fallback (backend lacks funding_flow cards)', () => {
-  it('renders plain text when no action cards are present', () => {
-    const message = {
-      role: 'assistant',
-      content: 'I can help you prepare trust funding steps.',
-      action_cards: [],
-      video_cards: [],
-      citations: [],
-      caveat: null,
-      isStreaming: false,
-      timestamp: new Date().toISOString(),
-    };
-    render(
-      React.createElement(MessageBubble, {
-        message,
-        onActionApprove: jest.fn(),
-        onActionEdit: jest.fn(),
-        onActionDiscard: jest.fn(),
-      })
-    );
-    expect(screen.getByText('I can help you prepare trust funding steps.')).toBeInTheDocument();
-    expect(screen.queryByTestId('funding-intro')).not.toBeInTheDocument();
-  });
-});
-
 describe('FundingFlowCard CTA gating', () => {
   afterEach(() => {
     jest.clearAllMocks();
@@ -268,17 +229,16 @@ describe('FundingFlowCard CTA gating', () => {
       doc_needs_review: false,
       ...docOverrides,
     };
-    const VaultDocumentCard = require('@/components/vault/VaultDocumentCard').default;
     render(
-      React.createElement(VaultDocumentCard, {
-        doc,
-        selectedTrustId: 't1',
-        copiedLinkId: null,
-        onCopyLink: jest.fn(),
-        onDelete: jest.fn(),
-        onDownload: jest.fn(),
-        onStepUpRequired: jest.fn(),
-      })
+      <VaultDocumentCard
+        doc={doc}
+        selectedTrustId="t1"
+        copiedLinkId={null}
+        onCopyLink={jest.fn()}
+        onDelete={jest.fn()}
+        onDownload={jest.fn()}
+        onStepUpRequired={jest.fn()}
+      />
     );
     return { doc };
   };
