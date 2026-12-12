@@ -366,6 +366,7 @@ export default function VaultPage() {
               overrideCategory={upload.overrideCategory}
               dismissUploadResult={upload.dismissUploadResult}
               openCategoryPicker={upload.openCategoryPicker}
+              setCategoryManuallyChanged={upload.setCategoryManuallyChanged}
             />
             </div>
           )}

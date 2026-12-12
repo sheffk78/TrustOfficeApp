@@ -22,6 +22,7 @@ export function useVaultUpload(selectedTrust, loadData) {
   const [uploadFile, setUploadFile] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [uploadResult, setUploadResult] = useState(null); // BackendLane A auto-classification review
+  const [categoryManuallyChanged, setCategoryManuallyChanged] = useState(false);
   const fileInputRef = useRef(null);
 
   const resetForm = useCallback(() => {
@@ -32,6 +33,7 @@ export function useVaultUpload(selectedTrust, loadData) {
     setUploadError(null);
     setUploadResult(null);
     setForm(INITIAL_FORM);
+    setCategoryManuallyChanged(false);
   }, []);
 
   /** Validate the link-form before submission. */
@@ -248,9 +250,9 @@ export function useVaultUpload(selectedTrust, loadData) {
       ...f,
       title: f.title || baseName,
       file_name: file.name,
-      category: isEinLetterName(file.name) ? 'ein_letter' : f.category,
+      category: categoryManuallyChanged ? f.category : 'other',
     }));
-  }, []);
+    }, [categoryManuallyChanged]);
 
   /** Clear the selected upload file. */
   const clearUploadFile = useCallback(() => {
@@ -276,5 +278,7 @@ export function useVaultUpload(selectedTrust, loadData) {
     overrideCategory,
     dismissUploadResult,
     openCategoryPicker,
+    categoryManuallyChanged,
+    setCategoryManuallyChanged,
   };
 }

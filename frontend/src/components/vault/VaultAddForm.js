@@ -28,6 +28,7 @@ export default function VaultAddForm({
   overrideCategory,
   dismissUploadResult,
   openCategoryPicker,
+  setCategoryManuallyChanged,
 }) {
   const isUpload = addMode === 'upload';
   const submitHandler = isUpload ? handleUpload : addDocument;
@@ -131,7 +132,7 @@ export default function VaultAddForm({
           <Input placeholder="Document title *" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
           {/* Category: hidden during upload review when showing the compact chip */}
           {!(isUpload && isReview && !uploadResult.showPicker) && (
-            <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="input-trust text-sm">
+            <select value={form.category} onChange={e => { setForm({ ...form, category: e.target.value }); setCategoryManuallyChanged?.(true); }} className="input-trust text-sm">
               {Object.entries(categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           )}
