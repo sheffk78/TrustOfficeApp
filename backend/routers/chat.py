@@ -303,6 +303,27 @@ public_config_router = APIRouter(tags=["ai", "chat"])
 
 
 @public_config_router.get("/config/public")
+async def get_public_config() -> Dict[str, Any]:
+    """Public (unauthenticated) config flags for the frontend.
+
+    Currently exposes only the Trust Assistant maintenance flag
+    (owner decision 2026-12-02). Response contract the frontend
+    TrustAssistantMaintenance fetcher expects:
+      { "trust_assistant": { "maintenance": bool, "message": str } }
+    """
+    maintenance = False
+    message = ""
+    try:
+        doc = await db.public_flags.find_one({"key": "trust_assistant"})
+        if doc:
+            maintenance = bool(doc.get("maintenance", False))
+            message = str(doc.get("message", "") or "")
+    except Exception:
+        logger.exception("public_flags read failed; treating maintenance as OFF")
+    return {"trust_assistant": {"maintenance": maintenance, "message": message}}
+
+
+
 async def _education_library_block(message: str, intent: str) -> str:
     """Matched TrustOffice education content for this turn (Jeff 2026-12-11).
 
