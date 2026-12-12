@@ -26,9 +26,13 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
+# Model generation upgrade (2026-12-12, Jeff-approved): newest-gen Flash class for
+# both conversation and document reading. Verified on OpenRouter catalog 2026-12-12:
+# google/gemini-3.8-flash live, text+image input, $0.825/M in / $4.125/M out.
+# Fallback ladder kept: 2.5-pro → Claude (in ai_client). Env vars still override.
 OPENROUTER_DEFAULT_MODEL = os.environ.get(
     'OPENROUTER_DEFAULT_MODEL',
-    'google/gemini-2.5-flash'
+    'google/gemini-3.8-flash'
 )
 OPENROUTER_FALLBACK_MODEL = os.environ.get(
     'OPENROUTER_FALLBACK_MODEL',
