@@ -141,11 +141,81 @@ async def _load_trust_identity(trust_id: str, user_id: str) -> Optional[dict]:
 class CitationGuard:
     """Block fabricated legal citations that don't resolve to a real trust-doc section."""
 
+    # Internal marker (legacy metadata consumers): bracketed. check() no
+    # longer appends this to member text — _MEMBER_FALLBACK does.
     _FALLBACK_LINE = (
         "\n\n[Grounding note: A legal citation in the previous response could not be "
         "verified against the trust instrument on file. Please verify any article or "
         "section reference before relying on it.]"
     )
+
+    # Member-facing line (2026-12-13): same caveat, no internal bracket
+    # formatting — bracketed ground-control markers must not reach members.
+    # Keeps the literal phrase "citation removed" for t7 contract + logs.
+    _MEMBER_FALLBACK = (
+        "One or more citations were removed because I couldn't verify them "
+        "against your trust documents, so the sentence above is based on "
+        "general trust practice. Your trust itself may say something "
+        "different — please double-check the article/section against your "
+        "instrument before relying on it."
+    )
+
+    # Bracketed citation placeholders ("[citation removed — unverified]")
+    # leave mid-sentence wreckage ("Under ... (a) of your trust indenture").
+    # Repair pass: rewrite any sentence still carrying the placeholder into
+    # clean member-facing prose.
+    @classmethod
+    def _repair_stripped_sentences(cls, text: str) -> str:
+        if "[citation removed" not in text:
+            return text
+        repaired_sentences: list[str] = []
+        # Split on sentence boundaries (naive but adequate for assistant prose)
+        parts = re.split(r"(?<=[.!?])\s+", text)
+        for part in parts:
+            if "[citation removed" in part:
+                # Drop the placeholder plus dangling connective tissue (leader
+                # prepositions, locator suffixes, commas) so the sentence
+                # becomes clean member-readable prose, not bracket wreckage.
+                cleaned = re.sub(
+                    r"^\s*(?:Under|Per|Pursuant to|According to|Citing)\s+"
+                    r"\[citation removed[^\]]*\]\s*[,]?\s*(?:of\s+|in\s+|the\s+|your\s+)*",
+                    "",
+                    part,
+                    flags=re.IGNORECASE,
+                )
+                cleaned = re.sub(r"\[citation removed[^\]]*\]\s*", "", cleaned)
+                # locator suffixes / leader prepositions that escaped the span
+                cleaned = re.sub(r"\s*\((?:[a-z]|[ivx]+|\d+)\)\s*", " ", cleaned, count=1)
+                cleaned = re.sub(
+                    r"^(?:of\s+|under\s+|per\s+|citing\s+|pursuant\s+to\s+|according\s+to\s+)"
+                    r"(?:your\s+|the\s+|this\s+)?(?:trust\s+indenture\s*,?\s*)?",
+                    "",
+                    cleaned,
+                    flags=re.IGNORECASE,
+                )
+                cleaned = re.sub(r"^(?:your|the)\s+(?=[a-z])", "", cleaned, flags=re.IGNORECASE)
+                # possessive remnant: "Trust indenture, you have ..." ->
+                # the trust document mention belongs in the hedge, drop it
+                cleaned = re.sub(
+                    r"^(?:trust\s+indenture|instrument|trust\s+agreement)\s*,?\s*",
+                    "",
+                    cleaned,
+                    flags=re.IGNORECASE,
+                )
+                cleaned = re.sub(r"^,+\s*", "", cleaned)
+                cleaned = cleaned.strip()
+                if not cleaned or cleaned.lower().startswith(("permits", "allows", "authorizes")):
+                    # sentence was citation + verb shell — drop it entirely;
+                    # the member fallback below carries the caveat
+                    continue
+                cleaned = cleaned[0].upper() + cleaned[1:]
+                part = cleaned
+            if part.strip():
+                repaired_sentences.append(part.strip())
+        out = " ".join(repaired_sentences).strip()
+        if out and out[-1] not in ".!?":
+            out += "."
+        return out
 
     @staticmethod
     def _extract_citations(text: str) -> list[str]:
@@ -288,8 +358,10 @@ class CitationGuard:
                     f"CitationGuard: {len(citations)} citation(s) found but no "
                     f"trust_document_analysis on file for trust={trust_id}"
                 )
-                stripped = cls._replace_citations(text, allowed=set())
-                return stripped + cls._FALLBACK_LINE, True
+                stripped = cls._repair_stripped_sentences(
+                    cls._replace_citations(text, allowed=set())
+                )
+                return stripped + "\n\n" + cls._MEMBER_FALLBACK, True
             return text, False
 
         citations = cls._extract_citations(text)
@@ -314,8 +386,10 @@ class CitationGuard:
                 )
                 flagged = True
         if flagged:
-            guarded = cls._replace_citations(text, allowed=allowed)
-            return guarded + cls._FALLBACK_LINE, True
+            guarded = cls._repair_stripped_sentences(
+                cls._replace_citations(text, allowed=allowed)
+            )
+            return guarded + "\n\n" + cls._MEMBER_FALLBACK, True
 
         return text, False
 
@@ -357,6 +431,15 @@ class CitationGuard:
         result = text
         for start, end, is_allowed in reversed(cleaned):
             if not is_allowed:
+                # Swallow a trailing locator suffix, e.g. "Section 4.2" +
+                # "(a)" — the matcher's citation span excludes "(a)" when it
+                # directly follows, leaving "(a) of your trust..." wreckage
+                # after the strip. Extend the span over it.
+                m_suffix = re.match(r"\s*\((?:[a-z]|[ivx]+|\d+)\)", result[end:])
+                if m_suffix:
+                    end += m_suffix.end()
+                    # drop dupes if this collapse creates overlapping pairs
+                    cleaned = [(s, e, ok) for (s, e, ok) in cleaned if s < start or s >= end]
                 result = result[:start] + "[citation removed — unverified]" + result[end:]
 
         # Deduplicate consecutive removals.

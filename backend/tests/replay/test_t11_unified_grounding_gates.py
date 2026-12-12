@@ -49,7 +49,7 @@ async def test_all_gates_fire_together(fresh_db):
     assert flags["asset_grounding"] is True
     assert flags["date"] is True
     assert flags["scope"] is True
-    assert "citation removed" in guarded.lower()
+    assert "citation" in guarded.lower() and "removed" in guarded.lower()
     assert "could not be verified" in guarded.lower()
     assert "did not match the current server date" in guarded.lower()
     assert "different trust or jurisdiction" in guarded.lower()

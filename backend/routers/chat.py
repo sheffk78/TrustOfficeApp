@@ -363,6 +363,18 @@ async def _education_library_block(message: str, intent: str) -> str:
     )
 
 
+def _strip_grounding_note_for_member(text: str) -> str:
+    """Remove internal [Grounding note: ...] markers from member-visible text.
+
+    Gate flags still reach the persistence/metadata channel (gate_flags dict),
+    so audit and analytics keep the info — this only scrubs the display copy.
+    """
+    if "[Grounding note:" not in text:
+        return text
+    import re as _re
+    return _re.sub(r"\n?\n?\[Grounding note:[^\]]*\]", "", text).rstrip()
+
+
 async def _preferences_response_text(user_id: str, message: str, intent: str) -> Optional[str]:
     """Compute the deterministic response text for preference-file traffic.
 
@@ -4558,6 +4570,13 @@ async def _chat_stream_generator(
                 trust_id=trust_id_resolved,
                 user_id=user_id,
                 conversation_id=conv_id,
+            )
+            # Member-visible scrub (2026-12-13): strip the internal
+            # [Grounding note: ...] marker from display text AFTER the flags
+            # are captured — telemetry/persistence keep the metadata, members
+            # get clean prose.
+            grounded_response_text = _strip_grounding_note_for_member(
+                grounded_response_text
             )
             # If any gate fired, treat it the same as capability_flagged for
             # telemetry and downstream correction-event emission.

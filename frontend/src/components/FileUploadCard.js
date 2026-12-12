@@ -106,7 +106,11 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
       formData.append('needs_renewal', 'false');
 
       const token = localStorage.getItem('auth_token');
-      const backendUrl = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app/api';
+      // REACT_APP_BACKEND_URL is the bare origin in prod (https://api.trustoffice.app)
+      // — never bake fallbacks that guess the /api suffix; derive it like
+      // useVaultUpload.js does so both upload surfaces hit the same route.
+      const backendUrl =
+        (process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app') + '/api';
 
       const res = await uploadWithProgress({
         url: `${backendUrl}/trusts/${trustId}/vault/upload`,

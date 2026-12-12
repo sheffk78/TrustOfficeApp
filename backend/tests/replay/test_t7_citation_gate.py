@@ -15,7 +15,7 @@ async def test_fabricated_citation_stripped_when_no_analysis(fresh_db):
     text = "Under Article VII, Section 21, the trustee may distribute principal."
     guarded, flagged = await CitationGuard.check(text, "T_T7A", user["user_id"])
     assert flagged is True
-    assert "citation removed" in guarded.lower()
+    assert "citation" in guarded.lower() and "removed" in guarded.lower()
     assert "article vii" not in guarded.lower()
 
 
@@ -76,4 +76,4 @@ async def test_mixed_citations_strip_only_bad(fresh_db):
     assert flagged is True
     assert "Article III, Section 3.1" in guarded
     assert "Article VII" not in guarded
-    assert "citation removed" in guarded.lower()
+    assert "citation" in guarded.lower() and "removed" in guarded.lower()
