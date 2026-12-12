@@ -14,6 +14,7 @@ const QUICK_CHIPS = [
   { label: 'Record Payment', message: 'Record a compensation payment to a trustee' },
   { label: 'Log Investment', message: "I need to record a new investment for the trust" },
   { label: 'Money Summary', message: 'Give me a summary of all money activity for my trust' },
+  { label: 'Help me fund my trust', message: 'prepare_funding' },
 ];
 
 // WingPoint-provisioned trusts get a doctrine-shaped empty state (2026-10-30):

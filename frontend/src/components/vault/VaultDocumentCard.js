@@ -125,6 +125,27 @@ export default function VaultDocumentCard({
           Summarize this document
         </AskTrustAssistantLink>
       </div>
+      {/* Funding CTA — visible for deed/bank_statement/title/account_statement with confidence >= 0.6 and not needing review */}
+      {(() => {
+        const eligibleCategories = ['deed', 'bank_statement', 'title', 'account_statement'];
+        const docCategory = doc.doc_category || doc.category;
+        const confidence = doc.doc_classification_confidence ?? 0;
+        if (eligibleCategories.includes(docCategory) && confidence >= 0.6 && !doc.doc_needs_review) {
+          return (
+            <div className="mt-2">
+              <AskTrustAssistantLink
+                prompt="prepare_funding"
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-navy hover:bg-navy/10 transition-colors border border-navy/20"
+                data-testid={`ta-funding-${doc.doc_id}`}
+              >
+                <Bot className="w-3.5 h-3.5" />
+                Prepare trust funding steps
+              </AskTrustAssistantLink>
+            </div>
+          );
+        }
+        return null;
+      })()}
       {doc.needs_renewal && doc.expiration_date && (
         <div className="mt-2 text-[10px] text-warning bg-warning/5 border border-warning/10 rounded px-2 py-1">
           Renews {safeFormatDate(doc.expiration_date, 'MMM d, yyyy')}
