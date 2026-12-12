@@ -157,6 +157,109 @@ def _call_openrouter(
         raise OpenRouterClientError(f"Unexpected error: {str(e)}")
 
 
+def _call_openrouter_vision(
+    model: str,
+    system_prompt: str,
+    user_content: str,
+    image_b64: str,
+    image_mime: str = "image/jpeg",
+    max_tokens: int = 400,
+    temperature: float = 0.3,
+) -> str:
+    """
+    Call OpenRouter chat completions API with a multimodal image payload.
+    Returns the assistant's response text.
+    """
+    if not OPENROUTER_API_KEY:
+        logger.error("OPENROUTER_API_KEY not set - cannot make AI API calls")
+        raise OpenRouterClientError("OPENROUTER_API_KEY not configured")
+
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+
+    content_parts = [
+        {"type": "text", "text": user_content},
+        {
+            "type": "image_url",
+            "image_url": {"url": f"data:{image_mime};base64,{image_b64}"},
+        },
+    ]
+    messages.append({"role": "user", "content": content_parts})
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+
+    data = json.dumps(payload).encode("utf-8")
+
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": OPENROUTER_REFERRER,
+        "X-Title": "TrustOffice",
+        "Accept": "application/json",
+    }
+
+    req = urllib.request.Request(
+        OPENROUTER_BASE_URL,
+        data=data,
+        headers=headers,
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            response_data = json.loads(resp.read().decode("utf-8"))
+
+        if "error" in response_data:
+            err = response_data["error"]
+            if isinstance(err, dict):
+                msg = err.get("message", str(err))
+                code = err.get("code", "")
+            else:
+                msg = str(err)
+                code = ""
+            logger.error(f"OpenRouter API error: {code} — {msg}")
+            raise OpenRouterClientError(f"OpenRouter error: {msg}")
+
+        choices = response_data.get("choices", [])
+        if not choices:
+            raise OpenRouterClientError("OpenRouter returned no choices")
+
+        _first = choices[0] if isinstance(choices[0], dict) else {}
+        _msg = _first.get("message", {}) if isinstance(_first, dict) else {}
+        if not isinstance(_msg, dict):
+            _msg = {}
+        content = _msg.get("content", "")
+        if not content:
+            raise OpenRouterClientError("OpenRouter returned empty content")
+
+        return content.strip()
+
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="ignore")
+        logger.error(f"OpenRouter HTTP error {e.code}: {body}")
+        if e.code >= 500:
+            raise OpenRouterUnavailableError(f"OpenRouter server error: {e.code}")
+        raise OpenRouterClientError(f"OpenRouter error {e.code}: {body}")
+
+    except urllib.error.URLError as e:
+        logger.error(f"OpenRouter connection error: {e.reason}")
+        raise OpenRouterUnavailableError(f"Cannot reach OpenRouter: {e.reason}")
+
+    except json.JSONDecodeError as e:
+        logger.error(f"Failed to parse OpenRouter response: {e}")
+        raise OpenRouterClientError("Invalid JSON from OpenRouter")
+
+    except Exception as e:
+        logger.error(f"Unexpected OpenRouter error: {e}")
+        raise OpenRouterClientError(f"Unexpected error: {str(e)}")
+
+
 def _call_openrouter_stream(
     model: str,
     system_prompt: str,

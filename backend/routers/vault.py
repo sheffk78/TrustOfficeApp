@@ -320,14 +320,30 @@ async def upload_document(
     # choice always wins — we only fill in when they left the default or
     # picked "other", and we tag the record so the override is auditable.
     inferred_category = None
-    try:
-        from doc_type_inference import infer_doc_type
-        inferred_category = infer_doc_type(file.filename or "", title or "", content_type)
-    except Exception as inf_err:  # inference must never block an upload
-        logger.warning(f"doc type inference failed (doc={doc_id}): {inf_err}")
     category_note = None
+    doc_classified_via = None
+    doc_classification_confidence = None
+    doc_needs_review = None
+    classification_reason = None
+
+    try:
+        from doc_type_inference import classify_upload
+        classification = await classify_upload(
+            file_content=file_content,
+            file_name=file.filename or "",
+            title=title or "",
+            content_type=content_type,
+        )
+        inferred_category = classification.get("category")
+        doc_classified_via = classification.get("via")
+        doc_classification_confidence = classification.get("confidence")
+        doc_needs_review = classification.get("needs_review")
+        classification_reason = classification.get("reason")
+    except Exception as inf_err:  # inference must never block an upload
+        logger.warning(f"doc type classification failed (doc={doc_id}): {inf_err}")
+
     if inferred_category and category in ("", "other"):
-        category_note = "auto-inferred from filename/title at upload"
+        category_note = "auto-inferred at upload"
         category = inferred_category
 
     record = {
@@ -338,6 +354,9 @@ async def upload_document(
         "category": category,
         "category_label": DOC_CATEGORIES.get(category, "Other"),
         "doc_type_inferred": bool(inferred_category and category == inferred_category),
+        "doc_classified_via": doc_classified_via,
+        "doc_classification_confidence": doc_classification_confidence,
+        "doc_needs_review": doc_needs_review,
         "date": date,
         "description": description,
         "storage_provider": "trustoffice",
@@ -440,6 +459,13 @@ async def upload_document(
     # FastAPI would throw 500 AFTER the file is already saved, causing the "error then success on refresh" bug
     response = {k: v for k, v in record.items() if k not in ("file_content", "_id")}
     response["message"] = "File uploaded to vault"
+    # FE handshake: doc_category = the category the AI actually applied (None when
+    # the member picked a specific category or no classification ran). The FE
+    # confirm chip fires only when this is set; via/confidence/review ride along
+    # so the FE can preselect the picker on low confidence.
+    response["doc_category"] = (
+        inferred_category if (inferred_category and category == inferred_category) else None
+    )
     
     # Log vault upload for audit trail
     await log_audit_event(user["user_id"], "vault_upload", "vault_document", doc_id, {"trust_id": trust_id, "title": title, "category": category, "file_name": record.get("file_name", "")})
