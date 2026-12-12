@@ -73,6 +73,19 @@ describe('ChatPanel attachment button', () => {
     expect(screen.queryByTestId('file-upload-card')).not.toBeInTheDocument();
   });
 
+  // Fresh-chat regression (2026-12-13): the upload card used to render only
+  // inside the messages-present branch, so on a brand-new conversation the
+  // paperclip toggled gold but NO card appeared (Jeff hit this live).
+  it('opens the upload card from a fresh conversation (empty state)', () => {
+    render(<ChatPanel {...baseProps} />); // messages: [] -> empty state
+
+    const paperclip = screen.getByLabelText(/Upload a document to the vault/i);
+    expect(screen.queryByTestId('file-upload-card')).not.toBeInTheDocument();
+
+    fireEvent.click(paperclip);
+    expect(screen.getByTestId('file-upload-card')).toBeInTheDocument();
+  });
+
   it('does not open upload card when trustId is missing (button disabled)', () => {
     render(<ChatPanel {...baseProps} trustId={null} />);
 

@@ -287,18 +287,6 @@ const ChatPanel = ({
                 />
               ))}
 
-              {/* File upload card — shown when user clicks paperclip */}
-              {showUploadCard && trustId && (
-                <FileUploadCard
-                  trustId={trustId}
-                  onUploadComplete={(result) => {
-                    setShowUploadCard(false);
-                    if (onFileUploaded) onFileUploaded(result);
-                  }}
-                  onCancel={() => setShowUploadCard(false)}
-                />
-              )}
-
               {/* Loading indicator — shown when streaming but no assistant message yet */}
               {loading && !messages.some(m => m.isStreaming) && (
                 <div className="chat-message-row chat-message-ai">
@@ -319,6 +307,22 @@ const ChatPanel = ({
                 </div>
               )}
             </>
+          )}
+
+          {/* File upload card — shown when user clicks paperclip. Rendered
+              OUTSIDE the empty-state/messages branches (fix 2026-12-13): it
+              used to live only in the messages-present branch, so on a fresh
+              conversation the paperclip toggled gold but no card appeared.
+              Shared render covers fresh chat + mid-conversation alike. */}
+          {showUploadCard && trustId && (
+            <FileUploadCard
+              trustId={trustId}
+              onUploadComplete={(result) => {
+                setShowUploadCard(false);
+                if (onFileUploaded) onFileUploaded(result);
+              }}
+              onCancel={() => setShowUploadCard(false)}
+            />
           )}
           <div ref={messagesEndRef} />
         </div>
