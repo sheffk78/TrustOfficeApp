@@ -30,9 +30,9 @@ const ASSET_CLASS_LABELS = {
 // Field-key reconciliation (cross-lane contract): backend ships `fields.heading`
 // (see funding_flow_engine._build_card_payload); `headline` stays as alias so
 // this card also accepts the older chat payload shape if one ever appears.
-const cardHeading = (fields) => fields.heading ?? cardHeading(fields);
+const cardHeading = (fields) => fields.heading ?? fields.headline;
 const cardBody = (fields) => fields.body ?? fields.text;
-const cardTerminalText = (fields) => cardTerminalText(fields) ?? fields.body ?? fields.text;
+const cardTerminalText = (fields) => fields.terminal_text ?? cardBody(fields);
 function FundingFlowCard({ card, onSendMessage }) {
   const auth = useContext(AuthContext);
   const trustId = auth?.activeTrust?.trust_id || auth?.selectedTrust?.trust_id;
