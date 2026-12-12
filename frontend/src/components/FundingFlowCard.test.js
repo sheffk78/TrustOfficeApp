@@ -1,6 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import FundingFlowCard from '@/components/FundingFlowCard';
+import ChatPanel from '@/components/ChatPanel';
 import VaultDocumentCard from '@/components/vault/VaultDocumentCard';
 
 jest.mock('lucide-react', () => {
@@ -14,6 +16,10 @@ jest.mock('react-router-dom', () => ({
     const mReact = require('react');
     return mReact.createElement('a', { href: to, ...rest }, children);
   },
+  MemoryRouter: ({ children }) => {
+    const mReact = require('react');
+    return mReact.createElement(mReact.Fragment, null, children);
+  },
   useNavigate: () => jest.fn(),
   useParams: () => ({}),
   useSearchParams: () => [new URLSearchParams(), jest.fn()],
@@ -26,11 +32,15 @@ jest.mock('react-router-dom', () => ({
   default: {},
 }));
 
-jest.mock('@/context/AuthContext', () => ({
-  AuthContext: {
-    Consumer: ({ children }) => children({ activeTrust: { trust_id: 't1' }, selectedTrust: { trust_id: 't1' } }),
-  },
-}));
+jest.mock('@/context/AuthContext', () => {
+  const mReact = require('react');
+  const AuthContext = mReact.createContext({
+    activeTrust: { trust_id: 't1' },
+    selectedTrust: { trust_id: 't1' },
+    setActiveTrust: jest.fn(),
+  });
+  return { AuthContext };
+});
 
 jest.mock('@/context/TrustAssistantMaintenanceContext', () => ({
   useTrustAssistantMaintenance: () => ({ maintenance: false, message: '' }),
@@ -42,6 +52,36 @@ jest.mock('@/components/AskTrustAssistantLink', () => {
     return mReact.createElement('a', { href: '/trust-assistant?prompt=' + encodeURIComponent(prompt || ''), className, ...rest }, children);
   };
 });
+
+jest.mock('@/components/MessageBubble', () => {
+  const mReact = require('react');
+  return function MessageBubbleStub(props) {
+    return mReact.createElement('div', { 'data-testid': 'message-bubble' }, JSON.stringify(props));
+  };
+});
+
+jest.mock('react-markdown', () => {
+  const mReact = require('react');
+  return function ReactMarkdownStub({ children }) {
+    return mReact.createElement('div', { 'data-testid': 'markdown' }, children);
+  };
+});
+
+jest.mock('remark-gfm', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
+jest.mock('@/components/TrustAssistantMaintenanceNotice', () => {
+  const mReact = require('react');
+  return function MaintenanceNoticeStub({ message }) {
+    return mReact.createElement('div', { 'data-testid': 'maintenance-notice' }, message);
+  };
+});
+
+jest.mock('@/utils/api', () => ({
+  fetchWithAuth: jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })),
+}));
 
 jest.mock('@/components/FileUploadCard', () => {
   const mReact = require('react');
@@ -117,7 +157,7 @@ describe('FundingFlowCard stage rendering', () => {
     expect(onSendMessage).toHaveBeenCalledWith('a1');
   });
 
-  it('asset_select stage with empty assets: shows add a new asset first link', () => {
+  it('asset_select stage with empty assets: shows add a new asset first link', async () => {
     const card = buildFundingCard('asset_select', {
       asset_class: 'securities',
       fields: {
@@ -126,7 +166,7 @@ describe('FundingFlowCard stage rendering', () => {
       },
     });
     renderWithCard(card);
-    expect(screen.getByText('No securities found in this category yet.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('No securities found in this category yet.')).toBeInTheDocument());
     expect(screen.getByTestId('funding-add-asset-link')).toHaveAttribute('href', '/assets');
   });
 
@@ -212,6 +252,40 @@ describe('FundingFlowCard stage rendering', () => {
     const terminal = screen.getByTestId('funding-terminal');
     expect(terminal).toBeInTheDocument();
     expect(terminal.querySelector('[data-testid="icon"][x-component="Check"]')).toBeNull();
+  });
+});
+
+describe('FundingFlowCard quick chip', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('sends prepare_funding when Help me fund my trust chip is clicked', () => {
+    const onSendMessage = jest.fn();
+    render(
+      <ChatPanel
+        messages={[]}
+        loading={false}
+        error={null}
+        isStreaming={false}
+        streamPhase={null}
+        onSendMessage={onSendMessage}
+        onStopStreaming={jest.fn()}
+        onClearError={jest.fn()}
+        onNewChat={jest.fn()}
+        onActionApprove={jest.fn()}
+        onActionEdit={jest.fn()}
+        onActionDiscard={jest.fn()}
+        onVideoClick={jest.fn()}
+        loadingConversation={false}
+        trustId="t1"
+        activeTrust={{ name: 'QA Trust' }}
+      />
+    );
+    const chip = screen.getByText('Help me fund my trust');
+    expect(chip).toBeInTheDocument();
+    fireEvent.click(chip);
+    expect(onSendMessage).toHaveBeenCalledWith('prepare_funding');
   });
 });
 

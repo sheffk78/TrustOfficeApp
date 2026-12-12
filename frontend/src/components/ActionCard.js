@@ -1,7 +1,8 @@
 import React, { useState, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '@/context/AuthContext';
-import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw, ArrowRightLeft, ArrowRight } from 'lucide-react';
+import { Check, Pencil, X, AlertTriangle, FileText, DollarSign, Building2, Users, UsersRound, Loader2, FolderOpen, Mail, TrendingUp, Receipt, RotateCcw, ArrowRightLeft, ArrowRight, Info } from 'lucide-react';
+import FundingFlowCard from './FundingFlowCard';
 
 const TYPE_CONFIG = {
   minutes_preview: { icon: FileText, label: 'Minutes', color: 'bg-navy/10 text-navy' },
@@ -36,6 +37,8 @@ const TYPE_CONFIG = {
   draft_link: { icon: FileText, label: 'Draft', color: 'bg-navy/10 text-navy' },
   guided_asset: { icon: Building2, label: 'Asset', color: 'bg-navy/10 text-navy' },
   guided_minutes_batch_confirm: { icon: FileText, label: 'Batch Confirm', color: 'bg-gold/10 text-gold' },
+  funding_flow: { icon: FolderOpen, label: 'Funding Flow', color: 'bg-navy/10 text-navy' },
+  funding_terminal: { icon: Info, label: 'Funding', color: 'bg-navy/10 text-navy' },
 };
 
 const GERUND_MAP = {
@@ -483,6 +486,43 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage
             <Check className="w-4 h-4" />
             Confirm all unchanged
           </button>
+        </div>
+      )}
+
+      {/* Funding flow card — delegates to FundingFlowCard */}
+      {card.type === 'funding_flow' && (
+        <FundingFlowCard card={card} onSendMessage={onSendMessage} />
+      )}
+
+      {/* Funding terminal card — neutral info styling, no green checks */}
+      {card.type === 'funding_terminal' && (
+        <div className="mb-3 p-3 border border-navy/10 bg-navy/[0.02]" data-testid="funding-terminal">
+          {card.title && (
+            <p className="font-serif font-semibold text-sm text-foreground mb-2">
+              {card.title}
+            </p>
+          )}
+          {card.summary && (
+            <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
+              {card.summary}
+            </p>
+          )}
+          {card.data?.next_steps && (
+            <div className="space-y-1 mb-3">
+              {card.data.next_steps.map((step, i) => (
+                <p key={i} className="font-mono text-xs text-foreground flex items-start gap-2">
+                  <span className="text-navy">•</span>
+                  {step}
+                </p>
+              ))}
+            </div>
+          )}
+          <div className="pt-3 border-t border-navy/10 flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-muted-foreground" />
+            <p className="font-mono text-[10px] text-muted-foreground">
+              {card.data?.footer || 'Funding preparation is in progress. A trustee or advisor will review these steps.'}
+            </p>
+          </div>
         </div>
       )}
 
