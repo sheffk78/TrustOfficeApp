@@ -18,7 +18,6 @@ const ASSET_CLASS_LABELS = {
  * Contract: backend sends one card at a time; each card carries stage + fields.
  * The FE never authors or paraphrases legal text; everything comes from
  * card.data.fields (headline, body, etc.).
- *
  * Stages: intro → asset_select → trust_confirm → doc_attach → checklist →
  *         resolution_offer (optional) → done (terminal)
  *
@@ -27,6 +26,13 @@ const ASSET_CLASS_LABELS = {
  *   • Terminal card uses neutral/info styling only.
  *   • User must explicitly tap assets; no auto-selection.
  */
+
+// Field-key reconciliation (cross-lane contract): backend ships `fields.heading`
+// (see funding_flow_engine._build_card_payload); `headline` stays as alias so
+// this card also accepts the older chat payload shape if one ever appears.
+const cardHeading = (fields) => fields.heading ?? cardHeading(fields);
+const cardBody = (fields) => fields.body ?? fields.text;
+const cardTerminalText = (fields) => cardTerminalText(fields) ?? fields.body ?? fields.text;
 function FundingFlowCard({ card, onSendMessage }) {
   const auth = useContext(AuthContext);
   const trustId = auth?.activeTrust?.trust_id || auth?.selectedTrust?.trust_id;
@@ -111,14 +117,14 @@ function FundingFlowCard({ card, onSendMessage }) {
       card.data?.asset_classes || Object.keys(ASSET_CLASS_LABELS);
     return (
       <div className="mb-3" data-testid="funding-intro">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         <div className="flex flex-wrap gap-2 pt-2 border-t border-navy/10">
@@ -141,14 +147,14 @@ function FundingFlowCard({ card, onSendMessage }) {
   if (stage === 'asset_select') {
     return (
       <div className="mb-3" data-testid="funding-asset-select">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         {assetsLoading ? (
@@ -205,14 +211,14 @@ function FundingFlowCard({ card, onSendMessage }) {
   if (stage === 'trust_confirm') {
     return (
       <div className="mb-3" data-testid="funding-trust-confirm">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         {fields.details && (
@@ -254,14 +260,14 @@ function FundingFlowCard({ card, onSendMessage }) {
   if (stage === 'doc_attach') {
     return (
       <div className="mb-3" data-testid="funding-doc-attach">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         {!uploadComplete ? (
@@ -317,14 +323,14 @@ function FundingFlowCard({ card, onSendMessage }) {
     const checklistItems = fields.items || [];
     return (
       <div className="mb-3" data-testid="funding-checklist">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         <div className="space-y-2 mb-3">
@@ -354,14 +360,14 @@ function FundingFlowCard({ card, onSendMessage }) {
   if (stage === 'resolution_offer') {
     return (
       <div className="mb-3" data-testid="funding-resolution-offer">
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         {fields.resolution_text && (
@@ -398,14 +404,14 @@ function FundingFlowCard({ card, onSendMessage }) {
         className="mb-3 p-3 border border-navy/10 bg-navy/[0.02]"
         data-testid="funding-terminal"
       >
-        {fields.headline && (
+        {cardHeading(fields) && (
           <p className="font-serif font-semibold text-sm text-foreground mb-2">
-            {fields.headline}
+            {cardHeading(fields)}
           </p>
         )}
-        {fields.body && (
+        {cardBody(fields) && (
           <p className="font-mono text-xs text-muted-foreground leading-relaxed mb-3">
-            {fields.body}
+            {cardBody(fields)}
           </p>
         )}
         {fields.next_steps && (
