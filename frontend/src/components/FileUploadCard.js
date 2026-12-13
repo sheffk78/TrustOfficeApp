@@ -17,6 +17,7 @@ const VAULT_CATEGORIES = [
   { value: 'notice', label: 'Beneficiary Notice / Communication' },
   { value: 'insurance', label: 'Insurance Policy / Rider' },
   { value: 'deed', label: 'Deed / Property Document' },
+  { value: 'asset_transfer', label: 'Asset Transfer / Assignment' },
   { value: 'bank_statement', label: 'Bank / Investment Statement' },
   { value: 'legal_opinion', label: 'Legal Opinion / Attorney Letter' },
   { value: 'court_order', label: 'Court Order / Judgment' },

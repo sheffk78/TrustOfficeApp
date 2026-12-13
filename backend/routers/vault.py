@@ -41,6 +41,7 @@ DOC_CATEGORIES = {
     "notice": "Beneficiary Notice / Communication",
     "insurance": "Insurance Policy / Rider",
     "deed": "Deed / Property Document",
+    "asset_transfer": "Asset Transfer / Assignment",
     "bank_statement": "Bank / Investment Statement",
     "legal_opinion": "Legal Opinion / Attorney Letter",
     "court_order": "Court Order / Judgment",

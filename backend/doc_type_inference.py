@@ -30,6 +30,7 @@ DOC_CATEGORIES = [
     "notice",
     "insurance",
     "deed",
+    "asset_transfer",
     "bank_statement",
     "legal_opinion",
     "court_order",
@@ -52,6 +53,7 @@ DOC_TYPE_HINTS = [
     ("notice", [r"\bnotice\b.*beneficiar", r"beneficiar.*\bnotice\b"]),
     ("insurance", [r"insurance\s+policy", r"\brider\b", r"\bpolicy\b"]),
     ("deed", [r"\bdeed\b", r"quitclaim", r"warranty\s+deed"]),
+    ("asset_transfer", [r"\btransfer\b", r"\bassignment\b", r"\bbill[-_ ]of[-_ ]sale\b", r"\bconveyance\b", r"\bconvey", r"assignment[-_ ]of[-_ ]personal", r"transfer[-_ ]of[-_ ]personal"]),
     ("bank_statement", [r"bank\s+statement", r"account\s+statement", r"\bstatement\b.*\b(2023|2024|2025|2026)\b"]),
     ("legal_opinion", [r"legal\s+opinion", r"attorney\s+letter", r"counsel\s+letter"]),
     ("court_order", [r"court\s+order", r"\bjudgment\b", r"\bdecree\b"]),
@@ -96,6 +98,8 @@ _CLASSIFICATION_PROMPT = (
     '{\n  "category": "one_of_the_above",\n  "confidence": 0.0 to 1.0,\n  "needs_review": true or false,\n  "reason": "short explanation"\n}\n\n'
     "Rules:\n"
     "- Choose the best-fitting category.\n"
+    "- asset_transfer = assignments/transfers/conveyances of personal property (equipment, vehicles, containers, IP, membership interests) INTO a trust; bill of sale and transfer instruments belong here.\n"
+    "- deed = REAL property conveyance instruments only (land, houses). A transfer of personal property is NOT a deed.\n"
     "- confidence < 0.6 → needs_review must be true.\n"
     "- If the text is unreadable, garbled, or doesn't match any category, return category \"other\", confidence 0.0, needs_review true.\n"
     "- Return ONLY the JSON object, no markdown fences, no commentary.\n"
