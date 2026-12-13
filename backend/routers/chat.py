@@ -127,6 +127,16 @@ class ChatResponse(BaseModel):
     trust_context_summary: Optional[dict] = Field(None, description="Snapshot data for the column UI")
     has_pending_actions: bool = Field(default=False, description="Whether the user has unreviewed actions")
 
+class UploadReceiptBody(BaseModel):
+    """Payload for persisting an upload receipt message in a conversation."""
+    doc_id: str = Field(..., description="Vault document ID")
+    title: str = Field(..., description="Document title")
+    category: str = Field(..., description="Vault category value")
+    confidence: Optional[float] = Field(None, description="Classification confidence")
+    needs_review: bool = Field(default=False, description="Whether the document needs review")
+    file_name: Optional[str] = Field(None, description="Original file name")
+
+
 
 class ConversationListItem(BaseModel):
     """Summary of a conversation for the history list"""
@@ -4123,6 +4133,49 @@ async def rename_conversation(
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return {"message": "Conversation renamed", "title": title.strip()}
+
+@router.post("/chat/conversations/{conversation_id}/upload-receipt")
+async def post_upload_receipt(
+    conversation_id: str,
+    body: UploadReceiptBody,
+    user: dict = Depends(require_write_access),
+):
+    """Persist an upload receipt as an assistant message in the conversation."""
+    conv = await db.chat_conversations.find_one(
+        {"conversation_id": conversation_id, "user_id": user["user_id"]}
+    )
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    receipt_msg = ChatMessage(
+        role="assistant",
+        content=f"Document uploaded to vault: {body.title}",
+        card_type="upload_receipt",
+        action_card=ChatAction(
+            type="upload_receipt",
+            data={
+                "doc_id": body.doc_id,
+                "title": body.title,
+                "category": body.category,
+                "confidence": body.confidence,
+                "needs_review": body.needs_review,
+                "file_name": body.file_name,
+            },
+            requires_confirmation=False,
+        ),
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    await db.chat_conversations.update_one(
+        {"conversation_id": conversation_id, "user_id": user["user_id"]},
+        {
+            "$push": {"messages": receipt_msg.model_dump()},
+            "$set": {"updated_at": now},
+            "$inc": {"message_count": 1},
+        },
+    )
+    return {"message": receipt_msg.model_dump()}
+
 
 
 @router.get("/chat/status")

@@ -1512,6 +1512,22 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
         context["entities"] = []
         context["tax_deadlines"] = []
         context["vault_documents"] = []
+        # Recent uploads awareness: even lightweight intents should know what
+        # was just uploaded so the assistant can reference it naturally.
+        recent_docs = await db.vault_documents.find(
+            {"trust_id": trust_id, "user_id": user_id},
+            {"_id": 0, "file_content": 0, "file_content_type": 0, "file_size_bytes": 0, "storage_path": 0},
+        ).sort("created_at", -1).to_list(5)
+        context["recent_vault_uploads"] = [
+            {
+                "doc_id": d.get("doc_id", ""),
+                "title": d.get("title", "Untitled"),
+                "category": d.get("category", "other"),
+                "category_label": d.get("category_label", "Other"),
+                "uploaded_at": d.get("created_at", ""),
+            }
+            for d in recent_docs
+        ]
         context["money_summary"] = {}
         context["structure_summary"] = {}
 
@@ -1861,6 +1877,9 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
     ]
 
     # 10. Money section summary (distributions, compensation, investments, transactions)
+    # Recent vault uploads (last 5) — lightweight + full branch both need this.
+    context["recent_vault_uploads"] = context["vault_documents"][:5]
+
     context["money_summary"] = await _build_money_summary(trust_id, user_id, now)
 
     # 11. Structure section summary (entities, beneficiaries, schedule A, communications)
@@ -2544,6 +2563,10 @@ def _build_system_prompt(
         wp_prompt = _wingpoint_doctrine_prompt()
         if wp_prompt:
             system_prompt_base += "\n\n" + wp_prompt
+
+    # Plain-language guard (2026-12-12): member-facing text must never leak
+    # internal routes, endpoints, backticks, or technical identifiers.
+    system_prompt_base += "\n\nNever include internal route paths, API endpoints, code formatting/backticks, or technical identifiers in member-facing chat text — describe features in plain words (e.g. 'your Schedule A list' not '/schedule-a')."
 
     # Approval-response guidance: the model should never re-ask for approval.
     # When the deterministic interception didn't fire (no pending card found),

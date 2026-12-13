@@ -1,5 +1,6 @@
 import React, { useState, memo } from 'react';
-import { ChevronDown, ChevronUp, AlertTriangle, Copy, Check } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, ChevronUp, AlertTriangle, Copy, Check, FileIcon } from 'lucide-react';
 import ActionCard from './ActionCard';
 import VideoCard from './VideoCard';
 import RecordLinkRenderer from './RecordLinkRenderer';
@@ -107,6 +108,7 @@ function detectCardType(message) {
     content.includes("I don't have a trust document on file")
   )
     return 'ask_document';
+  if (message.action_card?.type === 'upload_receipt') return 'upload_receipt';
   return null;
 }
 
@@ -173,6 +175,32 @@ const MessageBubble = ({ message, onActionApprove, onActionEdit, onActionDiscard
                       onActionDiscard={onActionDiscard}
                       onActionRetry={onActionRetry}
                     />
+                  )}
+                  {cardType === 'upload_receipt' && message.action_card && (
+                    <div className="mb-2">
+                      <div className="inline-flex items-center gap-2 px-2.5 py-1.5 border border-navy/10 bg-navy/5 text-foreground">
+                        <FileIcon className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                        <span className="text-sm">{message.action_card.data?.title}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {message.action_card.data?.category_label || message.action_card.data?.category?.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
+                        </span>
+                        <Link
+                          to="/vault"
+                          className="font-mono text-[10px] text-navy hover:text-navy/70 underline"
+                        >
+                          View in Vault
+                        </Link>
+                        <button
+                          onClick={() => onSendMessage?.(`Please recategorize the document titled ${message.action_card.data?.title}`)}
+                          className="font-mono text-[10px] text-navy hover:text-navy/70 underline ml-1"
+                        >
+                          Change
+                        </button>
+                      </div>
+                      <div className="markdown-body text-sm leading-relaxed text-foreground mt-2">
+                        <RecordLinkRenderer content={message.content} />
+                      </div>
+                    </div>
                   )}
                   {!cardType && (
                     <div className="markdown-body text-sm leading-relaxed text-foreground">

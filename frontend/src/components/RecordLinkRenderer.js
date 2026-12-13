@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { normalizeBrokenInlineCode } from '@/utils/normalizeBrokenInlineCode';
+
 // Match internal routes: /path or /path/segment or /path?query
 const PATH_RE = /(\/[a-zA-Z0-9_\-/?=&]+)/g;
 
@@ -81,7 +83,8 @@ function segmentize(text) {
 const RecordLinkRenderer = ({ content }) => {
   if (!content) return null;
 
-  const segments = segmentize(content);
+  const cleaned = normalizeBrokenInlineCode(content);
+  const segments = segmentize(cleaned);
 
   return (
     <>

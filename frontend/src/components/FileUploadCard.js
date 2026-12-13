@@ -191,7 +191,6 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
       if (!res.ok) throw new Error(data.detail || 'Failed to update document');
 
       setShowPicker(false);
-      setReviewData(null);
       finalizeSuccess(reviewData.docId, pickerTitle.trim(), pickerCategory, selectedFile?.name);
     } catch (err) {
       setUploadResult({ success: false, error: err.message || 'Save failed' });
@@ -207,7 +206,6 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
     if (!reviewData) return;
     const category = reviewData.docCategory || 'other';
     setShowPicker(false);
-    setReviewData(null);
     finalizeSuccess(reviewData.docId, pickerTitle, category, selectedFile?.name);
   };
 
@@ -235,39 +233,37 @@ const FileUploadCard = ({ trustId, onUploadComplete, onCancel }) => {
           <FolderOpen className="w-3 h-3" />
           Upload to Vault
         </span>
-        {!isComplete && (
-          <button
-            onClick={onCancel}
-            className="ml-auto p-1 text-muted-foreground hover:text-rust transition-colors"
-            title="Cancel"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+        <button
+          onClick={onCancel}
+          className="ml-auto p-1 text-muted-foreground hover:text-rust transition-colors"
+          title="Close"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
       {isComplete ? (
-        /* Success state */
+        /* Success state — compact neutral chip */
         <div className="py-2">
           <div className="flex items-center gap-2 mb-2">
-            <div className="w-8 h-8 rounded-full bg-gold/10 flex items-center justify-center">
-              <Check className="w-4 h-4 text-gold" />
-            </div>
-            <div>
-              <p className="font-serif font-semibold text-sm text-foreground">
-                Uploaded to Vault
-              </p>
-              <p className="font-mono text-xs text-muted-foreground">
-                {uploadResult.title} saved to {getCategoryLabel(uploadResult.category)}
-              </p>
-            </div>
+            <FileIcon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+            <span className="text-sm text-foreground">{uploadResult.title}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">{getCategoryLabel(uploadResult.category)}</span>
           </div>
-          <button
-            onClick={handleReset}
-            className="text-[10px] font-mono uppercase tracking-wider text-navy hover:text-navy/70 transition-colors mt-2"
-          >
-            Upload Another
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleChangeClick}
+              className="text-[10px] font-mono uppercase tracking-wider text-navy hover:text-navy/70 transition-colors"
+            >
+              Change
+            </button>
+            <button
+              onClick={handleReset}
+              className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-navy/70 transition-colors"
+            >
+              Upload Another
+            </button>
+          </div>
         </div>
       ) : (
         <>

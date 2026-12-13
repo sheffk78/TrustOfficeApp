@@ -11,6 +11,7 @@ import { useChatHistory } from '@/hooks/useChatHistory';
 import PageHeader from '@/components/PageHeader';
 import { useTrustAssistantMaintenance } from '@/context/TrustAssistantMaintenanceContext';
 import { fetchTaMaintenance } from '@/utils/taMaintenance';
+import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
 
 const COLLAPSED_KEY = 'trust_assistant_snapshot_collapsed';
@@ -355,23 +356,54 @@ const TrustAssistantPage = () => {
   }, [resetConversation, maintenance]);
 
   // Handle file uploaded to vault from chat
-  const handleFileUploaded = useCallback((result) => {
-    // Add a system message to the chat confirming the upload
-    const categoryLabel = result.category
-      ? result.category.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-      : 'Documents';
-    const confirmationMessage = {
+  const handleFileUploaded = useCallback(async (result) => {
+    if (!result.success) return;
+    // Local receipt message (same shape as persisted)
+    const receiptMessage = {
       id: `upload-${Date.now()}`,
       role: 'assistant',
-      content: `**Document uploaded to vault.**\n\n**${result.title}** has been saved to ${categoryLabel}. You can view and manage it in the [Vault](/vault).\n\nIs there anything you'd like me to help you with regarding this document?`,
+      content: `Document uploaded to vault: ${result.title}`,
       timestamp: new Date().toISOString(),
+      card_type: 'upload_receipt',
+      action_card: {
+        type: 'upload_receipt',
+        data: {
+          doc_id: result.docId,
+          title: result.title,
+          category: result.category,
+          confidence: result.confidence ?? null,
+          needs_review: result.needsReview ?? false,
+          file_name: result.fileName ?? null,
+        },
+        requires_confirmation: false,
+      },
       action_cards: [],
       video_cards: [],
       citations: [],
       caveat: null,
     };
-    setMessages(prev => [...prev, confirmationMessage]);
-  }, [setMessages]);
+    setMessages(prev => [...prev, receiptMessage]);
+
+    // Fire-and-forget persist to backend
+    if (conversationId) {
+      try {
+        await fetchWithAuth(`/chat/conversations/${conversationId}/upload-receipt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            doc_id: result.docId,
+            title: result.title,
+            category: result.category,
+            confidence: result.confidence ?? null,
+            needs_review: result.needsReview ?? false,
+            file_name: result.fileName ?? null,
+          }),
+        });
+      } catch {
+        // failures never block
+      }
+    }
+  }, [setMessages, conversationId]);
 
   return (
     <div className="main-layout" data-testid="trust-assistant-page">

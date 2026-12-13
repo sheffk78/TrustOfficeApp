@@ -44,6 +44,7 @@ const ChatPanel = ({
   loadingConversation,
   trustId,
   onFileUploaded,
+  conversationId,
   activeTrust = null,
 }) => {
   const [input, setInput] = useState('');
@@ -142,6 +143,7 @@ const ChatPanel = ({
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
+    setShowUploadCard(false);
     onSendMessage(text);
   };
 
@@ -160,6 +162,7 @@ const ChatPanel = ({
 
   const handleChipClick = (message) => {
     if (loading || maintenance) return;
+    setShowUploadCard(false);
     onSendMessage(message);
   };
 
@@ -319,7 +322,6 @@ const ChatPanel = ({
             <FileUploadCard
               trustId={trustId}
               onUploadComplete={(result) => {
-                setShowUploadCard(false);
                 if (onFileUploaded) onFileUploaded(result);
               }}
               onCancel={() => setShowUploadCard(false)}
