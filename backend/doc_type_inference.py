@@ -122,6 +122,26 @@ def _parse_classification_response(response: str) -> dict:
     try:
         result = json.loads(cleaned)
     except json.JSONDecodeError as e:
+        # 2026-12-12: truncated-model-output salvage. If the answer was cut
+        # mid-JSON (token cap), the leading fields may still be complete and
+        # valid. Recover 'category' and 'confidence' when present; mark the
+        # doc needs_review ONLY when we couldn't recover a usable category.
+        # This keeps a truncated-but-correct classification from collapsing
+        # to 'other' (which is what Jeff saw with a clear asset document).
+        import re as _re
+        cat_m = _re.search(r'"category"\s*:\s*"([a-z_]+)"', cleaned)
+        conf_m = _re.search(r'"confidence"\s*:\s*([0-9.]+)', cleaned)
+        if cat_m and cat_m.group(1) in DOC_CATEGORIES:
+            cat = cat_m.group(1)
+            conf = float(conf_m.group(1)) if conf_m else 0.5
+            needs_rev = conf < 0.6
+            logger.warning(f"Salvaged truncated classification JSON: category={cat}, confidence={conf} (parse error was: {e})")
+            return {
+                "category": cat,
+                "confidence": conf,
+                "needs_review": needs_rev,
+                "reason": "recovered from truncated model output",
+            }
         logger.warning(f"Failed to parse classification JSON: {e} — raw: {response[:200]}")
         return _fallback_classification(f"JSON parse error: {e}")
 
@@ -169,7 +189,12 @@ async def infer_doc_type_from_content(text: str) -> dict:
         response = await ai_haiku(
             system_prompt=_CLASSIFICATION_PROMPT,
             user_content=prompt_text,
-            max_tokens=400,
+            # 2026-12-12 (Jeff live-test): 400-token cap truncated the JSON —
+            # thinking models (Gemini flash default) spend reasoning tokens
+            # inside the completion budget, so the answer JSON got chopped
+            # mid-string -> every PDF fell back to 'other'+needs_review.
+            # 1500 leaves ample room for reasoning + the ~90-token answer.
+            max_tokens=1500,
             temperature=0.2,
         )
     except Exception as e:
