@@ -508,6 +508,65 @@ async def public_config():
     return TAConfig.public_snapshot()
 
 
+async def _load_conversation_documents(db, conv_id: str, user_id: str, trust_id: str, messages: list) -> list:
+    """Content awareness for documents shared in THIS conversation (2026-12-12).
+
+    Scans recent conversation messages for upload-receipt doc references,
+    loads those vault docs (member-scoped), and returns up to 2 docs with
+    extracted text (6k chars/doc, 12k total). Backfills extracted_text for
+    pre-feature docs on demand. Never raises — callers soft-fail to [].
+    """
+    if not messages:
+        return []
+    doc_ids = []
+    for m in messages[-20:]:
+        # Receipts persist as assistant messages with card_type='upload_receipt'
+        # and the doc reference inside action_card.data (see post_upload_receipt).
+        card = m.get("action_card") or {}
+        data = card.get("data") or {}
+        is_receipt = (m.get("card_type") == "upload_receipt") or (card.get("type") == "upload_receipt")
+        md = m.get("metadata") or {}
+        did = data.get("doc_id") if is_receipt else (md.get("doc_id") if md.get("kind") == "upload_receipt" else None)
+        if did and did not in doc_ids:
+            doc_ids.append(did)
+    if not doc_ids:
+        return []
+    docs = await db.vault_documents.find(
+        {"doc_id": {"$in": doc_ids[-2:]}, "user_id": user_id, "trust_id": trust_id},
+        {"_id": 0, "doc_id": 1, "title": 1, "category_label": 1,
+         "extracted_text": 1, "file_content": 1, "file_name": 1, "file_size_bytes": 1},
+    ).to_list(2)
+    out, budget = [], 12000
+    from trust_doc_analyzer import extract_text
+    for d in docs:
+        text = d.get("extracted_text")
+        if not text and d.get("file_content") and (d.get("file_size_bytes") or 0) <= 30 * 1024 * 1024:
+            try:
+                text = extract_text(d["file_content"], filename=d.get("file_name") or "")
+                if text:
+                    await db.vault_documents.update_one(
+                        {"doc_id": d["doc_id"]},
+                        {"$set": {"extracted_text": text[:20000], "extracted_text_at": datetime.now(timezone.utc).isoformat()}},
+                    )
+            except Exception as e:
+                logger.warning(f"on-demand extract failed for {d.get('doc_id')}: {e}")
+                text = None
+        snippet = (text or "")[:6000]
+        if budget <= 0:
+            snippet = ""
+        else:
+            snippet = snippet[:budget]
+        budget -= len(snippet)
+        out.append({
+            "doc_id": d.get("doc_id"),
+            "title": d.get("title") or "Untitled",
+            "category_label": d.get("category_label") or "Other",
+            "extracted_text": snippet,
+            "text_available": bool(snippet),
+        })
+    return out
+
+
 @router.post("/chat")
 async def chat(
     request: ChatRequest,
@@ -633,6 +692,18 @@ async def chat(
 
     # 5. Build trust context (intent-aware: lightweight intents skip heavy DB queries)
     trust_context = await build_trust_context(user_id, trust_id, intent=intent)
+
+    # 5a. Conversation-document content awareness (2026-12-12, Jeff directive):
+    # documents uploaded IN THIS CONVERSATION get their extracted text injected
+    # so the assistant can discuss their actual contents instead of claiming it
+    # can't see files. Scoped member-side; backfills older docs on demand.
+    try:
+        trust_context["conversation_documents"] = await _load_conversation_documents(
+            db, conv_id, user_id, trust_id, messages
+        )
+    except Exception as e:
+        logger.warning(f"conversation-document load failed (non-fatal): {e}")
+        trust_context["conversation_documents"] = []
 
     # 5b. Preference-file interception (Jeff 2026-12-11): deterministic before
     # the LLM — 'remember that ...', 'show my preferences', deletions.
@@ -4389,6 +4460,16 @@ async def _chat_stream_generator(
             trust_context = await build_trust_context(
                 user_id, trust_id_resolved, intent=intent
             )
+            # Conversation-document content awareness (2026-12-12): same
+            # injection as the non-streaming /chat path — uploaded docs in
+            # this conversation get their text into context.
+            try:
+                trust_context["conversation_documents"] = await _load_conversation_documents(
+                    db, conv_id, user_id, trust_id_resolved, messages
+                )
+            except Exception as e:
+                logger.warning(f"conversation-document load failed (stream, non-fatal): {e}")
+                trust_context["conversation_documents"] = []
             return intent, entities, trust_context
 
         prepare_task = asyncio.create_task(_prepare_context())

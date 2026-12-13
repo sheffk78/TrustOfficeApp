@@ -431,6 +431,20 @@ def build_trust_brief(ctx: dict) -> dict:
     summaries = _render_summaries(money, structure, health)
     core_parts.append(("Snapshots", summaries, 4))
 
+    # Conversation documents (2026-12-12, Jeff directive): text of docs shared
+    # in this conversation rides in CORE — the assistant's ability to discuss
+    # an uploaded document must never be shed for budget.
+    conv_docs = ctx.get("conversation_documents") or []
+    if conv_docs:
+        doc_lines = []
+        for d in conv_docs:
+            doc_lines.append(f"### {d.get('title', 'Untitled')} ({d.get('category_label', 'Other')})")
+            if d.get("text_available") and d.get("extracted_text"):
+                doc_lines.append(d["extracted_text"])
+            else:
+                doc_lines.append("(text could not be extracted from this file)")
+        core_parts.append(("Documents Shared in This Conversation", doc_lines, -2))
+
     # Core overflow policy: shed lowest priority (highest number) first,
     # inside sections the roster truncation already handled. Summaries and
     # deadlines stay; if still over, drop Pending, then Snapshots.

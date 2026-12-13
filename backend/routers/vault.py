@@ -347,6 +347,24 @@ async def upload_document(
         category_note = "auto-inferred at upload"
         category = inferred_category
 
+    # Conversation-document content cache (2026-12-12, Jeff directive):
+    # extract the document's text ONCE here so the Trust Assistant can discuss
+    # its contents in chat (previously it only knew title/category and told
+    # members "I don't have access to view files"). 20k-char cap keeps Mongo
+    # records lean; chat injects a smaller per-turn slice. Extraction failure
+    # NEVER fails an upload — soft log and leave the fields null.
+    extracted_text = None
+    extracted_text_at = None
+    try:
+        if len(file_content) <= 30 * 1024 * 1024:  # skip huge binaries
+            from trust_doc_analyzer import extract_text
+            _txt = extract_text(file_content, filename=file.filename or "")
+            if _txt:
+                extracted_text = _txt[:20000]
+                extracted_text_at = now
+    except Exception as e:
+        logger.warning(f"extract_text caching failed for {file.filename}: {e}")
+
     record = {
         "doc_id": doc_id,
         "trust_id": trust_id,
@@ -368,6 +386,8 @@ async def upload_document(
         "file_size_bytes": size_bytes,
         "file_content_type": content_type,
         "file_content": file_content,  # BSON binary — stored directly
+        "extracted_text": extracted_text,
+        "extracted_text_at": extracted_text_at,
         "tags": tag_list,
         "expiration_date": expiration_date,
         "needs_renewal": needs_renewal.lower() == "true",

@@ -2630,7 +2630,9 @@ The member wants the minutes book to document an existing distribution. Use the 
         if r.get("name") and r.get("trust_id")
     ) if roster else "(no other non-demo trusts on file)"
     persona_rules = """## INTERACTION STYLE (non-negotiable)
-Be reactive. Answer exactly what the member asked. Do NOT volunteer suggestions, offer follow-up actions, or append 'you should also consider...' — the member drives; help when they ask for help. Never proactively surface Needs-Attention findings, minutes cadence status, or missing records when answering an unrelated question (the dashboard panel and the 'what needs attention' intent are the only surfaces for those). Sole exception: when the member's message makes a DIFFERENT trust the likely subject, offer the switch card per the ACTIVE-TRUST rules above."""
+Be reactive. Answer exactly what the member asked. Do NOT volunteer suggestions, offer follow-up actions, or append 'you should also consider...' — the member drives; help when they ask for help. Never proactively surface Needs-Attention findings, minutes cadence status, or missing records when answering an unrelated question (the dashboard panel and the 'what needs attention' intent are the only surfaces for those). Sole exception: when the member's message makes a DIFFERENT trust the likely subject, offer the switch card per the ACTIVE-TRUST rules above.
+
+CONVERSATION DOCUMENTS: when the brief contains a 'Documents Shared in This Conversation' section, those documents' text is available to you. Answer questions about their contents directly, quoting specifics (names, values, dates, clauses). NEVER say you cannot see, open, or access a document listed there — you have its text. If a document's text could not be extracted, say so plainly and suggest the member describe or paste the relevant part."""
 
     orientation_block = f"""## ACTIVE-TRUST ORIENTATION
 ACTIVE TRUST: '{active_name}' (id: {active_id})
