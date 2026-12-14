@@ -579,19 +579,11 @@ const useAuthCheck = ({
       return;
     }
 
-    // Skip the /auth/me check entirely on public pages. A visitor with a
-    // stale token on /pricing, /login, /signup, etc. doesn't need auth —
-    // calling /auth/me just produces an expected 401 that gets reported as
-    // a spurious 'auth_check' error. Clear the stale token silently and
-    // let the public page render without authentication.
-    if (isPublicPage(window.location.pathname)) {
-      console.info('[AuthContext] Skipping auth check on public page:', window.location.pathname);
-      localStorage.removeItem('auth_token');
-      setLoading(false);
-      setTrustsLoading(false);
-      authCheckComplete.current = true;
-      return;
-    }
+    // On public pages we still validate the token via /auth/me so that
+    // authenticated users (e.g. WingPoint members navigating to /pricing)
+    // retain their session and user.is_wingpoint is hydrated.  Stale
+    // tokens are cleared silently below without redirecting to login.
+    const onPublicPage = isPublicPage(window.location.pathname);
 
     // Prevent duplicate auth checks - but allow if we have a token and no user
     if (isAuthCheckAlreadyDone(authCheckComplete.current, user)) {
@@ -661,15 +653,14 @@ const useAuthCheck = ({
       // Network errors (fetch throws) should NOT wipe the token — the backend may
       // be temporarily unreachable. Only wipe on explicit 401 (caught above).
       if (error.message === 'Not authenticated') {
-        // We should only reach here on authenticated (non-public) pages because
-        // public pages skip the /auth/me call entirely (see isPublicPage guard
-        // above). Report the 401 as an auth_check error so we can detect
-        // real auth regressions — but an expired session on a protected page
-        // is a normal user flow (token expiry, cookie loss), not a defect.
-        // The 401 already clears the session and routes to login, so report
-        // at 'info' severity instead of 'major' to avoid paging on every expiry.
-        reportErrorToBackend(error, { operation: 'auth_check', page: window.location.pathname, severity: 'info' });
-        console.error('[AuthContext] Auth check failed: token invalid');
+        // On protected pages an expired session is a normal user flow;
+        // report at 'info' severity so we don't page on every expiry.
+        // On public pages a stale token is expected — clear silently
+        // with no backend report.
+        if (!onPublicPage) {
+          reportErrorToBackend(error, { operation: 'auth_check', page: window.location.pathname, severity: 'info' });
+        }
+        console.info('[AuthContext] Auth check failed: token invalid' + (onPublicPage ? ' (public page — silent)' : ''));
         setUser(null);
         localStorage.removeItem('auth_token');
       } else {
