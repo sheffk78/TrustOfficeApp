@@ -135,3 +135,110 @@ describe('LoginPage — WingPoint email carriage', () => {
     expect(params.get('wp_ref')).toBe('WP-20261124-0001');
   });
 });
+
+// ========================================================================
+// JOB-20261214-WP-TO-BRANDON loop-break + safe connect redirect tests
+// ========================================================================
+
+describe('LoginPage — anonymous WingPoint loop break', () => {
+  test('FULL connect context → /connect/wingpoint once, all params preserved', () => {
+    mockSearchParams =
+      'wp=1&action=subscribe&plan=wingpoint&billing=monthly' +
+      '&wp_ref=WP-20261124-0001' +
+      '&email=member@example.com' +
+      '&redirect_url=' + encodeURIComponent('https://wingpointtrust.com/cb?app_id=app_abc') +
+      '&app_id=app_abc';
+    render(<LoginPage />);
+
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    const target = mockNavigate.mock.calls[0][0];
+    expect(target).toMatch(/^\/connect\/wingpoint\?/);
+    const params = getQuery(target);
+    expect(params.get('redirect_url')).toContain('wingpointtrust.com');
+    expect(params.get('app_id')).toBe('app_abc');
+    expect(params.get('wp_ref')).toBe('WP-20261124-0001');
+    expect(params.get('email')).toBe('member@example.com');
+    expect(params.get('plan')).toBe('wingpoint');
+    expect(params.get('billing')).toBe('monthly');
+    // Password must NEVER be in URL
+    expect(target).not.toMatch(/password/i);
+  });
+
+  test('INCOMPLETE context (no redirect_url) → stays on login, no /signup loop', () => {
+    mockSearchParams =
+      'wp=1&action=subscribe&plan=wingpoint&billing=monthly' +
+      '&wp_ref=WP-20261124-0001' +
+      '&email=member@example.com';
+    render(<LoginPage />);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('login-page')).toBeInTheDocument();
+    expect(screen.getByTestId('email-input')).toBeInTheDocument();
+  });
+
+  test('INCOMPLETE context (no app_id) → stays on login, no /signup loop', () => {
+    mockSearchParams =
+      'wp=1&action=subscribe&plan=wingpoint' +
+      '&wp_ref=WP-20261124-0001' +
+      '&email=member@example.com' +
+      '&redirect_url=' + encodeURIComponent('https://wingpointtrust.com/cb');
+    render(<LoginPage />);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('login-page')).toBeInTheDocument();
+  });
+
+  test('INCOMPLETE context (missing wp_ref) → stays on login, no /signup loop', () => {
+    mockSearchParams =
+      'wp=1&action=subscribe&plan=wingpoint' +
+      '&email=member@example.com' +
+      '&redirect_url=' + encodeURIComponent('https://wingpointtrust.com/cb?app_id=app_abc') +
+      '&app_id=app_abc';
+    render(<LoginPage />);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('login-page')).toBeInTheDocument();
+  });
+
+  test('after login with incomplete context → post-login routing sends to /pricing with params', async () => {
+    mockSearchParams =
+      'wp=1&action=subscribe&plan=wingpoint&billing=monthly' +
+      '&wp_ref=WP-20261124-0001' +
+      '&email=member@example.com';
+    const setUser = jest.fn();
+    const loadTrusts = jest.fn(() => Promise.resolve());
+    const loadSubscriptionState = jest.fn(() => Promise.resolve());
+    useAuth.mockReturnValue({ user: null, setUser, loadTrusts, loadSubscriptionState });
+    render(<LoginPage />);
+
+    // Simulate login
+    const FakeXHR = class {
+      open() {}
+      setRequestHeader() {}
+      send() {
+        this.readyState = 4;
+        this.status = 200;
+        this.responseText = JSON.stringify({ token: 'tok-123', user: { email: 'member@example.com' } });
+        if (this.onreadystatechange) this.onreadystatechange();
+      }
+    };
+    global.XMLHttpRequest = FakeXHR;
+
+    const form = screen.getByTestId('email-input').closest('form');
+    fireEvent.input(screen.getByTestId('email-input'), { target: { value: 'member@example.com' } });
+    fireEvent.input(screen.getByTestId('password-input'), { target: { value: 'password' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(loadTrusts).toHaveBeenCalled();
+    });
+
+    const call = mockNavigate.mock.calls.find(([to]) => typeof to === 'string' && to.startsWith('/pricing'));
+    expect(call).toBeTruthy();
+    const params = getQuery(call[0]);
+    expect(params.get('wp')).toBe('1');
+    expect(params.get('plan')).toBe('wingpoint');
+    expect(params.get('wp_ref')).toBe('WP-20261124-0001');
+    expect(params.get('email')).toBe('member@example.com');
+  });
+});

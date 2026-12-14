@@ -163,8 +163,11 @@ export default function PricingPage() {
   // "See other plans" link can scroll to it.
   const pricingTiersRef = useRef(null);
 
-  // WingPoint flow flag - computed at component level so JSX can use it.
-  const isWingPointFlow = searchParams.get('wp') === '1';
+  // WingPoint flow flag. A signed-in member is identified by the backend's
+  // account flag, not just by a URL that may have been dropped along the
+  // dashboard -> pricing handoff. Public visitors can preview the member
+  // cards, but checkout still enforces membership server-side.
+  const isWingPointFlow = searchParams.get('wp') === '1' || user?.is_wingpoint === true;
   // The pre-selected plan from the WingPoint flow (?plan=XX).
   const wingPointPlan = isWingPointFlow && targetPlan ? targetPlan : null;
   // The WingPoint-known email (Connect Flow v2) — prefills the checkout form

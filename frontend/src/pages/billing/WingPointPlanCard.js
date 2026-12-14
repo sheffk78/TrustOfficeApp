@@ -31,11 +31,11 @@ import { WINGPOINT_TIER, TRUSTEE_TIER } from './pricingConfig';
 function TrusteeOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, userTrustCount, period, setPeriod }) {
   const monthlyEquivalent = period === 'annual' ? (TRUSTEE_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : TRUSTEE_TIER.monthly;
 
-// 2026-10-03 trust-count gate fix: backend rejects checkout when
-// trust_count >= plan limit (Trustee=1). Frontend must match with >= so a
-// WingPoint customer holding 1 trust sees this card locked instead of
-// hitting a server 400 after clicking (Kevin Jemison incident).
-const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infinity && userTrustCount >= TRUSTEE_TIER.maxTrusts;
+  // 2026-12-14 trust-count gate fix (JOB-20261214): backend rejects checkout
+  // when trust_count > plan limit (strict). Frontend must match with > so
+  // "exactly at limit" remains selectable. (Brandon incident: 2 trusts,
+  // unlimited WP plan still works.)
+const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infinity && userTrustCount > TRUSTEE_TIER.maxTrusts;
 
   return (
     <div

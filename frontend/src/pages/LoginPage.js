@@ -93,26 +93,40 @@ export default function LoginPage() {
   const [twoFactorAttemptsLeft, setTwoFactorAttemptsLeft] = useState(null);
   const lockout = use2faLockout();
 
-  // Smart routing (Jeff 2026-12-01): an anonymous visitor arriving from the
-  // WingPoint handoff with purchase-intent signals (plan=wingpoint) is a
-  // brand-new member — /login is the wrong door. Send them straight to
-  // signup, which forwards every WP param into /pricing checkout. Existing
-  // members (no purchase-intent params) keep the normal login page.
+  // Loop-break + safe connect redirect (JOB-20261214-WP-TO-BRANDON):
+  // Anonymous visitor arriving from WingPoint pricing click must NOT enter
+  // a login → signup → pricing loop. If they carry the FULL connect context
+  // (redirect_url + app_id + wp_ref + email) send them to /connect/wingpoint
+  // where account creation + password setup happens inline. Otherwise STAY
+  // on the login page — the existing post-login routing sends authenticated
+  // users back to /pricing with params preserved.
   useEffect(() => {
     if (user) return;
     const wp = searchParams.get('wp');
     const action = searchParams.get('action');
     if (wp === '1' && action === 'subscribe' && searchParams.get('plan') === 'wingpoint') {
-      const params = new URLSearchParams();
+      const redirectUrl = searchParams.get('redirect_url');
+      const appId = searchParams.get('app_id');
       const wpRef = pickWpRef([searchParams.get('wp_ref'), searchParams.get('ref')]);
-      params.set('ref', 'wp');
-      if (wpRef) params.set('wp_ref', wpRef);
-      for (const key of ['trust_name', 'email', 'coupon', 'connect_after']) {
-        const val = searchParams.get(key);
-        if (val) params.set(key, val);
+      const email = searchParams.get('email');
+
+      // Full connect context → use the connect flow (creates account + password)
+      if (redirectUrl && appId && wpRef && email) {
+        const params = new URLSearchParams();
+        params.set('redirect_url', redirectUrl);
+        params.set('app_id', appId);
+        params.set('wp_ref', wpRef);
+        params.set('email', email);
+        for (const key of ['trust_name', 'plan', 'billing', 'coupon']) {
+          const val = searchParams.get(key);
+          if (val) params.set(key, val);
+        }
+        navigate(`/connect/wingpoint?${params.toString()}`, { replace: true });
       }
-      params.set('plan', 'wingpoint');
-      navigate(`/signup?${params.toString()}`, { replace: true });
+      // else: incomplete context → stay on login page. Do NOT redirect to
+      // /signup — that creates an infinite loop (SignUpPage forwards back to
+      // /pricing). The post-login routing (lines 120-164) will handle this
+      // correctly after the user authenticates.
     }
   }, [user, searchParams, navigate]);
 
