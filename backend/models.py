@@ -1714,6 +1714,27 @@ class ChangePlanRequest(BaseModel):
     """Request to change plan tier (upgrade/downgrade between trustee/estate/advisor)"""
     plan_type: str  # "trustee", "estate", "advisor"
     billing_period: str  # "monthly" or "annual"
+    preview_token: Optional[str] = None  # Short-lived token from change-plan-preview
+
+class ChangePlanPreviewRequest(BaseModel):
+    """Request a read-only preview of changing a subscription's plan/billing period."""
+    plan_type: str  # "trustee", "estate", "advisor", "wingpoint", "wingpoint_trustee"
+    billing_period: str  # "monthly" or "annual"
+
+class ChangePlanPreviewResponse(BaseModel):
+    """Exact proration preview for a plan/billing-period change (read-only)."""
+    current_plan: str
+    current_billing_period: str
+    target_plan: str
+    target_billing_period: str
+    amount_due_now_cents: int  # Stripe InvoicePreview amount_due (includes tax)
+    currency: str = "usd"
+    proration_credit_cents: int  # Sum of negative line-item amounts (credit to customer)
+    next_renewal_price_cents: int  # Full price of target plan at next normal billing
+    next_renewal_period_start: Optional[str] = None  # ISO date of next period start
+    explanation: str  # Human-readable summary
+    is_downgrade: bool = False
+    preview_token: Optional[str] = None  # Short-lived signed token for exact-proration execution
 
 class PortalRequest(BaseModel):
     return_url: str

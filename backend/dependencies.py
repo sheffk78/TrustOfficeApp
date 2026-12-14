@@ -61,6 +61,7 @@ SUBSCRIPTION_EXEMPT_PATHS = {
     "/api/subscription/cancel",
     "/api/subscription/reactivate",
     "/api/subscription/upgrade",
+    "/api/subscription/change-plan-preview",
     "/api/stripe/webhook",
     "/api/categories",
 }
