@@ -90,7 +90,7 @@ const xhrPost = (url, data, headers = {}) => {
 
 function selectedPurchaseParams(searchParams) {
   const params = wingPointPurchaseParams(searchParams);
-  if (!params.get('plan')) params.set('plan', 'wingpoint');
+  if (!params.get('plan')) params.set('plan', 'wingpoint_trustee');
   if (!params.get('billing')) params.set('billing', 'monthly');
   params.set('wp', '1');
   params.set('action', 'subscribe');

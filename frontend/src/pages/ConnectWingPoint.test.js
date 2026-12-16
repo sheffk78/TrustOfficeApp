@@ -284,6 +284,26 @@ describe('ConnectWingPoint — purchase resume', () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
     expectPurchase(plan, billing);
   });
+  test('new member with no preselected plan defaults to one trust, with unlimited still available', async () => {
+    mockSearchParams = WP_QUERY;
+    render(<ConnectWingPoint />);
+    await resolveTo('new');
+    fireEvent.change(screen.getByTestId('connect-wp-signup-password'), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByTestId('connect-wp-signup-name'), { target: { value: 'Member Example' } });
+    fireEvent.submit(screen.getByTestId('connect-wp-signup-submit').closest('form'));
+    const req = xhrState.sent.find((x) => x.url.includes('/api/wingpoint-connect/signup'));
+    await act(async () => { req.respond(200, { token: 'token-new', user: { email: 'member@example.com' } }); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    const target = mockNavigate.mock.calls.at(-1)[0];
+    expect(target).toMatch(/^\/pricing\?/);
+    expect(Object.fromEntries(new URLSearchParams(target.split('?')[1]))).toMatchObject({
+      wp: '1', action: 'subscribe', plan: 'wingpoint_trustee', billing: 'monthly',
+      wp_ref: 'WP-20260904-2517', trust_name: 'Lookout Point 5B Ministries',
+    });
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=wingpoint_trustee');
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('billing=monthly');
+  });
+
   test.each([['wingpoint_trustee', 'monthly'], ['wingpoint_trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('returning account returns to selected %s/%s purchase', async (plan, billing) => {
     mockSearchParams = purchaseQuery(plan, billing);
     render(<ConnectWingPoint />);
