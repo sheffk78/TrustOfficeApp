@@ -243,7 +243,11 @@ export async function reportErrorToBackend(error, context = {}) {
     };
 
     // Fire-and-forget — use sendBeacon if available for reliability on unloads
-    if (navigator.sendBeacon) {
+    // sendBeacon cannot carry Authorization; /api/report-error derives user
+    // identity only from that header/cookie. Authenticated failures must use
+    // keepalive fetch, otherwise they are stored anonymously and suppressed as
+    // "unverifiable" (Jaylan's 2026-12-15 cancel_subscription reports).
+    if (navigator.sendBeacon && !token) {
       const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
       navigator.sendBeacon(`${API}/report-error`, blob);
     } else {

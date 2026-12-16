@@ -12,6 +12,17 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { useLegalFacts } from '@/hooks/useLegalFacts';
 import { ConfirmChip } from '@/components/ConfirmChip';
 import { useAuth } from '@/context/AuthContext';
@@ -113,27 +124,55 @@ export const MeetingInfoFields = ({
           </Button>
         </div>
         <div className="space-y-2">
-          {trusteesPresent.map((trustee, index) => (
-            <div key={index} className="flex gap-2">
-              <Input
-                value={trustee}
-                onChange={(e) => onTrusteeChange(index, e.target.value)}
-                className="input-trust"
-                placeholder="Trustee name"
-              />
-              {canRemoveTrustee && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-red-600 hover:bg-red-50"
-                  onClick={() => onRemoveTrustee(index)}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              )}
-            </div>
-          ))}
+          {trusteesPresent.map((trustee, index) => {
+            const attendeeName = trustee.trim() || 'this attendee';
+            return (
+              <div key={index} className="flex flex-wrap gap-2 sm:flex-nowrap">
+                <Input
+                  aria-label={`Trustee ${index + 1} name`}
+                  value={trustee}
+                  onChange={(e) => onTrusteeChange(index, e.target.value)}
+                  className="input-trust"
+                  placeholder="Trustee name"
+                />
+                {canRemoveTrustee && (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 shrink-0 px-3 text-muted-foreground hover:text-red-600 hover:bg-red-50"
+                        aria-label={`Remove ${attendeeName} from attendees`}
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        <span className="sm:hidden">Remove</span>
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent className="border-navy/20 bg-background">
+                      <AlertDialogHeader>
+                        <AlertDialogTitle className="font-serif text-navy">
+                          Remove {attendeeName} from attendees?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This removes {attendeeName} from this meeting's attendee list only. Their trust membership, roles, and settings are unchanged.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Keep attendee</AlertDialogCancel>
+                        <AlertDialogAction
+                          className="bg-error text-white hover:bg-error/90"
+                          onClick={() => onRemoveTrustee(index)}
+                        >
+                          Remove from this meeting
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

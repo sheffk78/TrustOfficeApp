@@ -56,7 +56,7 @@ def _setup_conns():
         CALLS.append(conn["provider"])
         if conn["provider"] == "onedrive":
             raise RuntimeError("graph exploded")
-        return {"backed_up": 2, "provider": conn["provider"]}
+        return {"backed_up": 2, "failed": 0, "status": "success", "provider": conn["provider"]}
     cb.backup_user_vault = fake_backup
     yield
     asyncio.run(db.cloud_backup_connections.delete_many({}))
@@ -68,7 +68,10 @@ def test_trigger_fans_out_to_all_active_connections():
     assert r.status_code == 200
     body = r.json()
     assert sorted(CALLS) == ["dropbox", "google_drive", "onedrive"]
-    assert body["message"] == "Backup finished: 2/3 provider(s) succeeded"
+    assert body["message"] == "Backup complete for 2/3 provider(s); other providers need attention"
+    assert body["success"] is False
+    assert body["result"]["onedrive"]["status"] == "failed"
+    assert "graph exploded" not in body["result"]["onedrive"]["error"]
     assert "error" in body["result"]["onedrive"]
     assert body["result"]["dropbox"]["backed_up"] == 2
 

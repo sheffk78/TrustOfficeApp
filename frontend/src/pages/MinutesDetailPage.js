@@ -4,12 +4,40 @@ import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
 import { showError } from '../utils/errors';
+
+const SAVE_ERROR_FALLBACK = 'Failed to save changes. Please try again. If the problem continues, contact support@trustoffice.app.';
+const FINALIZE_ERROR_FALLBACK = 'Failed to finalize minutes. Please try again. If the problem continues, contact support@trustoffice.app.';
+
+// These routes already return member-safe validation and configuration guidance.
+// Do not replace actionable backend detail with a generic error, and never render
+// structured validation objects or exception details as member-facing copy.
+function safeMinutesErrorDetail(payload, fallback) {
+  const detail = payload?.detail;
+  if (typeof detail === 'string' && detail.trim() && !/^[a-z][a-z0-9_]*$/.test(detail.trim())) {
+    return detail.trim();
+  }
+  if (detail?.code === 'schedule_a_reconciliation') {
+    return 'The minutes could not be finalized because the trust assets and bank account could not be reconciled. No finalized record was confirmed. Review the bank and asset details, then try again.';
+  }
+  return fallback;
+}
+
 import PDFPreviewModal from '@/components/PDFPreviewModal';
 import LegalTextRenderer from '@/components/LegalTextRenderer';
 import { format, parseISO } from 'date-fns';
@@ -19,7 +47,6 @@ import {
   Calendar, 
   Users, 
   Save,
-  Download,
   Eye,
   Pencil,
   Clock,
@@ -31,6 +58,10 @@ import {
   FilePenLine,
   Trash2
 } from 'lucide-react';
+
+async function responsePayload(response) {
+  return response.json().catch(() => ({}));
+}
 
 export default function MinutesDetailPage() {
   const { minutesId } = useParams();
@@ -67,11 +98,23 @@ export default function MinutesDetailPage() {
     try {
       const response = await fetchWithAuth(`/minutes/${minutesId}`);
       if (response.ok) {
-        const data = await response.json();
+        const data = await responsePayload(response);
         setMinutes(data);
-        setEditedText(data.decisions_text || '');
-        setEditedParticipants(data.participants_text || '');
-        setEditedOtherAttendees(data.other_attendees_text || '');
+        // Older detail responses may omit decisions_text while exposing the full
+        // document in the template snapshot. Prefer the persisted full document;
+        // never initialize the editor from a truncated summary/list field.
+        const templateData = data.template_data || {};
+        const fullDocument = data.generated_document
+          || templateData.generated_document
+          || templateData.decisions_text
+          || data.decisions_text
+          || '';
+        const participantNames = Array.isArray(templateData.trustees_present)
+          ? templateData.trustees_present.map((name) => String(name).trim()).filter(Boolean).join(', ')
+          : '';
+        setEditedText(fullDocument);
+        setEditedParticipants(participantNames || templateData.participants_text || data.participants_text || '');
+        setEditedOtherAttendees(templateData.other_attendees_text ?? data.other_attendees_text ?? '');
       } else {
         toast.error('Failed to load minutes. Please try again. If the problem continues, contact support@trustoffice.app.');
         navigate('/minutes');
@@ -94,18 +137,27 @@ export default function MinutesDetailPage() {
     try {
       const isTemplate = !!(minutes.template_type || minutes.template_data);
       const url = isTemplate ? `/minutes-templates/${minutesId}` : `/minutes/${minutesId}`;
+      const trusteesPresent = editedParticipants.split(',').map((name) => name.trim()).filter(Boolean);
+      const templateData = {
+        ...(minutes.template_data || {}),
+        // Keep both representations synchronized: this is the full editable
+        // document, not a summary, and must remain compatible with PDF consumers.
+        generated_document: editedText,
+        decisions_text: editedText,
+        participants_text: editedParticipants,
+        trustees_present: trusteesPresent,
+        other_attendees_text: editedOtherAttendees
+      };
       const body = isTemplate
         ? JSON.stringify({
-            template_data: {
-              ...(minutes.template_data || {}),
-              decisions_text: editedText,
-              participants_text: editedParticipants,
-              other_attendees_text: editedOtherAttendees
-            }
+            generated_document: editedText,
+            template_data: templateData
           })
         : JSON.stringify({
+            generated_document: editedText,
             decisions_text: editedText,
             participants_text: editedParticipants,
+            trustees_present: trusteesPresent,
             other_attendees_text: editedOtherAttendees
           });
 
@@ -119,7 +171,8 @@ export default function MinutesDetailPage() {
         setIsEditing(false);
         loadMinutes();
       } else {
-        toast.error('Failed to save changes. Please try again. If the problem continues, contact support@trustoffice.app.');
+        const errorBody = await responsePayload(response);
+        toast.error(safeMinutesErrorDetail(errorBody, SAVE_ERROR_FALLBACK));
       }
     } catch (error) {
       showError(toast, error, { operation: 'save', page: 'MinutesDetail' });
@@ -148,12 +201,16 @@ export default function MinutesDetailPage() {
   const handleFinalize = async () => {
     setFinalizing(true);
     try {
-      const response = await fetchWithAuth(`/minutes/${minutesId}`, {
+      // Template records must cross the same guarded reconciliation boundary as
+      // preview finalization. The legacy /minutes/{id} path can swallow Schedule A
+      // failures, so using it would create a false success state.
+      const isTemplate = !!(minutes.template_type || minutes.template_data);
+      const response = await fetchWithAuth(isTemplate ? `/minutes-templates/${minutesId}` : `/minutes/${minutesId}`, {
         method: 'PUT',
-        body: JSON.stringify({ status: 'finalized' })
+        body: JSON.stringify({ status: isTemplate ? 'final' : 'finalized' })
       });
       if (response.ok) {
-        const data = await response.json();
+        const data = await responsePayload(response);
         setShowFinalizeConfirm(false);
         loadMinutes();
         if (data.bank_account_created) {
@@ -170,7 +227,8 @@ export default function MinutesDetailPage() {
           toast.success('Minutes finalized successfully. A permanent record has been created.');
         }
       } else {
-        toast.error('Failed to finalize minutes. Please try again. If the problem continues, contact support@trustoffice.app.');
+        const errorBody = await responsePayload(response);
+        toast.error(safeMinutesErrorDetail(errorBody, FINALIZE_ERROR_FALLBACK));
       }
     } catch (error) {
       showError(toast, error, { operation: 'finalize', page: 'MinutesDetail' });
@@ -559,7 +617,7 @@ export default function MinutesDetailPage() {
               />
             ) : (
               <div className="prose prose-sm dark:prose-invert max-w-none">
-                <LegalTextRenderer text={minutes.decisions_text} />
+                <LegalTextRenderer text={minutes.generated_document || minutes.template_data?.generated_document || minutes.decisions_text} />
               </div>
             )}
           </div>
@@ -578,49 +636,40 @@ export default function MinutesDetailPage() {
       />
 
       {/* Finalize Confirmation Dialog */}
-      {showFinalizeConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !finalizing && setShowFinalizeConfirm(false)}>
-          <div className="card-trust p-6 max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-serif text-xl text-navy dark:text-gold mb-3">Finalize These Minutes?</h3>
-            <p className="text-sm text-muted-foreground mb-2">
-              Finalizing creates a permanent, unalterable record. To make changes after finalizing, you'll need to unfinalize with a documented reason.
-            </p>
-            <p className="text-sm text-muted-foreground mb-5">
-              After finalizing, you can download a professional PDF of the minutes.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setShowFinalizeConfirm(false)} disabled={finalizing}>
-                Cancel
-              </Button>
-              <Button className="btn-primary" onClick={handleFinalize} disabled={finalizing} data-testid="confirm-finalize-btn">
-                <FileText className="w-4 h-4 mr-2" />
-                {finalizing ? 'Finalizing...' : 'Yes, Finalize'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AlertDialog open={showFinalizeConfirm} onOpenChange={(nextOpen) => { if (!finalizing) setShowFinalizeConfirm(nextOpen); }}>
+        <AlertDialogContent className="border-navy/20 bg-background">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-navy">Finalize These Minutes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Finalizing creates a permanent, unalterable record. To make changes after finalizing, you'll need to unfinalize with a documented reason. After finalizing, you can download a professional PDF of the minutes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={finalizing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-navy text-white hover:bg-navy-hover" onClick={(event) => { event.preventDefault(); handleFinalize(); }} disabled={finalizing} data-testid="confirm-finalize-btn">
+              {finalizing ? 'Finalizing...' : 'Yes, Finalize'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Confirmation Dialog */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => !deleting && setShowDeleteConfirm(false)}>
-          <div className="card-trust p-6 max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-serif text-xl text-navy dark:text-gold mb-3">Delete This Draft?</h3>
-            <p className="text-sm text-muted-foreground mb-5">
+      <AlertDialog open={showDeleteConfirm} onOpenChange={(nextOpen) => { if (!deleting) setShowDeleteConfirm(nextOpen); }}>
+        <AlertDialogContent className="border-navy/20 bg-background">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-navy">Delete This Draft?</AlertDialogTitle>
+            <AlertDialogDescription>
               This will permanently delete the draft minutes. This cannot be undone. Finalized minutes cannot be deleted.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
-                Cancel
-              </Button>
-              <Button variant="destructive" onClick={handleDelete} disabled={deleting} data-testid="confirm-delete-btn">
-                <Trash2 className="w-4 h-4 mr-2" />
-                {deleting ? 'Deleting...' : 'Yes, Delete'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-error text-white hover:bg-error/90" onClick={(event) => { event.preventDefault(); handleDelete(); }} disabled={deleting} data-testid="confirm-delete-btn">
+              {deleting ? 'Deleting...' : 'Yes, Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1005,7 +1005,9 @@ class ScheduleAItemResponse(BaseModel):
     resolution_status: str = "none"
     resolution_draft_version: int = 0
     resolution_stale: bool = False
-
+    # Optional reconciliation provenance; identifiers, not account numbers.
+    source_minutes_id: Optional[str] = None
+    bank_account_id: Optional[str] = None
 
 # ==================== PER-ASSET RESOLUTION MODELS (Phase 1) ====================
 # resolution_executions collection rows (acknowledgment/seal metadata is

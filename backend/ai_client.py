@@ -55,7 +55,7 @@ AI_ENABLED = bool(OPENROUTER_API_KEY) or bool(CLAUDE_API_KEY)
 try:
     from openrouter_client import (
         call_openrouter_sonnet, call_openrouter_haiku,
-        OpenRouterClientError, OpenRouterUnavailableError,
+        OpenRouterClientError, OpenRouterUnavailableError, OpenRouterOutputTruncatedError,
         ping_openrouter, list_openrouter_models
     )
     OPENROUTER_AVAILABLE = True
@@ -96,7 +96,8 @@ async def _try_openrouter(
     user_content: str,
     max_tokens: int,
     temperature: float,
-    errors: list
+    errors: list,
+    call_kwargs: Optional[dict] = None,
 ) -> Optional[str]:
     """Try OpenRouter with fallback model if primary fails"""
     if not OPENROUTER_AVAILABLE or not OPENROUTER_API_KEY:
@@ -105,7 +106,9 @@ async def _try_openrouter(
 
     try:
         # Try primary model first
-        response = await call_fn(system_prompt, user_content, max_tokens, temperature)
+        response = await call_fn(
+            system_prompt, user_content, max_tokens, temperature, **(call_kwargs or {})
+        )
         if not _is_garbled_response(response):
             logger.info("OpenRouter succeeded")
             return response
@@ -126,9 +129,9 @@ async def _try_openrouter(
             else:
                 errors.append("OpenRouter fallback model also garbled")
 
-    except OpenRouterUnavailableError as e:
-        logger.warning(f"OpenRouter unavailable: {e}")
-        errors.append(f"OpenRouter unavailable: {e}")
+    except (OpenRouterUnavailableError, OpenRouterOutputTruncatedError) as e:
+        logger.warning(f"OpenRouter unavailable or truncated: {e}")
+        errors.append(f"OpenRouter unavailable or truncated: {e}")
     except OpenRouterClientError as e:
         logger.warning(f"OpenRouter call failed: {e}")
         errors.append(f"OpenRouter error: {e}")
@@ -194,15 +197,11 @@ async def ai_sonnet(
     user_content: str,
     max_tokens: int = 1200,
     temperature: float = 0.2,
-    document_id: Optional[str] = None
+    document_id: Optional[str] = None,
+    fallback_on_truncation: bool = False,
 ) -> str:
-    """
-    Unified AI call for complex drafting tasks.
-    Tries OpenRouter (Gemini) first, falls back to Claude.
+    """Unified complex call; truncation fallback is document-analyzer opt-in."""
 
-    document_id (optional): propagated to the redaction log so redaction events
-    can be tied to a specific vault/document when sending document content.
-    """
     user_content = _apply_llm_redaction(user_content, document_id)
     errors = []
 
@@ -210,7 +209,8 @@ async def ai_sonnet(
     result = await _try_openrouter(
         call_openrouter_sonnet,
         system_prompt, user_content, max_tokens, temperature,
-        errors
+        errors,
+        call_kwargs={"fallback_on_truncation": fallback_on_truncation},
     )
     if result is not None:
         return result

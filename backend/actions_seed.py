@@ -25,6 +25,8 @@ import re
 from action_layer import F, ActionContext, ActionError, action
 from database import db
 
+from models import MinutesTemplateType
+
 logger = logging.getLogger(__name__)
 
 _TODAY = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d")  # noqa: E731
@@ -43,7 +45,7 @@ async def _user_doc(user_id: str) -> dict:
 
 _MINUTES_TYPES = [
     "annual", "quarterly", "compensation", "distribution", "solvency", "general",
-]
+] + [t.value for t in MinutesTemplateType if t.value != "blank"]
 
 
 @action(
@@ -56,17 +58,57 @@ _MINUTES_TYPES = [
         F("meeting_date", "string", required=True, description="ISO date of the meeting (YYYY-MM-DD)"),
         F("participants", "list", required=True, description="Meeting participants (trustees)"),
         F("decisions", "list", required=True, description="Decisions or agenda items"),
+        F("template_data", "dict", required=False, description="Complete form snapshot, including trustees_present"),
     ],
 )
 async def generate_minutes(params: dict, ctx: ActionContext) -> dict:
     from routers.minutes import create_minutes as _create_minutes
-    from models import MinutesCreate, MinutesType
+    from models import MinutesCreate, MinutesTemplateType, MinutesType
 
     if not ctx.trust_id:
         raise ActionError("action_invalid", "trust_id is required for this action")
     trust_id = ctx.trust_id
 
     minutes_type_val = params.get("minutes_type", "general")
+
+    # Keep the existing chat/general minutes contract. Template form types
+    # carry a full, authorized snapshot so generation never reconstructs a
+    # deleted attendee from current trust settings.
+    template_data = params.get("template_data")
+    if not isinstance(template_data, dict):
+        if template_data is not None:
+            raise ActionError("action_params_invalid", "template_data must be an object when provided")
+    else:
+        from routers.minutes import create_minutes_from_template
+        from models import MinutesTemplateCreate
+
+        try:
+            template_type = MinutesTemplateType(minutes_type_val)
+            if template_type == MinutesTemplateType.blank:
+                raise ValueError("blank is not a generate-minutes template")
+        except ValueError:
+            raise ActionError("action_params_invalid", f"Unsupported template type '{minutes_type_val}'")
+
+        snapshot = dict(template_data)
+        snapshot.setdefault("meeting_date", params.get("meeting_date") or _TODAY())
+        # trustees_present is authoritative for template documents, including
+        # an explicitly empty selection; participants is a compatibility alias.
+        if "trustees_present" not in snapshot and "participants" in params:
+            snapshot["trustees_present"] = list(params.get("participants") or [])
+        participants = snapshot.get("trustees_present")
+        if participants is None:
+            participants = params.get("participants")
+        participants = participants if participants is not None else []
+        snapshot["participants_text"] = ", ".join(
+            str(name).strip() for name in participants if str(name).strip()
+        )
+        template = MinutesTemplateCreate(
+            trust_id=trust_id,
+            template_type=template_type,
+            template_data=snapshot,
+        )
+        return await create_minutes_from_template(template=template, user=ctx.user)
+
     try:
         minutes_type_enum = MinutesType(minutes_type_val)
     except ValueError:

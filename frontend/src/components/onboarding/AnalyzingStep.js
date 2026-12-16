@@ -41,8 +41,8 @@ export default function AnalyzingStep({
                 Our AI is reading your trust document and extracting key details...
               </p>
 
-              <div className="flex items-center justify-center gap-2 mb-6 min-h-[28px]">
-                <Loader2 className="w-4 h-4 text-navy animate-spin" />
+              <div className="flex items-center justify-center gap-2 mb-6 min-h-[28px]" role="status" aria-live="polite" aria-atomic="true">
+                <Loader2 className="w-4 h-4 text-navy animate-spin" aria-hidden="true" />
                 <span className="text-sm text-navy font-medium transition-opacity">
                   {progressHints[hintIndex]}
                 </span>
@@ -60,7 +60,7 @@ export default function AnalyzingStep({
               <h1 className="font-serif text-3xl text-navy mb-3">
                 Analysis Failed
               </h1>
-              <p className="text-muted-foreground mb-8 max-w-md mx-auto">
+              <p className="text-muted-foreground mb-8 max-w-md mx-auto break-words" role="alert" aria-live="assertive" aria-atomic="true">
                 {analysisError}
               </p>
               <div className="flex flex-col gap-3 max-w-sm mx-auto">
