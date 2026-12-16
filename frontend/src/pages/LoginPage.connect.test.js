@@ -68,17 +68,18 @@ describe('LoginPage — WingPoint email carriage', () => {
     expect(params.get('plan')).toBe('wingpoint');
   });
 
-  test('Create Account link includes email when arriving with ?email=', () => {
-    mockSearchParams = 'wp=1&action=subscribe&plan=wingpoint&wp_ref=WP-20261124-0001&email=member@example.com';
+  test('Create Account link preserves the selected offer and complete connect context', () => {
+    mockSearchParams = 'wp=1&action=subscribe&plan=wingpoint&billing=annual&wp_ref=WP-20261124-0001&email=member@example.com';
     render(<LoginPage />);
 
     const link = screen.getByTestId('signup-link');
     const href = link.getAttribute('href');
+    expect(href).toMatch(/^\/signup\?/);
     const params = getQuery(href);
-    expect(params.get('ref')).toBe('wp');
     expect(params.get('email')).toBe('member@example.com');
     expect(params.get('wp_ref')).toBe('WP-20261124-0001');
     expect(params.get('plan')).toBe('wingpoint');
+    expect(params.get('billing')).toBe('annual');
   });
 
   test('post-login routing carries email to /pricing after subscribe', async () => {
@@ -241,4 +242,26 @@ describe('LoginPage — anonymous WingPoint loop break', () => {
     expect(params.get('wp_ref')).toBe('WP-20261124-0001');
     expect(params.get('email')).toBe('member@example.com');
   });
+});
+
+test('Google OAuth return preserves trustee annual context', () => {
+  mockSearchParams = 'wp=1&action=subscribe&plan=trustee&billing=annual&wp_ref=WP-20261124-0001&email=member@example.com';
+  render(<LoginPage />);
+  const { googleOAuthStartUrl } = require('@/utils/wingpointPurchase');
+  const redirect = new URL(googleOAuthStartUrl('http://localhost:8000', new URLSearchParams(mockSearchParams))).searchParams.get('redirect');
+  const params = getQuery(redirect);
+  expect(redirect).toMatch(/^\/pricing\?/);
+  expect(params.get('plan')).toBe('trustee');
+  expect(params.get('billing')).toBe('annual');
+  expect(params.get('wp_ref')).toBe('WP-20261124-0001');
+  expect(redirect).not.toMatch(/password/i);
+});
+
+test('forgot-password link retains the selected offer and cadence', () => {
+  mockSearchParams = 'wp=1&action=subscribe&plan=wingpoint&billing=annual&wp_ref=WP-20261124-0001&email=member@example.com';
+  render(<LoginPage />);
+  const link = screen.getByTestId('forgot-password-link');
+  expect(link.getAttribute('href')).toContain('plan=wingpoint');
+  expect(link.getAttribute('href')).toContain('billing=annual');
+  expect(link.getAttribute('href')).toContain('wp_ref=WP-20261124-0001');
 });

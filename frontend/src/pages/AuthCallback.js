@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { trackSignupConversion, trackTrialStarted } from '@/utils/analytics';
 import Spinner from '@/components/Spinner';
+import { mergeWingPointPurchaseResume, wingPointPricingRoute, wingPointRoute, wingPointPurchaseParams } from '@/utils/wingpointPurchase';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -21,6 +22,20 @@ export default function AuthCallback() {
       // The code is exchanged for the JWT via POST /api/auth/session (no token in browser history/referrer).
       const code = searchParams.get('code');
       const redirect = searchParams.get('redirect') || '/dashboard';
+      const redirectParams = new URLSearchParams((redirect.split('?')[1] || '').split('#')[0]);
+      // Recovery after a cleared/new browser session: OAuth state still carries
+      // the original connect URL, so derive the purchase intent from that path.
+      if (redirect.split('?')[0] === '/connect/wingpoint') {
+        redirectParams.set('wp', '1');
+        redirectParams.set('action', 'subscribe');
+        if (!redirectParams.get('plan')) redirectParams.set('plan', 'wingpoint');
+        if (!redirectParams.get('billing')) redirectParams.set('billing', 'monthly');
+      }
+      const purchaseResume = mergeWingPointPurchaseResume(redirectParams);
+      const resumeDestination = purchaseResume.toString().length
+        ? wingPointPricingRoute(wingPointPurchaseParams(purchaseResume))
+        : redirect;
+      const errorLogin = purchaseResume.toString().length ? wingPointRoute('/login', purchaseResume) : '/login';
       const error = searchParams.get('error');
       
       
@@ -39,7 +54,7 @@ export default function AuthCallback() {
           'unexpected_error': 'An unexpected error occurred'
         };
         toast.error(errorMessages[error] || 'Authentication failed');
-        navigate('/login', { replace: true });
+        navigate(errorLogin, { replace: true });
         return;
       }
       
@@ -78,18 +93,18 @@ export default function AuthCallback() {
           
           // Track signup conversion for Google OAuth signups
           trackSignupConversion();
-          trackTrialStarted({ origin: 'google_oauth' });
+          if (!purchaseResume.toString()) trackTrialStarted({ origin: 'google_oauth' });
           
           toast.success('Welcome!');
           
-          navigate(redirect, { replace: true });
+          navigate(resumeDestination, { replace: true });
           return;
         } catch (err) {
           console.error('[AuthCallback] Error:', err);
           toast.error('Authentication failed');
           localStorage.removeItem('auth_token');
           hasProcessed.current = false; // Allow retry if user goes back
-          navigate('/login', { replace: true });
+          navigate(errorLogin, { replace: true });
         } finally {
           setLoading(false);
         }

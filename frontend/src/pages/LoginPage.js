@@ -9,6 +9,16 @@ import { showError, reportErrorToBackend } from '@/utils/errors';
 import { is2faChallenge, login2fa, get2faRateLimitMessage, get2faAttemptsRemaining } from '@/utils/twoFactor';
 import { use2faLockout, formatLockout } from '@/hooks/use2faLockout';
 import { pickWpRef } from '@/utils/wingpointConnect';
+import {
+  hasWingPointPurchaseIntent,
+  wingPointPurchaseParams,
+  wingPointPricingRoute,
+  wingPointAuthRoute,
+  stashWingPointPurchaseResume,
+  hasCompleteConnectContext,
+  wingPointRoute,
+  googleOAuthStartUrl,
+} from '@/utils/wingpointPurchase';
 import { detectExtensionInterference } from '@/utils/extensionDetect';
 import { ExtensionWarningBanner } from '@/components/ExtensionWarningBanner';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, X, Shield } from 'lucide-react';
@@ -77,7 +87,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, setUser, loadTrusts, loadSubscriptionState } = useAuth();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(searchParams.get('email') || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -93,6 +103,10 @@ export default function LoginPage() {
   const [twoFactorAttemptsLeft, setTwoFactorAttemptsLeft] = useState(null);
   const lockout = use2faLockout();
 
+  useEffect(() => {
+    stashWingPointPurchaseResume(searchParams);
+  }, [searchParams]);
+
   // Loop-break + safe connect redirect (JOB-20261214-WP-TO-BRANDON):
   // Anonymous visitor arriving from WingPoint pricing click must NOT enter
   // a login → signup → pricing loop. If they carry the FULL connect context
@@ -102,31 +116,9 @@ export default function LoginPage() {
   // users back to /pricing with params preserved.
   useEffect(() => {
     if (user) return;
-    const wp = searchParams.get('wp');
-    const action = searchParams.get('action');
-    if (wp === '1' && action === 'subscribe' && searchParams.get('plan') === 'wingpoint') {
-      const redirectUrl = searchParams.get('redirect_url');
-      const appId = searchParams.get('app_id');
-      const wpRef = pickWpRef([searchParams.get('wp_ref'), searchParams.get('ref')]);
-      const email = searchParams.get('email');
-
-      // Full connect context → use the connect flow (creates account + password)
-      if (redirectUrl && appId && wpRef && email) {
-        const params = new URLSearchParams();
-        params.set('redirect_url', redirectUrl);
-        params.set('app_id', appId);
-        params.set('wp_ref', wpRef);
-        params.set('email', email);
-        for (const key of ['trust_name', 'plan', 'billing', 'coupon']) {
-          const val = searchParams.get(key);
-          if (val) params.set(key, val);
-        }
-        navigate(`/connect/wingpoint?${params.toString()}`, { replace: true });
-      }
-      // else: incomplete context → stay on login page. Do NOT redirect to
-      // /signup — that creates an infinite loop (SignUpPage forwards back to
-      // /pricing). The post-login routing (lines 120-164) will handle this
-      // correctly after the user authenticates.
+    if (hasWingPointPurchaseIntent(searchParams)
+      && hasCompleteConnectContext(searchParams)) {
+      navigate(wingPointAuthRoute(searchParams), { replace: true });
     }
   }, [user, searchParams, navigate]);
 
@@ -152,14 +144,7 @@ export default function LoginPage() {
         try { sessionStorage.setItem('wp_ref', wpRef); } catch (e) { /* storage blocked */ }
       }
       if (action === 'subscribe') {
-        const params = new URLSearchParams({ wp: '1', action: 'subscribe' });
-        if (coupon) params.set('coupon', coupon);
-        if (plan) params.set('plan', plan);
-        if (wpRef) params.set('wp_ref', wpRef);
-        // Forward the WingPoint-known email so pricing prefill survives this hop (2026-11-24).
-        const email = searchParams.get('email');
-        if (email) params.set('email', email);
-        navigate(`/pricing?${params.toString()}`, { replace: true });
+        navigate(wingPointPricingRoute(searchParams), { replace: true });
       } else if (action === 'upgrade') {
         const params = new URLSearchParams({ wp: '1', action: 'upgrade' });
         if (plan) params.set('plan', plan);
@@ -204,26 +189,13 @@ export default function LoginPage() {
       return;
     }
     if (wp === '1' && action) {
-      const coupon = searchParams.get('coupon');
       const plan = searchParams.get('plan');
-      // Post-login: keep the WingPoint provisioning ref with the flow
-      // (2026-10-28) — same reason as the redirect guard above. The ref
-      // reaches pricing → checkout so the eligibility guard can verify it
-      // against the provisioning ledger; without this, legacy accounts
-      // without marker fields hit 403 on the wingpoint plan.
       const wpRef = pickWpRef([searchParams.get('wp_ref'), searchParams.get('ref')]);
       if (wpRef) {
         try { sessionStorage.setItem('wp_ref', wpRef); } catch (e) { /* storage blocked */ }
       }
       if (action === 'subscribe') {
-        const params = new URLSearchParams({ wp: '1', action: 'subscribe' });
-        if (coupon) params.set('coupon', coupon);
-        if (plan) params.set('plan', plan);
-        if (wpRef) params.set('wp_ref', wpRef);
-        // Forward the WingPoint-known email so pricing prefill survives this hop (2026-11-24).
-        const email = searchParams.get('email');
-        if (email) params.set('email', email);
-        navigate(`/pricing?${params.toString()}`, { replace: true });
+        navigate(wingPointPricingRoute(searchParams), { replace: true });
       } else if (action === 'upgrade') {
         const params = new URLSearchParams({ wp: '1', action: 'upgrade' });
         if (plan) params.set('plan', plan);
@@ -380,8 +352,8 @@ export default function LoginPage() {
 
   const handleGoogleLogin = () => {
     // Use TrustOffice's own Google OAuth (branded consent screen)
-    const redirectAfter = '/dashboard';
-    window.location.href = `${API_URL}/api/auth/google/login?redirect=${encodeURIComponent(redirectAfter)}`;
+    const oauthUrl = googleOAuthStartUrl(API_URL, searchParams);
+    window.location.href = oauthUrl;
   };
 
   return (
@@ -493,9 +465,11 @@ export default function LoginPage() {
               </>
             ) : (
               <>
-                <h1 className="font-serif text-3xl text-navy mb-2">Sign In</h1>
+                <h1 className="font-serif text-3xl text-navy mb-2">
+                  {hasWingPointPurchaseIntent(searchParams) ? 'Activate your WingPoint trust' : 'Sign In'}
+                </h1>
                 <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-8">
-                  Sign in to your account
+                  {hasWingPointPurchaseIntent(searchParams) ? 'Create a TrustOffice account or sign in' : 'Sign in to your account'}
                 </p>
 
                 {/* Session expired banner -- when redirected from a 401 mid-session */}
@@ -511,7 +485,7 @@ export default function LoginPage() {
                 {searchParams.get('wp') === '1' && (
                   <div className="mb-6 bg-gold/10 border border-gold/30 p-4 text-navy" data-testid="wp-welcome-banner">
                     <p className="text-sm">
-                      Welcome back. Your WingPoint trust is waiting in your TrustOffice account. Log in to continue setting up your management plan.
+                      Your WingPoint selection is saved. Sign in to your TrustOffice account, or create one below. Do not enter your WingPoint password here.
                     </p>
                   </div>
                 )}
@@ -588,7 +562,7 @@ export default function LoginPage() {
                           Password
                         </Label>
                         <Link
-                          to="/forgot-password"
+                          to={`/forgot-password?${wingPointPurchaseParams(searchParams).toString()}`}
                           className="text-xs text-navy hover:text-navy/70"
                           data-testid="forgot-password-link"
                         >
@@ -638,30 +612,9 @@ export default function LoginPage() {
               <div className="mt-6 text-center">
                 <p className="text-sm text-muted-foreground">
                   Don't have an account?{' '}
-                  <Link to={(() => {
-                    // Forward WingPoint attribution params to the signup page.
-                    // pickWpRef accepts both `wp_ref` and the template's `ref`
-                    // (WP-XXXXXXXX-XXXX) so "Create account" keeps attribution
-                    // alive into /pricing (2026-10-28).
-                    const wpRef = pickWpRef([searchParams.get('wp_ref'), searchParams.get('ref')]);
-                    const trustName = searchParams.get('trust_name');
-                    const plan = searchParams.get('plan');
-                    const coupon = searchParams.get('coupon');
-                    const email = searchParams.get('email');
-                    const isWingPoint = wpRef || plan === 'wingpoint';
-                    if (isWingPoint) {
-                      const params = new URLSearchParams();
-                      params.set('ref', 'wp');
-                      if (wpRef) params.set('wp_ref', wpRef);
-                      if (trustName) params.set('trust_name', trustName);
-                      if (coupon) params.set('coupon', coupon);
-                      if (plan) params.set('plan', plan);
-                      // Forward the WP-known email so the signup/pricing flow can prefill checkout (2026-11-24).
-                      if (email) params.set('email', email);
-                      return `/signup?${params.toString()}`;
-                    }
-                    return '/signup';
-                  })()} className="text-navy font-medium hover:text-navy/70" data-testid="signup-link">
+                  <Link to={hasWingPointPurchaseIntent(searchParams)
+                    ? wingPointRoute('/signup', searchParams)
+                    : '/signup'} className="text-navy font-medium hover:text-navy/70" data-testid="signup-link">
                     Create Account
                   </Link>
                 </p>

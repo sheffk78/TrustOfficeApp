@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { wingPointPurchaseParams, stashWingPointPurchaseResume } from '@/utils/wingpointPurchase';
 
 // Checkout-first model (2026-09-04): free account registration is disabled.
 // This page used to host the signup form; every entry point now routes to
@@ -19,22 +20,14 @@ export default function SignUpPage() {
     if (wpRef) sessionStorage.setItem('wp_ref', wpRef);
     if (trustName) sessionStorage.setItem('wp_trust_name', decodeURIComponent(trustName));
 
-    // Carry referral + coupon + WP params to pricing
-    const pricingParams = new URLSearchParams();
+    const pricingParams = wingPointPurchaseParams(searchParams);
+    stashWingPointPurchaseResume(searchParams);
     const ref = searchParams.get('ref');
-    const coupon = searchParams.get('coupon');
     const plan = searchParams.get('plan');
-    // The WingPoint-known email (Connect Flow v2) — carried so the pricing
-    // page can prefill the checkout form with the member's address.
-    const email = searchParams.get('email');
-    if (ref) pricingParams.set('ref', ref);
-    if (coupon) pricingParams.set('coupon', coupon);
-    if (email) pricingParams.set('email', email);
+    if (ref && !pricingParams.get('wp_ref')) pricingParams.set('ref', ref);
     if (ref && ref.toLowerCase() === 'wp') pricingParams.set('wp', '1');
-    // WingPoint attribution beyond ref=wp: provisioned refs (WP-xxxx) and the
-    // wingpoint plan param both mean "this is a WP customer" — keep the flag.
-    if (wpRef || plan === 'wingpoint') pricingParams.set('wp', '1');
-    if (plan) pricingParams.set('plan', plan);
+    if (searchParams.get('wp_ref') || plan === 'wingpoint') pricingParams.set('wp', '1');
+    if (searchParams.get('action')) pricingParams.set('action', searchParams.get('action'));
 
     const qs = pricingParams.toString();
     navigate(qs ? `/pricing?${qs}` : '/pricing', { replace: true });

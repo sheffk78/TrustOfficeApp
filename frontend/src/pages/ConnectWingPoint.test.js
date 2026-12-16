@@ -3,6 +3,8 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import ConnectWingPoint from '@/pages/ConnectWingPoint';
+
+const mockNavigate = jest.fn();
 import { useAuth } from '@/context/AuthContext';
 
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -70,7 +72,7 @@ let mockSearchParams;
 
 jest.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(mockSearchParams), jest.fn()],
-  useNavigate: () => jest.fn(),
+  useNavigate: () => mockNavigate,
   Link: ({ to, children, ...rest }) => <a href={to} {...rest}>{children}</a>,
   Navigate: ({ to }) => <span data-testid="navigate">{to}</span>,
   useParams: () => ({}),
@@ -95,6 +97,7 @@ beforeEach(() => {
   mockSearchParams = WP_QUERY;
   useAuth.mockReturnValue({ ...authUser });
   localStorage.clear();
+  sessionStorage.clear();
   global.XMLHttpRequest = MockXHR;
 });
 
@@ -246,5 +249,77 @@ describe('ConnectWingPoint — Connect Flow v2 branches', () => {
     expect(payload.app_id).toBe('app_abc123');
     expect(payload.email).toBe('member@example.com');
     expect(payload.redirect_url).toContain('wingpointtrust.com');
+  });
+});
+
+describe('ConnectWingPoint — purchase resume', () => {
+  const purchaseQuery = (plan, billing) => `wp=1&action=subscribe&plan=${plan}&billing=${billing}&email=member%40example.com&wp_ref=WP-20261124-0001&trust_name=Family%20Trust&app_id=app_abc&redirect_url=${encodeURIComponent('https://app.wingpointtrust.com/cb?app_id=app_abc')}`;
+  const expectPurchase = (plan, billing) => {
+    const target = mockNavigate.mock.calls.at(-1)[0];
+    expect(target).toMatch(/^\/pricing\?/);
+    expect(Object.fromEntries(new URLSearchParams(target.split('?')[1]))).toMatchObject({ wp: '1', action: 'subscribe', plan, billing, wp_ref: 'WP-20261124-0001', app_id: 'app_abc', trust_name: 'Family Trust' });
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain(`plan=${plan}`);
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain(`billing=${billing}`);
+  };
+  test.each([['trustee', 'monthly'], ['trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('new account returns to selected %s/%s purchase', async (plan, billing) => {
+    mockSearchParams = purchaseQuery(plan, billing);
+    render(<ConnectWingPoint />);
+    await resolveTo('new');
+    fireEvent.change(screen.getByTestId('connect-wp-signup-password'), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByTestId('connect-wp-signup-name'), { target: { value: 'Member Example' } });
+    fireEvent.submit(screen.getByTestId('connect-wp-signup-submit').closest('form'));
+    const req = xhrState.sent.find((x) => x.url.includes('/api/wingpoint-connect/signup'));
+    await act(async () => { req.respond(200, { token: 'token-new', user: { email: 'member@example.com' } }); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expectPurchase(plan, billing);
+  });
+  test.each([['trustee', 'monthly'], ['trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('returning account returns to selected %s/%s purchase', async (plan, billing) => {
+    mockSearchParams = purchaseQuery(plan, billing);
+    render(<ConnectWingPoint />);
+    await resolveTo('activated');
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } });
+    fireEvent.submit(screen.getByLabelText('Password').closest('form'));
+    const req = xhrState.sent.find((x) => x.url.includes('/api/auth/login'));
+    await act(async () => { req.respond(200, { token: 'token-login', user: { email: 'member@example.com' } }); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expectPurchase(plan, billing);
+  });
+  test('wrong password leaves selection intact and does not confirm early', async () => {
+    mockSearchParams = purchaseQuery('trustee', 'annual');
+    render(<ConnectWingPoint />);
+    await resolveTo('activated');
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-password' } });
+    fireEvent.submit(screen.getByLabelText('Password').closest('form'));
+    const req = xhrState.sent.find((x) => x.url.includes('/api/auth/login'));
+    await act(async () => { req.respond(401, { detail: 'Invalid credentials' }); });
+    await screen.findByText(/Incorrect email or password/);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=trustee');
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('billing=annual');
+  });
+  test('existing authenticated purchase entry goes to pricing, not confirm', async () => {
+    mockSearchParams = purchaseQuery('wingpoint', 'annual');
+    localStorage.setItem('auth_token', 'token-existing');
+    useAuth.mockReturnValue({ ...authUser, user: { email: 'member@example.com' } });
+    render(<ConnectWingPoint />);
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expectPurchase('wingpoint', 'annual');
+    expect(xhrState.sent).toHaveLength(0);
+  });
+  test('account claim returns to purchase instead of confirming early', async () => {
+    mockSearchParams = purchaseQuery('trustee', 'annual');
+    render(<ConnectWingPoint />);
+    await resolveTo('needs_activation');
+    fireEvent.click(screen.getByTestId('connect-wp-request-code'));
+    const codeReq = xhrState.sent.find((x) => x.url.includes('/claim/request-code'));
+    await act(async () => { codeReq.respond(200, { sent: true }); });
+    await screen.findByTestId('connect-wp-claim-code');
+    fireEvent.change(screen.getByTestId('connect-wp-claim-code'), { target: { value: '123456' } });
+    fireEvent.change(screen.getByTestId('connect-wp-claim-password'), { target: { value: 'password123' } });
+    fireEvent.submit(screen.getByTestId('connect-wp-claim-submit').closest('form'));
+    const verifyReq = xhrState.sent.find((x) => x.url.includes('/claim/verify'));
+    await act(async () => { verifyReq.respond(200, { token: 'token-claim', user: { email: 'member@example.com' } }); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expectPurchase('trustee', 'annual');
   });
 });

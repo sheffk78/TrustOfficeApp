@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { wingPointRoute, readWingPointPurchaseResume, hasWingPointPurchaseIntent } from '@/utils/wingpointPurchase';
 import { Lock, Eye, EyeOff, ArrowLeft, CheckCircle, AlertTriangle } from 'lucide-react';
 import Spinner from "@/components/Spinner";
 
@@ -13,11 +14,13 @@ export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const token = searchParams.get('token');
+  const purchaseParams = new URLSearchParams(readWingPointPurchaseResume());
+  const returnRoute = hasWingPointPurchaseIntent(purchaseParams) ? wingPointRoute('/login', purchaseParams) : '/login';
   const coupon = searchParams.get('coupon');
   const action = searchParams.get('action');
   const plan = searchParams.get('plan');
   const isWp = searchParams.get('wp') === '1';
-  
+
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,7 +34,7 @@ export default function ResetPasswordPage() {
       setVerifying(false);
       return;
     }
-    
+
     // Verify token is valid
     const verifyToken = async () => {
       try {
@@ -45,32 +48,32 @@ export default function ResetPasswordPage() {
         setVerifying(false);
       }
     };
-    
+
     verifyToken();
   }, [token]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (password.length < 8) {
       toast.error('Password must be at least 8 characters');
       return;
     }
-    
+
     if (password !== confirmPassword) {
       toast.error('Passwords do not match');
       return;
     }
-    
+
     setLoading(true);
-    
+
     try {
       const response = await fetch(`${API}/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, new_password: password })
       });
-      
+
       if (response.ok) {
         setSuccess(true);
         toast.success('Password reset successfully!');
@@ -111,12 +114,12 @@ export default function ResetPasswordPage() {
               This password reset link is invalid or has expired. Please request a new one.
             </p>
             <div className="space-y-3">
-              <Link to="/forgot-password">
+              <Link to={hasWingPointPurchaseIntent(purchaseParams) ? wingPointRoute('/forgot-password', purchaseParams) : "/forgot-password"}>
                 <Button className="btn-primary w-full">
                   Request New Link
                 </Button>
               </Link>
-              <Link to="/">
+              <Link to={returnRoute}>
                 <Button className="btn-secondary w-full">
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to Login
@@ -147,7 +150,9 @@ export default function ResetPasswordPage() {
             </p>
             <Button
               onClick={() => {
-                if (action === 'subscribe') {
+                if (hasWingPointPurchaseIntent(purchaseParams)) {
+                  navigate(returnRoute);
+                } else if (action === 'subscribe') {
                   const params = new URLSearchParams({ wp: '1', action: 'subscribe' });
                   if (coupon) params.set('coupon', coupon);
                   if (plan) params.set('plan', plan);
@@ -248,8 +253,8 @@ export default function ResetPasswordPage() {
               </p>
             </div>
 
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               className="btn-primary w-full"
               disabled={loading || password.length < 8 || password !== confirmPassword}
               data-testid="reset-password-btn"
@@ -272,8 +277,8 @@ export default function ResetPasswordPage() {
           )}
 
           <div className="mt-6 text-center">
-            <Link 
-              to="/" 
+            <Link
+              to={returnRoute}
               className="text-sm text-navy hover:text-navy/70 flex items-center justify-center gap-2"
             >
               <ArrowLeft className="w-4 h-4" />

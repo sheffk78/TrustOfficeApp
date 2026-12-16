@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Check, ArrowRight } from 'lucide-react';
 import { trackCheckoutInitiated } from '@/utils/analytics';
+import WingPointActivationSelector from '@/components/WingPointActivationSelector';
+import { wingPointPurchaseParams, wingPointPricingRoute, stashWingPointPurchaseResume } from '@/utils/wingpointPurchase';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
 
@@ -241,7 +243,15 @@ export default function PricingPage() {
       const wpConnectAfter = sessionStorage.getItem('wp_connect_after');
       const wpConnectParams = sessionStorage.getItem('wp_connect_params');
       let successUrl = `${baseUrl}/dashboard?welcome=true`;
-      if (wpConnectAfter === '1' && wpConnectParams) {
+      if (isWingPointFlow) {
+        const params = wingPointPurchaseParams(searchParams);
+        params.set('wp', '1');
+        params.set('action', 'subscribe');
+        params.set('plan', planType);
+        params.set('billing', period);
+        stashWingPointPurchaseResume(params);
+        successUrl = `${baseUrl}/connect/wingpoint?${params.toString()}&from_checkout=1`;
+      } else if (wpConnectAfter === '1' && wpConnectParams) {
         // After checkout, redirect to the WingPoint connect flow
         successUrl = `${baseUrl}/connect/wingpoint?${wpConnectParams}&from_checkout=1`;
       }
@@ -250,7 +260,7 @@ export default function PricingPage() {
         plan_type: planType,
         billing_period: period,
         success_url: successUrl,
-        cancel_url: `${baseUrl}/pricing${couponCode ? `?coupon=${couponCode}` : ''}`
+        cancel_url: `${baseUrl}${isWingPointFlow ? wingPointPricingRoute(searchParams) : `/pricing${couponCode ? `?coupon=${couponCode}` : ''}`}`
       };
 
       // WingPoint attribution (2026-10-28): carry the provisioning ref so the
@@ -358,12 +368,12 @@ export default function PricingPage() {
       </header>
 
       {/* Hero */}
-      <section id="main-content" className="py-16 px-8 text-center">
-        <h1 className="page-title mb-4">
-          Trust Governance Made Simple
+      <section id="main-content" className={`${isWingPointFlow ? 'py-8 sm:py-10' : 'py-16'} px-4 sm:px-8 text-center`}>
+        <h1 className="page-title mb-4" data-testid={isWingPointFlow ? 'wp-activation-headline' : 'pricing-headline'}>
+          {isWingPointFlow ? 'Activate your WingPoint trust' : 'Trust Governance Made Simple'}
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-4">
-          The workspace for trustees who take their duties seriously.
+          {isWingPointFlow ? 'Choose one trust or unlimited trusts, then monthly or annual billing. Both packages are $99/month or $948/year.' : 'The workspace for trustees who take their duties seriously.'}
         </p>
         {couponApplied && (
           <div className="inline-block bg-gold/20 text-navy px-4 py-2 text-xs font-mono uppercase tracking-wider">
@@ -372,222 +382,14 @@ export default function PricingPage() {
         )}
       </section>
 
-      {/* WingPoint Welcome Banner (only when ?wp=1) */}
       {isWingPointFlow && (
-        <section className="pb-6 px-8" data-testid="wp-welcome-banner">
-          <div className="max-w-3xl mx-auto bg-subtle-bg border border-border p-8 text-center">
-            <h2 className="font-serif text-3xl text-navy mb-4" data-testid="wp-banner-headline">
-              Your trust is ready. Activate it with your exclusive WingPoint plan.
-            </h2>
-            <p className="text-base text-muted-foreground max-w-2xl mx-auto mb-6 leading-relaxed">
-              You purchased your trust through WingPoint. TrustOffice is where that trust lives, managed, updated, and accessible whenever you need it. As a WingPoint customer, you get unlimited trusts at a special rate not available to the public.
-            </p>
-            <div className="inline-block bg-gold/10 text-navy px-5 py-3 text-xs font-mono uppercase tracking-wider mb-3">
-              Unlimited trusts from <span className="font-mono">$79/mo</span> (annual) or <span className="font-mono">$99/mo</span> (monthly). WingPoint exclusive.
-            </div>
-            <p className="text-sm text-success mt-2 font-medium">
-              <span className="font-mono">$79/mo equivalent · Save 20% with annual</span>. Monthly available for flexibility.
-            </p>
-          </div>
-        </section>
+        <WingPointActivationSelector user={user} searchParams={searchParams}
+          targetPlan={targetPlan} billingHint={billingHint} loading={loading}
+          onCheckout={handleCheckout} navigate={navigate} />
       )}
 
-      {/* WingPoint Two-Card Choice: Trustee vs WingPoint Annual
-          (shown whenever ?wp=1 is present, regardless of ?plan=) */}
-      {isWingPointFlow && (() => {
-        const trusteeTier = TIERS.find((t) => t.id === 'trustee');
-        return (
-          <section className="pb-8 px-8 pt-6" data-testid="wp-preselected-card">
-            <div className="max-w-4xl mx-auto">
-              <div className="grid md:grid-cols-2 gap-8 items-stretch">
-                {/* Card 1: WingPoint Trustee Plan â $79/mo monthly, or $758/yr annual (20% off).
-                    WingPoint-exclusive discounted rate Ã¢ÂÂ 1 trust only, WingPoint customers only
-                    (server-side guard requires verified WingPoint membership at checkout). */}
-                <div className="card-trust corner-mark p-8 border border-border relative overflow-visible flex flex-col">
-                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-navy text-white px-4 py-1.5 text-xs font-mono uppercase tracking-wider shadow-md whitespace-nowrap z-10">
-                    1 Trust
-                  </div>
-                  <div className="text-center mt-4 flex-1 flex flex-col">
-                    <h2 className="font-serif text-3xl text-navy mb-2">Trustee Plan</h2>
-                    <p className="text-base text-muted-foreground mb-4 max-w-xs mx-auto">
-                      {WP_PLAN_DESCRIPTIONS['trustee']}
-                    </p>
-
-                    {/* Monthly/Annual toggle */}
-                    <div className="flex justify-center mb-4">
-                      <div className="inline-flex items-center bg-subtle-bg border border-border p-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setTrusteePeriod('monthly')}
-                          aria-pressed={trusteePeriod === 'monthly'}
-                          className={`px-4 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${trusteePeriod === 'monthly' ? 'bg-navy text-white' : 'text-muted-foreground hover:text-navy'}`}
-                        >
-                          Monthly
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setTrusteePeriod('annual')}
-                          aria-pressed={trusteePeriod === 'annual'}
-                          className={`px-4 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${trusteePeriod === 'annual' ? 'bg-navy text-white' : 'text-muted-foreground hover:text-navy'}`}
-                        >
-                          Annual <span className="ml-1 text-success">Save 20%</span>
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Price display â WingPoint discount ($79/mo monthly Â· $758/yr annual) */}
-                    {trusteePeriod === 'monthly' ? (
-                      <>
-                        <div className="flex items-baseline justify-center gap-1 mb-1">
-                          <span className="font-mono text-5xl text-navy">$79</span>
-                          <span className="text-muted-foreground">/mo</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-4">billed monthly Â· cancel anytime</p>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-baseline justify-center gap-1 mb-1">
-                          <span className="font-mono text-5xl text-navy">$63</span>
-                          <span className="text-muted-foreground">/mo equivalent</span>
-                        </div>
-                        <p className="text-sm text-success font-medium mb-1">Save 20% with annual (<span className="font-mono">$190/yr</span>)</p>
-                        <p className="text-sm text-muted-foreground mb-4">billed annually (<span className="font-mono">$758/year</span>)</p>
-                      </>
-                    )}
-
-                    <div className="inline-block bg-subtle-bg border border-border text-navy px-4 py-2 text-xs font-mono uppercase tracking-wider mb-6 self-center">
-                      1 trust &middot; all governance tools
-                    </div>
-                  </div>
-                  <Button
-                    onClick={() => handleCheckout('wingpoint_trustee', trusteePeriod)}
-                    disabled={loading !== null}
-                    className="w-full btn-primary text-lg py-6"
-                    data-testid="wp-confirm-plan-btn"
-                  >
-                    {loading === 'trustee' ? 'Loading...' : `Choose WingPoint Trustee (${trusteePeriod === 'annual' ? 'Annual' : 'Monthly'})`}
-                    <ArrowRight className="w-5 h-5 ml-2" />
-                  </Button>
-                </div>
-
-                {/* Card 2: WingPoint — $99/mo or $79/mo equivalent (unlimited trusts) */}
-                <div className="card-trust corner-mark p-8 border-2 border-gold relative overflow-visible flex flex-col">
-                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-gold text-navy px-4 py-1.5 text-xs font-mono uppercase tracking-wider shadow-md whitespace-nowrap z-10">
-                    WingPoint Exclusive
-                  </div>
-                  <div className="text-center mt-4 flex-1 flex flex-col">
-                    <h2 className="font-serif text-3xl text-navy mb-2">WingPoint Plan</h2>
-                    <p className="text-base text-muted-foreground mb-4 max-w-xs mx-auto">
-                      {WP_PLAN_DESCRIPTIONS['wingpoint']}
-                    </p>
-
-                    {/* Monthly/Annual toggle */}
-                    <div className="flex justify-center mb-4">
-                      <div className="inline-flex items-center bg-subtle-bg border border-border p-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setWingPointPeriod('monthly')}
-                          aria-pressed={wingPointPeriod === 'monthly'}
-                          className={`px-4 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${wingPointPeriod === 'monthly' ? 'bg-gold text-navy' : 'text-muted-foreground hover:text-navy'}`}
-                        >
-                          Monthly
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setWingPointPeriod('annual')}
-                          aria-pressed={wingPointPeriod === 'annual'}
-                          className={`px-4 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${wingPointPeriod === 'annual' ? 'bg-gold text-navy' : 'text-muted-foreground hover:text-navy'}`}
-                        >
-                          Annual <span className="ml-1 font-mono text-success">Save 20%</span>
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Price display */}
-                    {wingPointPeriod === 'monthly' ? (
-                      <>
-                        <div className="flex items-baseline justify-center gap-1 mb-1">
-                          <span className="font-mono text-5xl text-navy">$99</span>
-                          <span className="text-muted-foreground">/mo</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-4">billed monthly · cancel anytime</p>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-baseline justify-center gap-1 mb-1">
-                          <span className="font-mono text-5xl text-navy">$79</span>
-                          <span className="text-muted-foreground">/mo</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-4">billed annually ($948/year)</p>
-                      </>
-                    )}
-
-                    {/* Savings callout — makes it clear this is the best deal */}
-                    <div className="bg-navy/5 border border-navy/10 p-4 mb-4 text-left">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm text-muted-foreground">Public Advisor plan</span>
-                        <span className="text-sm font-mono text-muted-foreground line-through">${wingPointPeriod === 'monthly' ? '499/mo' : '4,788/yr'}</span>
-                      </div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium text-navy">Your WingPoint rate</span>
-                        <span className="text-sm font-mono font-bold text-navy">${wingPointPeriod === 'monthly' ? '99/mo' : '948/yr'}</span>
-                      </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-navy/10">
-                        <span className="text-sm font-bold text-gold">You save</span>
-                        <span className="text-lg font-mono font-bold text-gold">${wingPointPeriod === 'monthly' ? '400/mo' : '3,840/year'}</span>
-                      </div>
-                    </div>
-
-                    <div className="inline-block bg-gold/20 text-navy px-4 py-2 text-xs font-mono uppercase tracking-wider mb-6 self-center">
-                      Unlimited trusts · {wingPointPeriod === 'annual' ? 'annual' : 'monthly'}
-                    </div>
-                  </div>
-                  <Button
-                    onClick={() => handleCheckout('wingpoint', wingPointPeriod)}
-                    disabled={loading !== null}
-                    className="w-full btn-primary text-lg py-6"
-                    data-testid="wp-confirm-wingpoint-btn"
-                  >
-                    {loading === 'wingpoint' ? 'Loading...' : `Start Your WingPoint Plan (${wingPointPeriod === 'annual' ? 'Annual' : 'Monthly'})`}
-                    <ArrowRight className="w-5 h-5 ml-2" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Comparison line between the two options */}
-              <div className="text-center mt-4">
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-navy">1 trust</span> vs{' '}
-                  <span className="font-medium text-navy">Unlimited trusts</span> &mdash; choose the plan that fits you.
-                </p>
-              </div>
-
-              {/* "See other plans" link so users can still scroll to Estate/Advisor */}
-              <div className="text-center mt-2">
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    if (pricingTiersRef.current) {
-                      pricingTiersRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                  }}
-                  className="h-auto p-0 text-sm text-navy font-medium"
-                  data-testid="wp-see-other-plans-link"
-                >
-                  See other plans
-                </Button>
-              </div>
-            </div>
-          </section>
-        );
-      })()}
-
-      {/* Billing Period Toggle (Monthly / Annual) */}
-      <section className="pb-6 px-8">
+      {/* Billing Period Toggle (Monthly / Annual) — public flow only */}
+      {!isWingPointFlow && (<section className="pb-6 px-8">
         <div className="max-w-4xl mx-auto flex flex-col items-center">
           <div className="inline-flex items-center bg-subtle-bg border border-border p-1" data-testid="billing-period-toggle">
             <Button
@@ -613,10 +415,10 @@ export default function PricingPage() {
             </Button>
           </div>
         </div>
-      </section>
+      </section>)}
 
-      {/* Pricing Cards — 3 tiers side by side */}
-      <section ref={pricingTiersRef} className="pb-12 px-8 scroll-mt-4">
+      {/* Pricing Cards — public flow only */}
+      {!isWingPointFlow && (<section ref={pricingTiersRef} className="pb-12 px-8 scroll-mt-4">
         <div className="max-w-6xl mx-auto grid md:grid-cols-3 gap-8">
           {TIERS.map((tier) => {
             const { amount, unit } = formatPrice(tier);
@@ -674,7 +476,7 @@ export default function PricingPage() {
             );
           })}
         </div>
-      </section>
+      </section>)}
 
       {/* Records Repository discoverability note (pre-cancel visibility) */}
       <section className="pb-12 px-8">
@@ -692,8 +494,8 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Feature Comparison Table */}
-      <section className="pb-20 px-8">
+      {/* Feature Comparison Table — public flow only */}
+      {!isWingPointFlow && (<section className="pb-20 px-8">
         <div className="max-w-5xl mx-auto">
           <h2 className="font-serif text-2xl text-navy text-center mb-8">Compare Plans</h2>
           <div className="card-trust corner-mark overflow-x-auto">
@@ -719,17 +521,17 @@ export default function PricingPage() {
             </table>
           </div>
         </div>
-      </section>
+      </section>)}
 
-      {/* Trial Note */}
-      <section className="pb-12 px-8">
+      {/* Trial Note — public flow only */}
+      {!isWingPointFlow && (<section className="pb-12 px-8">
         <p className="text-center text-sm text-muted-foreground max-w-2xl mx-auto">
           Subscribe to start — <span className="font-mono">$99/month</span> for Trustee, <span className="font-mono">$189/month</span> for Estate, or <span className="font-mono">$499/month</span> for Advisor,
           or lock in the lower annual rate: <span className="font-mono">$948/yr</span> Trustee ($79/mo equivalent), <span className="font-mono">$1,788/yr</span> Estate ($149/mo equivalent),
           or <span className="font-mono">$4,788/yr</span> Advisor ($399/mo equivalent) — save 20% with annual billing.
           The trust pays for governance tools the same way it pays for legal counsel.
         </p>
-      </section>
+      </section>)}
 
       {/* Footer */}
       <footer className="bg-navy/5 py-8 px-8 text-center text-sm text-muted-foreground">

@@ -1,19 +1,23 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { wingPointRoute, hasWingPointPurchaseIntent, stashWingPointPurchaseResume } from '@/utils/wingpointPurchase';
 import { Mail, ArrowLeft, CheckCircle, AlertCircle, X } from 'lucide-react';
 import Spinner from "@/components/Spinner";
 
 const API = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  const [email, setEmail] = useState(searchParams.get('email') || '');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState('');
+
+  useEffect(() => { stashWingPointPurchaseResume(searchParams); }, [searchParams]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

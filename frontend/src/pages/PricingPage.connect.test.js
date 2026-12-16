@@ -17,7 +17,10 @@ jest.mock('sonner', () => ({
 }));
 jest.mock('@/utils/utm', () => ({ getUtmParams: () => ({}) }));
 jest.mock('@/utils/analytics', () => ({ trackCheckoutInitiated: jest.fn() }));
-jest.mock('@/utils/wingpointConnect', () => ({ pickWpRef: () => null }));
+jest.mock('@/utils/wingpointConnect', () => {
+  const actual = jest.requireActual('@/utils/wingpointConnect');
+  return { ...actual, pickWpRef: () => null };
+});
 jest.mock('react-router-dom', () => ({
   useSearchParams: () => [new URLSearchParams(mockSearchParams), jest.fn()],
   useNavigate: () => mockNavigate,
@@ -42,26 +45,16 @@ describe('PricingPage — WingPoint email prefill', () => {
     mockSearchParams = 'email=member@example.com&wp=1&plan=wingpoint';
     render(<PricingPage />);
 
-    // Open the guest checkout modal for a non-WP tier.
-    const buttons = await screen.findAllByRole('button');
-    const cta = buttons.find((b) => /get started|start|choose/i.test(b.textContent || ''));
-    fireEvent.click(cta);
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/email/i)).toHaveValue('member@example.com');
-    });
+    fireEvent.click(screen.getByTestId('wp-confirm-plan-btn'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(mockNavigate.mock.calls[0][0]).toContain('email=member%40example.com');
   });
 
   test('carries the email into the WingPoint-plan login redirect', async () => {
     mockSearchParams = 'email=member@example.com&wp=1';
     render(<PricingPage />);
 
-    const buttons = await screen.findAllByRole('button');
-    const wpButton = buttons.find((b) =>
-      /wingpoint/i.test(b.textContent || '') && /start|connect/i.test(b.textContent || ''),
-    );
-    expect(wpButton).toBeTruthy();
-    fireEvent.click(wpButton);
+    fireEvent.click(screen.getByTestId('wp-confirm-plan-btn'));
 
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalled();
@@ -76,13 +69,9 @@ describe('PricingPage — WingPoint email prefill', () => {
     mockSearchParams = 'wp=1';
     render(<PricingPage />);
 
-    const buttons = await screen.findAllByRole('button');
-    const cta = buttons.find((b) => /get started|start|choose/i.test(b.textContent || ''));
-    fireEvent.click(cta);
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/email/i)).toHaveValue('');
-    });
+    fireEvent.click(screen.getByTestId('wp-confirm-plan-btn'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(new URLSearchParams(mockNavigate.mock.calls[0][0].split('?')[1]).get('email')).toBeNull();
   });
 });
 
@@ -141,26 +130,17 @@ describe('PricingPage — account-aware WingPoint regression (JOB-20261214)', ()
 
     render(<PricingPage />);
 
-    // WP banner should appear because user.is_wingpoint === true
     await waitFor(() => {
-      expect(screen.getByTestId('wp-welcome-banner')).toBeInTheDocument();
+      expect(screen.getByTestId('wp-preselected-card')).toBeInTheDocument();
     });
 
     // WP preselected cards section visible
     const wpSection = screen.getByTestId('wp-preselected-card');
     expect(wpSection).toBeInTheDocument();
 
-    // WingPoint unlimited plan pricing (member rate) — default monthly view
-    const wpPlanHeading = screen.getByRole('heading', { name: 'WingPoint Plan' });
-    const wpCard = wpPlanHeading.closest('.card-trust');
-    expect(within(wpCard).getByText(/\$99/)).toBeInTheDocument();           // monthly price visible
-    expect(within(wpCard).getByText(/Save 20%/)).toBeInTheDocument();       // annual upsell visible
-
-    // 1-trust Trustee plan pricing (member rate)
-    const trusteeHeading = screen.getByRole('heading', { name: 'Trustee Plan' });
-    const trusteeCard = trusteeHeading.closest('.card-trust');
-    expect(within(trusteeCard).getByText(/\$79/)).toBeInTheDocument();       // monthly
-    expect(within(trusteeCard).getByText(/billed monthly/)).toBeInTheDocument(); // monthly billing text
+    expect(wpSection).toHaveTextContent('One Single Trust');
+    expect(wpSection).toHaveTextContent('WingPoint Special — Unlimited Trusts');
+    expect(within(wpSection).getAllByText('$99/month or $948/year')).toHaveLength(2);
   });
 
   test('(2) clicking WingPoint annual sends plan_type=wingpoint + billing_period=annual, never estate', async () => {
@@ -169,18 +149,14 @@ describe('PricingPage — account-aware WingPoint regression (JOB-20261214)', ()
       user: { id: 42, email: 'wp@example.com', is_wingpoint: true, subscription: { is_active: false } },
     });
 
-    render(<PricingPage />);
+    const { rerender } = render(<PricingPage />);
 
-    const wpSection = screen.getByTestId('wp-preselected-card');
-
-    // Switch the WingPoint card to Annual (second "Annual" button in the section)
-    const annualBtns = within(wpSection).getAllByRole('button', { name: /Annual/i });
-    expect(annualBtns.length).toBe(2); // trustee card annual + WingPoint card annual
-    fireEvent.click(annualBtns[1]);    // WingPoint card annual toggle
-
-    // Click the WingPoint plan checkout button
-    const wpBtn = within(wpSection).getByTestId('wp-confirm-wingpoint-btn');
-    fireEvent.click(wpBtn);
+    let wpSection = screen.getByTestId('wp-preselected-card');
+    fireEvent.click(within(wpSection).getByTestId('wp-cadence-annual'));
+    mockSearchParams = new URLSearchParams(mockNavigate.mock.calls.at(-1)[0].split('?')[1]).toString();
+    rerender(<PricingPage />);
+    wpSection = screen.getByTestId('wp-preselected-card');
+    fireEvent.click(within(wpSection).getByTestId('wp-confirm-plan-btn'));
 
     await waitFor(() => {
       expect(mockXHR).toHaveBeenCalled();
@@ -227,9 +203,7 @@ describe('PricingPage — account-aware WingPoint regression (JOB-20261214)', ()
     render(<PricingPage />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('wp-welcome-banner')).toBeInTheDocument();
+      expect(screen.getByTestId('wp-preselected-card')).toBeInTheDocument();
     });
-
-    expect(screen.getByTestId('wp-preselected-card')).toBeInTheDocument();
   });
 });
