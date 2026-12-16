@@ -208,7 +208,7 @@ def calculate_subscription_status(sub: dict) -> dict:
             # canceled, or partially migrated records. Never let a missing
             # optional field turn /api/subscription into a 500.
             stripe_data = getattr(stripe_sub, "_data", {}) or {}
-            period_end = stripe_data.get("current_period_end")
+            period_end = _resolve_period_end_ts(stripe_sub)
             if period_end:
                 result["current_period_end"] = datetime.fromtimestamp(
                     period_end, tz=timezone.utc
@@ -919,14 +919,29 @@ async def cancel_subscription(user: dict = Depends(get_current_user)):
             cancel_at_period_end=True
         )
 
-        await db.subscriptions.update_one(
-            {"user_id": user["user_id"]},
-            {"$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
-        )
+        # Stripe API 2025-03-31+ moved current_period_end onto the items.
+        period_end_ts = _resolve_period_end_ts(stripe_sub)
+        if not period_end_ts:
+            raise stripe.StripeError(
+                "Stripe did not return a billing period end; refusing to confirm a date."
+            )
 
         cancel_date = datetime.fromtimestamp(
-            stripe_sub.current_period_end, tz=timezone.utc
+            period_end_ts, tz=timezone.utc
         ).strftime('%B %d, %Y')
+
+        # Persist the scheduled cancellation immediately. Webhooks can lag; the
+        # account must reflect reality in the same request that made the change.
+        await db.subscriptions.update_one(
+            {"user_id": user["user_id"]},
+            {"$set": {
+                "cancel_at_period_end": True,
+                "cancel_at": datetime.fromtimestamp(period_end_ts, tz=timezone.utc).isoformat(),
+                "current_period_end": datetime.fromtimestamp(period_end_ts, tz=timezone.utc).isoformat(),
+                "canceled_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }}
+        )
 
         # Send cancellation email
         await _try_send_email(
@@ -941,7 +956,7 @@ async def cancel_subscription(user: dict = Depends(get_current_user)):
         return {
             "status": "canceled",
             "message": f"Your subscription will be canceled on {cancel_date}. You'll have access until then.",
-            "cancel_at": stripe_sub.current_period_end
+            "cancel_at": period_end_ts
         }
     except stripe.StripeError as e:
         logger.error(f"Stripe cancel error: {e}")
@@ -1465,6 +1480,25 @@ def _stripe_to_dict(obj) -> dict:
         return {}
 
 
+def _resolve_period_end_ts(stripe_sub) -> Optional[int]:
+    """Billing period end for a Stripe Subscription, across API versions.
+
+    Stripe API 2025-03-31+ moved current_period_start/end off the Subscription
+    object and onto each subscription ITEM. Older records still expose the
+    top-level field. Never let a relocated field turn cancel/renewal into a 500
+    (incident 2026-12-15: Jaylan's cancel committed in Stripe, then the route
+    crashed on stripe_sub.current_period_end and the user saw a network error).
+    """
+    sub_dict = _stripe_to_dict(stripe_sub) or {}
+    cpe = sub_dict.get("current_period_end")
+    if cpe:
+        return cpe
+    for item in (sub_dict.get("items", {}) or {}).get("data", []) or []:
+        if isinstance(item, dict) and item.get("current_period_end"):
+            return item["current_period_end"]
+    return None
+
+
 def format_date(timestamp) -> Optional[str]:
     """Format a Unix timestamp (or None) as an ISO date string.
 
@@ -1708,7 +1742,7 @@ async def _send_activation_emails_safe(user: dict, plan_type: str, amount: str, 
         return
     try:
         stripe_sub = stripe.Subscription.retrieve(getattr(session, "subscription", None))
-        next_billing = format_date(stripe_sub.current_period_end)
+        next_billing = format_date(_resolve_period_end_ts(stripe_sub))
         await email_service.send_subscription_activated(
             to_email=user["email"],
             user_name=user.get("name", ""),
@@ -1936,7 +1970,7 @@ async def _handle_subscription_plan_change(user: dict, sub: dict, old_price: str
 
 async def _handle_subscription_cancel_scheduled(user: dict, subscription: dict) -> None:
     """Handle cancel_at_period_end change in customer.subscription.updated webhook."""
-    access_until = format_date(_stripe_get(subscription, "current_period_end"))
+    access_until = format_date(_resolve_period_end_ts(subscription))
     await _try_send_email(
         lambda: email_service.send_subscription_canceled(
             to_email=user["email"],
@@ -2105,7 +2139,7 @@ async def _webhook_invoice_paid(event) -> None:
     if email_service.is_configured and billing_reason == "subscription_cycle":
         try:
             # Reuse already-fetched subscription for next billing date
-            next_billing = format_date(stripe_sub.current_period_end)
+            next_billing = format_date(_resolve_period_end_ts(stripe_sub))
             amount = format_amount(_stripe_get(invoice, "amount_paid", 0))
             plan_type = sub.get("plan_type", "monthly")
 
