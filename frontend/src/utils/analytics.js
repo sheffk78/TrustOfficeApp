@@ -87,7 +87,7 @@ const TIER_PRICES = {
   estate: { monthly: 189, annual: 1788 },
   advisor: { monthly: 499, annual: 4788 },
   wingpoint: { monthly: 99, annual: 948 },
-  wingpoint_trustee: { monthly: 79, annual: 758 },
+  wingpoint_trustee: { monthly: 79, annual: 780 },
   // Grandfathered (pre-2026-09-08) Trustee rates.
   // These are the real amounts grandfathered subscribers are billed by
   // Stripe (backend PLAN_AMOUNTS: ("trustee","legacy-monthly")=79.00,
@@ -108,7 +108,7 @@ const getTierPrice = (planType, billingPeriod) => {
   // 2026-10-23: the old fallback was 79, which silently mis-valued every
   // event for a plan type we did not recognise. Fall back to the public
   // Trustee MONTHLY rate (99) only when nothing matches, and never below it.
-  // Explicit WingPoint entries above keep its $79/$758 and $99/$948 values.
+  // Explicit WingPoint entries above keep its $79/$780 and $99/$948 values.
   const price = TIER_PRICES[planType]?.[billingPeriod || 'monthly'];
   return price ?? TIER_PRICES.trustee.monthly;
 };

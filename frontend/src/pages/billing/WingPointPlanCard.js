@@ -6,7 +6,7 @@ import { WINGPOINT_TRUSTEE_TIER, WINGPOINT_TIER } from './pricingConfig';
 
 // WingPoint-exclusive purchase section — only shown to WingPoint customers
 // (user.is_wingpoint). Renders BOTH options Jeff requires:
-//   (a) WingPoint Trustee — 1 trust, $79/mo · annual $758/yr ($63.17/mo equivalent)
+//   (a) WingPoint Trustee — 1 trust, $79/mo · annual $780/yr ($65/mo equivalent)
 //   (b) WingPoint — $99/mo · annual $948/yr ($79/mo equivalent)
 //
 // Both monthly and annual are real purchasable plans with Stripe price IDs.

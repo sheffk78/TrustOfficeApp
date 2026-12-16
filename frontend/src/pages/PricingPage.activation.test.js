@@ -64,7 +64,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
 
   test.each([
     ['wingpoint_trustee', 'monthly', '$79/month'],
-    ['wingpoint_trustee', 'annual', '$758/year ($63.17/month equivalent)'],
+    ['wingpoint_trustee', 'annual', '$780/year ($65/month equivalent)'],
     ['wingpoint', 'monthly', '$99/month'],
     ['wingpoint', 'annual', '$948/year ($79/month equivalent)'],
   ])('anonymous %s/%s preserves plan, cadence, referral, trust and connect identity', async (plan, billing, price) => {
@@ -145,7 +145,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     mockSearchParams = `${connectQuery()}&error=google_account_not_found`;
     render(<PricingPage />);
     expect(screen.getByTestId('wp-plan-unlimited')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Choose Trustee ($79/month or $758/year) for one trust, or WingPoint Special ($99/month or $948/year) for unlimited trusts.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Choose Trustee ($79/month or $780/year) for one trust, or WingPoint Special ($99/month or $948/year) for unlimited trusts.', { exact: false })).toBeInTheDocument();
   });
 
   test('incomplete connect context routes to explicit sign-in, not a signup loop', () => {

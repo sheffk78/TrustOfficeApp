@@ -140,7 +140,7 @@ describe('PricingPage — account-aware WingPoint regression (JOB-20261214)', ()
 
     expect(wpSection).toHaveTextContent('Trustee — One Trust');
     expect(wpSection).toHaveTextContent('WingPoint Special — Unlimited Trusts');
-    expect(wpSection).toHaveTextContent('$79/month or $758/year');
+    expect(wpSection).toHaveTextContent('$79/month or $780/year');
     expect(within(wpSection).getAllByText('$99/month or $948/year')).toHaveLength(1);
   });
 

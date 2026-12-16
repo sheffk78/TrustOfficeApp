@@ -12,7 +12,7 @@ export default function WingPointActivationSelector({ user, searchParams, target
   const isAnnual = wingPointPeriod === 'annual';
   const planLabel = isTrustee ? 'Trustee — One Trust' : 'WingPoint Special — Unlimited Trusts';
   const price = isTrustee
-    ? (isAnnual ? '$758/year ($63.17/month equivalent)' : '$79/month')
+    ? (isAnnual ? '$780/year ($65/month equivalent)' : '$79/month')
     : (isAnnual ? '$948/year ($79/month equivalent)' : '$99/month');
   const hasConnect = hasCompleteConnectContext(searchParams);
   const planRefs = useRef([]);
@@ -62,8 +62,8 @@ export default function WingPointActivationSelector({ user, searchParams, target
             className={`min-h-28 p-4 border-2 text-left ${isTrustee ? 'border-navy bg-navy/5' : 'border-border bg-surface'}`} data-testid="wp-plan-single-trust">
             <span className="block text-lg font-serif font-semibold text-navy">Trustee — One Trust</span>
             <span className="block text-sm text-muted-foreground mb-2">Manage one trust with the core governance tools.</span>
-            <span className="block font-mono text-navy">$79/month or $758/year</span>
-            <span className="block text-xs text-muted-foreground mt-1">Annual = $63.17/month equivalent.</span>
+            <span className="block font-mono text-navy">$79/month or $780/year</span>
+            <span className="block text-xs text-muted-foreground mt-1">Annual = $65/month equivalent.</span>
           </button>
           <button ref={(element) => { planRefs.current[1] = element; }} type="button" role="radio" aria-checked={!isTrustee} tabIndex={!isTrustee ? 0 : -1}
             onClick={() => select('wingpoint')} onKeyDown={(event) => handlePlanKeyDown(event, 1)}
