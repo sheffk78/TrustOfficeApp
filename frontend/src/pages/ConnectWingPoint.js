@@ -113,6 +113,8 @@ export default function ConnectWingPoint() {
   // Connect context from WingPoint (redirect_url, wp_ref, trust_name, email).
   const context = readConnectContext(searchParams);
   const { wpRef, trustName, redirectUrl } = context;
+  const googleAccountNotFound = searchParams.get('error') === 'google_account_not_found';
+  const selectedTrustee = searchParams.get('plan') === 'trustee';
 
   // Local state
   const [step, setStep] = useState(CONNECT_STEPS.CHECKING); // 'checking' | 'login' | 'signup' | 'activate' | 'confirm' | 'redirecting'
@@ -186,7 +188,10 @@ export default function ConnectWingPoint() {
 
   // Determine step based on auth state once loading completes
   useEffect(() => {
-    if (searchParams.get('from_checkout') === '1') {
+    // readConnectContext drops the Stripe marker when it reconstructs the
+    // scoped WP query, so inspect the actual URL rather than that parsed copy.
+    const currentParams = new URLSearchParams(window.location.search);
+    if (currentParams.get('from_checkout') === '1') {
       clearWingPointPurchaseResume();
     }
   }, [searchParams]);
@@ -721,9 +726,16 @@ export default function ConnectWingPoint() {
             </div>
 
             <div className="mb-6 bg-gold/10 border border-gold/30 p-4 text-navy">
+              {googleAccountNotFound && (
+                <p className="text-sm mb-2" role="status" data-testid="connect-wp-google-account-note">
+                  No TrustOffice account is linked to that Google identity. Continue below with the
+                  email supplied by WingPoint to create your account or recover an existing one.
+                </p>
+              )}
               <p className="text-sm">
                 <strong>Your trust is ready.</strong> Create your TrustOffice
-                account to start managing it.
+                account to start managing it{hasWingPointPurchaseIntent(searchParams)
+                  ? ` and continue with your ${selectedTrustee ? 'one-trust' : 'unlimited-trust'} selection.` : '.'}
               </p>
             </div>
 
@@ -1072,6 +1084,12 @@ export default function ConnectWingPoint() {
             {/* WingPoint connect banner */}
             <div className="mb-6 bg-gold/10 border border-gold/30 p-4 text-navy">
               <p className="text-sm">
+                {googleAccountNotFound && (
+                  <span className="block mb-2" role="status" data-testid="connect-wp-google-account-note">
+                    That Google identity is not linked to a TrustOffice account. Use the
+                    WingPoint-supplied email below to sign in or recover your account.
+                  </span>
+                )}
                 <strong>{hasWingPointPurchaseIntent(searchParams) ? 'Continue your TrustOffice purchase.' : 'Connect to WingPoint.'}</strong> Log in to your TrustOffice
                 account to {hasWingPointPurchaseIntent(searchParams) ? 'return to your selected plan' : 'confirm the connection'}.
               </p>

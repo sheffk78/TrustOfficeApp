@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { wingPointPurchaseParams, wingPointAuthRoute, wingPointPricingRoute, stashWingPointPurchaseResume, hasCompleteConnectContext } from '@/utils/wingpointPurchase';
@@ -11,10 +11,29 @@ export default function WingPointActivationSelector({ user, searchParams, target
   const isTrustee = wingPointPlan === 'trustee';
   const isAnnual = wingPointPeriod === 'annual';
   const planLabel = isTrustee ? 'One Single Trust' : 'WingPoint Special — Unlimited Trusts';
-  const price = isTrustee
-    ? (isAnnual ? '$948/year ($79/month equivalent)' : '$99/month')
-    : (isAnnual ? '$948/year ($79/month equivalent)' : '$99/month');
+  const price = isAnnual ? '$948/year ($79/month equivalent)' : '$99/month';
   const hasConnect = hasCompleteConnectContext(searchParams);
+  const planRefs = useRef([]);
+  const pendingPlanFocus = useRef(null);
+  useEffect(() => {
+    if (pendingPlanFocus.current === null) return;
+    planRefs.current[pendingPlanFocus.current]?.focus();
+    pendingPlanFocus.current = null;
+  }, [wingPointPlan]);
+  const handlePlanKeyDown = (event, index) => {
+    const direction = {
+      ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1,
+    }[event.key];
+    let nextIndex;
+    if (direction) nextIndex = (index + direction + 2) % 2;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = 1;
+    else return;
+    event.preventDefault();
+    const nextPlan = nextIndex === 0 ? 'trustee' : 'wingpoint';
+    pendingPlanFocus.current = nextIndex;
+    select(nextPlan);
+  };
   const select = (nextPlan = wingPointPlan, nextBilling = wingPointPeriod) => {
     const params = wingPointPurchaseParams(searchParams);
     params.set('wp', '1'); params.set('action', 'subscribe');
@@ -33,22 +52,26 @@ export default function WingPointActivationSelector({ user, searchParams, target
   return (
     <section className="pb-8 px-4 sm:px-8 pt-2" data-testid="wp-preselected-card">
       <div className="max-w-3xl mx-auto card-trust corner-mark p-5 sm:p-8 border border-border">
-        <fieldset className="grid sm:grid-cols-2 gap-3 mb-6" aria-label="Number of trusts">
-          <legend className="sr-only">Choose one trust or unlimited trusts</legend>
-          <button type="button" role="radio" aria-checked={isTrustee} onClick={() => select('trustee')}
+        <fieldset className="mb-6">
+          <legend className="text-sm font-medium text-navy mb-2">1. Choose number of trusts</legend>
+          <div className="grid sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Number of trusts">
+          <button ref={(element) => { planRefs.current[0] = element; }} type="button" role="radio" aria-checked={isTrustee} tabIndex={isTrustee ? 0 : -1}
+            onClick={() => select('trustee')} onKeyDown={(event) => handlePlanKeyDown(event, 0)}
             className={`min-h-28 p-4 border-2 text-left ${isTrustee ? 'border-navy bg-navy/5' : 'border-border bg-surface'}`} data-testid="wp-plan-single-trust">
             <span className="block text-lg font-serif font-semibold text-navy">One Single Trust</span>
             <span className="block text-sm text-muted-foreground mb-2">Manage one trust with the core governance tools.</span>
             <span className="block font-mono text-navy">$99/month or $948/year</span>
             <span className="block text-xs text-muted-foreground mt-1">Annual = $79/month equivalent.</span>
           </button>
-          <button type="button" role="radio" aria-checked={!isTrustee} onClick={() => select('wingpoint')}
+          <button ref={(element) => { planRefs.current[1] = element; }} type="button" role="radio" aria-checked={!isTrustee} tabIndex={!isTrustee ? 0 : -1}
+            onClick={() => select('wingpoint')} onKeyDown={(event) => handlePlanKeyDown(event, 1)}
             className={`min-h-28 p-4 border-2 text-left ${!isTrustee ? 'border-gold bg-gold/10' : 'border-border bg-surface'}`} data-testid="wp-plan-unlimited">
             <span className="block text-lg font-serif font-semibold text-navy">WingPoint Special — Unlimited Trusts</span>
             <span className="block text-sm text-muted-foreground mb-2">Manage unlimited trusts with the same core governance tools.</span>
             <span className="block font-mono text-navy">$99/month or $948/year</span>
             <span className="block text-xs text-muted-foreground mt-1">Annual = $79/month equivalent.</span>
           </button>
+          </div>
         </fieldset>
         <fieldset className="mb-6">
           <legend className="text-sm font-medium text-navy mb-2">2. Choose billing frequency</legend>

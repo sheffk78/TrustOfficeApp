@@ -129,14 +129,6 @@ const COMPARISON_ROWS = [
   { label: 'Priority email support', trustee: false, estate: false, advisor: true },
 ];
 
-// WingPoint plan descriptions shown on the pre-selected plan card.
-const WP_PLAN_DESCRIPTIONS = {
-  trustee: 'Perfect for your single WingPoint trust. Manage one trust with full access to documents and amendments.',
-  estate: 'Ideal if you have WingPoints Estate Bundle. Manage up to 8 trusts for family, properties, or business entities.',
-  advisor: 'For WingPoint Builder Bundle customers managing multiple trusts. Unlimited trusts, priority support.',
-  wingpoint: 'Your exclusive WingPoint plan: unlimited trusts at a special rate not available on our public pricing page. Choose monthly for flexibility or annual for the best value.'
-};
-
 export default function PricingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

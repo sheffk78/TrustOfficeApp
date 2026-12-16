@@ -297,6 +297,28 @@ describe('ConnectWingPoint — purchase resume', () => {
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=trustee');
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain('billing=annual');
   });
+  test('existing authenticated post-checkout return reaches connection confirmation', async () => {
+    mockSearchParams = `${purchaseQuery('wingpoint', 'annual')}&from_checkout=1`;
+    localStorage.setItem('auth_token', 'token-paid');
+    useAuth.mockReturnValue({ ...authUser, user: { email: 'member@example.com' } });
+    sessionStorage.clear();
+    render(<ConnectWingPoint />);
+    expect(await screen.findByTestId('connect-wp-confirm')).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(xhrState.sent).toHaveLength(0);
+    expect(screen.getByText('Confirm account connection')).toBeInTheDocument();
+  });
+
+  test('unknown Google identity shows account guidance while resolving the WP email', async () => {
+    mockSearchParams = `${purchaseQuery('wingpoint', 'annual')}&error=google_account_not_found`;
+    render(<ConnectWingPoint />);
+    await resolveTo('new');
+    expect(await screen.findByTestId('connect-wp-signup')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-wp-google-account-note')).toHaveTextContent(/create your account or recover an existing one/i);
+    expect(screen.getByTestId('connect-wp-signup-email')).toHaveValue('member@example.com');
+    expect(screen.getByTestId('connect-wp-signup')).toHaveTextContent('unlimited-trust');
+  });
+
   test('existing authenticated purchase entry goes to pricing, not confirm', async () => {
     mockSearchParams = purchaseQuery('wingpoint', 'annual');
     localStorage.setItem('auth_token', 'token-existing');

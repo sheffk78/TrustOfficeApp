@@ -100,6 +100,54 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     expect(JSON.stringify(params)).not.toContain('password');
   });
 
+  test('arrow keys move and select both package choices with roving tabindex', () => {
+    mockSearchParams = connectQuery();
+    const { rerender } = render(<PricingPage />);
+    let unlimited = screen.getByTestId('wp-plan-unlimited');
+    let single = screen.getByTestId('wp-plan-single-trust');
+    expect(unlimited).toHaveAttribute('tabindex', '0');
+    expect(single).toHaveAttribute('tabindex', '-1');
+    unlimited.focus();
+    fireEvent.keyDown(unlimited, { key: 'ArrowLeft' });
+    expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('plan=trustee'));
+    mockSearchParams = new URLSearchParams(mockNavigate.mock.calls.at(-1)[0].split('?')[1]).toString();
+    rerender(<PricingPage />);
+    unlimited = screen.getByTestId('wp-plan-unlimited');
+    single = screen.getByTestId('wp-plan-single-trust');
+    expect(document.activeElement).toBe(single);
+    expect(single).toHaveAttribute('aria-checked', 'true');
+    expect(single).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(single, { key: 'End' });
+    expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('plan=wingpoint'));
+    mockSearchParams = new URLSearchParams(mockNavigate.mock.calls.at(-1)[0].split('?')[1]).toString();
+    rerender(<PricingPage />);
+    unlimited = screen.getByTestId('wp-plan-unlimited');
+    expect(document.activeElement).toBe(unlimited);
+  });
+
+  test('package selection is visibly step 1 before billing step 2', () => {
+    mockSearchParams = connectQuery();
+    render(<PricingPage />);
+    expect(screen.getByText('1. Choose number of trusts')).toBeInTheDocument();
+    expect(screen.getByText('2. Choose billing frequency')).toBeInTheDocument();
+  });
+
+
+  test('authenticated post-checkout path returns to connect, not guest password setup', () => {
+    mockSearchParams = connectQuery('trustee', 'annual');
+    useAuth.mockReturnValue({ user: { id: 42, email: 'wp@example.com', is_wingpoint: true, subscription: { is_active: false } } });
+    render(<PricingPage />);
+    expect(screen.getByTestId('wp-confirm-plan-btn')).toHaveTextContent('Continue to secure checkout');
+    expect(screen.queryByTestId('guest-checkout-modal')).not.toBeInTheDocument();
+  });
+
+  test('unknown Google identity resumes the same scoped WP purchase selection', () => {
+    mockSearchParams = `${connectQuery()}&error=google_account_not_found`;
+    render(<PricingPage />);
+    expect(screen.getByTestId('wp-plan-unlimited')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Both packages are $99/month or $948/year.', { exact: false })).toBeInTheDocument();
+  });
+
   test('incomplete connect context routes to explicit sign-in, not a signup loop', () => {
     mockSearchParams = 'wp=1&action=subscribe&plan=trustee&billing=annual&email=member%40example.com&wp_ref=WP-20261124-0001';
     render(<PricingPage />);
