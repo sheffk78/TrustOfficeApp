@@ -261,7 +261,7 @@ describe('ConnectWingPoint — purchase resume', () => {
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain(`plan=${plan}`);
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain(`billing=${billing}`);
   };
-  test.each([['trustee', 'monthly'], ['trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('new account returns to selected %s/%s purchase', async (plan, billing) => {
+  test.each([['wingpoint_trustee', 'monthly'], ['wingpoint_trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('new account returns to selected %s/%s purchase', async (plan, billing) => {
     mockSearchParams = purchaseQuery(plan, billing);
     render(<ConnectWingPoint />);
     await resolveTo('new');
@@ -273,7 +273,7 @@ describe('ConnectWingPoint — purchase resume', () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
     expectPurchase(plan, billing);
   });
-  test.each([['trustee', 'monthly'], ['trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('returning account returns to selected %s/%s purchase', async (plan, billing) => {
+  test.each([['wingpoint_trustee', 'monthly'], ['wingpoint_trustee', 'annual'], ['wingpoint', 'monthly'], ['wingpoint', 'annual']])('returning account returns to selected %s/%s purchase', async (plan, billing) => {
     mockSearchParams = purchaseQuery(plan, billing);
     render(<ConnectWingPoint />);
     await resolveTo('activated');
@@ -285,7 +285,7 @@ describe('ConnectWingPoint — purchase resume', () => {
     expectPurchase(plan, billing);
   });
   test('wrong password leaves selection intact and does not confirm early', async () => {
-    mockSearchParams = purchaseQuery('trustee', 'annual');
+    mockSearchParams = purchaseQuery('wingpoint_trustee', 'annual');
     render(<ConnectWingPoint />);
     await resolveTo('activated');
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong-password' } });
@@ -294,7 +294,7 @@ describe('ConnectWingPoint — purchase resume', () => {
     await act(async () => { req.respond(401, { detail: 'Invalid credentials' }); });
     await screen.findByText(/Incorrect email or password/);
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=trustee');
+    expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=wingpoint_trustee');
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain('billing=annual');
   });
   test('existing authenticated post-checkout return reaches connection confirmation', async () => {
@@ -329,7 +329,7 @@ describe('ConnectWingPoint — purchase resume', () => {
     expect(xhrState.sent).toHaveLength(0);
   });
   test('account claim returns to purchase instead of confirming early', async () => {
-    mockSearchParams = purchaseQuery('trustee', 'annual');
+    mockSearchParams = purchaseQuery('wingpoint_trustee', 'annual');
     render(<ConnectWingPoint />);
     await resolveTo('needs_activation');
     fireEvent.click(screen.getByTestId('connect-wp-request-code'));
@@ -342,6 +342,6 @@ describe('ConnectWingPoint — purchase resume', () => {
     const verifyReq = xhrState.sent.find((x) => x.url.includes('/claim/verify'));
     await act(async () => { verifyReq.respond(200, { token: 'token-claim', user: { email: 'member@example.com' } }); });
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
-    expectPurchase('trustee', 'annual');
+    expectPurchase('wingpoint_trustee', 'annual');
   });
 });

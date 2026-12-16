@@ -29,7 +29,7 @@ export function hasWingPointPurchaseIntent(searchParams) {
   const params = searchParams instanceof URLSearchParams ? searchParams : new URLSearchParams(searchParams);
   return params.get('wp') === '1'
     && params.get('action') === 'subscribe'
-    && (params.get('plan') === 'wingpoint' || params.get('plan') === 'trustee');
+    && ['wingpoint', 'wingpoint_trustee'].includes(params.get('plan'));
 }
 
 export function wingPointRoute(path, searchParams) {

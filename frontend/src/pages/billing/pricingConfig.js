@@ -73,7 +73,7 @@ export const TIERS = [
 // checkout-gated by server-side WingPoint membership verification (wp_ref ledger).
 export const WINGPOINT_TRUSTEE_TIER = {
   id: 'wingpoint_trustee',
-  name: 'Trustee Plan (WingPoint)',
+  name: 'Trustee',
   monthly: 79,        // $79/mo Ã¢ÂÂ WingPoint discount vs public $99/mo
   annual: 758,        // $758/yr Ã¢ÂÂ 20% off $948; real Stripe price below
   maxTrusts: 1,
@@ -124,6 +124,7 @@ export const planDisplayName = (planType) => {
     case 'estate': return 'Estate Plan';
     case 'advisor': return 'Advisor Plan';
     case 'wingpoint': return 'WingPoint Plan';
+    case 'wingpoint_trustee': return 'Trustee';
     case 'monthly': return 'Trustee Plan (Legacy)';
     case 'annual': return 'Trustee Plan (Legacy)';
     case 'forever_free':
@@ -141,7 +142,7 @@ export const planDisplayName = (planType) => {
 export const tierPriceFor = (tierId, period) => {
   if (tierId === 'monthly') return LEGACY_TRUSTEE_RATES.monthly;
   if (tierId === 'annual') return LEGACY_TRUSTEE_RATES.annual;
-  const tier = TIERS.find((t) => t.id === tierId);
+  const tier = [...TIERS, WINGPOINT_TRUSTEE_TIER, WINGPOINT_TIER].find((t) => t.id === tierId);
   if (!tier) return null;
   return period === 'annual' ? tier.annual : tier.monthly;
 };

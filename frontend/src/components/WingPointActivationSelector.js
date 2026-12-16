@@ -6,12 +6,14 @@ import { wingPointPurchaseParams, wingPointAuthRoute, wingPointPricingRoute, sta
 // One plan choice + one cadence choice + one CTA. URL + session state are
 // updated together, so the explicit selection cannot be overwritten by auth.
 export default function WingPointActivationSelector({ user, searchParams, targetPlan, billingHint, loading, onCheckout, navigate }) {
-  const wingPointPlan = targetPlan === 'trustee' ? 'trustee' : 'wingpoint';
+  const wingPointPlan = targetPlan === 'wingpoint_trustee' ? 'wingpoint_trustee' : 'wingpoint';
   const wingPointPeriod = billingHint === 'annual' ? 'annual' : 'monthly';
-  const isTrustee = wingPointPlan === 'trustee';
+  const isTrustee = wingPointPlan === 'wingpoint_trustee';
   const isAnnual = wingPointPeriod === 'annual';
-  const planLabel = isTrustee ? 'One Single Trust' : 'WingPoint Special — Unlimited Trusts';
-  const price = isAnnual ? '$948/year ($79/month equivalent)' : '$99/month';
+  const planLabel = isTrustee ? 'Trustee — One Trust' : 'WingPoint Special — Unlimited Trusts';
+  const price = isTrustee
+    ? (isAnnual ? '$758/year ($63.17/month equivalent)' : '$79/month')
+    : (isAnnual ? '$948/year ($79/month equivalent)' : '$99/month');
   const hasConnect = hasCompleteConnectContext(searchParams);
   const planRefs = useRef([]);
   const pendingPlanFocus = useRef(null);
@@ -30,7 +32,7 @@ export default function WingPointActivationSelector({ user, searchParams, target
     else if (event.key === 'End') nextIndex = 1;
     else return;
     event.preventDefault();
-    const nextPlan = nextIndex === 0 ? 'trustee' : 'wingpoint';
+    const nextPlan = nextIndex === 0 ? 'wingpoint_trustee' : 'wingpoint';
     pendingPlanFocus.current = nextIndex;
     select(nextPlan);
   };
@@ -56,12 +58,12 @@ export default function WingPointActivationSelector({ user, searchParams, target
           <legend className="text-sm font-medium text-navy mb-2">1. Choose number of trusts</legend>
           <div className="grid sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Number of trusts">
           <button ref={(element) => { planRefs.current[0] = element; }} type="button" role="radio" aria-checked={isTrustee} tabIndex={isTrustee ? 0 : -1}
-            onClick={() => select('trustee')} onKeyDown={(event) => handlePlanKeyDown(event, 0)}
+            onClick={() => select('wingpoint_trustee')} onKeyDown={(event) => handlePlanKeyDown(event, 0)}
             className={`min-h-28 p-4 border-2 text-left ${isTrustee ? 'border-navy bg-navy/5' : 'border-border bg-surface'}`} data-testid="wp-plan-single-trust">
-            <span className="block text-lg font-serif font-semibold text-navy">One Single Trust</span>
+            <span className="block text-lg font-serif font-semibold text-navy">Trustee — One Trust</span>
             <span className="block text-sm text-muted-foreground mb-2">Manage one trust with the core governance tools.</span>
-            <span className="block font-mono text-navy">$99/month or $948/year</span>
-            <span className="block text-xs text-muted-foreground mt-1">Annual = $79/month equivalent.</span>
+            <span className="block font-mono text-navy">$79/month or $758/year</span>
+            <span className="block text-xs text-muted-foreground mt-1">Annual = $63.17/month equivalent.</span>
           </button>
           <button ref={(element) => { planRefs.current[1] = element; }} type="button" role="radio" aria-checked={!isTrustee} tabIndex={!isTrustee ? 0 : -1}
             onClick={() => select('wingpoint')} onKeyDown={(event) => handlePlanKeyDown(event, 1)}

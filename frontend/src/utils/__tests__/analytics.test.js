@@ -95,6 +95,11 @@ describe('analytics utilities', () => {
       );
     });
 
+    it.each([['monthly', 79], ['annual', 758]])('uses WingPoint Trustee pricing for %s', (billing_period, value) => {
+      analytics.trackActivationComplete({ user_id: 'user_wp_trustee', plan_type: 'wingpoint_trustee', billing_period });
+      expect(mockGtag).toHaveBeenCalledWith('event', 'activation_complete', expect.objectContaining({ value }));
+    });
+
     it('warns and returns early when user_id is missing', () => {
       const originalWarn = console.warn;
       console.warn = jest.fn();

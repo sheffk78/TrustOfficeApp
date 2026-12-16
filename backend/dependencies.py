@@ -497,6 +497,20 @@ PLAN_FEATURES = {
         Feature.ADVANCED_TEMPLATES,
         Feature.SINGLE_TRUST,
     },
+    "wingpoint_trustee": {
+        # Exact public Trustee entitlement set, with one-trust limit below.
+        Feature.MINUTES_BASIC,
+        Feature.DISTRIBUTIONS_BASIC,
+        Feature.GOVERNANCE_BASIC,
+        Feature.PDF_NO_WATERMARK,
+        Feature.CSV_EXPORT,
+        Feature.BENEVOLENCE_MODE,
+        Feature.BENEFICIARY_DASHBOARD,
+        Feature.TRUST_UNITS,
+        Feature.GOVERNANCE_HISTORY,
+        Feature.ADVANCED_TEMPLATES,
+        Feature.SINGLE_TRUST,
+    },
     "estate": {
         # Everything in trustee + multi-trust
         Feature.MINUTES_BASIC,

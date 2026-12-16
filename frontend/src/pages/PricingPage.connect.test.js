@@ -138,9 +138,10 @@ describe('PricingPage — account-aware WingPoint regression (JOB-20261214)', ()
     const wpSection = screen.getByTestId('wp-preselected-card');
     expect(wpSection).toBeInTheDocument();
 
-    expect(wpSection).toHaveTextContent('One Single Trust');
+    expect(wpSection).toHaveTextContent('Trustee — One Trust');
     expect(wpSection).toHaveTextContent('WingPoint Special — Unlimited Trusts');
-    expect(within(wpSection).getAllByText('$99/month or $948/year')).toHaveLength(2);
+    expect(wpSection).toHaveTextContent('$79/month or $758/year');
+    expect(within(wpSection).getAllByText('$99/month or $948/year')).toHaveLength(1);
   });
 
   test('(2) clicking WingPoint annual sends plan_type=wingpoint + billing_period=annual, never estate', async () => {

@@ -1126,7 +1126,7 @@ def _unknown_google_redirect(frontend_url, redirect_after, email, name):
             and all(len(params[key]) == 1 for key in params)
             and params.get("wp") == ["1"]
             and params.get("action") == ["subscribe"]
-            and params.get("plan") in (["trustee"], ["wingpoint"])
+            and params.get("plan") in (["wingpoint_trustee"], ["wingpoint"])
             and params.get("billing") in (["monthly"], ["annual"])
         )
         if is_wp_purchase:
@@ -1348,6 +1348,7 @@ async def google_callback(request: Request, response: Response, code: str = None
         })
         
         # Set session cookie
+        redirect_after = _safe_oauth_relative_redirect(redirect_after)
         response = RedirectResponse(url=f"{frontend_url}/auth/callback?code={auth_code}&redirect={urllib.parse.quote(redirect_after)}")
         response.set_cookie(
             key="session_token",

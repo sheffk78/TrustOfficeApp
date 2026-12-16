@@ -175,7 +175,7 @@ export default function PricingPage() {
     if (!isWingPointFlow) return;
     if (billingHint === 'monthly' || billingHint === 'annual') {
       setWingPointPeriod(billingHint);
-      if (targetPlan === 'trustee') setTrusteePeriod(billingHint);
+      if (targetPlan === 'wingpoint_trustee') setTrusteePeriod(billingHint);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [billingHint, isWingPointFlow, targetPlan]);
@@ -212,9 +212,9 @@ export default function PricingPage() {
     // WingPoint plan requires a provisioned WP account → log in first,
     // carrying the full WP context so the flow resumes after authentication.
     if (!user) {
-      if (planType === 'wingpoint') {
+      if (planType === 'wingpoint' || planType === 'wingpoint_trustee') {
         toast.info('The WingPoint plan requires your WingPoint account. Please log in first.');
-        const loginRedirect = new URLSearchParams({ wp: '1', action: 'subscribe', plan: 'wingpoint', billing: period });
+        const loginRedirect = new URLSearchParams({ wp: '1', action: 'subscribe', plan: planType, billing: period });
         if (couponCode) loginRedirect.set('coupon', couponCode);
         // Carry the WingPoint-known email so the login screen prefills it.
         if (prefillEmail) loginRedirect.set('email', prefillEmail);
@@ -365,7 +365,7 @@ export default function PricingPage() {
           {isWingPointFlow ? 'Activate your WingPoint trust' : 'Trust Governance Made Simple'}
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-4">
-          {isWingPointFlow ? 'Choose one trust or unlimited trusts, then monthly or annual billing. Both packages are $99/month or $948/year.' : 'The workspace for trustees who take their duties seriously.'}
+          {isWingPointFlow ? 'Choose Trustee ($79/month or $758/year) for one trust, or WingPoint Special ($99/month or $948/year) for unlimited trusts.' : 'The workspace for trustees who take their duties seriously.'}
         </p>
         {couponApplied && (
           <div className="inline-block bg-gold/20 text-navy px-4 py-2 text-xs font-mono uppercase tracking-wider">

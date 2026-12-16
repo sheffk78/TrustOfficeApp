@@ -245,13 +245,13 @@ describe('LoginPage — anonymous WingPoint loop break', () => {
 });
 
 test('Google OAuth return preserves trustee annual context', () => {
-  mockSearchParams = 'wp=1&action=subscribe&plan=trustee&billing=annual&wp_ref=WP-20261124-0001&email=member@example.com';
+  mockSearchParams = 'wp=1&action=subscribe&plan=wingpoint_trustee&billing=annual&wp_ref=WP-20261124-0001&email=member@example.com';
   render(<LoginPage />);
   const { googleOAuthStartUrl } = require('@/utils/wingpointPurchase');
   const redirect = new URL(googleOAuthStartUrl('http://localhost:8000', new URLSearchParams(mockSearchParams))).searchParams.get('redirect');
   const params = getQuery(redirect);
   expect(redirect).toMatch(/^\/pricing\?/);
-  expect(params.get('plan')).toBe('trustee');
+  expect(params.get('plan')).toBe('wingpoint_trustee');
   expect(params.get('billing')).toBe('annual');
   expect(params.get('wp_ref')).toBe('WP-20261124-0001');
   expect(redirect).not.toMatch(/password/i);

@@ -114,7 +114,7 @@ export default function ConnectWingPoint() {
   const context = readConnectContext(searchParams);
   const { wpRef, trustName, redirectUrl } = context;
   const googleAccountNotFound = searchParams.get('error') === 'google_account_not_found';
-  const selectedTrustee = searchParams.get('plan') === 'trustee';
+  const selectedTrustee = searchParams.get('plan') === 'wingpoint_trustee';
 
   // Local state
   const [step, setStep] = useState(CONNECT_STEPS.CHECKING); // 'checking' | 'login' | 'signup' | 'activate' | 'confirm' | 'redirecting'

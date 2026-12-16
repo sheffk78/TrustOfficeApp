@@ -99,7 +99,7 @@ async def test_unknown_wp_google_identity_returns_to_connect_resolution(oauth_se
 @pytest.mark.asyncio
 async def test_existing_wp_google_identity_preserves_purchase_redirect(oauth_setup):
     db, state = oauth_setup
-    state["redirect_after"] = "/pricing?wp=1&action=subscribe&plan=trustee&billing=monthly&wp_ref=WP-20261124-0001"
+    state["redirect_after"] = "/pricing?wp=1&action=subscribe&plan=wingpoint_trustee&billing=monthly&wp_ref=WP-20261124-0001"
     db.users.find_one.return_value = {"user_id": "user-1", "email": "member@example.com", "name": "Existing"}
 
     response = await auth.google_callback(request(), Response(), code="google-code", state="state-1")

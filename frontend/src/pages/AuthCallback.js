@@ -21,20 +21,22 @@ export default function AuthCallback() {
       // Security: OAuth callback now sends a one-time authorization code instead of a JWT in the URL.
       // The code is exchanged for the JWT via POST /api/auth/session (no token in browser history/referrer).
       const code = searchParams.get('code');
-      const redirect = searchParams.get('redirect') || '/dashboard';
-      const redirectParams = new URLSearchParams((redirect.split('?')[1] || '').split('#')[0]);
-      // Recovery after a cleared/new browser session: OAuth state still carries
-      // the original connect URL, so derive the purchase intent from that path.
-      if (redirect.split('?')[0] === '/connect/wingpoint') {
-        redirectParams.set('wp', '1');
-        redirectParams.set('action', 'subscribe');
-        if (!redirectParams.get('plan')) redirectParams.set('plan', 'wingpoint');
-        if (!redirectParams.get('billing')) redirectParams.set('billing', 'monthly');
-      }
+      const rawRedirect = searchParams.get('redirect') || '/dashboard';
+      // Accept same-origin absolute paths only. Backslashes, control chars,
+      // fragments and external/scheme-relative targets fall back safely.
+      const safeRedirect = /^\/(?!\/)[^\\]*$/.test(rawRedirect)
+        && !rawRedirect.includes('#') && !Array.from(rawRedirect).some((char) => char.charCodeAt(0) < 32)
+        ? rawRedirect : '/dashboard';
+      const redirectParams = new URLSearchParams((safeRedirect.split('?')[1] || '').split('#')[0]);
+      // Purchase recovery after a cleared/new browser session. Connect-only
+      // OAuth remains connect-only: only an explicit purchase URL (or its
+      // validated session resume) may return to pricing/checkout.
+      const isPurchaseRedirect = redirectParams.get('wp') === '1'
+        && redirectParams.get('action') === 'subscribe';
       const purchaseResume = mergeWingPointPurchaseResume(redirectParams);
-      const resumeDestination = purchaseResume.toString().length
+      const resumeDestination = isPurchaseRedirect && purchaseResume.toString().length
         ? wingPointPricingRoute(wingPointPurchaseParams(purchaseResume))
-        : redirect;
+        : safeRedirect;
       const errorLogin = purchaseResume.toString().length ? wingPointRoute('/login', purchaseResume) : '/login';
       const error = searchParams.get('error');
       

@@ -54,7 +54,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     expect(screen.getByRole('heading', { name: 'Activate your WingPoint trust', level: 1 })).toBeInTheDocument();
     const section = screen.getByTestId('wp-preselected-card');
     expect(within(section).getByRole('radio', { name: /WingPoint Special — Unlimited Trusts/ })).toHaveAttribute('aria-checked', 'true');
-    expect(within(section).getByRole('radio', { name: /One Single Trust/ })).toHaveAttribute('aria-checked', 'false');
+    expect(within(section).getByRole('radio', { name: /Trustee — One Trust/ })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).getByTestId('wp-selection-summary')).toHaveTextContent('$99/month');
     expect(screen.queryByTestId('tier-card-estate')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tier-card-advisor')).not.toBeInTheDocument();
@@ -63,8 +63,8 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
   });
 
   test.each([
-    ['trustee', 'monthly', '$99/month'],
-    ['trustee', 'annual', '$948/year ($79/month equivalent)'],
+    ['wingpoint_trustee', 'monthly', '$79/month'],
+    ['wingpoint_trustee', 'annual', '$758/year ($63.17/month equivalent)'],
     ['wingpoint', 'monthly', '$99/month'],
     ['wingpoint', 'annual', '$948/year ($79/month equivalent)'],
   ])('anonymous %s/%s preserves plan, cadence, referral, trust and connect identity', async (plan, billing, price) => {
@@ -94,7 +94,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     fireEvent.click(within(section).getByTestId('wp-cadence-annual'));
     const selectionCall = mockNavigate.mock.calls.filter(([to]) => typeof to === 'string' && to.startsWith('/pricing?')).at(-1)[0];
     const params = new URLSearchParams(selectionCall.split('?')[1]);
-    expect(params.get('plan')).toBe('trustee');
+    expect(params.get('plan')).toBe('wingpoint_trustee');
     expect(params.get('billing')).toBe('annual');
     expect(params.get('wp_ref')).toBe('WP-20261124-0001');
     expect(JSON.stringify(params)).not.toContain('password');
@@ -109,7 +109,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     expect(single).toHaveAttribute('tabindex', '-1');
     unlimited.focus();
     fireEvent.keyDown(unlimited, { key: 'ArrowLeft' });
-    expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('plan=trustee'));
+    expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('plan=wingpoint_trustee'));
     mockSearchParams = new URLSearchParams(mockNavigate.mock.calls.at(-1)[0].split('?')[1]).toString();
     rerender(<PricingPage />);
     unlimited = screen.getByTestId('wp-plan-unlimited');
@@ -134,7 +134,7 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
 
 
   test('authenticated post-checkout path returns to connect, not guest password setup', () => {
-    mockSearchParams = connectQuery('trustee', 'annual');
+    mockSearchParams = connectQuery('wingpoint_trustee', 'annual');
     useAuth.mockReturnValue({ user: { id: 42, email: 'wp@example.com', is_wingpoint: true, subscription: { is_active: false } } });
     render(<PricingPage />);
     expect(screen.getByTestId('wp-confirm-plan-btn')).toHaveTextContent('Continue to secure checkout');
@@ -145,16 +145,16 @@ describe('WingPoint activation: plan then cadence then one CTA', () => {
     mockSearchParams = `${connectQuery()}&error=google_account_not_found`;
     render(<PricingPage />);
     expect(screen.getByTestId('wp-plan-unlimited')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Both packages are $99/month or $948/year.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Choose Trustee ($79/month or $758/year) for one trust, or WingPoint Special ($99/month or $948/year) for unlimited trusts.', { exact: false })).toBeInTheDocument();
   });
 
   test('incomplete connect context routes to explicit sign-in, not a signup loop', () => {
-    mockSearchParams = 'wp=1&action=subscribe&plan=trustee&billing=annual&email=member%40example.com&wp_ref=WP-20261124-0001';
+    mockSearchParams = 'wp=1&action=subscribe&plan=wingpoint_trustee&billing=annual&email=member%40example.com&wp_ref=WP-20261124-0001';
     render(<PricingPage />);
     fireEvent.click(screen.getByTestId('wp-confirm-plan-btn'));
     const target = mockNavigate.mock.calls.filter(([to]) => typeof to === 'string' && to.startsWith('/login?')).at(-1)[0];
     expect(target).toMatch(/^\/login\?/);
-    expect(target).toContain('plan=trustee');
+    expect(target).toContain('plan=wingpoint_trustee');
     expect(target).toContain('billing=annual');
   });
 
@@ -179,7 +179,7 @@ describe('WingPoint authenticated checkout: all four combinations', () => {
   afterEach(() => { window.location = originalLocation; });
 
   test.each([
-    ['trustee', 'monthly'], ['trustee', 'annual'],
+    ['wingpoint_trustee', 'monthly'], ['wingpoint_trustee', 'annual'],
     ['wingpoint', 'monthly'], ['wingpoint', 'annual'],
   ])('%s/%s posts exact selected checkout payload and preserves cancel/back', async (plan, billing) => {
     mockSearchParams = connectQuery(plan, billing);
