@@ -94,11 +94,10 @@ PLAN_AMOUNTS = {
     ("wingpoint", "monthly"): 99.00,
     ("wingpoint", "annual"): 948.00,
     # WingPoint gated discount â 1 trust (WingPoint customers only,
-    # verified checkout-path membership): $79/mo monthly Â· $758/yr annual
-    # (Jeff approval msg 1565060388909744262; number = exact 20% off
-    # the $79/moÃ¢ÂÂ¨x12 annualized rate, mirroring "save 20% with annual")
+    # verified checkout-path membership): $79/mo monthly · $780/yr annual
+    # Jeff approval 2026-12-16, msg 1582879732557676678: $65/mo equivalent.
     ("wingpoint_trustee", "monthly"): 79.00,
-    ("wingpoint_trustee", "annual"): 758.00,
+    ("wingpoint_trustee", "annual"): 780.00,
     ("advisor", "monthly"): 499.00,
     ("advisor", "annual"): 4788.00,
     # Legacy rates (grandfathered subscribers keep these until cancel)

@@ -25,7 +25,7 @@ def test_wingpoint_trustee_limit_and_prices_are_distinct_from_public():
     assert get_trust_limit("trustee") == 1
     assert get_trust_limit("wingpoint") == float("inf")
     assert subscriptions.PLAN_AMOUNTS[("wingpoint_trustee", "monthly")] == 79.00
-    assert subscriptions.PLAN_AMOUNTS[("wingpoint_trustee", "annual")] == 758.00
+    assert subscriptions.PLAN_AMOUNTS[("wingpoint_trustee", "annual")] == 780.00
     assert subscriptions.PLAN_AMOUNTS[("trustee", "monthly")] == 99.00
     assert subscriptions.PLAN_AMOUNTS[("trustee", "annual")] == 948.00
     assert subscriptions.PLAN_AMOUNTS[("wingpoint", "monthly")] == 99.00
