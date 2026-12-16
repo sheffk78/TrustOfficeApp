@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { wingPointMemberPricingRoute } from '@/utils/wingpointMemberPricing';
 import {
   Gift,
   Sparkles,
@@ -59,6 +60,7 @@ function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
     const isPastDue = status === 'past_due';
     const isCanceled = status === 'canceled';
     const isTrialExpired = status === 'expired';
+    const isWingPointMember = Boolean(user?.wp_ref || user?.is_wingpoint);
     return {
       key: 'expired',
       critical: true,
@@ -66,18 +68,22 @@ function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
       icon: isPastDue ? AlertTriangle : Lock,
       title: isPastDue
         ? 'Your payment was declined — your subscription is paused'
-        : isTrialExpired
+        : isWingPointMember && isTrialExpired
+          ? 'Choose a plan to activate your trust workspace'
+          : isTrialExpired
           ? 'Your free access has ended'
           : isCanceled
             ? 'Your subscription has been canceled'
             : 'Your access has ended',
       subtitle: isPastDue
         ? 'Your data is still fully accessible. Update your payment method to restore your subscription.'
-        : 'Subscribe to make changes again. You can view all your data, but creating or editing is disabled until you subscribe.',
-      ctaLabel: isPastDue ? 'Update Payment Method' : 'Subscribe Now',
+        : isWingPointMember && isTrialExpired
+          ? 'Your WingPoint trust is connected. Choose your member plan to start managing it.'
+          : 'Subscribe to make changes again. You can view all your data, but creating or editing is disabled until you subscribe.',
+      ctaLabel: isPastDue ? 'Update Payment Method' : isWingPointMember ? 'Choose Your WingPoint Plan' : 'Subscribe Now',
       ctaLink: isPastDue
         ? '/settings/billing?action=update_payment'
-        : '/settings/billing',
+        : isWingPointMember ? wingPointMemberPricingRoute(user) : '/settings/billing',
       testId: 'upgrade-bar-expired',
       ctaTestId: 'upgrade-bar-expired-cta',
     };
