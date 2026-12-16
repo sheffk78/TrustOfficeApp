@@ -125,6 +125,17 @@ describe('ConnectWingPoint — Connect Flow v2 branches', () => {
     expect(screen.getByTestId('connect-wp-signup-submit')).toHaveTextContent(/Create account & pay/i);
   });
 
+  test('the fallback login Sign up opens the scoped account form instead of the generic pricing redirect', async () => {
+    render(<ConnectWingPoint />);
+    await resolveTo('activated');
+
+    fireEvent.click(screen.getByTestId('connect-wp-signup-link'));
+
+    expect(await screen.findByTestId('connect-wp-signup')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-wp-signup-email')).toHaveValue('member@example.com');
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test('branch (a) puts the password field at the top of the form', async () => {
     render(<ConnectWingPoint />);
     await resolveTo('new');

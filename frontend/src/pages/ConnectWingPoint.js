@@ -1299,9 +1299,17 @@ export default function ConnectWingPoint() {
 
               <p className="text-center text-xs text-muted-foreground mt-6">
                 Need an account?{' '}
-                <Link to={wingPointRoute('/signup', searchParams)} className="text-navy hover:text-navy/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConnectState(CONNECT_STATES.NEW);
+                    setStep(CONNECT_STEPS.SIGNUP);
+                  }}
+                  className="text-navy hover:text-navy/70 underline underline-offset-2"
+                  data-testid="connect-wp-signup-link"
+                >
                   Sign up
-                </Link>
+                </button>
               </p>
                 </>
               )}
