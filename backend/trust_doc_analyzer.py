@@ -456,6 +456,18 @@ async def apply_or_suggest_ein(
     return {"action": "suggested", "reason": "conflict"}
 
 
+async def _record_analysis_failure(analysis_id: str, code: str, message: str) -> dict:
+    """Store a safe, actionable member message; diagnostics stay in server logs."""
+    await db.trust_document_analysis.update_one(
+        {"analysis_id": analysis_id},
+        {"$set": {
+            "status": "failed", "failure_code": code, "error_message": message,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    return {"status": "failed", "failure_code": code, "error": message}
+
+
 async def analyze_trust_document(
     trust_id: str,
     user_id: str,
@@ -491,6 +503,7 @@ async def analyze_trust_document(
         "status": "pending",
         "extracted_fields": {},
         "raw_text_length": 0,
+        "failure_code": None,
         "error_message": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -509,11 +522,12 @@ async def analyze_trust_document(
                 {"analysis_id": analysis_id},
                 {"$set": {
                     "status": "failed",
-                    "error_message": "Could not extract text from the document. The file may be scanned, image-only, or in an unsupported format. Please upload a text-based PDF or Word document.",
+                    "failure_code": "text_unreadable",
+                    "error_message": "We could not read text from this file. It may be a scanned image, password-protected, damaged, or an unsupported document format. Try a text-based PDF or Word document, or enter the trust details manually.",
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }}
             )
-            return {"status": "failed", "error": "Text extraction failed — likely scanned or unsupported format"}
+            return {"status": "failed", "failure_code": "text_unreadable", "error": "The document text could not be read. Try a text-based PDF or Word document, or enter the details manually."}
 
         # For EIN-specific categories, try deterministic regex extraction first
         # and skip the AI call entirely on a match.
@@ -551,12 +565,15 @@ async def analyze_trust_document(
         text_for_ai = text[:MAX_TEXT_LENGTH] if len(text) > MAX_TEXT_LENGTH else text
 
         # Step 3: AI analysis via OpenRouter
+        # Only the trust-document analyzer opts into a second model on output-limit
+        # truncation; other callers retain their existing availability-only retry.
         response = await ai_sonnet(
             system_prompt=ANALYSIS_PROMPT,
             user_content=text_for_ai,
             max_tokens=4000,
             temperature=0.1,
-            document_id=doc_id
+            document_id=doc_id,
+            fallback_on_truncation=True,
         )
 
         # Step 4: Parse JSON response
@@ -595,27 +612,20 @@ async def analyze_trust_document(
 
     except json.JSONDecodeError as e:
         logger.error(f"AI returned invalid JSON for trust {trust_id}: {e}")
-        await db.trust_document_analysis.update_one(
-            {"analysis_id": analysis_id},
-            {"$set": {
-                "status": "failed",
-                "error_message": f"AI returned invalid JSON: {str(e)}",
-                "updated_at": datetime.now(timezone.utc).isoformat()
-            }}
+        return await _record_analysis_failure(
+            analysis_id, "response_invalid",
+            "The analysis response was incomplete or could not be interpreted. Please try again, or enter the trust details manually.",
         )
-        return {"status": "failed", "error": f"JSON parse error: {e}"}
 
     except Exception as e:
         logger.error(f"Trust document analysis failed for trust {trust_id}: {e}")
-        await db.trust_document_analysis.update_one(
-            {"analysis_id": analysis_id},
-            {"$set": {
-                "status": "failed",
-                "error_message": str(e),
-                "updated_at": datetime.now(timezone.utc).isoformat()
-            }}
-        )
-        return {"status": "failed", "error": str(e)}
+        if "truncated" in str(e).lower():
+            code = "output_truncated"
+            message = "The document analysis was cut off before it finished. Please try again, or enter the trust details manually."
+        else:
+            code = "analysis_failed"
+            message = "We could not analyze this document right now. Please try again, or enter the trust details manually."
+        return await _record_analysis_failure(analysis_id, code, message)
 
 
 # ==================== BANK STATEMENT ANALYSIS ====================

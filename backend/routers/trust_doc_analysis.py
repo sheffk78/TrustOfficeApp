@@ -69,6 +69,29 @@ async def get_analysis(trust_id: str, user: dict = Depends(get_current_user)):
     return {"status": "none", "extracted_fields": None}
 
 
+def safe_analysis_failure(error_message: Optional[str], failure_code: Optional[str] = None) -> dict:
+    """Return only a bounded category/message; never echo stored provider text."""
+    if failure_code in {"text_unreadable", "response_invalid", "output_truncated", "analysis_failed"}:
+        code = failure_code
+    else:
+        text = (error_message or "").lower()
+        if any(marker in text for marker in ("unterminated string", "unterminated value", "end of data while parsing")):
+            code = "output_truncated"
+        elif "invalid json" in text or "json parse" in text or "expecting" in text or "delimiter" in text:
+            code = "response_invalid"
+        elif "text" in text and any(marker in text for marker in ("extract", "read", "scanned", "unsupported")):
+            code = "text_unreadable"
+        else:
+            code = "analysis_failed"
+    messages = {
+        "text_unreadable": "We could not read this document. Try a text-based PDF or Word document, or enter the details manually.",
+        "response_invalid": "The analysis response could not be interpreted. Please try again, or enter the details manually.",
+        "output_truncated": "The document analysis was cut off before it finished. Please try again, or enter the details manually.",
+        "analysis_failed": "We could not analyze this document right now. Please try again, or enter the details manually.",
+    }
+    return {"failure_code": code, "error_message": messages[code]}
+
+
 @router.get("/trusts/{trust_id}/document-analysis/status")
 async def get_analysis_status(
     trust_id: str,
@@ -86,16 +109,20 @@ async def get_analysis_status(
 
     analysis = await db.trust_document_analysis.find_one(
         query,
-        {"_id": 0, "status": 1, "error_message": 1, "vault_document_id": 1},
+        {"_id": 0, "status": 1, "error_message": 1, "failure_code": 1, "vault_document_id": 1},
         sort=[("created_at", -1)]
     )
     if not analysis:
         return {"status": "none"}
-    return {
+    response = {
         "status": analysis["status"],
-        "error_message": analysis.get("error_message"),
         "vault_document_id": analysis.get("vault_document_id"),
+        "failure_code": None,
+        "error_message": None,
     }
+    if analysis["status"] == "failed":
+        response.update(safe_analysis_failure(analysis.get("error_message"), analysis.get("failure_code")))
+    return response
 
 
 @router.get("/trusts/{trust_id}/vault/analysis-status")
@@ -144,12 +171,13 @@ async def get_vault_analysis_status(trust_id: str, user: dict = Depends(get_curr
     # Check for failed
     failed = await db.trust_document_analysis.find_one(
         {"trust_id": trust_id, "vault_document_id": doc["doc_id"], "status": "failed"},
-        {"_id": 0, "status": 1, "error_message": 1},
+        {"_id": 0, "status": 1, "error_message": 1, "failure_code": 1},
         sort=[("created_at", -1)]
     )
 
     if failed:
-        return {"vault_status": "uploaded", "analysis_status": "failed", "error_message": failed.get("error_message"), "extracted_fields": None, "doc_id": doc["doc_id"]}
+        failure = safe_analysis_failure(failed.get("error_message"), failed.get("failure_code"))
+        return {"vault_status": "uploaded", "analysis_status": "failed", **failure, "extracted_fields": None, "doc_id": doc["doc_id"]}
 
     return {"vault_status": "uploaded", "analysis_status": "none", "extracted_fields": None, "doc_id": doc["doc_id"]}
 

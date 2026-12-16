@@ -2,6 +2,7 @@
 Core backup service — orchestrates vault document backups to cloud providers.
 """
 import logging
+import uuid
 import asyncio
 from datetime import datetime, timezone
 
@@ -37,17 +38,20 @@ RETRY_DELAYS = [60, 300, 900]  # 1 min, 5 min, 15 min
 
 async def run_scheduled_backups():
     """Run weekly backup for all users with active connections."""
-    cursor = db.cloud_backup_connections.find({"is_active": True})
+    cursor = db.cloud_backup_connections.find({
+        "is_active": True,
+        "status": {"$nin": ["pending", "failed", "expired"]},
+    })
     async for conn in cursor:
         try:
             await backup_user_vault(conn["user_id"], conn)
         except Exception as e:
-            logger.error(f"Backup failed for user {conn['user_id']}: {e}")
+            logger.error("Backup failed for user %s: %s", conn["user_id"], _provider_upload_error(e))
             await db.cloud_backup_connections.update_one(
                 {"_id": conn["_id"]},
                 {"$set": {
                     "last_backup_status": "failed",
-                    "last_backup_error": str(e),
+                    "last_backup_error": _provider_upload_error(e),
                     "last_backup_at": datetime.now(timezone.utc).isoformat(),
                 }}
             )
@@ -81,14 +85,20 @@ async def backup_user_vault(user_id: str, conn: dict):
         "user_id": user_id,
         "file_content": {"$ne": None},
         "$or": [
-            {"last_backup_at": None},
-            {"$expr": {"$gt": ["$updated_at", {"$ifNull": ["$last_backup_at", ""]}]}}
-        ]
+            {f"backup_connections.{conn['_id']}.last_backup_at": {"$exists": False}},
+            {"$expr": {
+                "$gt": [
+                    {"$ifNull": ["$updated_at", ""]},
+                    {"$ifNull": [f"$backup_connections.{conn['_id']}.last_backup_at", ""]},
+                ]
+            }},
+        ],
     })
 
     backed_up = 0
     failed = 0
     manifest_docs = []
+    failures = []
 
     is_proton = conn.get("provider") == "proton_drive"
 
@@ -101,13 +111,13 @@ async def backup_user_vault(user_id: str, conn: dict):
 
             # Upload with retry
             if is_proton:
-                success = await _upload_proton_with_retry(
+                success, upload_error = await _upload_proton_with_retry(
                     conn, backup_path,
                     doc["file_content"],
                     doc.get("file_content_type", "application/octet-stream")
                 )
             else:
-                success = await _upload_with_retry(
+                success, upload_error = await _upload_with_retry(
                     provider, access_token, folder_ref, backup_path,
                     doc["file_content"],
                     doc.get("file_content_type", "application/octet-stream")
@@ -118,8 +128,12 @@ async def backup_user_vault(user_id: str, conn: dict):
                 await db.vault_documents.update_one(
                     {"_id": doc["_id"]},
                     {"$set": {
-                        "last_backup_at": now_iso,
-                        "backup_path": backup_path,
+                        # Per-connection history prevents one provider's success
+                        # from suppressing another provider's required upload.
+                        f"backup_connections.{conn['_id']}": {
+                            "last_backup_at": now_iso,
+                            "backup_path": backup_path,
+                        },
                     }}
                 )
                 manifest_docs.append({
@@ -133,11 +147,16 @@ async def backup_user_vault(user_id: str, conn: dict):
                 backed_up += 1
             else:
                 failed += 1
+                failures.append(f"{doc.get('doc_id', 'document')}: {upload_error or 'upload failed'}")
         except Exception as e:
-            logger.error(f"Failed to back up doc {doc.get('doc_id')}: {e}")
+            safe_error = _provider_upload_error(e)
+            logger.error("Failed to back up doc %s: %s", doc.get("doc_id"), safe_error)
             failed += 1
+            failures.append(f"{doc.get('doc_id', 'document')}: {safe_error}")
 
-    # Update manifest
+    # The manifest is part of a complete backup; a warning here must not be
+    # recorded or displayed as success.
+    manifest_error = None
     manifest = {
         "backup_date": datetime.now(timezone.utc).isoformat(),
         "total_documents": backed_up,
@@ -149,71 +168,115 @@ async def backup_user_vault(user_id: str, conn: dict):
         else:
             await provider.update_manifest(access_token, folder_ref, manifest)
     except Exception as e:
-        logger.warning(f"Manifest upload failed: {e}")
+        manifest_error = _provider_upload_error(e)
+        logger.error(f"Manifest upload failed: {manifest_error}")
 
-    # Update connection status
-    status = "success" if failed == 0 else ("partial" if backed_up > 0 else "failed")
+    status = "success" if failed == 0 and not manifest_error else (
+        "partial" if backed_up > 0 else "failed"
+    )
+    error_parts = failures[:10]
+    if len(failures) > 10:
+        error_parts.append(f"and {len(failures) - 10} more failed documents")
+    if manifest_error:
+        error_parts.append(f"Manifest upload failed: {manifest_error}")
+    last_error = "; ".join(error_parts)[:4000] or None
     now_iso = datetime.now(timezone.utc).isoformat()
     await db.cloud_backup_connections.update_one(
         {"_id": conn["_id"]},
         {"$set": {
             "last_backup_at": now_iso,
             "last_backup_status": status,
-            "last_backup_error": None if status == "success" else f"{failed} files failed",
+            "last_backup_error": last_error,
             "last_backup_doc_count": backed_up,
+            "last_backup_failed_count": failed,
             "backup_folder_id": folder_ref,
         }}
     )
 
-    # Send notification
-    await _send_backup_notification(user_id, status, backed_up, failed)
+    # Notification delivery is best-effort and cannot reverse a completed backup.
+    try:
+        await _send_backup_notification(user_id, status, backed_up, failed, manifest_error=manifest_error)
+    except Exception as e:
+        logger.error("Backup result notification failed for user %s: %s", user_id, e.__class__.__name__)
 
-    logger.info(f"Backup complete for user {user_id}: {backed_up} backed up, {failed} failed")
-    return {"backed_up": backed_up, "failed": failed, "status": status}
+    logger.info(f"Backup complete for user {user_id}: {backed_up} backed up, {failed} failed; status={status}")
+    return {
+        "backed_up": backed_up,
+        "failed": failed,
+        "status": status,
+        "error": last_error,
+        "manifest_uploaded": manifest_error is None,
+    }
+
+
+def _provider_upload_error(exc: Exception) -> str:
+    """Retain a bounded, non-secret provider reason in connection history."""
+    # Known provider adapters sanitize at the trust boundary. Unknown failures
+    # get a stable category rather than an arbitrary message that could contain
+    # a URL credential, authorization header, or provider response fragment.
+    if exc.__class__.__module__ not in {"services.backup_providers", "services.proton_provider"}:
+        return "The provider could not complete the operation. Please reconnect or try again."
+    message = " ".join(str(exc).split())
+    if len(message) > 300:
+        message = message[:297] + "..."
+    return message or exc.__class__.__name__
 
 
 async def _upload_with_retry(provider, access_token, folder_ref, path, content, content_type):
-    """Upload a file with exponential backoff retry."""
+    """Upload a file with exponential backoff retry, retaining its last error."""
+    last_error = None
     for attempt in range(MAX_RETRIES):
         try:
             await provider.upload_file(access_token, folder_ref, path, content, content_type)
-            return True
+            return True, None
         except Exception as e:
+            last_error = _provider_upload_error(e)
             if attempt < MAX_RETRIES - 1:
-                logger.warning(f"Upload attempt {attempt+1} failed for {path}: {e}. Retrying in {RETRY_DELAYS[attempt]}s")
+                logger.warning(f"Upload attempt {attempt+1} failed for {path}: {last_error}. Retrying in {RETRY_DELAYS[attempt]}s")
                 await asyncio.sleep(RETRY_DELAYS[attempt])
             else:
-                logger.error(f"Upload failed after {MAX_RETRIES} attempts for {path}: {e}")
-                return False
+                logger.error(f"Upload failed after {MAX_RETRIES} attempts for {path}: {last_error}")
+    return False, last_error
 
 
-async def _upload_proton_with_retry(conn: dict, path: str, content: bytes, content_type: str) -> bool:
+async def _upload_proton_with_retry(conn: dict, path: str, content: bytes, content_type: str):
     """Upload via the Proton bridge with the same retry cadence as OAuth providers."""
     from services.proton_provider import ProtonDriveProvider
     provider = ProtonDriveProvider()
+    last_error = None
     for attempt in range(MAX_RETRIES):
         try:
             await provider.upload_file_with_conn(conn, path, content, content_type)
-            return True
+            return True, None
         except Exception as e:
+            last_error = _provider_upload_error(e)
             if attempt < MAX_RETRIES - 1:
-                logger.warning(f"Proton upload attempt {attempt+1} failed for {path}: {e}. Retrying in {RETRY_DELAYS[attempt]}s")
+                logger.warning(f"Proton upload attempt {attempt+1} failed for {path}: {last_error}. Retrying in {RETRY_DELAYS[attempt]}s")
                 await asyncio.sleep(RETRY_DELAYS[attempt])
             else:
-                logger.error(f"Proton upload failed after {MAX_RETRIES} attempts for {path}: {e}")
-                return False
+                logger.error(f"Proton upload failed after {MAX_RETRIES} attempts for {path}: {last_error}")
+    return False, last_error
 
 
-async def _send_backup_notification(user_id: str, status: str, backed_up: int, failed: int):
-    """Send in-app notification about backup result."""
+async def _send_backup_notification(user_id: str, status: str, backed_up: int, failed: int,
+                                    *, manifest_error: str | None = None):
+    """Send an in-app notification that matches the persisted backup result."""
     if status == "success":
         message = f"Cloud backup complete: {backed_up} document(s) backed up successfully."
+    elif status == "partial" and manifest_error and failed == 0:
+        message = (
+            f"Cloud backup incomplete: {backed_up} document(s) uploaded, but the backup manifest failed. "
+            "Please retry the backup."
+        )
     elif status == "partial":
         message = f"Cloud backup partially complete: {backed_up} backed up, {failed} failed. We'll retry failed files next time."
     else:
         message = "Cloud backup failed. We'll retry automatically. Please check your cloud connection in Settings."
 
     await db.notifications.insert_one({
+        # This collection has a unique notification_id index. Omitting it made
+        # later backup notifications fail with E11000 after files uploaded.
+        "notification_id": f"backup_{uuid.uuid4().hex}",
         "user_id": user_id,
         "type": "backup_status",
         "message": message,

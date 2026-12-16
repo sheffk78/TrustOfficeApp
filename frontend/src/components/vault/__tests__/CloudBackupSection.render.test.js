@@ -26,6 +26,11 @@ import CloudBackupSection from '@/components/vault/CloudBackupSection';
 describe('CloudBackupSection — not-connected state', () => {
   beforeEach(() => {
     mockFetchWithAuth.mockClear();
+    mockFetchWithAuth.mockImplementation(async (path) => {
+      if (path.startsWith('/backup/status')) return { ok: true, json: async () => ({ connections: [] }) };
+      return { ok: true, json: async () => ({}) };
+    });
+    window.history.replaceState({}, '', '/vault');
   });
 
   test('renders provider buttons without crashing (no proton_drive in generic map)', async () => {
@@ -50,6 +55,7 @@ describe('CloudBackupSection — not-connected state', () => {
 describe('CloudBackupSection — connected state', () => {
   beforeEach(() => {
     mockFetchWithAuth.mockClear();
+    window.history.replaceState({}, '', '/vault');
     mockFetchWithAuth.mockImplementation(async (path) => {
       if (path.startsWith('/backup/status')) {
         return {
@@ -104,13 +110,16 @@ describe('CloudBackupSection — connected state', () => {
     });
   });
 
-  test('shows per-provider status truth-in-display', async () => {
+  test('distinguishes connection state from latest backup success and failure', async () => {
     render(<CloudBackupSection selectedTrust={{ trust_id: 't1' }} />);
-    await waitFor(() => {
-      const dropboxStats = screen.queryByTestId('provider-stats-dropbox');
-      expect(dropboxStats).toBeTruthy();
-      expect(dropboxStats.textContent).toMatch(/this provider failed/);
-    });
+    await screen.findByTestId('latest-backup-google_drive');
+    expect(screen.getByTestId('badge-connected-google_drive')).toHaveTextContent('Connected');
+    expect(screen.getByTestId('latest-backup-google_drive')).toHaveTextContent('Latest backup: Succeeded');
+    expect(screen.getByTestId('latest-backup-google_drive')).toHaveTextContent('12 documents backed up');
+    expect(screen.getByTestId('badge-connected-dropbox')).toHaveTextContent('Connected');
+    expect(screen.getByTestId('latest-backup-dropbox')).toHaveTextContent('Latest backup: Failed');
+    expect(screen.getByTestId('latest-backup-dropbox')).toHaveAttribute('role', 'alert');
+    expect(screen.getByTestId('provider-stats-dropbox')).toHaveTextContent('0 backed up, 0 failed');
   });
 
   test('shows accurate schedule copy', async () => {
@@ -125,5 +134,39 @@ describe('CloudBackupSection — connected state', () => {
     await waitFor(() => {
       expect(screen.queryAllByText(/TrustOffice-Backup/).length).toBeGreaterThanOrEqual(1);
     });
+  });
+});
+
+describe('CloudBackupSection — redirect and legacy error safety', () => {
+  beforeEach(() => {
+    mockFetchWithAuth.mockClear();
+    mockFetchWithAuth.mockImplementation(async () => ({ ok: true, json: async () => ({ connections: [] }) }));
+  });
+
+  test('announces an allowlisted OAuth error on VaultPage and preserves unrelated query params', async () => {
+    window.history.replaceState({}, '', '/vault?tab=documents&backup_error=access_denied#backup');
+    render(<CloudBackupSection selectedTrust={{ trust_id: 't1' }} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('connection was canceled or denied');
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/vault?tab=documents#backup');
+  });
+
+  test('does not echo arbitrary provider codes or raw legacy diagnostics', async () => {
+    const raw = `HTTP_503_DROPBOX_PATH_/private/customer ${'x'.repeat(400)}`;
+    window.history.replaceState({}, '', '/vault?backup_error=HTTP_401_SECRET_TOKEN');
+    mockFetchWithAuth.mockResolvedValue({ ok: true, json: async () => ({
+      connections: [{
+        provider: 'dropbox', is_active: true, status: 'connected',
+        last_backup_status: 'partial', last_backup_doc_count: 2, last_backup_failed_count: 1,
+        last_backup_error: raw, last_backup_at: '2026-12-01T02:00:00Z',
+      }], stats: { total_documents: 3, backed_up_documents: 2 },
+    }) });
+    render(<CloudBackupSection selectedTrust={{ trust_id: 't1' }} />);
+    const status = await screen.findByTestId('latest-backup-dropbox');
+    expect(status).toHaveTextContent('Latest backup: Partial');
+    expect(status).toHaveTextContent('2 documents backed up; 1 document failed');
+    expect(status).not.toHaveTextContent(raw);
+    expect(status.querySelector('[class*="overflow-wrap:anywhere"]')).not.toBeNull();
+    expect(screen.getByTestId('connection-dropbox')).toHaveClass('min-w-0');
+    expect(screen.getByTestId('backup-oauth-result')).not.toHaveTextContent('HTTP_401_SECRET_TOKEN');
   });
 });

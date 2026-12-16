@@ -723,8 +723,9 @@ export default function MinutesTemplateFormPage() {
         {
           minutes_type: templateType,
           meeting_date: templateData?.meeting_date || new Date().toISOString().slice(0, 10),
-          participants: templateData?.participants || [],
+          participants: templateData?.trustees_present || templateData?.participants || [],
           decisions: templateData?.decisions || [],
+          template_data: templateData,
         },
         { trustId: selectedTrust.trust_id }
       );
@@ -793,7 +794,11 @@ export default function MinutesTemplateFormPage() {
         const fromOnboarding = searchParams.get('source') === 'onboarding';
         navigate(fromOnboarding ? '/dashboard' : '/minutes');
       } else {
-        showError(toast, new Error('Failed to save minutes. Please try again. If the problem continues, contact support@trustoffice.app.'), { operation: 'save', page: 'MinutesTemplateForm' });
+        const error = await response.json().catch(() => ({}));
+        const detail = typeof error.detail === 'string' && !/^[a-z][a-z0-9_]*$/.test(error.detail.trim())
+          ? error.detail
+          : 'Failed to save minutes. Please try again. If the problem continues, contact support@trustoffice.app.';
+        showError(toast, new Error(detail), { operation: 'save', page: 'MinutesTemplateForm' });
       }
     } catch (error) {
       showError(toast, error, { operation: 'save', page: 'MinutesTemplateForm' });

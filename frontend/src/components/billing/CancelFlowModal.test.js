@@ -7,6 +7,9 @@ import { fetchWithAuth } from '@/utils/api';
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/utils/api', () => ({ fetchWithAuth: jest.fn() }));
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('@/utils/errors', () => ({ showError: jest.fn() }));
+
+import { showError } from '@/utils/errors';
 
 jest.mock('lucide-react', () => {
   const Stub = (props) => <span data-testid="icon" {...props} />;
@@ -114,5 +117,36 @@ describe('CancelFlowModal', () => {
     fireEvent.click(screen.getByTestId('cancel-leave-btn'));
     const finalCancel = await screen.findByTestId('leave-final-cancel-btn');
     expect(finalCancel).toBeDisabled();
+  });
+
+  it('reports a failed cancellation through showError with its operation context', async () => {
+    const failure = new Error('Failed to fetch');
+    global.URL.createObjectURL = jest.fn(() => 'blob:x');
+    global.URL.revokeObjectURL = jest.fn();
+    fetchWithAuth
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ backup: { connected: false, last_backup_at: null } }) })
+      .mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['x']), status: 200 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ deleted: 5 }) })
+      .mockRejectedValue(failure);
+
+    render(<CancelFlowModal open onOpenChange={noop} trustId="t1" userEmail="a@b.com" loadSubscriptionState={noop} />);
+    fireEvent.click(screen.getByTestId('cancel-leave-btn'));
+    fireEvent.click(await screen.findByTestId('export-archive-btn'));
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledWith('/trusts/t1/archive-export'));
+    const deleteButton = await screen.findByTestId('bulk-delete-btn');
+    fireEvent.change(screen.getByTestId('bulk-delete-confirm-input'), { target: { value: 'DELETE' } });
+    fireEvent.click(deleteButton);
+    const finalCancel = await screen.findByTestId('leave-final-cancel-btn');
+    await waitFor(() => expect(finalCancel).toBeEnabled());
+    fireEvent.click(finalCancel);
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      expect.anything(),
+      failure,
+      expect.objectContaining({
+        operation: 'cancel_subscription',
+        page: 'CancelFlow',
+      }),
+    ));
   });
 });

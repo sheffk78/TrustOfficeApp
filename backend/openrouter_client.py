@@ -52,6 +52,11 @@ class OpenRouterUnavailableError(OpenRouterClientError):
     pass
 
 
+class OpenRouterOutputTruncatedError(OpenRouterClientError):
+    """The provider stopped at the output limit; do not parse partial JSON."""
+    pass
+
+
 def _call_openrouter(
     model: str,
     system_prompt: str,
@@ -139,6 +144,11 @@ def _call_openrouter(
         if not content:
             raise OpenRouterClientError("OpenRouter returned empty content")
 
+        # A successful HTTP response can still contain a partial completion.
+        # Never hand truncated JSON to a parser and mislabel it as malformed.
+        if _first.get("finish_reason") == "length":
+            raise OpenRouterOutputTruncatedError("OpenRouter response was truncated before completion")
+
         return content.strip()
 
     except urllib.error.HTTPError as e:
@@ -155,6 +165,9 @@ def _call_openrouter(
     except json.JSONDecodeError as e:
         logger.error(f"Failed to parse OpenRouter response: {e}")
         raise OpenRouterClientError("Invalid JSON from OpenRouter")
+
+    except OpenRouterClientError:
+        raise
 
     except Exception as e:
         logger.error(f"Unexpected OpenRouter error: {e}")
@@ -431,9 +444,10 @@ async def call_openrouter_sonnet(
     system_prompt: str,
     user_content: str,
     max_tokens: int = 1200,
-    temperature: float = 0.2
+    temperature: float = 0.2,
+    fallback_on_truncation: bool = False
 ) -> str:
-    """Convenience wrapper for complex drafting tasks (Sonnet-equivalent)."""
+    """Use the existing fallback for outages; truncation retry is explicit opt-in."""
     try:
         return await asyncio.to_thread(
             _call_openrouter,
@@ -443,7 +457,9 @@ async def call_openrouter_sonnet(
             max_tokens=max_tokens,
             temperature=temperature
         )
-    except OpenRouterUnavailableError:
+    except (OpenRouterUnavailableError, OpenRouterOutputTruncatedError) as e:
+        if isinstance(e, OpenRouterOutputTruncatedError) and not fallback_on_truncation:
+            raise
         return await asyncio.to_thread(
             _fallback_call,
             system_prompt=system_prompt,

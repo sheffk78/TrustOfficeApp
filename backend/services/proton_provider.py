@@ -19,6 +19,7 @@ Connection doc shape (cloud_backup_connections, provider="proton_drive"):
   ...standard fields (user_id, is_active, last_backup_*, backup_folder_id)
 """
 import os
+import re
 import base64
 import logging
 import httpx
@@ -29,16 +30,30 @@ BRIDGE_TIMEOUT_S = 120
 
 
 class BridgeClientError(RuntimeError):
-    """Bridge returned a structured JSON error (status >= 400).
+    """A bounded bridge error safe to log, store, and return to the member."""
 
-    Carries the parsed body so callers can surface the real reason
-    (e.g. not_signed_in) instead of a generic message.
-    """
+    SAFE_MESSAGES = {
+        "not_found": "The Proton connection attempt expired. Please start again.",
+        "not_signed_in": "The Proton session is not signed in. Please reconnect.",
+        "unauthorized": "The Proton bridge authorization failed. Please contact support.",
+        "bridge_not_configured": "The Proton bridge is not configured. Please contact support.",
+        "bridge_unreachable": "The Proton bridge could not be reached. Please try again later.",
+        "bridge_unavailable": "The Proton bridge is unavailable. Please try again later.",
+        "invalid_bridge_response": "The Proton bridge returned an invalid response.",
+        "bad_request": "The Proton bridge rejected the request.",
+        "internal": "The Proton bridge could not complete the request.",
+        "bridge_error": "The Proton bridge returned an error.",
+    }
 
     def __init__(self, status: int, body: dict):
+        raw_code = body.get("error")
+        code = raw_code if isinstance(raw_code, str) else "bridge_error"
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code):
+            code = "bridge_error"
+        message = self.SAFE_MESSAGES.get(code, "The Proton bridge could not complete the request.")
         self.status = status
-        self.body = body
-        super().__init__(f"Proton bridge error {status}: {body}")
+        self.body = {"error": code, "message": message}
+        super().__init__(f"Proton bridge error {status}: {code}")
 
 
 def _bridge_key() -> str:
@@ -75,15 +90,46 @@ class ProtonDriveProvider:
 
     async def _post_bridge(self, path: str, payload: dict, conn: dict) -> dict:
         url = f"{self._bridge_url(conn)}{path}"
-        async with httpx.AsyncClient(timeout=300) as client:
-            resp = await client.post(url, json=payload, headers=self._headers())
-            if resp.status_code >= 400:
-                try:
-                    body = resp.json()
-                except Exception:
-                    body = {"error": "bridge_error", "message": resp.text[:300]}
-                raise BridgeClientError(resp.status_code, body)
-            return resp.json()
+        if not _bridge_key():
+            raise BridgeClientError(503, {
+                "error": "bridge_not_configured",
+                "message": "The Proton bridge is not configured. Please contact support.",
+            })
+        try:
+            async with httpx.AsyncClient(timeout=300) as client:
+                resp = await client.post(url, json=payload, headers=self._headers())
+        except httpx.HTTPError as exc:
+            raise BridgeClientError(503, {
+                "error": "bridge_unreachable",
+                "message": "The Proton bridge could not be reached. Please try again later.",
+            }) from exc
+        if resp.status_code >= 400:
+            try:
+                body = resp.json()
+            except (ValueError, AttributeError):
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            if not body.get("error"):
+                body = {
+                    "error": "bridge_unavailable" if resp.status_code == 404 else "bridge_error",
+                    "message": "The Proton bridge is unavailable. Please try again later."
+                    if resp.status_code == 404 else f"The Proton bridge returned HTTP {resp.status_code}.",
+                }
+            raise BridgeClientError(resp.status_code, body)
+        try:
+            result = resp.json()
+        except ValueError as exc:
+            raise BridgeClientError(502, {
+                "error": "invalid_bridge_response",
+                "message": "The Proton bridge returned an invalid response.",
+            }) from exc
+        if not isinstance(result, dict):
+            raise BridgeClientError(502, {
+                "error": "invalid_bridge_response",
+                "message": "The Proton bridge returned an invalid response.",
+            })
+        return result
 
     # ---- connection lifecycle ----
 

@@ -24,6 +24,32 @@ from dependencies import get_current_user
 from services.backup_service import backup_user_vault
 from services.backup_providers import get_provider
 from services.proton_provider import ProtonDriveProvider, BridgeClientError
+from services.oauth_credentials import (
+    ENCRYPTED_FIELDS,
+    decrypt_oauth_credential,
+    has_refresh_credential,
+    oauth_credential_update,
+)
+
+# Status responses allow operational metadata only. Keep plaintext and
+# ciphertext credentials out even if a future schema adds another token field.
+_BACKUP_CONNECTION_PUBLIC_FIELDS = {
+    "provider", "status", "is_active", "connected_at", "created_at",
+    "backup_frequency", "last_backup_at", "last_backup_status",
+    "last_backup_error", "last_backup_doc_count", "last_backup_failed_count",
+    "oauth_credentials_version",
+}
+
+
+def _public_connection(conn: dict) -> dict:
+    return {
+        key: value for key, value in conn.items()
+        if key in _BACKUP_CONNECTION_PUBLIC_FIELDS
+    }
+
+
+def _credential_update(access_token: str, refresh_token: str | None, existing: dict | None) -> dict:
+    return oauth_credential_update(access_token, refresh_token, existing=existing)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["cloud_backup"])
@@ -191,7 +217,7 @@ async def complete_google_backup_connect(request: Request):
         })
 
     if token_resp.status_code != 200:
-        logger.error(f"Backup token exchange failed: {token_resp.text}")
+        logger.error("Backup token exchange failed with HTTP %s", token_resp.status_code)
         return RedirectResponse(url=_fe + "/vault?backup_error=token_exchange_failed")
 
     tokens = token_resp.json()
@@ -204,39 +230,40 @@ async def complete_google_backup_connect(request: Request):
 
     if not refresh_token:
         existing = await db.cloud_backup_connections.find_one({"user_id": user_id, "provider": provider_name})
-        if existing and existing.get("refresh_token"):
+        if has_refresh_credential(existing):
+            credential_update = _credential_update(access_token, None, existing)
+            credential_update["$set"].update({
+                "status": "connected",
+                "token_expires_at": (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat(),
+                "is_active": True,
+                "last_backup_status": "connected",
+                "last_backup_error": None,
+            })
             await db.cloud_backup_connections.update_one(
-                {"_id": existing["_id"]},
-                {"$set": {
-                    "access_token": access_token,
-                    "token_expires_at": (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat(),
-                    "is_active": True,
-                }}
+                {"_id": existing["_id"]}, credential_update,
             )
             return RedirectResponse(url=_fe + "/vault?backup_connected=true")
         return RedirectResponse(url=_fe + "/vault?backup_error=no_refresh_token")
 
     now_iso = datetime.now(timezone.utc).isoformat()
     expires_at = (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat()
+    credential_update = _credential_update(access_token, refresh_token, None)
+    credential_update["$set"].update({
+        "user_id": user_id,
+        "provider": provider_name,
+        "status": "connected",
+        "token_expires_at": expires_at,
+        "connected_at": now_iso,
+        "backup_frequency": "weekly",
+        "last_backup_at": None,
+        "last_backup_status": "connected",
+        "last_backup_error": None,
+        "last_backup_doc_count": 0,
+        "is_active": True,
+    })
     await db.cloud_backup_connections.update_one(
         {"user_id": user_id, "provider": provider_name},
-        {
-            "$set": {
-                "user_id": user_id,
-                "provider": provider_name,
-                "access_token": access_token,
-                "refresh_token": refresh_token,
-                "token_expires_at": expires_at,
-                "connected_at": now_iso,
-                "backup_frequency": "weekly",
-                "last_backup_at": None,
-                "last_backup_status": "connected",
-                "last_backup_error": None,
-                "last_backup_doc_count": 0,
-                "backup_folder_id": None,
-                "is_active": True,
-            }
-        },
+        credential_update,
         upsert=True,
     )
 
@@ -296,7 +323,7 @@ async def oauth_callback(
         })
 
     if token_resp.status_code != 200:
-        logger.error(f"Token exchange failed: {token_resp.text}")
+        logger.error("Token exchange failed with HTTP %s", token_resp.status_code)
         return _redirect("/settings?backup_error=token_exchange_failed")
 
     tokens = token_resp.json()
@@ -308,17 +335,20 @@ async def oauth_callback(
         return _redirect("/settings?backup_error=no_access_token")
 
     if not refresh_token:
-        # Some providers don't return refresh_token on re-auth.
-        # Update existing connection's access token only.
+        # Some providers omit refresh_token on re-auth. Preserve an existing
+        # encrypted credential without decrypting it in the router.
         existing = await db.cloud_backup_connections.find_one({"user_id": user_id, "provider": provider_name})
-        if existing and existing.get("refresh_token"):
+        if has_refresh_credential(existing):
+            credential_update = _credential_update(access_token, None, existing)
+            credential_update["$set"].update({
+                "status": "connected",
+                "token_expires_at": (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat(),
+                "is_active": True,
+                "last_backup_status": "connected",
+                "last_backup_error": None,
+            })
             await db.cloud_backup_connections.update_one(
-                {"_id": existing["_id"]},
-                {"$set": {
-                    "access_token": access_token,
-                    "token_expires_at": (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat(),
-                    "is_active": True,
-                }}
+                {"_id": existing["_id"]}, credential_update,
             )
             return _redirect("/vault?backup_connected=true")
         return _redirect("/settings?backup_error=no_refresh_token")
@@ -328,25 +358,23 @@ async def oauth_callback(
     expires_at = (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat()
 
     # Upsert — one connection per provider per user
+    credential_update = _credential_update(access_token, refresh_token, None)
+    credential_update["$set"].update({
+        "user_id": user_id,
+        "provider": provider_name,
+        "status": "connected",
+        "token_expires_at": expires_at,
+        "connected_at": now_iso,
+        "backup_frequency": "weekly",
+        "last_backup_at": None,
+        "last_backup_status": "connected",
+        "last_backup_error": None,
+        "last_backup_doc_count": 0,
+        "is_active": True,
+    })
     await db.cloud_backup_connections.update_one(
         {"user_id": user_id, "provider": provider_name},
-        {
-            "$set": {
-                "user_id": user_id,
-                "provider": provider_name,
-                "access_token": access_token,
-                "refresh_token": refresh_token,
-                "token_expires_at": expires_at,
-                "connected_at": now_iso,
-                "backup_frequency": "weekly",
-                "last_backup_at": None,
-                "last_backup_status": "connected",
-                "last_backup_error": None,
-                "last_backup_doc_count": 0,
-                "backup_folder_id": None,
-                "is_active": True,
-            }
-        },
+        credential_update,
         upsert=True,
     )
 
@@ -373,13 +401,14 @@ async def proton_connect_start(user: dict = Depends(get_current_user)):
     try:
         result = await provider.start_connect()
     except Exception as e:
-        logger.error(f"Proton connect start failed: {e}")
+        logger.error("Proton connect start failed: %s", e.__class__.__name__)
         raise HTTPException(status_code=502, detail="Proton connect unavailable. Please try again.")
     await db.cloud_backup_connections.update_one(
         {"user_id": user["user_id"], "connect_id": result["connect_id"]},
         {"$set": {
             "user_id": user["user_id"],
             "provider": "proton_drive",
+            "is_active": False,
             "status": "pending",
             "connect_id": result["connect_id"],
             "sign_in_url": result["sign_in_url"],
@@ -412,7 +441,7 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
     except BridgeClientError as e:
         # Structured bridge error — translate known codes to terminal FE states
         # so the modal never silently polls into the void.
-        if e.status == 404:
+        if e.status == 404 and e.body.get("error") == "not_found":
             await db.cloud_backup_connections.delete_one({"_id": doc["_id"]})
             return {"status": "expired"}
         logger.error(f"Proton bridge returned error: {e.status} {e.body}")
@@ -427,7 +456,7 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
         )
         return {"status": "failed", "error": e.body.get("error"), "message": e.body.get("message")}
     except Exception as e:
-        logger.error(f"Proton connect status failed: {e}")
+        logger.error("Proton connect status failed: %s", e.__class__.__name__)
         raise HTTPException(status_code=502, detail="Proton connect status unavailable.")
 
     bridge_status = result.get("status")
@@ -458,9 +487,20 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
     if bridge_status == "failed":
         await db.cloud_backup_connections.update_one(
             {"_id": doc["_id"]},
-            {"$set": {"status": "failed", "failed_at": datetime.now(timezone.utc).isoformat()}},
+            {"$set": {
+                "status": "failed",
+                "failed_at": datetime.now(timezone.utc).isoformat(),
+                # The bridge's 200 failed result can contain arbitrary upstream
+                # text; use the same fixed member-safe message as HTTP errors.
+                "bridge_error": "sign_in_failed",
+                "bridge_message": "Proton sign-in did not complete. Please try again.",
+            }},
         )
-        return {"status": "failed"}
+        return {
+            "status": "failed",
+            "error": "sign_in_failed",
+            "message": "Proton sign-in did not complete. Please try again.",
+        }
     # Bridge TTL is 12 min; after GC a stale connect_id returns 404.
     # The ProtonDriveProvider raises BridgeClientError with status 404.
     # We catch that above as Exception -> HTTP 502, but inside the result
@@ -472,11 +512,21 @@ async def proton_connect_status(user: dict = Depends(get_current_user)):
 
 
 
+def _active_connection_query(user_id: str) -> dict:
+    """Active rows include legacy OAuth connections without a status field."""
+    return {
+        "user_id": user_id,
+        "is_active": True,
+        "status": {"$nin": ["pending", "failed", "expired"]},
+    }
+
+
 @router.post("/backup/proton/verify")
 async def proton_verify(user: dict = Depends(get_current_user)):
     """Ask the bridge to validate the stored session (cheap health check)."""
     conn = await db.cloud_backup_connections.find_one(
-        {"user_id": user["user_id"], "provider": "proton_drive", "is_active": True}
+        {"user_id": user["user_id"], "provider": "proton_drive", "is_active": True,
+         "status": {"$nin": ["pending", "failed", "expired"]}}
     )
     if not conn:
         raise HTTPException(status_code=404, detail="No active Proton connection.")
@@ -488,7 +538,7 @@ async def proton_verify(user: dict = Depends(get_current_user)):
         # Structured bridge error (e.g. 401 not_signed_in) — surface it honestly
         return {"ok": False, **e.body}
     except Exception as e:
-        logger.error(f"Proton verify failed: {e}")
+        logger.error("Proton verify failed: %s", e.__class__.__name__)
         return {"ok": False, "error": "bridge_unreachable"}
 
 
@@ -498,15 +548,30 @@ async def get_backup_status(user: dict = Depends(get_current_user)):
     connections = []
     cursor = db.cloud_backup_connections.find(
         {"user_id": user["user_id"]},
-        {"_id": 0, "access_token": 0, "refresh_token": 0}  # Never expose tokens
+        {"_id": 0, "access_token": 0, "refresh_token": 0,
+         ENCRYPTED_FIELDS["access_token"]: 0,
+         ENCRYPTED_FIELDS["refresh_token"]: 0},
     )
     async for conn in cursor:
-        connections.append(conn)
+        # Never expose pending handshakes, failed connects, bridge credentials,
+        # or decrypted session material as if they were active connections.
+        if conn.get("is_active") and conn.get("status") not in ("pending", "failed", "expired"):
+            connections.append(_public_connection(conn))
 
-    # Count documents that have been backed up
+    # Count documents backed up to at least one currently active connection.
+    # Per-connection history avoids counting a document backed up to one provider
+    # as covered for every provider, and ignores stale global legacy markers.
+    active_connection_ids = [
+        str(conn["_id"]) async for conn in db.cloud_backup_connections.find(
+            _active_connection_query(user["user_id"]), {"_id": 1}
+        )
+    ]
     backed_up_count = await db.vault_documents.count_documents({
         "user_id": user["user_id"],
-        "last_backup_at": {"$ne": None}
+        "$or": [
+            {f"backup_connections.{connection_id}.last_backup_at": {"$exists": True, "$ne": None}}
+            for connection_id in active_connection_ids
+        ] or [{"_id": None}],
     })
     total_docs = await db.vault_documents.count_documents({
         "user_id": user["user_id"],
@@ -531,28 +596,40 @@ async def trigger_backup(user: dict = Depends(get_current_user)):
     manual backup now matches scheduler semantics. Per-provider isolation: a
     failing provider is reported, it never blocks the others.
     """
-    cursor = db.cloud_backup_connections.find({"user_id": user["user_id"], "is_active": True})
+    cursor = db.cloud_backup_connections.find(_active_connection_query(user["user_id"]))
     conns = [conn async for conn in cursor]
     if not conns:
         raise HTTPException(status_code=400, detail="No active cloud backup connection. Please connect a provider first.")
 
     results = {}
-    ok_count = 0
     for conn in conns:
         provider = conn.get("provider", "unknown")
         try:
-            results[provider] = await backup_user_vault(user["user_id"], conn)
-            ok_count += 1
+            result = await backup_user_vault(user["user_id"], conn)
+            # Adapters predating the status contract may return only counts;
+            # normalize a legacy successful result to the explicit API contract.
+            if isinstance(result, dict) and "backed_up" in result and "failed" in result:
+                result.setdefault("status", "success" if result["failed"] == 0 else ("partial" if result["backed_up"] else "failed"))
+            else:
+                result = {"status": "failed", "backed_up": 0, "failed": 0, "error": "Backup returned an invalid result."}
+            results[provider] = result
         except Exception as e:
-            logger.error(f"Manual backup failed for user {user['user_id']} provider {provider}: {e}")
-            results[provider] = {"error": str(e)}
+            logger.error("Manual backup failed for user %s provider %s: %s", user["user_id"], provider, e.__class__.__name__)
+            results[provider] = {
+                "status": "failed", "backed_up": 0, "failed": 0,
+                "error": "Backup could not run. Check your connection or reconnect this provider.",
+            }
 
     total = len(conns)
-    if ok_count == total:
+    successful = sum(1 for r in results.values() if r.get("status") == "success")
+    if successful == total:
         message = f"Backup complete to all {total} provider(s)"
+    elif successful:
+        message = f"Backup complete for {successful}/{total} provider(s); other providers need attention"
     else:
-        message = f"Backup finished: {ok_count}/{total} provider(s) succeeded"
+        message = "No provider completed successfully. Review the errors and check your connections."
     return {
+        "success": successful == total,
         "message": message,
         "result": results,
     }
@@ -569,20 +646,28 @@ async def disconnect_backup(provider: Optional[str] = None, user: dict = Depends
     if not conn:
         raise HTTPException(status_code=404, detail="No backup connection found")
 
-    # Revoke token at provider
+    # Decrypt at the provider/revocation boundary only.
     try:
         prov = get_provider(conn["provider"])
-        await prov.revoke_token(conn.get("refresh_token", ""))
+        if conn["provider"] == "dropbox":
+            await prov.revoke_access_token(decrypt_oauth_credential(conn, "access_token") or "")
+        else:
+            await prov.revoke_token(decrypt_oauth_credential(conn, "refresh_token") or "")
     except Exception as e:
-        logger.warning(f"Token revocation failed (continuing with cleanup): {e}")
+        logger.warning("Token revocation failed (continuing with cleanup): %s", e.__class__.__name__)
+    # If the stored record is malformed, fail closed. Real Mongo reads include
+    # `_id`, and an explicit disconnect must still clean up after revoke errors.
+    if not conn.get("_id"):
+        raise HTTPException(status_code=503, detail="The backup connection could not be disconnected. Please retry.")
 
     # Remove connection record
     await db.cloud_backup_connections.delete_one({"_id": conn["_id"]})
 
-    # Clear backup tracking from vault documents
+    # Clear only this connection's markers. Disconnecting one provider must not
+    # cause another provider to skip unchanged documents.
     await db.vault_documents.update_many(
-        {"user_id": user["user_id"]},
-        {"$unset": {"last_backup_at": "", "backup_path": ""}}
+        {"user_id": user["user_id"], f"backup_connections.{conn['_id']}": {"$exists": True}},
+        {"$unset": {f"backup_connections.{conn['_id']}": ""}}
     )
 
     logger.info(f"Cloud backup disconnected: user={user['user_id']}, provider={conn['provider']}")

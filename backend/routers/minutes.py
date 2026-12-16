@@ -7,6 +7,7 @@ import uuid
 import base64
 import re
 import logging
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
@@ -211,88 +212,127 @@ def _extract_bank_account_info(template_data: dict) -> dict | None:
     }
 
 
+def _parse_asset_amount(value, *, required=False, label="Amount"):
+    """Parse numeric or currency-formatted input without binary-float surprises."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            raise HTTPException(status_code=422, detail=f"{label} is required.")
+        return None
+    if isinstance(value, bool):
+        raise HTTPException(status_code=422, detail=f"{label} must be a non-negative amount.")
+    try:
+        amount = Decimal(str(value).strip().replace("$", "").replace(",", "").replace(" ", ""))
+        if not amount.is_finite() or amount < 0:
+            raise InvalidOperation
+        return float(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    except (InvalidOperation, TypeError, ValueError):
+        raise HTTPException(status_code=422, detail=f"{label} must be a non-negative amount, for example $1,000.00.")
+
+
+async def _minutes_writer_for_record(minutes_id: str, trust_id: str, user: dict) -> dict:
+    """Resolve ownership first, then enforce the existing party/org guards."""
+    owner_record = await db.minutes_templates.find_one(
+        {"minutes_id": minutes_id, "trust_id": trust_id},
+        {"_id": 0, "user_id": 1},
+    )
+    if not owner_record:
+        owner_record = await db.minutes_records.find_one(
+            {"minutes_id": minutes_id, "trust_id": trust_id},
+            {"_id": 0, "user_id": 1},
+        )
+    if not owner_record:
+        raise HTTPException(status_code=404, detail="Minutes not found.")
+    if owner_record.get("user_id") == user["user_id"]:
+        owner = await db.trusts.find_one({"trust_id": trust_id, "user_id": user["user_id"]}, {"_id": 0, "user_id": 1})
+        if owner:
+            return user
+        # Preserve the pre-toggle owner path for legacy records without a
+        # trust projection. Delegated paths never take this shortcut.
+        from dependencies import _toggle_institution, _toggle_trust_parties
+        if not _toggle_institution() and not _toggle_trust_parties():
+            return user
+    # Guard evaluation must precede the delegated-record lookup and every write.
+    guarded_user = await _apply_minutes_write_guards(trust_id, user)
+    if not guarded_user.get("org_grant") and not guarded_user.get("party_grant"):
+        raise HTTPException(status_code=404, detail="Minutes not found.")
+    # Reconciliation is always tenant-owned; a delegate never creates their own copy.
+    owned_minutes = owner_record
+    return {**guarded_user, "minutes_owner_id": owned_minutes.get("user_id")}
+
+
+async def _minutes_asset_or_503(collection, query: dict, document: dict) -> dict:
+    """Atomic create-or-get using the collection's source-scoped unique index.
+
+    A duplicate-key retry re-reads the exact tenant/source identity. Other
+    storage failures remain retryable and never become a successful finalization.
+    """
+    from pymongo.errors import DuplicateKeyError
+    try:
+        await collection.update_one(query, {"$setOnInsert": document}, upsert=True)
+    except DuplicateKeyError:
+        pass
+    stored = await collection.find_one(query, {"_id": 0})
+    if not stored:
+        raise HTTPException(status_code=503, detail="The linked trust asset could not be saved. Please retry finalization.")
+    return stored
+
+
+async def ensure_minutes_asset_indexes(database) -> None:
+    """Bounded startup index set for new, source-owned minutes asset records.
+
+    Partial indexes leave legacy/manual records without a source key unchanged.
+    Existing duplicate source rows require an explicitly reviewed data migration;
+    index-creation failures are intentionally not swallowed by server startup.
+    """
+    source = {"source_minutes_id": {"$type": "string"}}
+    await database.bank_accounts.create_index(
+        [("user_id", 1), ("source_minutes_id", 1)], unique=True,
+        partialFilterExpression=source, name="minutes_bank_source_unique",
+    )
+    await database.schedule_a_items.create_index(
+        [("user_id", 1), ("source_minutes_id", 1), ("source_property_index", 1)],
+        unique=True, partialFilterExpression=source, name="minutes_schedule_a_source_unique",
+    )
+
+
 async def _auto_create_bank_account_from_minutes(
     trust_id: str, user_id: str, minutes_id: str, template_data: dict
 ) -> dict | None:
-    """Create a real bank account record from bank info in finalized minutes.
-
-    This is the fix for the gap where initial minutes captured bank info but
-    only created a Schedule A draft asset — never a bank_accounts record.
-    Now finalizing minutes with bank info creates both.
-    """
+    """Return the tenant-owned account identified by this minutes record."""
     bank_info = _extract_bank_account_info(template_data)
-    if not bank_info:
-        return None
-
-    # Need a last-4 to create a proper bank account
-    if not bank_info["account_last4"]:
-        return None
-
-    # Find the trust's default entity (auto-created when trust is created)
+    if not bank_info or len(bank_info["account_last4"]) != 4:
+        raise HTTPException(status_code=422, detail="Enter the bank name and exactly the last four account digits before finalizing.")
+    _parse_asset_amount(bank_info["initial_deposit"], label="Initial deposit")
     entity = await db.entities.find_one(
-        {"trust_id": trust_id, "user_id": user_id},
-        {"_id": 0, "entity_id": 1, "name": 1},
+        {"trust_id": trust_id, "user_id": user_id}, {"_id": 0, "entity_id": 1, "name": 1},
     )
     if not entity:
-        logger.warning(f"Cannot create bank account from minutes {minutes_id}: no entity found for trust {trust_id}")
-        return None
-
-    # Check for duplicate — don't create if a bank account already exists for this minutes_id
-    existing = await db.bank_accounts.find_one({
-        "trust_id": trust_id, "user_id": user_id,
-        "source_minutes_id": minutes_id,
-    }, {"_id": 0})
-    if existing:
-        return None
-
-    # Map template account_type to BankAccountType enum values
-    # Template forms use: checking, savings, brokerage, money_market
-    # Enum supports: checking, savings, investment, brokerage, cd, other
+        raise HTTPException(status_code=422, detail="The trust entity is missing. Restore the trust entity before finalizing these minutes.")
     account_type_raw = bank_info["account_type"]
-    valid_types = {"checking", "savings", "investment", "brokerage", "cd", "other"}
-    if account_type_raw not in valid_types:
+    if account_type_raw not in {"checking", "savings", "investment", "brokerage", "cd", "other"}:
         account_type_raw = "other"
-
     account_id = f"bac_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
-
-    # Build a nickname from institution + last-4
-    nickname = f"{bank_info['institution']} ****{bank_info['account_last4']}"
-
     doc = {
-        "account_id": account_id,
-        "trust_id": trust_id,
-        "entity_id": entity["entity_id"],
-        "user_id": user_id,
-        "nickname": nickname,
-        "institution_name": bank_info["institution"],
-        "account_type": account_type_raw,
-        "last_four": bank_info["account_last4"],
-        "is_archived": False,
-        "source_minutes_id": minutes_id,
-        "created_at": now,
-        "updated_at": now,
+        "account_id": account_id, "trust_id": trust_id, "entity_id": entity["entity_id"],
+        "user_id": user_id, "nickname": f"{bank_info['institution']} ****{bank_info['account_last4']}",
+        "institution_name": bank_info["institution"], "account_type": account_type_raw,
+        "last_four": bank_info["account_last4"], "is_archived": False,
+        "source_minutes_id": minutes_id, "created_at": now, "updated_at": now,
     }
-
-    await db.bank_accounts.insert_one(doc)
-
-    # Log in audit trail
+    existing = await _minutes_asset_or_503(db.bank_accounts, {
+        "trust_id": trust_id, "user_id": user_id, "source_minutes_id": minutes_id,
+    }, doc)
+    if existing.get("account_id") != account_id:
+        return existing
+    account_id = existing["account_id"]
     await db.audit_trail.insert_one({
-        "audit_id": f"bank_acct_from_minutes_{account_id}",
-        "user_id": user_id,
-        "trust_id": trust_id,
-        "action": "bank_account_from_minutes",
-        "entity_type": "bank_account",
-        "entity_id": account_id,
-        "details": {
-            "minutes_id": minutes_id,
-            "institution": bank_info["institution"],
-            "account_last4": bank_info["account_last4"],
-            "account_type": account_type_raw,
-        },
+        "audit_id": f"bank_acct_from_minutes_{account_id}", "user_id": user_id, "trust_id": trust_id,
+        "action": "bank_account_from_minutes", "entity_type": "bank_account", "entity_id": account_id,
+        "details": {"minutes_id": minutes_id, "institution": bank_info["institution"],
+                    "account_last4": bank_info["account_last4"], "account_type": account_type_raw},
         "timestamp": now,
     })
-
     doc.pop("_id", None)
     return doc
 
@@ -300,73 +340,106 @@ async def _auto_create_bank_account_from_minutes(
 async def _auto_create_draft_asset_from_minutes(
     trust_id: str, user_id: str, minutes_id: str, template_type: str, template_data: dict, meeting_date: str | None
 ):
-    """Auto-create a draft Schedule A asset when bank account info is present in finalized minutes.
-
-    The asset is created with status='draft' and requires explicit user confirmation
-    on the Schedule A page before it becomes active.
-    """
+    """Return or create the one tenant-owned draft for these bank minutes."""
     if template_type not in _BANK_ACCOUNT_TEMPLATES:
         return None
-
     bank_info = _extract_bank_account_info(template_data)
     if not bank_info:
         return None
-
-    # Check for duplicate — don't create if a draft asset already exists for this minutes_id
-    existing = await db.schedule_a_items.find_one({
-        "trust_id": trust_id, "user_id": user_id,
-        "source_minutes_id": minutes_id, "status": "draft"
-    }, {"_id": 0})
+    deposit = _parse_asset_amount(bank_info["initial_deposit"], label="Initial deposit")
+    account = await _auto_create_bank_account_from_minutes(trust_id, user_id, minutes_id, template_data)
+    if account is None:
+        raise HTTPException(status_code=503, detail="The bank account could not be connected to Schedule A. Please retry finalization.")
+    query = {"trust_id": trust_id, "user_id": user_id, "source_minutes_id": minutes_id}
+    existing = await db.schedule_a_items.find_one(query, {"_id": 0})
     if existing:
-        return None
+        if existing.get("bank_account_id") != account["account_id"]:
+            await db.schedule_a_items.update_one(query, {"$set": {"bank_account_id": account["account_id"]}})
+            existing["bank_account_id"] = account["account_id"]
+        return existing
 
     item_id = f"asset_{uuid.uuid4().hex[:12]}"
     description = f"Bank Account — {bank_info['institution']}"
-    if bank_info["account_last4"]:
-        description += f" (ending {bank_info['account_last4']})"
-
+    description += f" (ending {bank_info['account_last4']})"
+    now = datetime.now(timezone.utc).isoformat()
     item_doc = {
-        "item_id": item_id,
-        "trust_id": trust_id,
-        "user_id": user_id,
-        "category": "financial_accounts",
-        "description": description,
-        "identifier": f"****{bank_info['account_last4']}" if bank_info["account_last4"] else "",
-        "location": bank_info["institution"],
-        "approximate_value": float(bank_info["initial_deposit"]) if bank_info["initial_deposit"] else None,
-        "date_conveyed": meeting_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "item_id": item_id, "trust_id": trust_id, "user_id": user_id,
+        "category": "financial_accounts", "description": description,
+        "identifier": f"****{bank_info['account_last4']}", "location": bank_info["institution"],
+        "approximate_value": deposit, "date_conveyed": meeting_date or now[:10],
         "notes": f"Auto-created from minutes (type: {template_type}). Account type: {bank_info['account_type']}.",
-        "status": "draft",
-        "source_minutes_id": minutes_id,
-        "source_template_type": template_type,
-        "minutes_ref": minutes_id,
-        "disposition_minutes_ref": None,
-        "disposition_date": None,
-        "disposition_notes": None,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "updated_at": None
+        "status": "draft", "source_minutes_id": minutes_id, "source_template_type": template_type,
+        "minutes_ref": minutes_id, "bank_account_id": account["account_id"],
+        "disposition_minutes_ref": None, "disposition_date": None, "disposition_notes": None,
+        "created_at": now, "updated_at": None,
     }
-
-    await db.schedule_a_items.insert_one(item_doc)
-
-    # Log in audit trail
+    stored = await _minutes_asset_or_503(db.schedule_a_items, query, item_doc)
+    if stored.get("item_id") != item_id:
+        if stored.get("bank_account_id") != account["account_id"]:
+            await db.schedule_a_items.update_one(query, {"$set": {"bank_account_id": account["account_id"]}})
+            stored["bank_account_id"] = account["account_id"]
+        return stored
+    item_doc = stored
     await db.audit_trail.insert_one({
-        "audit_id": f"draft_asset_{item_id}",
-        "user_id": user_id,
-        "trust_id": trust_id,
-        "action": "draft_asset_from_minutes",
-        "entity_type": "schedule_a_item",
-        "entity_id": item_id,
-        "details": {
-            "minutes_id": minutes_id,
-            "template_type": template_type,
-            "institution": bank_info["institution"],
-            "account_last4": bank_info["account_last4"],
-        },
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "audit_id": f"draft_asset_{item_id}", "user_id": user_id, "trust_id": trust_id,
+        "action": "draft_asset_from_minutes", "entity_type": "schedule_a_item", "entity_id": item_id,
+        "details": {"minutes_id": minutes_id, "template_type": template_type,
+                    "institution": bank_info["institution"], "account_last4": bank_info["account_last4"],
+                    "bank_account_id": account["account_id"]},
+        "timestamp": now,
     })
-
+    item_doc.pop("_id", None)
     return item_doc
+
+
+_CONVEYANCE_TEMPLATES = {"acceptance_of_property", "bill_of_sale", "assignment_of_personal_property", "general_assignment"}
+
+
+async def _reconcile_property_assets(minutes_id: str, user: dict, minutes_doc: dict):
+    """Match existing POST property semantics; retry without duplicate rows."""
+    data = minutes_doc.get("template_data") or {}
+    if minutes_doc.get("template_type") not in _CONVEYANCE_TEMPLATES or not data.get("add_to_schedule_a"):
+        return
+    items = data.get("property_items")
+    if not isinstance(items, list) or not items:
+        items = [data]
+    for index, item in enumerate(items):
+        if item.get("add_to_schedule_a", True) is False:
+            continue
+        query = {
+            "trust_id": minutes_doc["trust_id"], "user_id": user["user_id"],
+            "source_minutes_id": minutes_id, "source_property_index": index,
+        }
+        if await db.schedule_a_items.find_one(query, {"_id": 0, "item_id": 1}):
+            continue
+        now = datetime.now(timezone.utc).isoformat()
+        document = {
+            **query, "item_id": f"asset_{uuid.uuid4().hex[:12]}",
+            "category": item.get("schedule_a_category") or "other_property",
+            "description": item.get("property_description", ""),
+            "identifier": item.get("property_identifier", ""),
+            "location": item.get("property_location", ""),
+            "approximate_value": _parse_asset_amount(item.get("property_value"), label="Property value"),
+            "date_conveyed": item.get("conveyance_date") or minutes_doc.get("meeting_date") or "",
+            "notes": item.get("property_notes", ""), "status": "active",
+            "minutes_ref": minutes_id, "disposition_minutes_ref": None,
+            "disposition_date": None, "disposition_notes": None,
+            "created_at": now, "updated_at": None,
+        }
+        await _minutes_asset_or_503(db.schedule_a_items, query, document)
+
+
+async def _reconcile_finalized_minutes(minutes_id: str, user: dict, minutes_doc: dict) -> dict:
+    """One reconciliation boundary for both finalize routes; guards run first."""
+    user = await _minutes_writer_for_record(minutes_id, minutes_doc.get("trust_id", ""), user)
+    asset_user = {**user, "user_id": user.get("minutes_owner_id", user["user_id"])}
+    await _reconcile_property_assets(minutes_id, asset_user, minutes_doc)
+    draft_asset = await _auto_create_draft_asset_from_minutes(
+        trust_id=minutes_doc.get("trust_id", ""), user_id=asset_user["user_id"], minutes_id=minutes_id,
+        template_type=minutes_doc.get("template_type", ""),
+        template_data=minutes_doc.get("template_data", {}), meeting_date=minutes_doc.get("meeting_date"),
+    )
+    return {"draft_asset": draft_asset, "bank_account_id": draft_asset.get("bank_account_id") if draft_asset else None}
 
 
 from routers.template_registry import get_template_registry, get_template_definition, build_ai_prompt
@@ -567,8 +640,8 @@ async def get_minutes(
     for tm in template_minutes:
         # Extract participant/decision info from template_data if available
         tdata = tm.get("template_data", {})
-        participants = tdata.get("participants_text", tdata.get("trustee_name", ""))
-        decisions = tdata.get("decisions_text", tm.get("generated_document", "")[:200] if tm.get("generated_document") else "")
+        participants = _template_participants_text(tdata)
+        decisions = tm.get("generated_document", tdata.get("decisions_text", ""))
 
         # Stored summary/details, or compute on-the-fly for retro-fit
         stored_summary = tm.get("summary")
@@ -1047,6 +1120,80 @@ async def get_minutes_context(
     )
 
 
+def _normalize_template_snapshot(minutes: dict, incoming: dict | None,
+                                 generated_document: str | None):
+    """Merge UI edits without dropping other fields or resurrecting attendees."""
+    snapshot = {**(minutes.get("template_data") or {}), **(incoming or {})}
+    if "trustees_present" in snapshot:
+        selected = snapshot["trustees_present"]
+        if isinstance(selected, str):
+            selected = parse_trustees(selected)
+        if selected is None:
+            selected = []
+        if not isinstance(selected, list):
+            raise HTTPException(status_code=422, detail="Selected attendees must be a list.")
+        # Explicit [] stays empty; it never falls back to the trust's trustees.
+        snapshot["trustees_present"] = [str(name).strip() for name in selected if str(name).strip()]
+        snapshot["participants_text"] = ", ".join(snapshot["trustees_present"])
+    else:
+        snapshot["participants_text"] = _template_participants_text(snapshot)
+    if generated_document is not None:
+        snapshot["decisions_text"] = generated_document
+    elif incoming and "decisions_text" in incoming:
+        # The existing detail editor sends the legal body here, not at top level.
+        generated_document = incoming["decisions_text"]
+    return snapshot, generated_document
+
+
+async def _validate_finalization_assets(minutes: dict) -> None:
+    """Validate all prospective effects, before any minutes/asset write."""
+    data = minutes.get("template_data") or {}
+    if minutes.get("template_type") in _BANK_ACCOUNT_TEMPLATES:
+        bank_info = _extract_bank_account_info(data)
+        if bank_info:
+            if len(bank_info["account_last4"]) != 4:
+                raise HTTPException(status_code=422, detail="Enter the bank name and exactly the last four account digits before finalizing.")
+            _parse_asset_amount(bank_info["initial_deposit"], label="Initial deposit")
+    if minutes.get("template_type") in _CONVEYANCE_TEMPLATES and data.get("add_to_schedule_a"):
+        items = data.get("property_items")
+        if not isinstance(items, list) or not items:
+            items = [data]
+        for item in items:
+            if not isinstance(item, dict):
+                raise HTTPException(status_code=422, detail="Each property item must be complete before finalizing.")
+            if item.get("add_to_schedule_a", True) is False:
+                continue
+            if not str(item.get("property_description", "") or "").strip():
+                raise HTTPException(status_code=422, detail="Enter a property description before finalizing.")
+            _parse_asset_amount(item.get("property_value"), required=True, label="Property value")
+
+
+async def _finalize_minutes_template(minutes_id: str, user: dict, minutes: dict,
+                                     update_fields: dict) -> dict:
+    """Guard, reconcile, then commit final status; every failure is retryable."""
+    guarded_user = await _minutes_writer_for_record(minutes_id, minutes.get("trust_id", ""), user)
+    effective = {**minutes, **update_fields}
+    await _validate_finalization_assets(effective)
+    reconciliation = await _reconcile_finalized_minutes(minutes_id, guarded_user, effective)
+    draft_asset = reconciliation["draft_asset"]
+    if minutes.get("template_type") in _BANK_ACCOUNT_TEMPLATES and _extract_bank_account_info(effective.get("template_data") or {}) and (
+        not draft_asset or not reconciliation.get("bank_account_id")
+    ):
+        raise HTTPException(status_code=503, detail="The bank account and Schedule A draft could not both be connected. Please retry finalization.")
+    result = await db.minutes_templates.update_one(
+        {"minutes_id": minutes_id, "user_id": minutes["user_id"], "status": {"$ne": "final"}},
+        {"$set": {**update_fields, "status": "final", "updated_by": guarded_user["user_id"],
+                  "updated_at": datetime.now(timezone.utc).isoformat()}},
+    )
+    if result.matched_count != 1:
+        # A concurrent request may have completed the identical transition.
+        current = await db.minutes_templates.find_one(
+            {"minutes_id": minutes_id, "user_id": minutes["user_id"]}, {"_id": 0})
+        if not current or current.get("status") != "final":
+            raise HTTPException(status_code=409, detail="Minutes could not be finalized; please refresh and try again.")
+    return reconciliation
+
+
 @router.get("/minutes/{minutes_id}", response_model=MinutesResponse)
 async def get_minutes_by_id(minutes_id: str, user: dict = Depends(get_current_user)):
     minutes = await db.minutes_records.find_one(
@@ -1063,8 +1210,8 @@ async def get_minutes_by_id(minutes_id: str, user: dict = Depends(get_current_us
     )
     if tm:
         tdata = tm.get("template_data", {})
-        participants = tdata.get("participants_text", tdata.get("trustee_name", ""))
-        decisions = tdata.get("decisions_text", tm.get("generated_document", "")[:200] if tm.get("generated_document") else "")
+        participants = _template_participants_text(tdata)
+        decisions = tm.get("generated_document", tdata.get("decisions_text", ""))
         return MinutesResponse(
             minutes_id=tm.get("minutes_id", ""),
             trust_id=tm.get("trust_id", ""),
@@ -1073,6 +1220,7 @@ async def get_minutes_by_id(minutes_id: str, user: dict = Depends(get_current_us
             participants_text=participants,
             decisions_text=decisions,
             created_at=tm.get("created_at", ""),
+            other_attendees_text=tdata.get("other_attendees_text"),
             updated_at=tm.get("updated_at"),
             template_type=tm.get("template_type"),
             template_data=tm.get("template_data"),
@@ -1082,130 +1230,72 @@ async def get_minutes_by_id(minutes_id: str, user: dict = Depends(get_current_us
     raise HTTPException(status_code=404, detail="Minutes not found. It may have been deleted. Please refresh the page and try again.")
 
 
+async def _direct_minutes_writer(minutes_id: str, user: dict) -> tuple[dict, dict | None]:
+    """Resolve an owner-scoped record, then authorize every following write."""
+    record = await db.minutes_records.find_one(
+        {"minutes_id": minutes_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not record:
+        # An unscoped lookup supplies only the trust needed for access checks;
+        # this does not grant access or return the record to the caller.
+        candidate = await db.minutes_records.find_one(
+            {"minutes_id": minutes_id}, {"_id": 0, "trust_id": 1})
+        if candidate:
+            user = await _minutes_writer_for_record(minutes_id, candidate.get("trust_id", ""), user)
+            record = await db.minutes_records.find_one(
+                {"minutes_id": minutes_id, "user_id": user.get("minutes_owner_id", user["user_id"])}, {"_id": 0})
+    if not record:
+        return user, None
+    # Even an existing owner match passes the existing owner/org/party contract.
+    user = await _minutes_writer_for_record(minutes_id, record.get("trust_id", ""), user)
+    return user, record
+
+
 @router.put("/minutes/{minutes_id}")
 async def update_minutes(minutes_id: str, request: Request, user: dict = Depends(require_write_access)):
     """Update minutes content, participants, or other attendees"""
     data = await request.json()
-    
-    # Check if minutes are finalized
-    existing = await db.minutes_records.find_one(
-        {"minutes_id": minutes_id, "user_id": user["user_id"]}, {"_id": 0}
-    )
+    user, existing = await _direct_minutes_writer(minutes_id, user)
     if not existing:
         # Template-created minutes are also rendered by MinutesDetailPage,
         # whose legacy finalize action uses this endpoint. Normalize the
         # public status vocabulary here instead of forcing a frontend split.
-        template = await db.minutes_templates.find_one(
-            {"minutes_id": minutes_id, "user_id": user["user_id"]}, {"_id": 0}
-        )
+        template = await db.minutes_templates.find_one({"minutes_id": minutes_id}, {"_id": 0})
         if not template:
             raise HTTPException(status_code=404, detail="Minutes not found. It may have been deleted. Please refresh the page and try again.")
-        if data.get("status") != "finalized":
+        # Access checks precede delegated-record lookup and all writes; owner
+        # scoping is retained internally for the persisted record and its assets.
+        user = await _minutes_writer_for_record(minutes_id, template.get("trust_id", ""), user)
+        status = data.get("status")
+        if status not in (None, "final", "finalized"):
+            raise HTTPException(status_code=400, detail="Template minutes support draft saves and finalization only.")
+        if status is None and template.get("status") == "final":
+            raise HTTPException(status_code=403, detail="Finalized minutes cannot be edited. Create a new minutes record if changes are needed.")
+        if status is None:
             raise HTTPException(status_code=400, detail="Template minutes cannot be edited through this endpoint. Use PUT /minutes-templates/{id} to edit, or send status=finalized to finalize.")
-        if template.get("status") == "final":
-            raise HTTPException(status_code=409, detail="Minutes are already finalized.")
-        # ── Phase-1 quarterly finalization guard (file:routers/minutes.py line ~1029)
-        if template.get("template_type") == "quarterly_review":
-            inferred = _infer_quarter_from_meeting_date(template.get("meeting_date", ""))
-            if inferred:
-                y, q = inferred
-                period_end = _quarter_end(y, q)
-                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= period_end:
-                    raise _quarterly_finalization_block_error(period_end)
-        # ── Phase-1 annual finalization guard (file:routers/minutes.py line ~1029)
-        if template.get("template_type") == "annual_review":
-            td = template.get("template_data") or {}
-            annual_items = td.get("annual_review_items", [])
-            inferred_year = _infer_year_from_meeting_date(template.get("meeting_date", ""))
-            if inferred_year:
-                year_end = _year_end(inferred_year)
-                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
-                    raise _annual_finalization_block_error(inferred_year)
-            # Year-precedence (adversarial review 2026-12-08, finding b1): the
-            # finalization binds to the PAYLOAD fiscal_year, not the inferred
-            # meeting-date year — a back-dated meeting_date otherwise bypasses
-            # the year-end closure check.
-            payload_fy = td.get("fiscal_year")
-            try:
-                payload_year = int(str(payload_fy))
-            except (TypeError, ValueError):
-                payload_year = None
-            if payload_year:
-                year_end = _year_end(payload_year)
-                if datetime.now(timezone.utc).strftime("%Y-%m-%d") <= year_end:
-                    raise _annual_finalization_block_error(payload_year)
-            if annual_items:
-                # Machine-verify completeness: every ACTIVE schedule_a item
-                # must appear in annual_review_items with status in
-                # (unchanged, revalued, included) or excluded WITH reason.
-                # Reject duplicate walk entries and hidden revaluations first.
-                seen_ids: set[str] = set()
-                for it in annual_items:
-                    iid = it.get("item_id")
-                    if iid in seen_ids:
-                        raise _annual_duplicate_walk_error(iid)
-                    seen_ids.add(iid)
-                    if it.get("status") == "unchanged" and it.get("new_value") is not None and not (it.get("change_basis") or "").strip():
-                        raise _annual_hidden_revaluation_error(iid)
-                trust_id = template.get("trust_id", "")
-                active_items = await db.schedule_a_items.find(
-                    {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},
-                    {"_id": 0, "item_id": 1, "description": 1},
-                ).to_list(length=None)
-                covered = {
-                    it.get("item_id"): it
-                    for it in annual_items
-                    if it.get("status") in ("unchanged", "revalued", "included")
-                }
-                excluded_with_reason = [
-                    it.get("item_id")
-                    for it in annual_items
-                    if it.get("status") == "excluded" and (it.get("exclusion_reason") or "").strip()
-                ]
-                covered_ids = set(covered.keys()) | set(excluded_with_reason)
-                missing = [a for a in active_items if a.get("item_id") not in covered_ids]
-                if missing:
-                    labels = [a.get("description", a.get("item_id", "")) for a in missing]
-                    raise _annual_walk_incomplete_error(labels)
-        # ── end guards ─────────────────────────────────────────────────────
-        result = await db.minutes_templates.update_one(
-            {"minutes_id": minutes_id, "user_id": user["user_id"], "status": "draft"},
-            {"$set": {"status": "final", "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user["user_id"]}},
-        )
-        if result.modified_count != 1:
-            raise HTTPException(status_code=409, detail="Minutes could not be finalized; please refresh and try again.")
-        # TO-016: Auto-create draft Schedule A asset if bank account info is present
-        draft_asset = None
-        try:
-            draft_asset = await _auto_create_draft_asset_from_minutes(
-                trust_id=template.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_type=template.get("template_type", ""),
-                template_data=template.get("template_data", {}),
-                meeting_date=template.get("meeting_date"),
-            )
-        except Exception as e:
-            logging.warning(f"TO-016 draft asset creation failed for {minutes_id}: {e}")
-        # Also create a real bank account record from the minutes bank info
-        bank_account = None
-        try:
-            bank_account = await _auto_create_bank_account_from_minutes(
-                trust_id=template.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_data=template.get("template_data", {}),
-            )
-        except Exception as e:
-            logging.warning(f"Bank account creation from minutes failed for {minutes_id}: {e}")
+        if data.get("template_data") is not None or data.get("generated_document") is not None:
+            result = await update_minutes_template(minutes_id, MinutesTemplateUpdate(
+                generated_document=data.get("generated_document"),
+                template_data=data.get("template_data"),
+                status="final" if status in ("final", "finalized") else None,
+            ), user)
+            return {
+                "message": "Minutes finalized" if result.get("status") == "final" else "Minutes updated",
+                "updated_fields": [key for key in ("template_data", "generated_document") if data.get(key) is not None] + (["status"] if status else []),
+                "legacy_path": True, "draft_asset_created": result.get("draft_asset_id") is not None,
+                "draft_asset_id": result.get("draft_asset_id"),
+                "bank_account_created": result.get("bank_account_id") is not None,
+                "bank_account_id": result.get("bank_account_id"),
+            }
+        if status != "finalized":
+            raise HTTPException(status_code=400, detail="Template minutes cannot be edited through this endpoint. Use PUT /minutes-templates/{id} to edit, or send status=finalized to finalize.")
+        result = await update_minutes_template(minutes_id, MinutesTemplateUpdate(status="final"), user)
         return {
             "message": "Minutes finalized", "updated_fields": ["status"], "legacy_path": True,
-            "draft_asset_created": draft_asset is not None,
-            "draft_asset_id": draft_asset.get("item_id") if draft_asset else None,
-            "bank_account_created": bank_account is not None,
-            "bank_account_id": bank_account.get("account_id") if bank_account else None,
+            "draft_asset_created": result.get("draft_asset_id") is not None,
+            "draft_asset_id": result.get("draft_asset_id"),
+            "bank_account_created": result.get("bank_account_id") is not None,
+            "bank_account_id": result.get("bank_account_id"),
         }
-    
     if existing.get("status") == "finalized":
         # Only allow unfinalizing (status -> draft) with a documented reason
         if "status" not in data or data["status"] != "draft":
@@ -1227,7 +1317,7 @@ async def update_minutes(minutes_id: str, request: Request, user: dict = Depends
         update_data = {"status": "draft"}
         update_data['updated_at'] = datetime.now(timezone.utc).isoformat()
         result = await db.minutes_records.update_one(
-            {"minutes_id": minutes_id, "user_id": user["user_id"]},
+            {"minutes_id": minutes_id, "user_id": existing["user_id"]},
             {"$set": update_data}
         )
         if result.matched_count == 0:
@@ -1247,47 +1337,32 @@ async def update_minutes(minutes_id: str, request: Request, user: dict = Depends
         raise HTTPException(status_code=400, detail="No valid fields to update. Please provide at least one field to update (e.g., decisions_text, participants_text, meeting_date).")
     
     update_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+
+    # Shared asset validation/reconciliation for the direct-record legacy path.
+    # Its status value remains 'finalized' for existing clients and amendments.
+    effective = {**existing, **update_data}
+    if data.get("status") == "finalized":
+        await _validate_finalization_assets(effective)
+        reconciliation = await _reconcile_finalized_minutes(minutes_id, user, effective)
+    else:
+        reconciliation = {"draft_asset": None, "bank_account_id": None}
     
     result = await db.minutes_records.update_one(
-        {"minutes_id": minutes_id, "user_id": user["user_id"]},
+        {"minutes_id": minutes_id, "user_id": existing["user_id"], "status": {"$ne": "finalized"}},
         {"$set": update_data}
     )
     
     if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Minutes not found. It may have been deleted. Please refresh the page and try again.")
+        raise HTTPException(status_code=409, detail="Minutes changed while saving; please refresh and try again.")
     
-    # TO-016: Auto-create draft Schedule A asset if this is a finalization with bank account info
-    draft_asset = None
-    bank_account = None
-    if data.get("status") == "finalized":
-        try:
-            draft_asset = await _auto_create_draft_asset_from_minutes(
-                trust_id=existing.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_type=existing.get("template_type", ""),
-                template_data=existing.get("template_data", {}),
-                meeting_date=existing.get("meeting_date"),
-            )
-        except Exception as e:
-            logging.warning(f"TO-016 draft asset creation failed for {minutes_id}: {e}")
-        # Also create a real bank account record from the minutes bank info
-        try:
-            bank_account = await _auto_create_bank_account_from_minutes(
-                trust_id=existing.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_data=existing.get("template_data", {}),
-            )
-        except Exception as e:
-            logging.warning(f"Bank account creation from minutes failed for {minutes_id}: {e}")
-
+    draft_asset = reconciliation["draft_asset"]
+    bank_account_id = reconciliation["bank_account_id"]
     return {
         "message": "Minutes updated", "updated_fields": list(update_data.keys()),
         "draft_asset_created": draft_asset is not None,
         "draft_asset_id": draft_asset.get("item_id") if draft_asset else None,
-        "bank_account_created": bank_account is not None,
-        "bank_account_id": bank_account.get("account_id") if bank_account else None,
+        "bank_account_created": bank_account_id is not None,
+        "bank_account_id": bank_account_id,
     }
 
 
@@ -1946,7 +2021,8 @@ async def get_minutes_pdf(minutes_id: str, user: dict = Depends(get_current_user
                 "trust_id": tm.get("trust_id", ""),
                 "minutes_type": tm.get("template_type", "meeting"),
                 "meeting_date": tm.get("meeting_date", tm.get("created_at", "")),
-                "participants_text": tdata.get("participants_text", tdata.get("trustee_name", "")),
+                "participants_text": _template_participants_text(tdata),
+                "other_attendees_text": tdata.get("other_attendees_text"),
                 "decisions_text": tm.get("generated_document", ""),
                 "created_at": tm.get("created_at", ""),
                 "template_type": tm.get("template_type"),
@@ -2791,9 +2867,18 @@ def generate_initial_trustee_meeting_content(trust: dict, data: dict) -> str:
     trust_name = trust.get("name", "[Trust Name]")
     trustees_raw = trust.get("trustees") or trust.get("trustee_names") or ""
     trustees = parse_trustees(trustees_raw) if isinstance(trustees_raw, str) else (trustees_raw if isinstance(trustees_raw, list) else [])
-    # Never use the generic "Trustee" role string as a person's name — it renders
-    # "Trustee, Trustee" in the TRUSTEES PRESENT block. Use a fill-in placeholder.
-    trustee_names = trustees if trustees else ["[Trustee Name]"]
+    # New drafts default to settings. Once the form supplies a snapshot, every
+    # resolution and signature uses that exact list; do not fall back via `or`.
+    selected = data.get("trustees_present")
+    if selected is not None:
+        if isinstance(selected, str):
+            selected = parse_trustees(selected)
+        elif isinstance(selected, list):
+            selected = [str(name).strip() for name in selected if str(name).strip()]
+        else:
+            selected = []
+    trustee_names = selected if selected else (trustees if selected is None else ["[Trustee Name]"])
+    trustee_names = trustee_names or ["[Trustee Name]"]
     jurisdiction = trust.get("jurisdiction") or trust.get("state_code") or "[State]"
     # Use the trust_formation_date from the form data (which comes from the entity's
     # formation_date, the same source Settings uses) instead of trust.start_date
@@ -3495,7 +3580,7 @@ def generate_bank_account_content(data: dict) -> str:
         "threshold": f"Any one Trustee may sign for transactions up to ${int(data.get('signature_threshold') or 10000):,.2f}; two signatures required above that amount."
     }.get(signature_requirement, "Any one authorized Trustee may sign individually.")
     
-    deposit_text = f"${float(initial_deposit or 0):,.2f}" if initial_deposit else "[Amount]"
+    deposit_text = f"${_parse_asset_amount(initial_deposit, label='Initial deposit'):,.2f}" if initial_deposit else "[Amount]"
     
     content = f"""Resolution 1: Authorization to Open Bank Account
 
@@ -5747,6 +5832,23 @@ def _template_type_human(template_type: str) -> str:
     return _CONVEYANCE_TYPE_NAMES.get(template_type, template_type.replace("_", " "))
 
 
+def _template_participants_text(tdata: dict) -> str:
+    """Return the saved attendee text without discarding an explicit list.
+
+    Older records may only have participants_text/trustee_name. New records
+    persist participants_text at creation; this compatibility projection keeps
+    existing records readable and makes the list view match the detail/PDF.
+    """
+    if tdata.get("participants_text") is not None:
+        return str(tdata.get("participants_text"))
+    selected = tdata.get("trustees_present")
+    if isinstance(selected, list):
+        return ", ".join(str(name).strip() for name in selected if str(name).strip())
+    if isinstance(selected, str):
+        return ", ".join(parse_trustees(selected))
+    return str(tdata.get("trustee_name", "") or "")
+
+
 @router.post("/minutes-templates")
 async def create_minutes_from_template(template: MinutesTemplateCreate, user: dict = Depends(require_write_access)):
     """Create minutes from a template"""
@@ -5887,6 +5989,11 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
         template.template_data,
         meeting_date=meeting_date,
     )
+
+    # Persist the attendee display projection with the snapshot. This is
+    # deliberately independent of the generated body: detail/list/PDF all
+    # read the same value, including legacy records via the helper above.
+    template.template_data["participants_text"] = _template_participants_text(template.template_data)
 
     minutes_doc = {
         "minutes_id": minutes_id,
@@ -6061,26 +6168,42 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         {"_id": 0}
     )
     if not minutes:
-        raise HTTPException(status_code=404, detail="Minutes not found. It may have been deleted. Please refresh the page and try again.")
-    
-    if minutes.get("status") == "final" and update_data.generated_document is not None:
+        # Delegated writers have owner-created records; verify access first.
+        owner_record = await db.minutes_templates.find_one({"minutes_id": minutes_id}, {"_id": 0, "trust_id": 1, "user_id": 1})
+        if owner_record:
+            user = await _minutes_writer_for_record(minutes_id, owner_record.get("trust_id", ""), user)
+            minutes = await db.minutes_templates.find_one(
+                {"minutes_id": minutes_id, "user_id": owner_record.get("user_id")}, {"_id": 0})
+        if not minutes:
+            raise HTTPException(status_code=404, detail="Minutes not found. It may have been deleted. Please refresh the page and try again.")
+
+    user = await _minutes_writer_for_record(minutes_id, minutes.get("trust_id", ""), user)
+    is_final = minutes.get("status") == "final"
+    if is_final and (
+        update_data.generated_document is not None or update_data.template_data is not None
+        or (update_data.status is not None and update_data.status != "final")
+    ):
         raise HTTPException(status_code=403, detail="Finalized minutes cannot be edited. Create a new minutes record if changes are needed.")
-    
+    if not is_final and update_data.status not in (None, "draft", "final"):
+        raise HTTPException(status_code=422, detail="Minutes status must be draft or final.")
+
+    snapshot, generated_document = _normalize_template_snapshot(
+        minutes, update_data.template_data, update_data.generated_document,
+    )
     # Track the update
     update_fields = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "updated_by": user["user_id"]
     }
-    
-    # Allow updating the generated document and status
-    if update_data.generated_document is not None:
-        update_fields["generated_document"] = update_data.generated_document
-    if update_data.status is not None:
+    if generated_document is not None:
+        update_fields["generated_document"] = generated_document
+    if update_data.status is not None and not is_final:
         update_fields["status"] = update_data.status
-    if update_data.template_data is not None:
-        update_fields["template_data"] = update_data.template_data
-    
-    # ── Phase-1 quarterly finalization guard (file:routers/minutes.py line ~5573)
+    if update_data.template_data is not None or generated_document is not None:
+        update_fields["template_data"] = snapshot
+
+    # All legal-period gates precede reconciliation and every persistence write.
+    # ── Phase-1 quarterly finalization guard ──
     if (
         minutes.get("template_type") == "quarterly_review"
         and update_data.status == "final"
@@ -6096,7 +6219,11 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         minutes.get("template_type") == "annual_review"
         and update_data.status == "final"
     ):
-        td = minutes.get("template_data") or {}
+        td = {**minutes.get("template_data", {}), **update_fields.get("template_data", {})}
+        # Legacy drafts may have no persisted review list. An explicitly empty
+        # incoming list still means "reviewed none" and must not bypass this.
+        if "annual_review_items" not in td:
+            td["annual_review_items"] = []
         annual_items = td.get("annual_review_items", [])
         inferred_year = _infer_year_from_meeting_date(minutes.get("meeting_date", ""))
         if inferred_year:
@@ -6126,33 +6253,43 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
                 seen_ids.add(iid)
                 if it.get("status") == "unchanged" and it.get("new_value") is not None and not (it.get("change_basis") or "").strip():
                     raise _annual_hidden_revaluation_error(iid)
-            trust_id = minutes.get("trust_id", "")
-            active_items = await db.schedule_a_items.find(
-                {"trust_id": trust_id, "user_id": user["user_id"], "status": "active"},
-                {"_id": 0, "item_id": 1, "description": 1},
-            ).to_list(length=None)
-            covered = {
-                it.get("item_id"): it
-                for it in annual_items
-                if it.get("status") in ("unchanged", "revalued", "included")
-            }
-            excluded_with_reason = [
-                it.get("item_id")
-                for it in annual_items
-                if it.get("status") == "excluded" and (it.get("exclusion_reason") or "").strip()
-            ]
-            covered_ids = set(covered.keys()) | set(excluded_with_reason)
-            missing = [a for a in active_items if a.get("item_id") not in covered_ids]
-            if missing:
-                labels = [a.get("description", a.get("item_id", "")) for a in missing]
-                raise _annual_walk_incomplete_error(labels)
+        # An empty review is valid only when Schedule A is genuinely empty.
+        # Coverage is checked regardless of the number of review rows; otherwise
+        # a legacy/empty draft can silently finalize over omitted active assets.
+        trust_id = minutes.get("trust_id", "")
+        active_items = await db.schedule_a_items.find(
+            {"trust_id": trust_id, "user_id": minutes.get("user_id", user["user_id"]), "status": "active"},
+            {"_id": 0, "item_id": 1, "description": 1},
+        ).to_list(length=None)
+        covered = {
+            it.get("item_id"): it
+            for it in annual_items
+            if it.get("status") in ("unchanged", "revalued", "included")
+        }
+        excluded_with_reason = [
+            it.get("item_id")
+            for it in annual_items
+            if it.get("status") == "excluded" and (it.get("exclusion_reason") or "").strip()
+        ]
+        covered_ids = set(covered.keys()) | set(excluded_with_reason)
+        missing = [a for a in active_items if a.get("item_id") not in covered_ids]
+        if missing:
+            labels = [a.get("description", a.get("item_id", "")) for a in missing]
+            raise _annual_walk_incomplete_error(labels)
     # ── end guards ─────────────────────────────────────────────────────
     
-    await db.minutes_templates.update_one(
-        {"minutes_id": minutes_id, "user_id": user["user_id"]},
-        {"$set": update_fields}
-    )
-    
+    if update_data.status == "final":
+        # Shared legacy/template boundary: assets reconcile before status commits.
+        reconciliation = await _finalize_minutes_template(minutes_id, user, minutes, update_fields)
+    else:
+        result = await db.minutes_templates.update_one(
+            {"minutes_id": minutes_id, "user_id": minutes["user_id"], "status": {"$ne": "final"}},
+            {"$set": update_fields},
+        )
+        if result.matched_count != 1:
+            raise HTTPException(status_code=409, detail="Minutes changed while saving; please refresh and try again.")
+        reconciliation = {"draft_asset": None, "bank_account_id": None}
+
     # Update onboarding checklist if minutes are finalized
     if update_data.status == "final":
         try:
@@ -6160,32 +6297,14 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         except Exception:
             pass
 
-        # TO-016: Auto-create draft Schedule A asset if bank account info is present
-        # (parity with the legacy PUT /minutes/{minutes_id} finalize path — template
-        # minutes were skipping the bank-account → Schedule A asset creation)
-        try:
-            await _auto_create_draft_asset_from_minutes(
-                trust_id=minutes.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_type=minutes.get("template_type", ""),
-                template_data=minutes.get("template_data", {}),
-                meeting_date=minutes.get("meeting_date"),
-            )
-        except Exception as e:
-            logging.warning(f"TO-016 draft asset creation failed for template minutes {minutes_id}: {e}")
-        # Also create a real bank account record from the minutes bank info
-        try:
-            await _auto_create_bank_account_from_minutes(
-                trust_id=minutes.get("trust_id", ""),
-                user_id=user["user_id"],
-                minutes_id=minutes_id,
-                template_data=minutes.get("template_data", {}),
-            )
-        except Exception as e:
-            logging.warning(f"Bank account creation from template minutes failed for {minutes_id}: {e}")
-    
-    updated = await db.minutes_templates.find_one({"minutes_id": minutes_id, "user_id": user["user_id"]}, {"_id": 0})
+    draft_asset = reconciliation["draft_asset"]
+
+    updated = await db.minutes_templates.find_one({"minutes_id": minutes_id, "user_id": minutes["user_id"]}, {"_id": 0})
+    # Additive result metadata keeps existing clients compatible while making
+    # the connection explicit (the asset remains a draft until confirmed).
+    updated["draft_asset_created"] = draft_asset is not None
+    updated["draft_asset_id"] = draft_asset.get("item_id") if draft_asset else None
+    updated["bank_account_id"] = reconciliation["bank_account_id"]
     return updated
 
 @router.delete("/minutes-templates/{minutes_id}")
