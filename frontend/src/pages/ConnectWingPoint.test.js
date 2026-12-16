@@ -297,6 +297,23 @@ describe('ConnectWingPoint — purchase resume', () => {
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain('plan=wingpoint_trustee');
     expect(sessionStorage.getItem('wp_purchase_resume')).toContain('billing=annual');
   });
+  test.each(['http', 'javascript'])('rejects a %s connection return link before account lookup', async (protocol) => {
+    mockSearchParams = WP_QUERY.replace(encodeURIComponent('https://'), encodeURIComponent(`${protocol}://`));
+    render(<ConnectWingPoint />);
+    expect(await screen.findByTestId('connect-wp-login')).toBeInTheDocument();
+    expect(xhrState.sent).toHaveLength(0);
+  });
+
+  test('post-checkout return rejects a forged offsite callback before confirmation', async () => {
+    mockSearchParams = `${purchaseQuery('wingpoint', 'annual')}&from_checkout=1`.replace(encodeURIComponent('https://app.wingpointtrust.com/cb?app_id=app_abc'), encodeURIComponent('https://attacker.invalid/steal'));
+    useAuth.mockReturnValue({ ...authUser, user: { email: 'member@example.com' } });
+    localStorage.setItem('auth_token', 'token-forged-return');
+    render(<ConnectWingPoint />);
+    fireEvent.click(await screen.findByTestId('confirm-connection-btn'));
+    expect(await screen.findByText(/connection link is invalid/i)).toBeInTheDocument();
+    expect(xhrState.sent).toHaveLength(0);
+  });
+
   test('existing authenticated post-checkout return reaches connection confirmation', async () => {
     mockSearchParams = `${purchaseQuery('wingpoint', 'annual')}&from_checkout=1`;
     localStorage.setItem('auth_token', 'token-paid');

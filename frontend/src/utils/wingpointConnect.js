@@ -112,8 +112,9 @@ export function isValidConnectContext(context) {
   if (!context.wpRef || !context.appId) return false;
   if (!context.redirectUrl) return false;
   try {
-    const host = new URL(context.redirectUrl, 'https://placeholder.invalid').hostname.toLowerCase();
-    if (!host) return false;
+    const url = new URL(context.redirectUrl, 'https://placeholder.invalid');
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.searchParams.has('token') || url.searchParams.has('connect_token')) return false;
+    const host = url.hostname.toLowerCase();
     return (
       host === 'wingpointtrust.com'
       || host.endsWith('.wingpointtrust.com')

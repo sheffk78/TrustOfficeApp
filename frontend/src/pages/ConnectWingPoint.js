@@ -582,12 +582,18 @@ export default function ConnectWingPoint() {
       setStep(CONNECT_STEPS.LOGIN);
       return;
     }
+    // Never append a token/identity to an unvalidated callback; require an
+    // HTTPS WingPoint host before confirming the account relationship.
+    if (!hasValidContext) {
+      setConfirmError('This connection link is invalid or no longer trusted. Return to WingPoint and start the connection again.');
+      return;
+    }
     if (!hasRedirectUrl) {
       setConfirmError('Missing redirect URL from WingPoint. Please restart the connection flow from WingPoint.');
       return;
     }
 
-    setConfirmLoading(true);
+      setConfirmLoading(true);
     setConfirmError('');
 
     try {

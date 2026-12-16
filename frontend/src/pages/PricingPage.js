@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Check, ArrowRight } from 'lucide-react';
 import { trackCheckoutInitiated } from '@/utils/analytics';
 import WingPointActivationSelector from '@/components/WingPointActivationSelector';
-import { wingPointPurchaseParams, wingPointPricingRoute, stashWingPointPurchaseResume } from '@/utils/wingpointPurchase';
+import { wingPointPurchaseParams, wingPointPricingRoute, stashWingPointPurchaseResume, wingPointAuthRoute } from '@/utils/wingpointPurchase';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
 
@@ -214,11 +214,13 @@ export default function PricingPage() {
     if (!user) {
       if (planType === 'wingpoint' || planType === 'wingpoint_trustee') {
         toast.info('The WingPoint plan requires your WingPoint account. Please log in first.');
-        const loginRedirect = new URLSearchParams({ wp: '1', action: 'subscribe', plan: planType, billing: period });
-        if (couponCode) loginRedirect.set('coupon', couponCode);
-        // Carry the WingPoint-known email so the login screen prefills it.
-        if (prefillEmail) loginRedirect.set('email', prefillEmail);
-        navigate(`/login?${loginRedirect.toString()}`);
+        const params = wingPointPurchaseParams(searchParams);
+        params.set('wp', '1');
+        params.set('action', 'subscribe');
+        params.set('plan', planType);
+        params.set('billing', period);
+        stashWingPointPurchaseResume(params);
+        navigate(wingPointAuthRoute(params));
         return;
       }
       setGuestCheckout({ planType, period });
@@ -352,9 +354,9 @@ export default function PricingPage() {
               Go to Dashboard
             </Link>
           ) : (
-            <Link to="/login" className="text-sm hover:text-white/70 transition-colors">
-              Sign In
-            </Link>
+          <Link to={isWingPointFlow ? wingPointAuthRoute(searchParams) : '/login'} className="text-sm hover:text-white/70 transition-colors">
+            Sign In
+          </Link>
           )}
         </div>
       </header>
