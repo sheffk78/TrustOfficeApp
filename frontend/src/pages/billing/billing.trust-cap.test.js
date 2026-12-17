@@ -105,7 +105,7 @@ describe('WingPointPlanCard trust-cap guard', () => {
         userTrustCount={1}
       />
     );
-    const trusteeCard = screen.getByTestId('plan-card-trustee');
+    const trusteeCard = screen.getByTestId('plan-card-wingpoint_trustee');
     expect(trusteeCard).not.toHaveClass('opacity-50');
   });
 
@@ -117,7 +117,7 @@ describe('WingPointPlanCard trust-cap guard', () => {
         userTrustCount={2}
       />
     );
-    const trusteeCard = screen.getByTestId('plan-card-trustee');
+    const trusteeCard = screen.getByTestId('plan-card-wingpoint_trustee');
     expect(trusteeCard).toHaveClass('opacity-50');
   });
 

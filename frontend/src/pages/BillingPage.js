@@ -23,6 +23,7 @@ import PlanCard from './billing/PlanCard';
 import WingPointPlanCard from './billing/WingPointPlanCard';
 import BillingPeriodToggle from './billing/BillingPeriodToggle';
 import WingPointBanners from './billing/WingPointBanners';
+import WingPointMemberBenefits from './billing/WingPointMemberBenefits';
 import SubscriptionStatusCard from './billing/SubscriptionStatusCard';
 import TierChangeSection from './billing/TierChangeSection';
 import BillingFAQ from './billing/BillingFAQ';
@@ -389,6 +390,8 @@ export default function BillingPage() {
             }}
           />
 
+          {isWp && <WingPointMemberBenefits isActivePaidSubscription={isActivePaidSubscription} />}
+
           {loading ? (
             <div className="card-trust corner-mark">
               <div className="skeleton h-32 w-full"></div>
@@ -493,6 +496,7 @@ export default function BillingPage() {
                   cardRef={tierCardRef}
                   userTrustCount={userTrustCount}
                   isLegacyPrice={subscription?.is_legacy_price === true}
+                  isWingPointMember={isWp}
                 />
               )}
 

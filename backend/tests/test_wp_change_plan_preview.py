@@ -455,6 +455,22 @@ class TestChangePlanExecute:
         assert sub_after["billing_period"] == "annual"
 
     @pytest.mark.asyncio
+    async def test_change_plan_wingpoint_trustee_member_can_upgrade_to_unlimited(self, seeded, stripe_exec_probe):
+        u = {"user_id": "u_exec_wp_upgrade", "email": "wp-upgrade@t.test", "name": "WP Upgrade"}
+        await _insert_user("u_exec_wp_upgrade", "wp-upgrade@t.test", extra={"wp_ref": "WP-TEST-UPGRADE"})
+        await _insert_sub("u_exec_wp_upgrade", plan_type="wingpoint_trustee", billing_period="monthly")
+        c = _client(u)
+        res = c.post("/api/subscription/change-plan", json={
+            "plan_type": "wingpoint", "billing_period": "monthly",
+        })
+        assert res.status_code == 200, res.text[:200]
+        assert res.json()["new_plan"] == "wingpoint"
+        assert stripe_exec_probe
+        sub_after = await db.subscriptions.find_one({"user_id": "u_exec_wp_upgrade"})
+        assert sub_after["plan_type"] == "wingpoint"
+        assert sub_after["billing_period"] == "monthly"
+
+    @pytest.mark.asyncio
     async def test_change_plan_wingpoint_annual_non_member_403(self, seeded, stripe_exec_probe):
         u = {"user_id": "u_exec2", "email": "exec2@t.test", "name": "Exec2"}
         await _insert_user("u_exec2", "exec2@t.test")

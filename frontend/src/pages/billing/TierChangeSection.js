@@ -2,6 +2,7 @@ import { Lock } from 'lucide-react';
 import Spinner from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { TIERS, WINGPOINT_TIER } from './pricingConfig';
+import WingPointPlanCard from './WingPointPlanCard';
 import BillingPeriodToggle from './BillingPeriodToggle';
 
 // Phase 3: Tier change section for active paid subscriptions.
@@ -36,9 +37,11 @@ export default function TierChangeSection({
   cardRef,
   userTrustCount,
   isLegacyPrice,
+  isWingPointMember = false,
 }) {
   const isWingpointCurrent = normalizedPlanType === 'wingpoint';
-  const effectiveTierIndex = isWingpointCurrent ? 0 : currentTierIndex;
+  const isWingPointTrusteeCurrent = normalizedPlanType === 'wingpoint_trustee';
+  const effectiveTierIndex = isWingpointCurrent || isWingPointTrusteeCurrent ? 0 : currentTierIndex;
 
   return (
     <div className="mt-8" data-testid="tier-change-section">
@@ -46,6 +49,22 @@ export default function TierChangeSection({
       <p className="text-sm text-muted-foreground mb-4">
         Upgrade or downgrade at any time. Changes are prorated for the remainder of your billing cycle.
       </p>
+      {isWingPointMember && (
+        <div className="mb-6" data-testid="wingpoint-change-plan-options">
+          <p className="mb-4 text-sm text-navy">
+            WingPoint member options — exclusive pricing for your connected account.
+          </p>
+          <WingPointPlanCard
+            onSubscribe={onChangePlan}
+            processing={actionLoading === 'change-plan'}
+            isTargetPlan={targetPlan}
+            registerCardRef={cardRef}
+            userTrustCount={userTrustCount}
+            currentPlanType={normalizedPlanType}
+            currentBillingPeriod={currentBillingPeriod}
+          />
+        </div>
+      )}
       {isLegacyPrice && (
         <div className="p-4 bg-warning/10 border border-warning/20 mb-4" data-testid="legacy-rate-warning">
           <p className="text-sm font-medium text-warning">
