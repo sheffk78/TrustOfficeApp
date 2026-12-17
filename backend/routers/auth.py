@@ -1444,6 +1444,19 @@ async def connect_wingpoint_confirm(
     if not user_id or not email:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
+    # Reject a second connection before WingPoint receives a connect token and
+    # calls link-trust. The link-trust write boundary enforces this too.
+    if body.wp_ref:
+        existing_trust = await db.trusts.find_one(
+            {"wingpoint_ref": body.wp_ref, "user_id": user_id},
+            {"_id": 0, "trust_id": 1},
+        )
+        if existing_trust:
+            raise HTTPException(
+                status_code=409,
+                detail="This trust is already connected to your TrustOffice account.",
+            )
+
     # Mint a short-lived connect_token. WingPoint verifies the signature
     # using the shared secret (CONNECT_TOKEN_SECRET / EXTERNAL_API_KEY).
     now = datetime.now(timezone.utc)

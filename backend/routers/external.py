@@ -877,34 +877,14 @@ async def _create_trust(
     request: WingPointProvisionRequest, trust_doc: dict, trust_id: str,
     user_id: str, now: datetime,
 ) -> str:
-    """Insert a trust or reuse an existing one for the same wingpoint_ref.
+    """Create or re-link through the shared source-trust write boundary.
 
-    If a trust already exists for the wingpoint_ref but is linked to a
-    different user, re-link it to the correct user.
+    Completed ledger retries return before this helper. A different
+    idempotency key must not duplicate a trust already on this account.
     """
-    _existing_trust = await db.trusts.find_one(
-        {"wingpoint_ref": request.wingpoint_ref},
-        {"trust_id": 1, "user_id": 1, "_id": 0}
+    trust_id, _re_linked = await _resolve_or_create_trust(
+        request, trust_doc, trust_id, user_id, now, "Provision",
     )
-    if _existing_trust:
-        existing_trust_id = _existing_trust["trust_id"]
-        if _existing_trust.get("user_id") != user_id:
-            await db.trusts.update_one(
-                {"trust_id": existing_trust_id},
-                {"$set": {"user_id": user_id, "updated_at": now.isoformat()}},
-            )
-            logger.info(f"Provision: Re-linked trust {existing_trust_id} from user {_existing_trust.get('user_id')} to {user_id}")
-        else:
-            logger.info(f"Provision: Duplicate trust for wingpoint_ref={request.wingpoint_ref}, using existing trust {existing_trust_id}")
-        return existing_trust_id
-
-    await db.trusts.insert_one(trust_doc)
-    logger.info(f"Provision: Created trust {trust_id} ('{request.trust_name}') for user {user_id}")
-    try:
-        from services.demo_cleanup import cleanup_demo_on_first_real_trust
-        await cleanup_demo_on_first_real_trust(user_id, trust_id)
-    except Exception:
-        logger.warning(f"Provision: demo data cleanup failed for user {user_id}", exc_info=True)
     return trust_id
 
 
@@ -2093,26 +2073,40 @@ async def _resolve_or_create_trust(
         {"trust_id": 1, "user_id": 1, "_id": 0}
     )
     if not existing_trust:
-        await db.trusts.insert_one(trust_doc)
-        logger.info(f"{log_prefix}: Created trust {trust_id} ('{request.trust_name}') for user {user_id}")
         try:
-            from services.demo_cleanup import cleanup_demo_on_first_real_trust
-            await cleanup_demo_on_first_real_trust(user_id, trust_id)
-        except Exception:
-            logger.warning(f"{log_prefix}: demo data cleanup failed for user {user_id}", exc_info=True)
-        return trust_id, False
+            await db.trusts.insert_one(trust_doc)
+        except Exception as error:
+            if "duplicate key" not in str(error).lower() and "E11000" not in str(error):
+                raise
+            # The partial unique wingpoint_ref index closes the check/insert
+            # race. Resolve the winner rather than importing a second trust.
+            existing_trust = await db.trusts.find_one(
+                {"wingpoint_ref": request.wingpoint_ref},
+                {"trust_id": 1, "user_id": 1, "_id": 0},
+            )
+            if not existing_trust:
+                raise
+        else:
+            logger.info(f"{log_prefix}: Created trust {trust_id} ('{request.trust_name}') for user {user_id}")
+            try:
+                from services.demo_cleanup import cleanup_demo_on_first_real_trust
+                await cleanup_demo_on_first_real_trust(user_id, trust_id)
+            except Exception:
+                logger.warning(f"{log_prefix}: demo data cleanup failed for user {user_id}", exc_info=True)
+            return trust_id, False
 
     existing_trust_id = existing_trust["trust_id"]
     if existing_trust.get("user_id") != user_id:
-        await db.trusts.update_one(
-            {"trust_id": existing_trust_id},
-            {"$set": {"user_id": user_id, "updated_at": now.isoformat()}},
+        # Never transfer trust ownership as a side effect of a second
+        # WingPoint connection. This needs an explicit, authorized migration.
+        raise HTTPException(
+            status_code=409,
+            detail="This trust is already connected to a TrustOffice account. Contact support@trustoffice.app for help.",
         )
-        logger.info(f"{log_prefix}: Re-linked trust {existing_trust_id} from user {existing_trust.get('user_id')} to {user_id}")
-        return existing_trust_id, True
-
-    logger.info(f"{log_prefix}: Trust {existing_trust_id} already linked to user {user_id}")
-    return existing_trust_id, False
+    raise HTTPException(
+        status_code=409,
+        detail="This trust is already connected to your TrustOffice account.",
+    )
 
 
 @router.post("/link-trust")

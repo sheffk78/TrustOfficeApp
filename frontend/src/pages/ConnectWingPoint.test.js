@@ -357,6 +357,23 @@ describe('ConnectWingPoint — purchase resume', () => {
     expect(screen.getByText('Confirm account connection')).toBeInTheDocument();
   });
 
+  test('duplicate trust connection shows the backend error and does not redirect', async () => {
+    localStorage.setItem('auth_token', 'token-existing');
+    useAuth.mockReturnValue({ ...authUser, user: { email: 'member@example.com' } });
+    render(<ConnectWingPoint />);
+    fireEvent.click(await screen.findByTestId('confirm-connection-btn'));
+
+    const confirmReq = xhrState.sent.find((x) => x.url.includes('/api/auth/connect/wingpoint/confirm'));
+    await act(async () => {
+      confirmReq.respond(409, { detail: 'This trust is already connected to your TrustOffice account.' });
+    });
+
+    expect(await screen.findByText('This trust is already connected to your TrustOffice account.')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-wp-confirm')).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(window.location.href).not.toContain('wingpointtrust.com/trustoffice/callback');
+  });
+
   test('unknown Google identity shows account guidance while resolving the WP email', async () => {
     mockSearchParams = `${purchaseQuery('wingpoint', 'annual')}&error=google_account_not_found`;
     render(<ConnectWingPoint />);
