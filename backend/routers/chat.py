@@ -126,6 +126,12 @@ class ChatResponse(BaseModel):
     conversation_id: str
     trust_context_summary: Optional[dict] = Field(None, description="Snapshot data for the column UI")
     has_pending_actions: bool = Field(default=False, description="Whether the user has unreviewed actions")
+    # 2026-12-19: the classifier's verdict was computed server-side but never
+    # returned, so the eval harness had to GUESS intent by keyword-scraping the
+    # assistant's prose ("due" in a sentence => check_deadlines). That fabricated
+    # 4 intent failures out of 25 and made the score untrustworthy. Exposed
+    # additively (default None) so clients ignoring it are unaffected.
+    intent: Optional[str] = Field(None, description="Classified intent for this turn")
 
 class UploadReceiptBody(BaseModel):
     """Payload for persisting an upload receipt message in a conversation."""
@@ -1196,6 +1202,7 @@ async def chat(
         conversation_id=conv_id,
         trust_context_summary=trust_context_summary,
         has_pending_actions=pending_count > 0,
+        intent=intent,
     )
 
 

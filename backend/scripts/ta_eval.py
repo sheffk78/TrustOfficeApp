@@ -52,7 +52,19 @@ from scripts.ta_test_scenarios import SCENARIOS
 
 def score_intent(expected: str, actual: str) -> bool:
     """Check if the actual intent matches expected (case-insensitive)."""
+    if actual is None:
+        return False
     return expected.lower() == actual.lower()
+
+
+def _norm_label(value) -> str:
+    """Normalize an enum/vocab label for comparison.
+
+    Underscored and spaced forms of the same label are the same value:
+    "medical expenses" and "medical_expenses" must compare equal. The old
+    substring check failed this, scoring a correct extraction as a miss.
+    """
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
 def score_fields(expected: dict, actual: dict, required_keys: list) -> dict:
@@ -74,7 +86,10 @@ def score_fields(expected: dict, actual: dict, required_keys: list) -> dict:
         elif isinstance(exp_val, (int, float)) and isinstance(act_val, (int, float)):
             match = abs(float(exp_val) - float(act_val)) < 0.01
         else:
-            match = str(exp_val).lower() in str(act_val).lower()
+            # Normalized compare: ignores underscore/space/case/punctuation
+            # differences that are formatting, not extraction errors.
+            e_norm, a_norm = _norm_label(exp_val), _norm_label(act_val)
+            match = bool(e_norm) and e_norm in a_norm
         results[key] = {
             "expected": exp_val,
             "actual": act_val,
@@ -200,18 +215,27 @@ async def run_eval():
                     actual_intent = intent_map.get(actual_intent, actual_intent)
                     actual_fields = action_card.get("data", {})
                 else:
-                    # Read-only response — check content for intent clues
-                    actual_intent = "ask_knowledge"  # default for read-only
-                    if "deadline" in content.lower() or "due" in content.lower():
-                        actual_intent = "check_deadlines"
-                    elif "score" in content.lower() or "health" in content.lower() or "defensibility" in content.lower():
-                        actual_intent = "health_check"
-                    elif "recommend" in content.lower() or "next step" in content.lower():
-                        actual_intent = "recommend_action"
-                    elif "emergency" in content.lower() or "worried" in content.lower() or "concern" in content.lower():
-                        actual_intent = "emergency"
-                    elif "hello" in content.lower() or "hi" in content.lower() or "welcome" in content.lower():
-                        actual_intent = "general_chat"
+                    # Read-only response — the server now returns the classified
+                    # intent. Previously this block GUESSED intent by grepping the
+                    # assistant's prose, which fabricates verdicts: any reply
+                    # containing the word "due" was scored check_deadlines, so
+                    # "Hello, what can you help me with?" and "I think I missed a
+                    # deadline and I'm worried" both scored check_deadlines. That
+                    # produced 4 of 16 failures on an otherwise-correct turn.
+                    actual_intent = data.get("intent")
+                    if not actual_intent:
+                        # Fallback for older backends that don't return intent.
+                        actual_intent = "ask_knowledge"
+                        if "deadline" in content.lower() or "due" in content.lower():
+                            actual_intent = "check_deadlines"
+                        elif "score" in content.lower() or "health" in content.lower() or "defensibility" in content.lower():
+                            actual_intent = "health_check"
+                        elif "recommend" in content.lower() or "next step" in content.lower():
+                            actual_intent = "recommend_action"
+                        elif "emergency" in content.lower() or "worried" in content.lower() or "concern" in content.lower():
+                            actual_intent = "emergency"
+                        elif "hello" in content.lower() or "hi" in content.lower() or "welcome" in content.lower():
+                            actual_intent = "general_chat"
 
                 # Score
                 intent_pass = score_intent(exp_intent, actual_intent)
