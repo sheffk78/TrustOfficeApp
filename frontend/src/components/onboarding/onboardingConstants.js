@@ -53,6 +53,14 @@ export const ALLOWED_DOC_EXTENSIONS = /\.(pdf|doc|docx|txt|png|jpg|jpeg)$/i;
 // Uploads up to 100MB accepted — server deep-compresses PDFs before storing (16MB vault cap).
 export const MAX_DOC_SIZE = 100 * 1024 * 1024;
 
+/**
+ * HTTP status the backend returns when a plan-gated capability is denied.
+ * Mirrors `PREMIUM_FEATURE_ERROR_CODE` in backend/dependencies.py — when the
+ * account is already at its trust limit this surfaces as "Multiple trusts
+ * require an Estate or Advisor plan." Keep the two in sync.
+ */
+export const PREMIUM_FEATURE_ERROR_CODE = 402;
+
 // Re-export icons used by step components
 export {
   ArrowRight, ArrowLeft, CheckCircle2,

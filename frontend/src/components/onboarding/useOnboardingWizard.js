@@ -11,6 +11,7 @@ import { uploadWithProgress } from '@/utils/uploadWithProgress';
 import {
   API_URL,
   INITIAL_TRUST_DATA,
+  PREMIUM_FEATURE_ERROR_CODE,
 } from './onboardingConstants';
 
 /**
@@ -57,8 +58,25 @@ export function useOnboardingWizard() {
     setDocUploaded(false);
   }, [stopPolling, resetPolling]);
 
-  /** Create the minimal trust shell before uploading or skipping the document. */
+  /**
+   * Return the trust this onboarding run should build on.
+   *
+   * POSTs a minimal shell only when the account has none. A trustee account is
+   * capped at one trust, so an unconditional POST returns 402 for anyone who
+   * already has one — which happens on a revisit to /onboarding, a double
+   * click, or a retry of a step whose upload already succeeded. Adopting the
+   * existing trust makes those cases idempotent instead of a plan upsell.
+   *
+   * Returns `{ trust, created }`. Callers MUST only roll back when `created`
+   * is true — rolling back an adopted trust would delete the user's real one.
+   */
   const createMinimalTrust = useCallback(async () => {
+    const existing = trusts && trusts.length > 0 ? trusts[0] : null;
+    if (existing?.trust_id) {
+      setCreatedTrustId(existing.trust_id);
+      setSelectedTrust(existing);
+      return { trust: existing, created: false };
+    }
     const payload = {
       name: 'My Trust',
       trust_type: 'revocable_living',
@@ -69,8 +87,17 @@ export function useOnboardingWizard() {
     setCreatedTrustId(newTrust.trust_id);
     setSelectedTrust(newTrust);
     await loadTrusts();
-    return newTrust;
-  }, [user, setSelectedTrust, loadTrusts]);
+    return { trust: newTrust, created: true };
+  }, [trusts, user, setSelectedTrust, loadTrusts]);
+
+  /**
+   * True when the backend refused because the account already has the maximum
+   * one trust. That is a routing mistake, not a billing problem: the user
+   * already owns what we were about to create, so they belong on the dashboard
+   * and must never see an upgrade prompt for it.
+   */
+  const isTrustLimitError = (error) =>
+    error?.status === PREMIUM_FEATURE_ERROR_CODE && /multiple trusts/i.test(error?.message || '');
 
   /**
    * Remove the placeholder trust created by createMinimalTrust when a downstream
@@ -120,47 +147,60 @@ export function useOnboardingWizard() {
     stopPolling();
     resetPolling();
 
-    let newTrust = null;
+    let created = null;
     try {
-      newTrust = await createMinimalTrust();
-      await uploadTrustDocument(newTrust.trust_id, trustDoc);
+      const result = await createMinimalTrust();
+      created = result.trust;
+      await uploadTrustDocument(created.trust_id, trustDoc);
       setDocUploaded(true);
       toast.success('Trust document uploaded! We are analyzing it now.');
       setStep(2);
       startPolling();
     } catch (error) {
       console.error('Doc upload error:', error);
+      if (isTrustLimitError(error)) {
+        // Already owns a trust — that is success from the user's point of view.
+        toast.info('You already have a trust. Taking you to your dashboard.');
+        await loadTrusts();
+        navigate('/dashboard', { replace: true });
+        return;
+      }
       showError(toast, error, { operation: 'upload_trust_doc', page: 'Onboarding' });
       setUploadProgress('');
-      // Rollback the placeholder trust if we created one but didn't reach analysis.
-      if (newTrust?.trust_id) {
-        await rollbackMinimalTrust(newTrust.trust_id);
+      // Only roll back a shell this run created — never an adopted real trust.
+      if (result?.created && created?.trust_id) {
+        await rollbackMinimalTrust(created.trust_id);
       }
     } finally {
       setUploadingDoc(false);
     }
-  }, [trustDoc, createMinimalTrust, uploadTrustDocument, stopPolling, resetPolling, startPolling, rollbackMinimalTrust]);
+  }, [trustDoc, createMinimalTrust, uploadTrustDocument, stopPolling, resetPolling, startPolling, rollbackMinimalTrust, loadTrusts, navigate]);
 
   /** Skip the document and go straight to manual entry. */
   const handleSkipDoc = useCallback(async () => {
     setLoading(true);
-    let newTrust = null;
+    let result = null;
     try {
-      newTrust = await createMinimalTrust();
+      result = await createMinimalTrust();
       setSkipDocument(true);
       setStep(3);
     } catch (error) {
       console.error('Skip doc trust creation error:', error);
+      if (isTrustLimitError(error)) {
+        toast.info('You already have a trust. Taking you to your dashboard.');
+        await loadTrusts();
+        navigate('/dashboard', { replace: true });
+        return;
+      }
       showError(toast, error, { operation: 'create_trust', page: 'Onboarding' });
-      // Rollback placeholder if creation succeeded but a downstream guard failed
-      // (shouldn't happen here, but keeps the pattern consistent with upload).
-      if (newTrust?.trust_id) {
-        await rollbackMinimalTrust(newTrust.trust_id);
+      // Only roll back a shell this run created — never an adopted real trust.
+      if (result?.created && result?.trust?.trust_id) {
+        await rollbackMinimalTrust(result.trust.trust_id);
       }
     } finally {
       setLoading(false);
     }
-  }, [createMinimalTrust, rollbackMinimalTrust]);
+  }, [createMinimalTrust, rollbackMinimalTrust, loadTrusts, navigate]);
 
   /** Confirm the trust details from step 3 (OnboardingConfirmStep). */
   const handleConfirmDetails = useCallback(async () => {

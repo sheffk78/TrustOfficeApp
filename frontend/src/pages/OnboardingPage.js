@@ -59,14 +59,23 @@ export default function OnboardingPage() {
     // regardless of subscription state. WingPoint users may have a trust but
     // no active subscription — the SubscriptionGate on the dashboard handles
     // the read-only / paywall logic, so we must not block them here.
-    if (!checkingTrusts && trusts && trusts.length > 0) {
+    //
+    // `initialTrustCheckDone` must only latch once a trust list has actually
+    // been observed. It used to latch on `!checkingTrusts` alone, which on a
+    // cold mount is true while `trusts` is still the empty default — the
+    // redirect was then permanently disabled and an existing-trust user fell
+    // through into the wizard, where creating the shell 402'd as "Multiple
+    // trusts require an Estate or Advisor plan."
+    if (checkingTrusts) return;
+    if (Array.isArray(trusts) && trusts.length > 0) {
       if (!initialTrustCheckDone.current) {
+        initialTrustCheckDone.current = true;
         wizard.navigate('/dashboard', { replace: true });
       }
+      return;
     }
-    if (!checkingTrusts) {
-      initialTrustCheckDone.current = true;
-    }
+    // Trusts are known-empty: the wizard is the correct destination.
+    initialTrustCheckDone.current = true;
   }, [checkingTrusts, trusts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-fill first trustee name with the signed-up user's name
