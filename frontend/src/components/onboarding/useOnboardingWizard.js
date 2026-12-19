@@ -148,9 +148,11 @@ export function useOnboardingWizard() {
     resetPolling();
 
     let created = null;
+    let wasCreated = false;
     try {
       const result = await createMinimalTrust();
       created = result.trust;
+      wasCreated = result.created;
       await uploadTrustDocument(created.trust_id, trustDoc);
       setDocUploaded(true);
       toast.success('Trust document uploaded! We are analyzing it now.');
@@ -168,7 +170,7 @@ export function useOnboardingWizard() {
       showError(toast, error, { operation: 'upload_trust_doc', page: 'Onboarding' });
       setUploadProgress('');
       // Only roll back a shell this run created — never an adopted real trust.
-      if (result?.created && created?.trust_id) {
+      if (wasCreated && created?.trust_id) {
         await rollbackMinimalTrust(created.trust_id);
       }
     } finally {
