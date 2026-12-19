@@ -388,7 +388,14 @@ def build_index(registry_path, knowledge_dir, db_path) -> dict:
 def _db_from_context(context):
     if isinstance(context, str): return context
     if isinstance(context, dict) and context.get("db_path"): return context["db_path"]
-    return _LAST_DB or os.environ.get("TRUST_KNOWLEDGE_DB", "trust_knowledge.db")
+    # Resolve the SAME path ensure_index() builds. The previous fallback was a
+    # bare relative "trust_knowledge.db", which resolved against cwd — so any
+    # process whose cwd held a stray/empty file of that name passed the
+    # Path.exists() guard, opened an unindexed DB, and silently returned zero
+    # retrieval results ("no-passage-index") instead of using the real index at
+    # data/trust_knowledge.db. That silently produced 0 hits on 40 golden
+    # questions while the 1,169-passage index sat one directory away.
+    return _LAST_DB or default_db_path()
 
 
 # --------------------------------------------------------------------------- #

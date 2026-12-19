@@ -371,7 +371,12 @@ GOLDEN_SET = [
         "query": "Why did the IRS provide the 508(c)(1)(a) exemption — why does the door exist?",
         "expected_sources": ["50-wingpoint-wp-tax-101-research-research-508c1a-why-the-door-exists.md"],
         "key_facts": [
-            "Why 508(c)(1)(a) Exists — The Constitutional and Legal Foundation",
+            # 2026-12-19: previously held the document's own TITLE, which no
+            # retrieval can satisfy (title is frontmatter/heading metadata, not
+            # answer prose). Replaced with verbatim body content.
+            "The exemption exists because the Constitution",
+            "constitutional boundary that the government cannot cross",
+            "First Amendment",
         ],
         "forbidden_for_no_grant": True,
     },
@@ -382,7 +387,12 @@ GOLDEN_SET = [
         "query": "What does the Tax Question course cover?",
         "expected_sources": ["52-wingpoint-wp-tax-101-outline-TAX-TRUTH-COURSE-OUTLINE.md"],
         "key_facts": [
-            "Course Outline — The Tax Question",
+            # 2026-12-19: previously held the document's own TITLE, which no
+            # retrieval can satisfy (title is frontmatter/heading metadata, not
+            # answer prose). Replaced with verbatim body content.
+            "An awakening course for WingPoint members",
+            "Awakening path, not a lecture",
+            "This is not legal advice",
         ],
         "forbidden_for_no_grant": True,
     },
@@ -430,7 +440,12 @@ GOLDEN_SET = [
         "query": "When do I actually need an attorney or counsel?",
         "expected_sources": ["66-wingpoint-wp-defend-lesson-08-finding-the-right-counsel.md"],
         "key_facts": [
-            "Finding the Right Counsel",
+            # 2026-12-19: previously held the document's own TITLE, which no
+            # retrieval can satisfy (title is frontmatter/heading metadata, not
+            # answer prose). Replaced with verbatim body content.
+            "A good trustee knows when to seek competent counsel",
+            "This is a search problem, not a loneliness problem",
+            "fiduciary duty, not a failure",
         ],
         "forbidden_for_no_grant": True,
         "education_not_advice": True,
@@ -479,7 +494,12 @@ GOLDEN_SET = [
         "query": "What courses are in the Inner Work series?",
         "expected_sources": ["78-wingpoint-wp-inner-work-outline-outline-inner-work-enemy-construct.md"],
         "key_facts": [
-            "Inner Work – The Enemy Construct",
+            # 2026-12-19: previously held the document's own TITLE, which no
+            # retrieval can satisfy (title is frontmatter/heading metadata, not
+            # answer prose). Replaced with verbatim body content.
+            "The enemy construct is the internal belief",
+            "Clean hands in equity is not just a legal phrase",
+            "Who are you standing as when you engage it?",
         ],
         "forbidden_for_no_grant": True,
     },
