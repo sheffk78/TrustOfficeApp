@@ -1,8 +1,10 @@
 """
 AI Router - FastAPI endpoints for AI-powered features
-Provides minutes drafting and governance suggestions using Claude
+Provides minutes drafting and governance suggestions via the unified AI
+client (OpenRouter primary, Ollama emergency fallback).
 
-Note: Claude API key must be provided via CLAUDE_API_KEY or EMERGENT_LLM_KEY environment variable.
+Note: OPENROUTER_API_KEY is required for the primary provider. The Ollama
+emergency fallback is configured through OLLAMA_HOST (see ollama_client).
 
 === COST PROTECTION LAYERS (applied in order) ===
 1. Input Size Validation: Max 10,000 chars for minutes-draft (400 if exceeded)
@@ -52,7 +54,7 @@ from ai_service import (
     generate_governance_suggestions
 )
 from ai_client import ai_health_check as ai_backend_status, AI_PRIMARY_MODEL, AI_FALLBACK_MODEL, AI_ENABLED
-from claude_client import ping_claude
+from ollama_client import ping_ollama
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 logger = logging.getLogger(__name__)
@@ -60,7 +62,7 @@ logger = logging.getLogger(__name__)
 # ==================== CONFIGURATION ====================
 
 # Cost estimates per call (in cents) — for budget tracking only
-# Ollama is essentially free; Claude is the fallback cost
+# OpenRouter primary is metered; the Ollama emergency fallback is self-hosted
 COST_PER_CALL_CENTS = {
     "minutes-draft": 0.5,        # essentially free via Ollama
     "governance-suggestions": 0.1,  # ditto
@@ -315,7 +317,7 @@ async def create_minutes_draft(
     
     Uses Gemini (via OpenRouter) to create professional minutes with
     WHEREAS/RESOLVED structure based on the provided input.
-    Falls back to Claude if OpenRouter is unavailable.
+    Falls back to Ollama if OpenRouter is unavailable.
     
     The draft is returned for review and editing - it should not
     be used as-is without trustee review.
@@ -382,7 +384,7 @@ async def get_governance_suggestions(
     """
     Generate AI-powered governance improvement suggestions.
     
-    Uses Claude Haiku to analyze the current governance health
+    Uses the quick AI model (OpenRouter, with Ollama emergency fallback) to analyze the current governance health
     score and provide 2-4 actionable recommendations.
     
     If trust_id is not provided, uses the user's most recent trust.
@@ -667,12 +669,12 @@ async def ai_health_check(user: dict = Depends(get_current_user)):
     """
     Health check endpoint for AI service.
     
-    Reports status of both Ollama (primary) and Claude (fallback) backends.
+    Reports status of both OpenRouter (primary) and Ollama (emergency fallback) backends.
     """
     try:
         status = await ai_backend_status()
         return {
-            "ok": status.get("ollama", {}).get("available", False) or status.get("claude", {}).get("available", False),
+            "ok": status.get("openrouter", {}).get("available", False) or status.get("ollama", {}).get("available", False),
             "providers": status
         }
     except Exception as e:

@@ -339,6 +339,18 @@ SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_de
 # blind truncation it replaces, so the prompt budget does not grow.
 KNOWLEDGE_SLICE_BUDGET = 4500
 
+# Trust Assistant reply budget (2026-12-19, prod incident: ~2/11 replies came back
+# empty/truncated). Both OpenRouter models are REASONING models and reasoning
+# tokens count against max_tokens, at a share set by reasoning effort
+# (low≈20%, high≈80%; deepseek defaults to "high"). At the old 2000/high that
+# left ~400 visible tokens — sometimes zero. We now ask for the LOWEST effort
+# and size the budget so reasoning + answer both fit: 4000 → ~800 reasoning,
+# ~3200 visible (~2400 words, far more than any chat reply needs). Still a sane
+# ceiling: well under both models' output limits and worst-case cost is a few
+# cents of output per reply. Intent/action extraction stays on its small budgets.
+CHAT_REPLY_MAX_TOKENS = 4000
+CHAT_REPLY_REASONING_EFFORT = "low"
+
 # Minimum relevance score for a passage to earn a place in the slice. A
 # passage must either match the member's own words or match the intent's
 # concepts; a stray word overlap is not enough. This is what keeps an
@@ -1126,7 +1138,7 @@ def _parse_llm_json(text, default=None):
 async def classify_intent(user_message: str, ai_client_module) -> dict:
     """
     Classify the user's message into an intent type.
-    Uses the existing AI client (OpenRouter Gemini → Claude fallback).
+    Uses the existing AI client (OpenRouter Gemini → Ollama emergency fallback).
     """
     from ai_client import ai_draft
 
@@ -2823,7 +2835,7 @@ def _ai_failure_context(
     try:
         import ai_client as _ai_client
 
-        ctx["provider"] = "openrouter+claude_fallback"
+        ctx["provider"] = "openrouter+ollama_fallback"
         ctx["primary_model"] = getattr(_ai_client, "OPENROUTER_DEFAULT_MODEL", None)
         ctx["fallback_model"] = getattr(_ai_client, "OPENROUTER_FALLBACK_MODEL", None)
     except Exception:
@@ -2900,8 +2912,9 @@ async def generate_response(
         response_text = await ai_draft(
             system_prompt=system_prompt,
             user_content=user_content,
-            max_tokens=2000,
+            max_tokens=CHAT_REPLY_MAX_TOKENS,
             temperature=0.3,
+            reasoning_effort=CHAT_REPLY_REASONING_EFFORT,
         )
 
         if response_text and not _is_garbled(response_text):
@@ -2995,8 +3008,9 @@ async def generate_response_stream(
     async for chunk in ai_draft_stream(
         system_prompt=system_prompt,
         user_content=user_content,
-        max_tokens=2000,
+        max_tokens=CHAT_REPLY_MAX_TOKENS,
         temperature=0.3,
+        reasoning_effort=CHAT_REPLY_REASONING_EFFORT,
     ):
         yield chunk
 
