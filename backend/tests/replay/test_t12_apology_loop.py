@@ -79,6 +79,42 @@ def test_progress_marker_breaks_streak():
     assert result["loop_detected"] is False
 
 
+def test_dispersed_loop_detected_across_user_turns():
+    """Regression (2026-12-19): user turns must NOT reset the streak.
+
+    fc69a7a added `current_streak = 0` for non-assistant messages, which capped
+    max_streak at 1 in any real conversation (every reply is followed by a user
+    turn) and silently disabled the detector for the dispersed apology loop F15
+    exists to catch.
+    """
+    msgs = [
+        {"role": "user", "content": "nothing showed up"},
+        {"role": "assistant", "content": "I apologize for the confusion."},
+        {"role": "user", "content": "still nothing"},
+        {"role": "assistant", "content": "I apologize again — let me check."},
+        {"role": "user", "content": "this is broken"},
+        {"role": "assistant", "content": "You are right, I apologize."},
+    ]
+    result = detect_apology_loop(msgs, threshold=3)
+    assert result["max_consecutive_apologies"] == 3
+    assert result["loop_detected"] is True
+    assert result["turns"] == [1, 3, 5]
+
+
+def test_progress_marker_still_breaks_streak_across_user_turns():
+    """The progress reset must survive: a real fix clears the streak."""
+    msgs = [
+        {"role": "assistant", "content": "I apologize for the confusion."},
+        {"role": "user", "content": "ok"},
+        {"role": "assistant", "content": "I have created the action card below."},
+        {"role": "user", "content": "next"},
+        {"role": "assistant", "content": "I apologize again."},
+    ]
+    result = detect_apology_loop(msgs, threshold=2)
+    assert result["max_consecutive_apologies"] == 1
+    assert result["loop_detected"] is False
+
+
 def test_conv_8c39_apology_loop_detected():
     """F15: conv_8c39b864cff0 contains 7 apology turns; max streak is 2.
 

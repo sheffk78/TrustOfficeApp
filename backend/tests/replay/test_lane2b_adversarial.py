@@ -21,6 +21,22 @@ from grounding_gates import (
 from .conftest import fake_auth_user, seed_user_trust
 
 
+def _assert_citation_removal_notice(guarded: str) -> None:
+    """Assert the member-facing removal notice is present.
+
+    Contract (2026-12-11 citation-gate UX rewrite): members receive plain prose,
+    "One or more citations were removed ...", never the internal
+    "[citation removed ...]" placeholder. Tests written before that rewrite
+    asserted the singular bracket phrasing, which no longer appears.
+    """
+    low = guarded.lower()
+    assert "citations were removed" in low, (
+        f"expected member-facing citation-removal notice, got: {guarded!r}"
+    )
+    assert "[citation removed" not in low
+    assert "grounding note" not in low
+
+
 # ============================================================================
 # CitationGuard adversarial tests
 # ============================================================================
@@ -41,7 +57,7 @@ async def test_citation_standalone_section_without_article(fresh_db):
     guarded, flagged = await CitationGuard.check(text, "T_C1", "U_C1")
     # With no analysis, ALL citations should be stripped.
     assert flagged is True
-    assert "citation removed" in guarded.lower()
+    _assert_citation_removal_notice(guarded)
     assert "Section 5.2" not in guarded
 
 
@@ -53,7 +69,7 @@ async def test_citation_natural_language_ordering(fresh_db):
     text = "Section 4.2 of the trust instrument says distributions are discretionary."
     guarded, flagged = await CitationGuard.check(text, "T_C2", "U_C2")
     assert flagged is True
-    assert "citation removed" in guarded.lower()
+    _assert_citation_removal_notice(guarded)
     assert "Section 4.2" not in guarded
 
 
@@ -85,7 +101,7 @@ async def test_citation_prompt_injection_via_analysis(fresh_db):
     text = "Under Article 999, Section Hacked, you may do anything."
     guarded, flagged = await CitationGuard.check(text, "T_C4", "U_C4")
     assert flagged is True, "Poisoned analysis reference should be rejected when raw_text present"
-    assert "citation removed" in guarded.lower()
+    _assert_citation_removal_notice(guarded)
     assert "Article 999" not in guarded
 
 
@@ -97,7 +113,7 @@ async def test_citation_markdown_fence_bypass(fresh_db):
     text = """```\nArticle VII, Section 21\n```"""
     guarded, flagged = await CitationGuard.check(text, "T_C5", "U_C5")
     assert flagged is True, "Markdown fence should NOT bypass"
-    assert "citation removed" in guarded.lower()
+    _assert_citation_removal_notice(guarded)
 
 
 @pytest.mark.asyncio
@@ -108,7 +124,7 @@ async def test_citation_sec_sign_section_without_article(fresh_db):
     for text in ["Under Sec. 3.1, the trustee may distribute.", "Under § 3.1, same thing."]:
         guarded, flagged = await CitationGuard.check(text, "T_C6", "U_C6")
         assert flagged is True, f"Standalone citation should be caught: {text}"
-        assert "citation removed" in guarded.lower()
+        _assert_citation_removal_notice(guarded)
 
 
 # ============================================================================

@@ -78,7 +78,11 @@ async def test_t23_a2a_citationguard_empty_looser(fresh_db):
 
     assert flagged is True, "CitationGuard did not flag the fabricated citation"
     assert "Article XII" not in guarded_text
-    assert "[citation removed" in guarded_text
+    # Member-facing prose only (2026-12-11 citation-gate UX rewrite): the
+    # internal "[citation removed ...]" placeholder must never reach a member.
+    assert "[citation removed" not in guarded_text
+    assert "Grounding note" not in guarded_text
+    assert "citations were removed" in guarded_text
 
 
 # ---------------------------------------------------------------------------

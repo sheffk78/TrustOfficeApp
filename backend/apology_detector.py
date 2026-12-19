@@ -83,7 +83,12 @@ def detect_apology_loop(messages: List[Dict[str, Any]], threshold: int = DEFAULT
 
     for idx, msg in enumerate(messages):
         if msg.get("role") != "assistant":
-            current_streak = 0
+            # Do NOT reset the streak on user turns. In a real conversation
+            # every assistant reply is followed by a user message, so resetting
+            # here caps max_streak at 1 forever and the detector can never fire
+            # (regression introduced 2026-12-08 in fc69a7a; it silently
+            # disabled F15 for exactly the dispersed apology loops it exists to
+            # catch — user complains, apology, user complains, apology).
             continue
         content = msg.get("content", "")
         if _contains_apology(content) or _is_deflection_only(content):

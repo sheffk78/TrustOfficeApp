@@ -84,7 +84,12 @@ async def test_document_qa_strips_fabricated_citation(fresh_db):
     assert flagged is True
     assert "Article VII" not in guarded
     assert "Article I, Section 1.1" in guarded
-    assert "[citation removed" in guarded
+    # Member-facing prose only (2026-12-11 citation-gate UX rewrite): the
+    # internal "[citation removed ...]" placeholder must never reach a member.
+    assert "[citation removed" not in guarded
+    assert "Grounding note" not in guarded
+    assert "citations were removed" in guarded
+    assert "double-check" in guarded
 
 
 @pytest.mark.asyncio
