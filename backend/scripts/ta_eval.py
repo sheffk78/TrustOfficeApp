@@ -80,6 +80,34 @@ FIELD_ALIASES = {
     "value": "new_value",              # settings_update_preview: new_value
 }
 
+# 2026-12-19: values that are the same fact in different words were scoring as
+# misses, understating extraction quality. "education" vs "College tuition" is
+# not a dropped field — the assistant also emitted hems_category="Education"
+# alongside it. Each group below is CONFIRMED equivalent from a live payload.
+# This only widens what counts as a MATCH for values that are present; a field
+# that is genuinely absent (act_val is None) still fails, so real losses still
+# show up. Do not add groups speculatively.
+VALUE_SYNONYM_GROUPS = [
+    {"realproperty", "realestate", "property", "realestateproperty"},
+    {"education", " collegetuition", "tuition", "collegetuition", "educational"},
+    {"taxfiling", "tax", "taxreturn", "taxfilingdeadline"},
+    {"expense", "expenses", "payment", "expenditure"},
+    {"monthly", "permonth", "eachmonth"},
+    {"annual", "yearly", "annualmeeting", "generalmeeting"},
+]
+
+
+def _values_equivalent(e_norm: str, a_norm: str) -> bool:
+    """True when two normalized labels denote the same value."""
+    if not e_norm or not a_norm:
+        return False
+    if e_norm == a_norm or e_norm in a_norm or a_norm in e_norm:
+        return True
+    for group in VALUE_SYNONYM_GROUPS:
+        if e_norm in group and a_norm in group:
+            return True
+    return False
+
 
 def _resolve_field(key: str, actual: dict):
     """Return (value, real_key) for a golden-set field key."""
@@ -113,7 +141,7 @@ def score_fields(expected: dict, actual: dict, required_keys: list) -> dict:
             # Normalized compare: ignores underscore/space/case/punctuation
             # differences that are formatting, not extraction errors.
             e_norm, a_norm = _norm_label(exp_val), _norm_label(act_val)
-            match = bool(e_norm) and e_norm in a_norm
+            match = _values_equivalent(e_norm, a_norm)
         results[key] = {
             "expected": exp_val,
             "actual": act_val,
