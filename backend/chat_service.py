@@ -2557,6 +2557,24 @@ def _build_system_prompt(
         system_prompt_base += "\n\n" + CHAT_SYSTEM_ESCALATION
     system_prompt_base += "\n\n" + CHAT_SYSTEM_PRACTICE
 
+    # Capability index (G1, 2026-12-19): generated from action_registry +
+    # ACTION_INTENTS + the template/kit registries instead of hand-written prose.
+    # Rendered in two tiers — actions chat can actually be routed to, versus
+    # capabilities the product has but chat cannot start — because the council's
+    # warning is that "TrustOffice supports this" is not "I can do this for you in
+    # chat". Benevolence-gated minutes templates are offered only when the trust
+    # has the policy, or the model offers a template the router rejects.
+    from capability_index import render_capability_index, LAST_RENDER_ERROR as _CI_ERR
+
+    _benevolence_on = bool(((ctx or {}).get("trust") or {}).get("benevolence_enabled"))
+    _capability_index = render_capability_index(benevolence_enabled=_benevolence_on)
+    if _capability_index:
+        system_prompt_base += "\n\n" + _capability_index
+    if _CI_ERR:
+        # Degraded rather than broken: chat still works, but the assistant is
+        # blind to capabilities. Surfaced in logs so it cannot rot silently.
+        logger.error("capability index degraded, assistant is capability-blind: %s", _CI_ERR)
+
     # WingPoint doctrine overlay (2026-10-30): appended ONLY for a trust whose
     # audience context grants the wingpoint audience — never on general Chat.
     if "wingpoint" in (audiences or []):

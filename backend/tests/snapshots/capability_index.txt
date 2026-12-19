@@ -1,0 +1,26 @@
+### What TrustOffice can do (generated from the action registry)
+
+**Doable in chat** — offer it and build the card; never say you cannot:
+- Schedule A (`/schedule-a`): add_asset, contribute_asset, prepare_funding, update_asset
+- Transactions (`/transactions`): add_transaction
+- Minutes (`/minutes`): guided_minutes, log_distribution_minutes, log_minutes, run_minutes_cadence
+- Vault (`/vault`): review_document, upload_document
+- Beneficiaries (`/beneficiaries`): create_beneficiary, create_class_beneficiary, remove_beneficiary, remove_class_beneficiary, send_certificate, update_beneficiary
+- Distributions (`/distributions`): cancel_distribution, create_distribution
+- Structures (`/structures`): create_entity
+- Calendar (`/calendar`): check_deadlines, deadline_inbox, schedule_task
+- Compensation (`/compensation`): record_compensation_payment, setup_compensation
+- Investments (`/investments`): add_investment
+- Settings (`/settings`): change_settings
+- Guidance (`/governance`): change_brief, check_amendment_preconditions, dismiss_alert, health_check, recommend_action, weekly_digest
+
+**App only** — the product does this, chat cannot. Name the page in plain words (never a route path); do not imply you will perform it:
+- Changing or removing existing records: Calendar, Distributions, Minutes, Schedule A, Transactions
+- Minutes (`/minutes`): quarterly_review
+- Distributions (`/distributions`): simulate_distribution
+- Settings (`/settings`): switch_trust
+- Guidance (`/governance`): whats_needs_attention
+
+**Admin Kits** (Vault, Templates tab): Bank/Brokerage Account, Insurance Scheduling, Professional Engagement, Real Estate Transfer, Tax Prep Packet, Vehicle Retitling.
+
+**Minutes templates** (`minutes_type` must be one of): acceptance_of_property, annual_review, appointment_additional_trustee, appointment_successor_trustee, asset_resolution, assignment_of_personal_property, bank_account_authorization, beneficiary_distribution_notice, beneficiary_loan, beneficiary_periodic_notice, beneficiary_receipt_release, beneficiary_request_denial, bill_of_sale, business_interest_acquisition, change_of_situs, conflict_of_interest, designation_of_beneficiaries, disposition_of_asset, distribution_to_beneficiaries, emergency_ratification, evaluate_distribution, fiscal_year_election, general_assignment, general_meeting, grantor_trust_election, hems_distribution, initial_trustee_meeting, insurance_authorization, investment_policy, loan_authorization, power_of_attorney, quarterly_review, real_estate_lease, real_estate_purchase, reserve_account_resolution, spending_authorization, successor_trustee_acceptance, tax_filing_authorization, trust_amendment, trust_termination, trustee_compensation, trustee_direction, trustee_indemnification_release, trustee_resignation
