@@ -244,9 +244,15 @@ function createStreamEventHandler({
   };
 }
 
-function handleDoneEvent({ data, assistantId, fullText, setMessages, onDoneCallbackRef, newConvId }) {
+export function handleDoneEvent({ data, assistantId, fullText, setMessages, onDoneCallbackRef, newConvId }) {
   const actionCards = buildActionCards(data.action_card);
   const citations = buildCitationsFromNotes(data.citation_note, data.unknown_note);
+
+  // Backend guards (grounding gates, capability guard, de-wedge) run AFTER
+  // tokens are streamed, so the member may already have seen unguarded text.
+  // When the backend reports a correction, its text is authoritative — do not
+  // keep the locally accumulated stream.
+  const finalText = typeof data.content === 'string' ? data.content : fullText;
 
   setMessages(prev => {
     const targetIndex = prev.findIndex(msg => msg.id === assistantId);
@@ -260,7 +266,7 @@ function handleDoneEvent({ data, assistantId, fullText, setMessages, onDoneCallb
       ...prev.slice(0, targetIndex),
       {
         ...msg,
-        content: fullText,
+        content: finalText,
         action_cards: finalActionCards,
         citations,
         caveat: data.caveat,

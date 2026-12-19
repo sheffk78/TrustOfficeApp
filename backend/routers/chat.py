@@ -4780,9 +4780,14 @@ async def _chat_stream_generator(
             )
             # If any gate fired, treat it the same as capability_flagged for
             # telemetry and downstream correction-event emission.
+            #
+            # Always adopt the grounded text: `_strip_grounding_note_for_member`
+            # removes the internal marker on every turn, so display must follow
+            # the scrubbed string even when no gate flag is set. Previously this
+            # only updated on a fired flag, leaving the marker in streamed text.
+            guarded_response_text = grounded_response_text
             if any(gate_flags.values()):
                 capability_flagged = True
-                guarded_response_text = grounded_response_text
                 logger.info(
                     f"Grounding gates fired for conv={conv_id}: {gate_flags}"
                 )
@@ -4869,13 +4874,24 @@ async def _chat_stream_generator(
 
         # 9. Send done event — carries the finalized text, action card, and
         # citation metadata so the frontend can render the card immediately.
-        yield await _sse_event("done", {
+        #
+        # `content` is included ONLY when a backend guard actually rewrote the
+        # reply. Tokens are streamed as they are generated (line ~4678), so the
+        # member has already seen the UNGUARDED text by the time grounding,
+        # capability, and de-wedge guards run. Without this field the frontend
+        # keeps its own accumulated stream and the guarded correction is never
+        # displayed. Omitted when unchanged to avoid duplicating every reply.
+        _done_payload = {
             "action_card": action_card,
             "citation_note": citation_note,
             "unknown_note": unknown_note,
             "caveat": caveat,
             "intent": intent,
-        })
+        }
+        if guarded_response_text and guarded_response_text != full_response_text:
+            _done_payload["content"] = guarded_response_text
+            _done_payload["corrected"] = True
+        yield await _sse_event("done", _done_payload)
 
         # 10. Persist the streamed assistant message and any action card.
         user_msg_doc = ChatMessage(role="user", content=message)
