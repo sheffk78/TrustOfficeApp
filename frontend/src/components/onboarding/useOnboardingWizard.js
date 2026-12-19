@@ -114,6 +114,23 @@ export function useOnboardingWizard() {
     }
   }, [getToken]);
 
+  /**
+   * Shared handler for a failed trust-creation step. Sends users who already
+   * own a trust to their dashboard instead of showing a plan upsell, and rolls
+   * back a placeholder shell only when THIS run created it — an adopted real
+   * trust must never be deleted.
+   */
+  const recoverFromTrustError = useCallback(async (error, { created, wasCreated, operation }) => {
+    if (isTrustLimitError(error)) {
+      toast.info('You already have a trust. Taking you to your dashboard.');
+      await loadTrusts();
+      navigate('/dashboard', { replace: true });
+      return;
+    }
+    showError(toast, error, { operation, page: 'Onboarding' });
+    if (wasCreated && created?.trust_id) await rollbackMinimalTrust(created.trust_id);
+  }, [loadTrusts, navigate, rollbackMinimalTrust]);
+
   /** Upload the selected trust document to the newly created trust's vault. */
   const uploadTrustDocument = useCallback(async (trustId, file) => {
     setUploadProgress('Uploading document 0%');
@@ -160,23 +177,12 @@ export function useOnboardingWizard() {
       startPolling();
     } catch (error) {
       console.error('Doc upload error:', error);
-      if (isTrustLimitError(error)) {
-        // Already owns a trust — that is success from the user's point of view.
-        toast.info('You already have a trust. Taking you to your dashboard.');
-        await loadTrusts();
-        navigate('/dashboard', { replace: true });
-        return;
-      }
-      showError(toast, error, { operation: 'upload_trust_doc', page: 'Onboarding' });
       setUploadProgress('');
-      // Only roll back a shell this run created — never an adopted real trust.
-      if (wasCreated && created?.trust_id) {
-        await rollbackMinimalTrust(created.trust_id);
-      }
+      await recoverFromTrustError(error, { created, wasCreated, operation: 'upload_trust_doc' });
     } finally {
       setUploadingDoc(false);
     }
-  }, [trustDoc, createMinimalTrust, uploadTrustDocument, stopPolling, resetPolling, startPolling, rollbackMinimalTrust, loadTrusts, navigate]);
+  }, [trustDoc, createMinimalTrust, uploadTrustDocument, stopPolling, resetPolling, startPolling, recoverFromTrustError]);
 
   /** Skip the document and go straight to manual entry. */
   const handleSkipDoc = useCallback(async () => {
@@ -188,21 +194,11 @@ export function useOnboardingWizard() {
       setStep(3);
     } catch (error) {
       console.error('Skip doc trust creation error:', error);
-      if (isTrustLimitError(error)) {
-        toast.info('You already have a trust. Taking you to your dashboard.');
-        await loadTrusts();
-        navigate('/dashboard', { replace: true });
-        return;
-      }
-      showError(toast, error, { operation: 'create_trust', page: 'Onboarding' });
-      // Only roll back a shell this run created — never an adopted real trust.
-      if (result?.created && result?.trust?.trust_id) {
-        await rollbackMinimalTrust(result.trust.trust_id);
-      }
+      await recoverFromTrustError(error, { created: result?.trust, wasCreated: result?.created, operation: 'create_trust' });
     } finally {
       setLoading(false);
     }
-  }, [createMinimalTrust, rollbackMinimalTrust, loadTrusts, navigate]);
+  }, [createMinimalTrust, recoverFromTrustError]);
 
   /** Confirm the trust details from step 3 (OnboardingConfirmStep). */
   const handleConfirmDetails = useCallback(async () => {
