@@ -67,6 +67,30 @@ def _norm_label(value) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
+# 2026-12-19: the golden set was written against field names that the API's
+# action cards do not use, so correct extractions scored as misses. Each pair
+# below is a CONFIRMED alias observed in a live action-card payload
+# (task_preview, transaction_preview, minutes_preview, settings_update_preview).
+# This maps the golden-set vocabulary onto the real response contract; it does
+# NOT map values, so a present-but-wrong value still fails.
+FIELD_ALIASES = {
+    "task_type": "category",           # task_preview: category='tax'
+    "type": "transaction_type",        # transaction_preview: transaction_type
+    "minutes_type": "template_type",   # minutes_preview: template_type
+    "value": "new_value",              # settings_update_preview: new_value
+}
+
+
+def _resolve_field(key: str, actual: dict):
+    """Return (value, real_key) for a golden-set field key."""
+    if key in actual:
+        return actual.get(key), key
+    alias = FIELD_ALIASES.get(key)
+    if alias and alias in actual:
+        return actual.get(alias), alias
+    return actual.get(key), key
+
+
 def score_fields(expected: dict, actual: dict, required_keys: list) -> dict:
     """
     Score field-level extraction accuracy.
@@ -75,7 +99,7 @@ def score_fields(expected: dict, actual: dict, required_keys: list) -> dict:
     results = {}
     for key in required_keys:
         exp_val = expected.get(key)
-        act_val = actual.get(key)
+        act_val, _real = _resolve_field(key, actual or {})
         # Normalize: both None or both match
         if exp_val is None and act_val is None:
             match = True
