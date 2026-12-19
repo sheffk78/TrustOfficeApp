@@ -116,19 +116,6 @@ async def _try_openrouter(
             logger.warning("OpenRouter returned garbled output, trying fallback")
             errors.append("OpenRouter garbled output")
 
-            # Try fallback model
-            from openrouter_client import _call_openrouter
-            logger.info(f"Trying fallback model: {OPENROUTER_FALLBACK_MODEL}")
-            fallback_response = _call_openrouter(
-                OPENROUTER_FALLBACK_MODEL,
-                system_prompt, user_content, max_tokens, temperature
-            )
-            if not _is_garbled_response(fallback_response):
-                logger.info("OpenRouter fallback model succeeded")
-                return fallback_response
-            else:
-                errors.append("OpenRouter fallback model also garbled")
-
     except (OpenRouterUnavailableError, OpenRouterOutputTruncatedError) as e:
         logger.warning(f"OpenRouter unavailable or truncated: {e}")
         errors.append(f"OpenRouter unavailable or truncated: {e}")
@@ -138,6 +125,29 @@ async def _try_openrouter(
     except Exception as e:
         logger.warning(f"Unexpected OpenRouter error: {e}")
         errors.append(f"Unexpected OpenRouter error: {e}")
+
+    # 2026-12-19: the fallback model used to be reachable ONLY through the
+    # `_is_garbled_response` branch above. But `_call_openrouter` RAISES
+    # `OpenRouterClientError("... empty content")` instead of returning "", so an
+    # empty/truncated primary response jumped straight to the except blocks and
+    # the fallback model was never attempted — exactly the case it exists for.
+    # Both configured models are reasoning models (reasoning tokens count against
+    # max_tokens), so an empty primary reply is a LIVE condition, not a theoretical
+    # one. Try the fallback model once for any primary failure.
+    try:
+        from openrouter_client import _call_openrouter
+        logger.info(f"Trying fallback model: {OPENROUTER_FALLBACK_MODEL}")
+        fallback_response = _call_openrouter(
+            OPENROUTER_FALLBACK_MODEL,
+            system_prompt, user_content, max_tokens, temperature
+        )
+        if not _is_garbled_response(fallback_response):
+            logger.info("OpenRouter fallback model succeeded")
+            return fallback_response
+        errors.append("OpenRouter fallback model also garbled")
+    except Exception as e:
+        logger.warning(f"OpenRouter fallback model failed: {e}")
+        errors.append(f"OpenRouter fallback model failed: {e}")
 
     return None
 

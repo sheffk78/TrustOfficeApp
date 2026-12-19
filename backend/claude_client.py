@@ -32,6 +32,27 @@ if not CLAUDE_API_KEY:
 CLAUDE_SONNET = "claude-sonnet-4-5"
 CLAUDE_HAIKU = "claude-haiku-4-5"
 
+# 2026-12-19: `temperature` was removed from messages.create() in anthropic v2.
+# Detect support once at import so the call site can stay version-agnostic.
+try:
+    import inspect as _inspect
+
+    _MESSAGES_CREATE_ACCEPTS_TEMPERATURE = (
+        anthropic is not None
+        and "temperature"
+        in _inspect.signature(
+            anthropic.resources.messages.Messages.create
+        ).parameters
+    )
+except Exception:  # never let capability detection break import
+    _MESSAGES_CREATE_ACCEPTS_TEMPERATURE = False
+
+if anthropic is not None:
+    logger.info(
+        "anthropic SDK temperature support: %s",
+        _MESSAGES_CREATE_ACCEPTS_TEMPERATURE,
+    )
+
 
 class ClaudeClientError(Exception):
     """Custom exception for Claude API errors"""
@@ -73,21 +94,36 @@ async def call_claude(
     try:
         client = anthropic.Anthropic(api_key=CLAUDE_API_KEY)
 
-        response = client.messages.create(
-            model=model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            system=system_prompt,
-            messages=[
+        # 2026-12-19: anthropic>=2 dropped `temperature` from messages.create().
+        # Passing it raised `TypeError: unexpected keyword argument 'temperature'`,
+        # which is NOT an anthropic.APIError, so it escaped the handler below and
+        # killed the emergency fallback entirely — meaning every Claude fallback
+        # attempt failed even with a healthy key. Only send temperature when the
+        # installed SDK actually accepts it, so both v0.x and v2.x work.
+        create_kwargs = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "system": system_prompt,
+            "messages": [
                 {"role": "user", "content": user_content}
-            ]
-        )
+            ],
+        }
+        if _MESSAGES_CREATE_ACCEPTS_TEMPERATURE:
+            create_kwargs["temperature"] = temperature
+
+        response = client.messages.create(**create_kwargs)
 
         return response.content[0].text
 
     except anthropic.APIError as e:
         logger.error(f"Claude API error: {e}")
         raise ClaudeClientError(f"Claude API error: {str(e)}")
+    except TypeError as e:
+        # A TypeError here is an SDK-signature mismatch, not a provider failure.
+        # Surface it as ClaudeClientError so the ai_client fallback chain records a
+        # real reason instead of a bare exception.
+        logger.error(f"Claude client signature mismatch: {e}")
+        raise ClaudeClientError(f"Claude client signature mismatch: {e}")
     except Exception as e:
         logger.error(f"Unexpected error calling Claude: {e}")
         raise ClaudeClientError(f"Unexpected error: {str(e)}")

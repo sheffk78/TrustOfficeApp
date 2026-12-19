@@ -2718,6 +2718,165 @@ Do NOT wrap your response in JSON. Do NOT include code blocks around your entire
     )
 
 
+# --- AI-generation failure capture (2026-12-19 outage post-mortem) ---------
+# On 2026-12-19 seven of eleven production chat requests returned the
+# "trouble connecting to my AI backend" fallback. The exception only reached
+# stdout logging, never the Mongo error_logs collection the TrustOffice error
+# loop polls — an outage of the flagship feature was invisible to monitoring.
+#
+# This helper persists the failure through the SAME mechanism the 4xx capture
+# middleware uses (error_alerting.report_error -> db.error_logs), so there is
+# one error store, one error_id scheme (err_*), and one alert/dedupe policy.
+# It is best-effort and total: it can never raise, so a Mongo/network failure
+# while reporting can never turn a degraded chat into a 500 or replace the
+# user-facing fallback message.
+AI_GENERATION_FAILURE_TYPE = "ai_generation_failure"
+# Stable logical location. The fingerprint report_error derives is
+# error_type|path|first-traceback-line; passing this fixed path (and NO
+# traceback) makes every repeat of the same error_type collapse onto ONE
+# fingerprint — repeats group instead of flooding error_logs alerts.
+AI_GENERATION_FAILURE_PATH = "/ai/chat/generate_response"
+
+# Never stored: exception text can embed a provider response body, and a
+# request/headers dump could carry credentials. Scrub these shapes and cap
+# the length before anything is persisted.
+_SECRET_SCRUB_PATTERNS = (
+    re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"(?i)(api[_-]?key|authorization|x-api-key|access[_-]?token)\s*[=:]\s*[\"']?[^\s\"',;}]+"),
+)
+_SECRET_SCRUB_REPLACEMENT = "[REDACTED]"
+_MAX_STORED_MESSAGE_CHARS = 1000
+
+
+def _scrub_ai_error_text(text: object) -> str:
+    """Render an exception/response as a short, credential-free string.
+
+    Never raises: any failure to render returns a fixed placeholder.
+    """
+    try:
+        out = str(text or "")
+        for pat in _SECRET_SCRUB_PATTERNS:
+            out = pat.sub(_SECRET_SCRUB_REPLACEMENT, out)
+        out = out.replace("\x00", " ")
+        if len(out) > _MAX_STORED_MESSAGE_CHARS:
+            out = out[:_MAX_STORED_MESSAGE_CHARS] + "…"
+        return out
+    except Exception:
+        return "(unprintable error)"
+
+
+def _classify_ai_failure(exc: BaseException) -> str:
+    """Bucket an AI-generation failure for triage: timeout / rate_limit / auth
+    / provider_unavailable / unclassified.
+
+    ai_client raises a single AIClientError whose message joins the
+    per-provider causes, so classification is by exception type name plus
+    message text. Order matters: auth before rate-limit (a 401 must not read
+    as a 429), timeouts before generic provider failures.
+    """
+    try:
+        name = type(exc).__name__ or ""
+        msg = str(exc or "").lower()
+    except Exception:
+        return "unclassified"
+    if isinstance(exc, TimeoutError) or "timeout" in name.lower() or any(
+        m in msg for m in ("timed out", "timeout", "deadline exceeded")
+    ):
+        return "timeout"
+    if isinstance(exc, PermissionError) or "auth" in name.lower() or any(
+        m in msg
+        for m in ("401", "403", "unauthorized", "invalid api key", "invalid_api_key", "authentication")
+    ):
+        return "auth"
+    if "rate" in name.lower() or any(
+        m in msg for m in ("429", "rate limit", "rate_limit", "quota", "too many requests")
+    ):
+        return "rate_limit"
+    if "unavailable" in name.lower() or any(
+        m in msg for m in ("502", "503", "504", "server error", "cannot reach", "connection error", "all ai providers failed")
+    ):
+        return "provider_unavailable"
+    return "unclassified"
+
+
+def _ai_failure_context(
+    exc: Optional[BaseException],
+    intent: Optional[str],
+    failure_mode: str,
+) -> Dict[str, Any]:
+    """Build the diagnostic context stored in error_logs.metadata.
+
+    Deliberately excludes user message content, prompts, request headers and
+    the full system prompt (audience-tiered knowledge lives there).
+    """
+    ctx: Dict[str, Any] = {
+        "capture": "ai_generation",
+        "failure_mode": failure_mode,
+        "exception_type": type(exc).__name__ if exc is not None else None,
+        "failure_category": _classify_ai_failure(exc) if exc is not None else "unclassified",
+        "intent": intent,
+        "provider": None,
+        "primary_model": None,
+        "fallback_model": None,
+    }
+    try:
+        import ai_client as _ai_client
+
+        ctx["provider"] = "openrouter+claude_fallback"
+        ctx["primary_model"] = getattr(_ai_client, "OPENROUTER_DEFAULT_MODEL", None)
+        ctx["fallback_model"] = getattr(_ai_client, "OPENROUTER_FALLBACK_MODEL", None)
+    except Exception:
+        pass
+    return ctx
+
+
+async def _report_ai_generation_failure(
+    exc: Optional[BaseException],
+    intent: Optional[str],
+    failure_mode: str,
+) -> None:
+    """Persist an AI-generation failure to error_logs. Total — never raises.
+
+    exc=None covers the silent failure mode (provider returned an
+    empty/garbled reply with no exception).
+    """
+    try:
+        import traceback as _tb
+
+        from error_alerting import report_error
+
+        message = (
+            _scrub_ai_error_text(f"{type(exc).__name__}: {exc}")
+            if exc is not None
+            else "AI provider returned an empty or garbled response"
+        )
+        context = _ai_failure_context(exc, intent, failure_mode)
+        # The raising frame is the most useful diagnostic and varies per
+        # occurrence; it rides in metadata so it never fragments the
+        # fingerprint (which is why traceback_str is not passed).
+        try:
+            if exc is not None:
+                context["traceback_tail"] = _scrub_ai_error_text(
+                    "".join(_tb.format_exception(type(exc), exc, exc.__traceback__))[-4000:]
+                )
+        except Exception:
+            context["traceback_tail"] = None
+
+        await report_error(
+            source="server",
+            error_type=AI_GENERATION_FAILURE_TYPE,
+            error_message=message,
+            request_path=AI_GENERATION_FAILURE_PATH,
+            extra_context=context,
+        )
+    except Exception as report_exc:
+        # Observability must never break the chat path or replace the fallback.
+        logger.debug(
+            f"AI failure report failed (non-fatal): {type(report_exc).__name__}"
+        )
+
+
 async def generate_response(
     intent: str,
     entities: dict,
@@ -2776,8 +2935,18 @@ async def generate_response(
                     "unknown_note": None,
                     "caveat": None,
                 }
+        else:
+            # No exception, but nothing usable came back — this reaches the
+            # same user-facing fallback as a hard failure, so it is persisted
+            # the same way (failure_mode distinguishes the two for triage).
+            await _report_ai_generation_failure(None, intent, "empty_or_garbled")
     except Exception as e:
-        logger.error(f"AI response generation error: {type(e).__name__}: {e}")
+        # Same line as before, but scrubbed: provider error bodies can embed
+        # credentials, and stdout logs are a broader surface than error_logs.
+        logger.error(
+            f"AI response generation error: {_scrub_ai_error_text(f'{type(e).__name__}: {e}')}"
+        )
+        await _report_ai_generation_failure(e, intent, "exception")
 
     # Fallback response
     return {
