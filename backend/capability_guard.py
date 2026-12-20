@@ -78,8 +78,12 @@ _CAPABILITY_CLAIMS = [
         r"(?!\s*(?:record|records|card|cards|preview|draft|form|request|entry|list|profile|change))",
         re.IGNORECASE,
     ),
+    # State-change claim: "your sister is now a beneficiary". The "now" is what
+    # makes it a claim of a change; without it the sentence is a plain statement
+    # of existing fact ("your mother is a beneficiary of this trust, which
+    # affects how it's recorded") and must not be rewritten. 2026-12-20.
     re.compile(
-        r"\b(?:is|are)\s+(?:now\s+)?(?:a\s+)?(?:beneficiary|successor\s+trustee|trustee)\b",
+        r"\b(?:is|are)\s+now\s+(?:a\s+|an\s+)?(?:beneficiary|beneficiaries|successor\s+trustee|trustee)\b",
         re.IGNORECASE,
     ),
 ]

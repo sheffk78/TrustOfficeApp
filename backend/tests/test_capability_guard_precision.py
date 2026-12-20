@@ -39,6 +39,7 @@ PHANTOM_CLAIMS = [
     "Your nephew has been removed as a beneficiary.",
     "Done — I added Michael as a beneficiary.",
     "Your sister is now a beneficiary.",
+    "Your nephew is now a successor trustee.",
     "I've updated the trustee role for you.",
     "I cleared up the alerts for you.",
 ]
@@ -60,6 +61,10 @@ HONEST_REPLIES = [
     "Nothing has changed for your beneficiaries. Nothing was saved.",
     "Nothing has changed for your beneficiaries — I've prepared the card below.",
     "I have not added or updated any beneficiary.",
+    # Plain statement of existing fact — no "now", so no state change claimed.
+    "I'll log it. Note your mother is a beneficiary of this trust, which affects how it's recorded.",
+    "Your mother is a beneficiary of this trust, which affects how it's recorded.",
+    "The trust has three beneficiaries.",
 ]
 
 
