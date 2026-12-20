@@ -1021,7 +1021,7 @@ async def chat(
     # spend hole — 120/hour + 200/day caps + monthly budget + usage recording now
     # wrap every chat LLM call, batch and stream alike.
     from ai_budget import guard_chat_ai_call, record_ai_usage
-    await guard_chat_ai_call(user_id)
+    await guard_chat_ai_call(user_id, db)
 
     ai_response = await generate_response(
         intent=intent,
@@ -1032,7 +1032,14 @@ async def chat(
         conversation_history=history_for_ai,
         ai_client_module=None,
     )
-    await record_ai_usage(user_id, "chat")
+    # Real token metering (2026-12-20): record what the provider reported rather
+    # than a flat per-call guess, so the budget kill-switch sees actual spend.
+    try:
+        import openrouter_client as _orc
+        _tok = _orc.last_token_usage()
+    except Exception:
+        _tok = None
+    await record_ai_usage(user_id, "chat", db=db, usage=_tok)
 
     # 7. Build action card if applicable
     # Prod 500 fix (2026-09-22, error_logs 19:49+): OpenRouter occasionally
@@ -4718,8 +4725,15 @@ async def _chat_stream_generator(
         citation_note, unknown_note = build_citation_notes(trust_context, intent, user_message=message)
 
         # 6b. Usage recording (2026-10-17 deep-audit C1): after a completed stream.
+        # Real token metering added 2026-12-20 — the provider's reported usage for
+        # the streamed call, priced, instead of a flat per-call estimate.
         try:
-            await record_ai_usage(user_id, "chat")
+            try:
+                import openrouter_client as _orc
+                _tok = _orc.last_token_usage()
+            except Exception:
+                _tok = None
+            await record_ai_usage(user_id, "chat", db=db, usage=_tok)
         except Exception as usage_err:
             logger.warning(f"chat usage recording failed (non-fatal): {usage_err}")
 

@@ -21,9 +21,63 @@ import logging
 import asyncio
 import urllib.request
 import urllib.error
+import contextvars
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+# ==================== LAST-CALL TOKEN USAGE ====================
+# Every call returns a plain string, and there are ~20 call sites that unpack it
+# directly (`content = await call_openrouter(...)`). Rather than change that
+# return type, each successful call publishes the provider-reported token usage
+# here; callers that care about metering read it immediately after the await.
+#
+# A ContextVar (not a module global) so concurrent requests cannot read each
+# other's usage — two users' calls interleave freely on the event loop.
+_last_usage: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar(
+    "openrouter_last_usage", default=None
+)
+
+
+def last_token_usage() -> Optional[dict]:
+    """Token usage reported by the most recent call on THIS task.
+
+    Returns {"model", "prompt_tokens", "completion_tokens", "total_tokens"} or
+    None if no call has completed on this task. None means "unknown" — metering
+    treats it as zero tokens rather than inventing a number.
+    """
+    u = _last_usage.get()
+    return dict(u) if u else None
+
+
+def _publish_usage(model: Optional[str], response_data: dict, usage_out: Optional[dict] = None) -> None:
+    """Record the provider's `usage` block for the caller. Never raises.
+
+    Two sinks on purpose: the ContextVar (for same-task reads) and `usage_out`, a
+    mutable dict owned by the async wrapper. `_call_openrouter` runs inside
+    `asyncio.to_thread`, and a ContextVar set in that worker thread is discarded
+    when the thread ends — it never reaches the awaiting task. Passing a dict in
+    and mutating it does cross the boundary, so the wrapper can publish the real
+    usage to the ContextVar after the await returns.
+    """
+    try:
+        usage = response_data.get("usage") or {}
+        if not isinstance(usage, dict):
+            usage = {}
+        rec = {
+            "model": model,
+            "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+            "completion_tokens": int(usage.get("completion_tokens") or 0),
+            "total_tokens": int(
+                usage.get("total_tokens")
+                or (int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0))
+            ),
+        }
+        if isinstance(usage_out, dict):
+            usage_out.update(rec)
+        _last_usage.set(rec)
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug(f"usage capture failed (non-fatal): {exc}")
 
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
 # Model generation upgrade (2026-12-12, Jeff-approved): newest-gen Flash class for
@@ -99,6 +153,7 @@ def _call_openrouter(
     max_tokens: int = 1000,
     temperature: float = 0.3,
     reasoning_effort: Optional[str] = None,
+    usage_out: Optional[dict] = None,
 ) -> str:
     """
     Call OpenRouter chat completions API (non-streaming).
@@ -193,6 +248,7 @@ def _call_openrouter(
             if _first.get("finish_reason") == "length":
                 raise OpenRouterOutputTruncatedError("OpenRouter response was truncated before completion")
 
+            _publish_usage(model, response_data, usage_out)
             return content.strip()
 
         except urllib.error.HTTPError as e:
@@ -373,6 +429,7 @@ def _call_openrouter_vision(
         if not content:
             raise OpenRouterClientError("OpenRouter returned empty content")
 
+        _publish_usage(model, response_data)
         return content.strip()
 
     except urllib.error.HTTPError as e:
@@ -509,7 +566,8 @@ def _fallback_call(
     user_content: str,
     max_tokens: int,
     temperature: float,
-    reasoning_effort: Optional[str] = None
+    reasoning_effort: Optional[str] = None,
+    usage_out: Optional[dict] = None,
 ) -> str:
     """Try fallback model if primary fails"""
     if OPENROUTER_FALLBACK_MODEL == OPENROUTER_DEFAULT_MODEL:
@@ -525,6 +583,7 @@ def _fallback_call(
         user_content=user_content,
         max_tokens=max_tokens,
         temperature=temperature,
+        usage_out=usage_out,
         **extra
     )
 
@@ -614,23 +673,32 @@ async def call_openrouter_haiku(
     temperature: float = 0.3
 ) -> str:
     """Convenience wrapper for quick suggestion tasks (Haiku-equivalent)."""
+    # usage_out crosses the asyncio.to_thread boundary (a ContextVar set inside
+    # the worker thread would be discarded); publish it here, on this task.
+    _u: dict = {}
     try:
-        return await asyncio.to_thread(
-            _call_openrouter,
-            model=OPENROUTER_DEFAULT_MODEL,
-            system_prompt=system_prompt,
-            user_content=user_content,
-            max_tokens=max_tokens,
-            temperature=temperature
-        )
-    except OpenRouterUnavailableError:
-        return await asyncio.to_thread(
-            _fallback_call,
-            system_prompt=system_prompt,
-            user_content=user_content,
-            max_tokens=max_tokens,
-            temperature=temperature
-        )
+        try:
+            return await asyncio.to_thread(
+                _call_openrouter,
+                model=OPENROUTER_DEFAULT_MODEL,
+                system_prompt=system_prompt,
+                user_content=user_content,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                usage_out=_u,
+            )
+        except OpenRouterUnavailableError:
+            return await asyncio.to_thread(
+                _fallback_call,
+                system_prompt=system_prompt,
+                user_content=user_content,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                usage_out=_u,
+            )
+    finally:
+        if _u:
+            _last_usage.set(dict(_u))
 
 
 async def ping_openrouter() -> bool:
