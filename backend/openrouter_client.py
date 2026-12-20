@@ -39,6 +39,12 @@ OPENROUTER_FALLBACK_MODEL = os.environ.get(
     'google/gemini-2.5-pro'
 )
 OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1/chat/completions'
+
+# Health-check budget. Reasoning models emit nothing until they finish thinking,
+# so a tiny budget returns content=None / finish_reason='length' even when the
+# provider is healthy. 200 tokens is enough for a short reasoning pass plus the
+# one-word answer, and costs a fraction of a cent.
+PING_MAX_TOKENS = int(os.environ.get('OPENROUTER_PING_MAX_TOKENS', '200'))
 OPENROUTER_REFERRER = 'https://trustoffice.app'
 
 
@@ -628,16 +634,30 @@ async def call_openrouter_haiku(
 
 
 async def ping_openrouter() -> bool:
-    """Quick health check for OpenRouter"""
+    """Quick health check for OpenRouter.
+
+    2026-12-20: this used to ask for content — "Say 'pong' only." with
+    max_tokens=5 — and treat an empty answer as a failed ping. Reasoning models
+    spend the entire output budget thinking before they emit a single token, so
+    at max_tokens=5 (and even 20) the reply comes back with content=None and
+    finish_reason='length'. That made a perfectly healthy provider report
+    "Ping failed" in /api/ai/health — and because _call_openrouter raises on
+    empty content, the ping failed at the client layer too.
+
+    The ping now asks a question whose answer costs one token ("Reply with the
+    single word: pong") with enough budget for reasoning plus the answer, so the
+    check measures reachability and auth instead of the model's chat budget. If
+    the endpoint answers at all, the provider is up.
+    """
     if not OPENROUTER_API_KEY:
         return False
     try:
         await asyncio.to_thread(
             _call_openrouter,
             model=OPENROUTER_DEFAULT_MODEL,
-            system_prompt="You are a helpful assistant.",
-            user_content="Say 'pong' only.",
-            max_tokens=5,
+            system_prompt="You are a helpful assistant. Answer with one word.",
+            user_content="Reply with the single word: pong",
+            max_tokens=PING_MAX_TOKENS,
             temperature=0
         )
         return True
