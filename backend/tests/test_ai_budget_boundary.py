@@ -162,6 +162,57 @@ def test_regex_escape_on_class_matchers():
     assert _re.match(pattern, name) is not None, "escaped pattern matches the literal name"
 
 
+def test_every_ai_path_reaches_the_platform_ledger():
+    """The $2/day ceiling must see ALL spend, not just chat.
+
+    2026-12-20: record_daily_usage (the chokepoint for minutes drafts, legal
+    output and governance suggestions) only wrote the per-user collection. Those
+    endpoints could burn unlimited spend while the platform ceiling stayed at
+    zero, because check_platform_daily_ceiling reads ai_platform_usage.
+    """
+    import asyncio
+    import motor.motor_asyncio as _m
+    import mongomock_motor
+    _orig = _m.AsyncIOMotorClient
+    _m.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
+    try:
+        from routers import ai as rai
+        import ai_budget
+
+        async def scenario():
+            db = _m.AsyncIOMotorClient("mongodb://x/ledger_probe")["ledger_probe"]
+            rai.db = db
+
+            # legacy/flat path (minutes, legal, governance)
+            await rai.record_daily_usage("u1", "minutes-draft", 0.5)
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl and pl["cost_cents"] == 0.5, f"legacy spend not in ledger: {pl}"
+            assert pl.get("prompt_tokens", 0) == 0, "flat path must not invent token counts"
+
+            # real-token path: exactly one call, real counts
+            await db.ai_platform_usage.delete_many({})
+            await ai_budget.record_ai_usage(
+                "u2", "chat", db=db,
+                usage={"model": "deepseek/deepseek-v4.1-flash",
+                       "prompt_tokens": 1000, "completion_tokens": 500})
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl is not None, "real-token call wrote no platform row"
+            assert pl["calls"] == 1, f"double-counted: {pl}"
+            assert pl["prompt_tokens"] == 1000 and pl["completion_tokens"] == 500, pl
+
+            # flat fallback: still exactly once (no double count via the chokepoint)
+            await db.ai_platform_usage.delete_many({})
+            await ai_budget.record_ai_usage("u3", "minutes-draft")
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl is not None, "flat fallback wrote no platform row"
+            assert pl["calls"] == 1, f"flat fallback double-counted: {pl}"
+            assert pl["cost_cents"] > 0, "flat fallback must still register spend"
+
+        asyncio.run(scenario())
+    finally:
+        _m.AsyncIOMotorClient = _orig
+
+
 if __name__ == "__main__":
     test_hourly_gate_trips_at_limit()
     print("PASS 1/5 hourly gate trips at cap + fresh-user pass with stubbed daily/budget")
