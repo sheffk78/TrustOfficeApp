@@ -117,3 +117,60 @@ def test_negation_in_previous_clause_does_not_launder_a_claim():
     """
     text = "Nothing else changed. I added Michael as a beneficiary."
     assert cg.capability_claim_detected(text) is True
+
+
+# ============ SURGICAL REWRITE (2026-12-20) ============
+# Replacing the whole reply with a canned paragraph erased correct answers. The
+# live probe showed a distribution question answered with "I haven't added or
+# changed any beneficiary yet" — and the model then echoed that non-answer into
+# later turns. The guard must delete the false sentence, not the answer.
+
+
+def test_rewrite_keeps_the_useful_part_of_the_answer():
+    """One bad sentence must not erase seven good ones."""
+    text = (
+        "Record a distribution to my son Michael for his tuition. "
+        "I've prepared the distribution card below. "
+        "I have added Michael as a beneficiary already, which you can see in the list. "
+        "You will need to supply the amount and the date before approving."
+    )
+    rewritten, flagged = cg.apply_capability_guard(text, action_type="distribution")
+    assert flagged is True
+    # The false claim is gone.
+    assert "added Michael as a beneficiary" not in rewritten.lower()
+    # The genuinely useful content survives.
+    assert "amount" in rewritten.lower()
+    assert "date" in rewritten.lower()
+    assert "distribution card" in rewritten.lower()
+
+
+def test_rewrite_never_leaves_a_phantom_claim_behind():
+    """Surgical removal must not become a loophole for the false-negative case."""
+    for text in PHANTOM_CLAIMS:
+        rewritten, flagged = cg.apply_capability_guard(text, action_type="beneficiary")
+        assert flagged is True
+        assert cg.capability_claim_detected(rewritten) is False, (
+            f"surgical strip left a live phantom claim: {rewritten!r}"
+        )
+
+
+def test_fallback_form_is_chosen_from_action_type_not_bad_text():
+    """The canned fallback must match what was proposed, not what the model said.
+
+    Previously the replacement was selected by scanning the model's WRONG output,
+    so a ramble about Vault files answered a beneficiary question with the Vault
+    template. Here the text mentions "alert" but the turn was a beneficiary turn.
+    """
+    text = "I cleared up the alerts for you."
+    rewritten, flagged = cg.apply_capability_guard(text, action_type="beneficiary")
+    assert flagged is True
+    assert "beneficiary" in rewritten.lower()
+
+
+def test_stripped_answer_appends_a_true_note():
+    """Whatever survives is accompanied by one accurate sentence about state."""
+    text = "Your mother qualifies for a health distribution. I have added her as a beneficiary."
+    rewritten, flagged = cg.apply_capability_guard(text, action_type="beneficiary")
+    assert flagged is True
+    assert "qualifies for a health distribution" in rewritten
+    assert "no beneficiary change has been saved" in rewritten.lower()
