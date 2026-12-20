@@ -307,6 +307,10 @@ ACTION_INTENTS = {
     "check_amendment_preconditions", "run_minutes_cadence",
     "log_distribution_minutes",
     "guided_minutes",
+    # Member bug reports / complaints (2026-12-20). Not a write to trust records,
+    # but it does file a record, so it lives with the action intents rather than
+    # the passive read-only ones.
+    "report_issue",
     # Trust Funding Preparation v1 (deterministic stage flow)
     "prepare_funding",
     # Wave 2 — Talk to Your Documents (read-only cards)
@@ -320,7 +324,7 @@ SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_de
                 "recommend_action", "review_document", "check_amendment_preconditions",
                 "run_minutes_cadence", "whats_needs_attention",
                 "ask_document", "check_compliance", "financial_overview",
-                "change_brief", "deadline_inbox", "weekly_digest"}
+                "change_brief", "deadline_inbox", "weekly_digest", "report_issue"}
 
 # --------------------------------------------------------------------------- #
 # Retrieval-ranked knowledge slice (P2a, 2026-10-23)
@@ -1574,6 +1578,16 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
         else:
             context["trust_document"] = {}
 
+        # Getting-started state (2026-12-20): a brand-new member's first question
+        # is "what am I supposed to do?" — that lands on a lightweight intent, so
+        # the walkthrough state must be present HERE, not only on the full path.
+        # One indexed lookup, same cheap cost class as the trust profile above.
+        try:
+            from getting_started import load_progress
+            context["getting_started"] = await load_progress(db, user_id)
+        except Exception:
+            logger.warning("getting_started context unavailable (lightweight path)", exc_info=True)
+
         return context
 
     # 3. Upcoming deadlines (next 14 days)
@@ -1907,6 +1921,16 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
             context["member_preferences"] = prefs_text
     except Exception:
         pass
+
+    # 13. Getting-started walkthrough state (2026-12-20). Read live from
+    # db.user_onboarding so the Assistant always speaks to the member's actual
+    # position in the checklist rather than a memorized step list — change the
+    # checklist and this follows automatically.
+    try:
+        from getting_started import load_progress
+        context["getting_started"] = await load_progress(db, user_id)
+    except Exception:
+        logger.warning("getting_started context unavailable (full path)", exc_info=True)
 
     return context
 
@@ -2669,7 +2693,25 @@ ACTIVE TRUST: '{active_name}' (id: {active_id})
 SAME-ACCOUNT TRUST ROSTER: {roster_lines}
 You are scoped to the ACTIVE TRUST. When the user references a trust by a different name than the active one, assume they may have switched context: ask ONE short clarifying question or offer to switch via a switch_trust action card — never silently answer with the active trust's data. Never mix data across trusts in one answer. You may state the roster (names/types only) of the user's other trusts, but details and any actions require switching first. When offering a switch, emit a switch_trust action card rather than instructing the user to navigate."""
 
-    shared_header = f"""{system_prompt_base}
+    # Getting-started walkthrough + member-report guidance (2026-12-20).
+    # Both are appended to the SHARED header so streaming and non-streaming paths
+    # get identical behaviour — a walkthrough that only exists in one mode is a
+    # bug waiting for someone to hit a different surface.
+    _walkthrough_block = ""
+    _gs = (ctx or {}).get("getting_started")
+    if _gs:
+        try:
+            from getting_started import prompt_block as _gs_prompt_block
+            _walkthrough_block = _gs_prompt_block(_gs) + "\n\n"
+        except Exception:
+            logger.warning("getting_started prompt block failed to render", exc_info=True)
+    try:
+        from member_reports import prompt_block as _mr_prompt_block
+        _walkthrough_block += _mr_prompt_block() + "\n\n"
+    except Exception:
+        logger.warning("member_reports prompt block failed to render", exc_info=True)
+
+    shared_header = f"""{_walkthrough_block}{system_prompt_base}
 
 {orientation_block}
 

@@ -508,6 +508,55 @@ async def _try_preferences_interception(
     )
 
 
+async def _file_member_report_if_reported(
+    db, user_id: str, message: str, intent: str, conv_id: str,
+    trust_context: dict, messages: list,
+) -> Optional[dict]:
+    """File a bug report when the member is reporting a problem.
+
+    Deliberately NOT a full interception. Preference traffic can be answered
+    deterministically because the answer is a fixed acknowledgment. A bug report
+    is different: the member still deserves a real reply about their situation, so
+    the LLM keeps writing that. What must NOT depend on the LLM is the report
+    reaching us — a model that decides to be reassuring instead of filing loses
+    the signal. So: file here, deterministically, then let the turn continue and
+    let the model acknowledge it.
+
+    Returns the filing result so the caller can surface a reference id, or None.
+    """
+    try:
+        from member_reports import looks_like_report, file_report, categorize
+
+        # Two independent triggers. The intent classifier is the primary path;
+        # the phrase check catches the case where the classifier routes a bug
+        # report to ask_knowledge (it is deliberately biased to over-report).
+        if intent != "report_issue" and not looks_like_report(message):
+            return None
+
+        excerpt = "\n".join(
+            f"{m.role.upper()}: {m.content[:400]}"
+            for m in (messages or [])[-6:]
+        ) if messages else None
+
+        result = await file_report(
+            user_id=user_id,
+            user_message=message,
+            category=categorize(message),
+            screen=(trust_context or {}).get("current_screen"),
+            conversation_excerpt=excerpt,
+            attempted_action=intent if intent != "report_issue" else None,
+        )
+        logger.info(
+            "member report filed from chat: conv=%s intent=%s id=%s duplicate=%s",
+            conv_id, intent, result.get("id"), result.get("duplicate"),
+        )
+        return result
+    except Exception:
+        # Filing must never break the member's chat turn.
+        logger.warning("member report filing failed (non-fatal)", exc_info=True)
+        return None
+
+
 async def public_config():
     """Public, unauthenticated config endpoint for the Trust Assistant."""
     from ta_reliability_config import TAConfig
@@ -718,6 +767,14 @@ async def chat(
     )
     if pref_response is not None:
         return pref_response
+
+    # 5c. Member bug reports / complaints (2026-12-20). Filed deterministically
+    # BEFORE generation so the report reaches us even if the model's reply is
+    # unhelpful or the generation call fails. The turn continues either way —
+    # the member still gets a real answer, plus a reference id when filed.
+    _member_report = await _file_member_report_if_reported(
+        db, user_id, request.message, intent, conv_id, trust_context, messages
+    )
 
     # 6. Generate response
     # On-demand retrieval (Layer 2, council-approved 2026-09-14): minutes

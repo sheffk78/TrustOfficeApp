@@ -1439,7 +1439,11 @@ async def get_onboarding(user: dict = Depends(get_current_user)):
 @router.patch("/onboarding")
 async def update_onboarding(updates: dict, user: dict = Depends(require_write_access)):
     """Update onboarding state — records manual overrides for toggled fields."""
-    allowed_fields = ["formation_date_added", "ein_entered", "trust_doc_uploaded", "ein_doc_uploaded", "beneficiaries_added", "assets_added", "minutes_generated", "calendar_set", "checklist_dismissed", "successor_trustee_added", "trust_protector_added"]
+    allowed_fields = ["formation_date_added", "ein_entered", "trust_doc_uploaded", "ein_doc_uploaded", "beneficiaries_added", "assets_added", "minutes_generated", "calendar_set", "checklist_dismissed", "successor_trustee_added", "trust_protector_added",
+        # PATCH-only step (not on OnboardingState model) — the dashboard toggle and
+        # the cloud-backup callback both write it; the Foundation score and the
+        # Assistant walkthrough both read it.
+        "backup_connected"]
     update_data = {k: v for k, v in updates.items() if k in allowed_fields}
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
     

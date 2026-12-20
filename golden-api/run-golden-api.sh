@@ -82,6 +82,10 @@ if ! _start_mongod; then
     echo "mongod failed to start on port ${MONGO_PORT}; resetting disposable data dir" >&2
     kill "$(cat "$PIDFILE")" 2>/dev/null || true
     rm -f "$PIDFILE"
+    # Keep ONE stale copy for postmortem, then delete it — the earlier version
+    # moved the dir aside and never removed it, so every failed start leaked a
+    # full ~6MB mongo data dir into the working tree as untracked clutter.
+    rm -rf "${DBPATH}".stale.* 2>/dev/null || true
     mv "$DBPATH" "${DBPATH}.stale.$(date +%s)" 2>/dev/null || true
     mkdir -p "$DBPATH"
     if ! _start_mongod; then

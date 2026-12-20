@@ -559,6 +559,14 @@ ACTION_REGISTRY = {
         "api_endpoint": "GET /api/trusts/{trust_id}/change-brief",
         "fields": [],
     },
+    "report_issue": {
+        "type": "report_issue",
+        "requires_write": True,
+        "confirmation_required": False,
+        "description": "File a bug report or complaint about the product so the team can fix it",
+        "api_endpoint": "POST /api/chat/report-issue",
+        "fields": ["description", "screen", "category"],
+    },
     "deadline_inbox": {
         "type": "deadline_inbox",
         "requires_write": False,

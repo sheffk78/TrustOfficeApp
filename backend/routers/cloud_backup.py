@@ -52,6 +52,34 @@ def _credential_update(access_token: str, refresh_token: str | None, existing: d
     return oauth_credential_update(access_token, refresh_token, existing=existing)
 
 logger = logging.getLogger(__name__)
+async def _mark_backup_step_complete(user_id: str, reason: str) -> None:
+    """Mirror a successful backup connection onto the getting-started checklist.
+
+    2026-12-20: onboarding step 10 ("Connect your off-site backup") was
+    UNCOMPLETABLE. Three paths wrote db.cloud_backup_connections and redirected
+    with ?backup_connected=true, but none of them ever set
+    user_onboarding.backup_connected — and PATCH /onboarding silently dropped the
+    key because it wasn't in its allowlist. So the dashboard showed the step as
+    outstanding forever, and the Foundation & Setup health score counted it as
+    never done (governance.py reads raw.backup_connected).
+
+    Deliberately does NOT add a manual_override: this is detected state, so if the
+    member later disconnects the backup, detection is free to flip it back off.
+    """
+    try:
+        await db.user_onboarding.update_one(
+            {"user_id": user_id},
+            {"$set": {
+                "backup_connected": True,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }},
+            upsert=True,
+        )
+    except Exception:
+        # Never fail a successful OAuth callback over a checklist flag.
+        logger.warning("could not mark backup step complete for %s (%s)", user_id, reason, exc_info=True)
+
+
 router = APIRouter(tags=["cloud_backup"])
 
 # OAuth provider configuration
@@ -242,6 +270,7 @@ async def complete_google_backup_connect(request: Request):
             await db.cloud_backup_connections.update_one(
                 {"_id": existing["_id"]}, credential_update,
             )
+            await _mark_backup_step_complete(user_id, "google_refresh_path")
             return RedirectResponse(url=_fe + "/vault?backup_connected=true")
         return RedirectResponse(url=_fe + "/vault?backup_error=no_refresh_token")
 
@@ -268,6 +297,7 @@ async def complete_google_backup_connect(request: Request):
     )
 
     logger.info(f"Cloud backup connected via multiplexed login callback: user={user_id}, provider={provider_name}")
+    await _mark_backup_step_complete(user_id, "multiplexed_login")
     return RedirectResponse(url=_fe + "/vault?backup_connected=true")
 
 
@@ -350,6 +380,7 @@ async def oauth_callback(
             await db.cloud_backup_connections.update_one(
                 {"_id": existing["_id"]}, credential_update,
             )
+            await _mark_backup_step_complete(user_id, "proton_path_a")
             return _redirect("/vault?backup_connected=true")
         return _redirect("/settings?backup_error=no_refresh_token")
 
@@ -379,6 +410,7 @@ async def oauth_callback(
     )
 
     logger.info(f"Cloud backup connected: user={user_id}, provider={provider_name}")
+    await _mark_backup_step_complete(user_id, "oauth_callback")
     return _redirect("/vault?backup_connected=true")
 
 
