@@ -561,11 +561,16 @@ ACTION_REGISTRY = {
     },
     "report_issue": {
         "type": "report_issue",
-        "requires_write": True,
+        # No api_endpoint: filing is done by code in routers/chat.py before the
+        # model runs, not by a tool call. An earlier version pointed this at
+        # POST /api/chat/report-issue, which does not exist — the model would
+        # produce an action card for a dead route, and the legal disclaimer
+        # machinery attached itself to a bug report.
+        "requires_write": False,
         "confirmation_required": False,
-        "description": "File a bug report or complaint about the product so the team can fix it",
-        "api_endpoint": "POST /api/chat/report-issue",
-        "fields": ["description", "screen", "category"],
+        "description": "Acknowledged in chat; a person reviews it. Filing happens automatically.",
+        "api_endpoint": None,
+        "fields": [],
     },
     "deadline_inbox": {
         "type": "deadline_inbox",

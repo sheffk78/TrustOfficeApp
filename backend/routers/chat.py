@@ -525,7 +525,7 @@ async def _file_member_report_if_reported(
     Returns the filing result so the caller can surface a reference id, or None.
     """
     try:
-        from member_reports import looks_like_report, file_report, categorize
+        from member_reports import looks_like_report, file_report, categorize, _m
 
         # Two independent triggers. The intent classifier is the primary path;
         # the phrase check catches the case where the classifier routes a bug
@@ -533,8 +533,14 @@ async def _file_member_report_if_reported(
         if intent != "report_issue" and not looks_like_report(message):
             return None
 
+        # History entries are plain dicts (conversation["messages"] is read as
+        # dicts at chat.py:667: m.get("role")). An earlier version used m.role /
+        # m.content, which raised AttributeError on every conversation that had any
+        # history — swallowed by the except below, so reports from returning members
+        # were silently never filed. Accept both shapes: the tests pass objects,
+        # production passes dicts.
         excerpt = "\n".join(
-            f"{m.role.upper()}: {m.content[:400]}"
+            f"{str(_m(m, 'role') or '').upper()}: {str(_m(m, 'content') or '')[:400]}"
             for m in (messages or [])[-6:]
         ) if messages else None
 
@@ -4554,6 +4560,18 @@ async def _chat_stream_generator(
                 # Send SSE comment (ignored by client parser, keeps
                 # the connection alive through proxy idle timeouts)
                 yield ": heartbeat\n\n"
+
+        # 5b. Member report filing (2026-12-20). This is the path the Trust
+        # Assistant page actually uses (useChatStream.js:540 -> POST
+        # /ai/chat/stream). The earlier version only wired the non-streaming
+        # chat(), whose sole caller is MinutesTemplateFormPage — so bug reports
+        # from the main chat page were never filed, and the model (told to say a
+        # person will review it) would cheerfully confirm a report that did not
+        # exist. Filed BEFORE generation for the same reason as the non-streaming
+        # path: a failed or unhelpful generation must not lose the signal.
+        await _file_member_report_if_reported(
+            db, user_id, message, intent, conv_id, trust_context, messages
+        )
 
         # 5c. Preference-file interception (deterministic, Jeff 2026-12-11).
         _pref_text = await _preferences_response_text(user_id, message, intent)

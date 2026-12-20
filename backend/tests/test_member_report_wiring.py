@@ -110,3 +110,61 @@ def test_excerpt_captures_prior_context_so_the_report_is_actionable(chat_env):
     excerpt = doc["metadata"]["conversation_excerpt"]
     assert "how do I make minutes" in excerpt
     assert "spins forever" in excerpt
+
+
+# ---------------------------------------------------------------------------
+# Review regressions (2026-12-20, Astra)
+# ---------------------------------------------------------------------------
+
+
+def test_files_with_dict_shaped_history(chat_env):
+    """C8: production history entries are dicts, not objects.
+
+    conversation["messages"] is read with .get() throughout routers/chat.py, so the
+    history list is a list of dicts. The original code used m.role/m.content, which
+    raised AttributeError on every conversation that had any history — swallowed by
+    the except in _file_member_report_if_reported, so returning members' reports
+    were silently never filed. The original tests passed SimpleNamespace objects
+    and masked it completely.
+    """
+    store, chat = chat_env
+    dict_history = [
+        {"role": "user", "content": "how do I make minutes"},
+        {"role": "assistant", "content": "open your Minutes section"},
+        {"role": "user", "content": "i click create and it spins forever"},
+    ]
+
+    result = run(chat._file_member_report_if_reported(
+        store, "u1", "i click create and it spins forever",
+        "general_chat", "conv-dict", {}, dict_history,
+    ))
+
+    assert result is not None, (
+        "report from a conversation WITH history produced no filing — "
+        "the dict/object shape bug is back"
+    )
+    docs = run(store.error_logs.find({}).to_list(10))
+    assert len(docs) == 1
+    excerpt = docs[0]["metadata"]["conversation_excerpt"]
+    assert "how do I make minutes" in excerpt, "history excerpt is empty — dicts not read"
+
+
+def test_streaming_path_files_reports(chat_env):
+    """C1: the Trust Assistant page uses /ai/chat/stream, not /ai/chat.
+
+    Filing was only wired into the non-streaming chat(), whose sole caller is
+    MinutesTemplateFormPage. On the real chat page nothing was filed while the
+    model confirmed a report that did not exist.
+
+    This asserts the generator has a filing call site, because driving the full
+    SSE generator needs a live LLM. It is a structural guard, and it is honest
+    about that: if someone deletes the call site the test fails.
+    """
+    import inspect
+    _, chat = chat_env
+
+    src = inspect.getsource(chat._chat_stream_generator)
+    assert "_file_member_report_if_reported" in src, (
+        "streaming generator no longer files member reports — the main chat page "
+        "would silently accept bug reports and file nothing (C1 regression)"
+    )
