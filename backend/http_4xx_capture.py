@@ -25,6 +25,8 @@ Config: env var TO_CAPTURE_4XX=0 disables capture entirely (kill switch).
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
 from datetime import datetime, timezone
@@ -60,6 +62,68 @@ _CAPTURE_ENV = "TO_CAPTURE_4XX"
 
 def _capture_enabled() -> bool:
     return os.environ.get(_CAPTURE_ENV, "1") != "0"
+
+
+def _probe_expected_status(request: Request) -> Optional[Set[int]]:
+    """Return the statuses a sanctioned health probe declared it EXPECTS.
+
+    Contract (2026-12-20): a probe sends ``X-Kit-Probe: expect-400`` (or a
+    comma-separated set: ``expect-400,429``) plus ``Authorization: Bearer
+    <external API key>``. The key is verified HERE, in the middleware,
+    because health probes hit ordinary public endpoints that never run the
+    external-router dependency — there is no
+    ``request.state.external_api_key_verified`` to lean on.
+
+    Returns None (file as real) unless the key proves out AND at least one
+    status parses. Callers must still check the ACTUAL status against the
+    returned set: declaring 400 never silences a 500.
+
+    A set rather than a single value because a probe legitimately accepts
+    more than one healthy answer — the set-password probe treats both a
+    400 ("we couldn't verify your checkout session" = endpoint alive and
+    correctly rejecting a fake session) and a 429 (rate limiter enforcing)
+    as green.
+    """
+    try:
+        header = (request.headers.get("X-Kit-Probe") or "").strip().lower()
+        if not header.startswith("expect-"):
+            return None
+
+        declared: Set[int] = set()
+        for part in header[len("expect-"):].split(","):
+            part = part.strip()
+            if not part:
+                continue
+            # int() rejects "400; DROP", "abc", "4.5" — anything non-numeric.
+            declared.add(int(part))
+        if not declared:
+            return None
+        # Only 4xx are meaningful here; 5xx never reaches this handler and a
+        # probe declaring 200 has nothing to suppress.
+        declared = {s for s in declared if 400 <= s <= 499}
+        if not declared:
+            return None
+
+        auth = request.headers.get("authorization") or ""
+        if not auth.lower().startswith("bearer "):
+            return None
+        presented = auth.split(" ", 1)[1].strip()
+        if not presented:
+            return None
+
+        for var in ("EXTERNAL_API_KEY", "TRUSTOFFICE_EXTERNAL_API_KEY"):
+            valid = os.environ.get(var) or ""
+            if not valid:
+                continue
+            # Compare digests so length differences don't leak a timing signal.
+            if hmac.compare_digest(
+                hashlib.sha256(presented.encode()).digest(),
+                hashlib.sha256(valid.encode()).digest(),
+            ):
+                return declared
+        return None
+    except Exception:  # noqa: BLE001 — never let observability break a response
+        return None
 
 
 def _is_noise(status_code: int, detail: object, path: str) -> bool:
@@ -216,6 +280,30 @@ async def _capture(
         if noise_class is None and getattr(request.state, "external_api_key_verified", False):
             probe_tag = request.headers.get("X-Kit-Probe") or ""
             if probe_tag.strip().lower() == "expected-422":
+                noise_class = "probe"
+
+        # 2026-12-20: scheduled health probes declare the status they EXPECT,
+        # and are noise only when the actual status MATCHES the declaration.
+        #
+        # Why this exists: wp-connect-watchdog.py probes
+        # /api/subscription/guest/set-password every 30 minutes and correctly
+        # gets a 400 ("we couldn't verify your checkout session") — that 400
+        # is the probe PASSING. But a 400 can't carry the 2026-11-24
+        # expected-422 tag, so every green probe run filed a
+        # http_4xx_rejection as if a real member had failed to set a
+        # password: 827 docs over months, 95% of the entire 4xx bucket,
+        # burying genuine lockouts in noise. Verified 2026-12-20 against
+        # Mongo (827 docs, single fingerprint, 31-minute cadence).
+        #
+        # Safety: declaring a status never suppresses a different one. A
+        # probe that expects 400 but gets 500, or gets 400 from a NEW cause,
+        # still files as real — the tag suppresses exactly the status the
+        # probe already knows how to interpret. Key verification is required
+        # (same external API key as below) so third parties cannot mint
+        # silence by adding a header.
+        if noise_class is None:
+            probe_expected = _probe_expected_status(request)
+            if probe_expected and status_code in probe_expected:
                 noise_class = "probe"
 
 
