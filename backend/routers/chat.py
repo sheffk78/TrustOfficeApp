@@ -4657,7 +4657,10 @@ async def _chat_stream_generator(
         # endpoint's caps — 120/hour + 200/day + monthly budget. Recorded after
         # the stream completes, below.
         from ai_budget import guard_chat_ai_call, record_ai_usage
-        await guard_chat_ai_call(user_id)
+        # 2026-12-20: `db` must be passed or the platform daily ceiling cannot
+        # read its ledger — the stream path was silently exempt from the cap
+        # while the batch path was not.
+        await guard_chat_ai_call(user_id, db)
         stream_gen = generate_response_stream(
             intent=intent,
             entities=entities,

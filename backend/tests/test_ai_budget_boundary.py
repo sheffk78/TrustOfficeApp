@@ -29,6 +29,7 @@ os.environ["POSTMARK_SERVER_TOKEN"] = ""
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import asyncio
+import re
 
 
 def test_hourly_gate_trips_at_limit():
@@ -103,22 +104,40 @@ def test_minutes_path_invokes_gate():
 
 
 def test_chat_batch_and_stream_invoke_gate():
-    """Both chat entry points call guard_chat_ai_call before generating."""
+    """Both chat entry points gate before generating, and both pass `db`.
+
+    `db` is the point: without it the platform daily ceiling cannot reach its
+    ledger and the streaming path escapes the cap silently (2026-12-20).
+    """
     src = open(os.path.join(os.path.dirname(__file__), "..", "routers", "chat.py")).read()
-    # batch path: gate precedes generate_response
+
+    def gate_calls(scope_start: int, scope_end: int) -> list[str]:
+        """Every guard_chat_ai_call argument list in a region."""
+        return re.findall(r"await guard_chat_ai_call\(([^)]*)\)", src[scope_start:scope_end])
+
+    def records(scope_start: int) -> list[str]:
+        return re.findall(r"await record_ai_usage\(([^)]*)\)", src[scope_start:])
+
+    # --- batch path ---
     batch_idx = src.find("ai_response = await generate_response(")
-    gate_idx = src.find("await guard_chat_ai_call(user_id)")
-    assert 0 < gate_idx < batch_idx, "batch: gate must precede generate_response"
-    # stream path: gate precedes generate_response_stream
-    stream_idx = src.find("stream_gen = generate_response_stream(")
-    stream_gate = src.find("await guard_chat_ai_call(user_id)", stream_gate_ctx := src.find("async def _chat_stream_generator"))
-    assert 0 < stream_gate < stream_idx, "stream: gate must precede generate_response_stream"
-    # stream records usage after the stream completes
-    rec_idx = src.find("await record_ai_usage(user_id, \"chat\")", stream_idx)
-    assert rec_idx > stream_idx, "stream: usage recorded after streaming"
-    # batch records usage right after the response
-    batch_rec = src.find("await record_ai_usage(user_id, \"chat\")", batch_idx)
-    assert 0 < batch_rec < src.find("# 7. Build action card", batch_idx), "batch: usage recorded after AI call"
+    assert batch_idx > 0, "batch: generate_response call not found"
+    batch_gates = gate_calls(0, batch_idx)
+    assert batch_gates, "batch: no guard_chat_ai_call before generate_response"
+    assert all("db" in a for a in batch_gates), f"batch: gate must pass db, got {batch_gates}"
+    batch_rec = records(batch_idx)
+    assert batch_rec, "batch: no usage recorded after the AI call"
+    assert "usage=" in batch_rec[0], f"batch: must record real usage, got {batch_rec[0]}"
+
+    # --- stream path ---
+    stream_scope = src.find("async def _chat_stream_generator")
+    stream_idx = src.find("stream_gen = generate_response_stream(", stream_scope)
+    assert stream_idx > 0, "stream: generate_response_stream call not found"
+    stream_gates = gate_calls(stream_scope, stream_idx)
+    assert stream_gates, "stream: no guard_chat_ai_call before generate_response_stream"
+    assert all("db" in a for a in stream_gates), f"stream: gate must pass db, got {stream_gates}"
+    stream_rec = records(stream_idx)
+    assert stream_rec, "stream: usage not recorded after streaming"
+    assert "usage=" in stream_rec[0], f"stream: must record real usage, got {stream_rec[0]}"
 
 
 def test_guided_minutes_invokes_gate():
