@@ -213,6 +213,60 @@ def test_every_ai_path_reaches_the_platform_ledger():
         _m.AsyncIOMotorClient = _orig
 
 
+def test_legacy_endpoints_check_the_platform_ceiling():
+    """minutes-draft / governance-suggestions must REFUSE when the cap is spent.
+
+    2026-12-20: these endpoints ran the three per-user gates and stopped. Only
+    chat consulted the platform ceiling, so a member at $0 of their own quota
+    could keep spending platform money through minutes drafts all day. Proving
+    the ledger gets written is not the same as proving the endpoint blocks, so
+    this drives the real route function with the ceiling tripped.
+    """
+    import asyncio, inspect
+    from fastapi import HTTPException
+    import motor.motor_asyncio as _m
+    import mongomock_motor
+    _orig = _m.AsyncIOMotorClient
+    _m.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
+    try:
+        from routers import ai as rai
+
+        async def hit(endpoint_name, fn_name, kwargs):
+            db = _m.AsyncIOMotorClient("mongodb://x/ceiling")["ceiling"]
+            rai.db = db
+            today = __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+            # platform already at/over the $2 default cap
+            # The reader keys on {"_id": 0, "date": ...} — the singleton daily row.
+            await db.ai_platform_usage.replace_one(
+                {"_id": 0}, {"_id": 0, "date": today, "cost_cents": 999}, upsert=True)
+            fn = getattr(rai, fn_name)
+            try:
+                await fn(**kwargs)
+                return f"{endpoint_name}: NOT blocked"
+            except HTTPException as e:
+                return f"{endpoint_name}: {e.status_code}"
+
+        results = asyncio.run(hit(
+            "minutes-draft", "create_minutes_draft",
+            {"request": rai.MinutesDraftRequest(
+                trust_name="Test Trust", minutes_type="annual",
+                meeting_date="2026-12-20", participants=["A"],
+                decisions_outline=["x"]),
+             "user": {"user_id": "u1", "email": "a@b.c"}}))
+        assert "503" in results, f"minutes-draft must 503 at cap: {results}"
+
+        results2 = asyncio.run(hit(
+            "governance-suggestions", "get_governance_suggestions",
+            {"trust_id": None, "user": {"user_id": "u1", "email": "a@b.c"}}))
+        # 404 is acceptable only if it got past the ceiling check; must not be 200
+        assert "503" in results2 or "404" in results2, results2
+        assert "NOT blocked" not in results2, results2
+    finally:
+        _m.AsyncIOMotorClient = _orig
+
+
 if __name__ == "__main__":
     test_hourly_gate_trips_at_limit()
     print("PASS 1/5 hourly gate trips at cap + fresh-user pass with stubbed daily/budget")

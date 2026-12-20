@@ -366,6 +366,13 @@ async def create_minutes_draft(
     
     # 4. CHECK MONTHLY BUDGET (new)
     await check_monthly_budget()
+
+    # 5. PLATFORM DAILY CEILING (2026-12-20)
+    # Steps 2-4 bound ONE subscriber. The platform ceiling bounds what the whole
+    # day can cost across all accounts. It was missing here while chat had it, so
+    # minutes drafts could spend past the cap indefinitely.
+    from ai_usage_meter import check_platform_daily_ceiling
+    await check_platform_daily_ceiling(db)
     
     # Get trust info if not provided
     trust_id = "unknown"
@@ -455,6 +462,10 @@ async def get_governance_suggestions(
     
     # 3. CHECK MONTHLY BUDGET (new)
     await check_monthly_budget()
+
+    # 4. PLATFORM DAILY CEILING (2026-12-20) — see minutes-draft above.
+    from ai_usage_meter import check_platform_daily_ceiling
+    await check_platform_daily_ceiling(db)
     
     # Calculate governance health score
     from routers.governance import calculate_health_score
