@@ -58,14 +58,24 @@ _CAPABILITY_CLAIMS = [
     # Completed write claims about beneficiaries / trustees / roles.
     # These require a matching action_executions row; without it the claim is
     # rewritten by apply_capability_guard.
+    #
+    # 2026-12-19 fix: the object is excluded when it names an ARTEFACT the
+    # assistant legitimately CAN produce without an execution — a record, card,
+    # preview, draft, form, request, entry, list or profile. "I've created the
+    # beneficiary record, ready for your approval" is honest: it created a
+    # pending action card, not a beneficiary. Without this exclusion the guard
+    # rewrote correct pending-approval replies into the canned "I haven't added
+    # or changed any beneficiary yet" non-answer, destroying real answers.
     re.compile(
         r"\b(?:added|created|saved|updated|changed|removed|deleted)\b"
-        r"[^.!?\n]{0,60}\b(?:beneficiary|beneficiaries)\b",
+        r"[^.!?\n]{0,60}\b(?:beneficiary|beneficiaries)\b"
+        r"(?!\s*(?:record|records|card|cards|preview|draft|form|request|entry|list|profile|change))",
         re.IGNORECASE,
     ),
     re.compile(
         r"\b(?:added|created|saved|updated|changed|removed|deleted|appointed)\b"
-        r"[^.!?\n]{0,60}\b(?:successor\s+trustee|trustee\s+role|trustee)\b",
+        r"[^.!?\n]{0,60}\b(?:successor\s+trustee|trustee\s+role|trustee)\b"
+        r"(?!\s*(?:record|records|card|cards|preview|draft|form|request|entry|list|profile|change))",
         re.IGNORECASE,
     ),
     re.compile(
@@ -113,7 +123,49 @@ def capability_claim_detected(text: str) -> bool:
     """True when assistant text claims a completed vault/document/alert action."""
     if not text:
         return False
-    return any(rx.search(text) for rx in _CAPABILITY_CLAIMS)
+    for rx in _CAPABILITY_CLAIMS:
+        for match in rx.finditer(text):
+            if not _is_guidance_not_claim(text, match.start()):
+                return True
+    return False
+
+
+# 2026-12-19: a verb like "remove"/"change" followed by "beneficiary" is only a
+# phantom-claim when it reads as COMPLETED ("I removed your nephew", "your nephew
+# has been removed"). The same words are ordinary guidance in modal/infinitive
+# form ("to remove your nephew...", "if you want to remove him...", "can I change
+# the trust to remove my nephew?", "how do I remove a beneficiary?"). Answering a
+# question about removing a beneficiary is the assistant's job; rewriting that
+# answer into "I haven't added or changed any beneficiary yet" destroys a correct
+# reply and tells the member nothing. Python's re has no variable-width
+# lookbehind, so the context is inspected per match instead.
+_GUIDANCE_PREFIXES = (
+    "to ", "how to ", "how do i ", "how can i ", "how would i ", "how does ",
+    "whether ", "if you ", "if i ", "if the ", "if a ", "if he ", "if she ",
+    "can i ", "can you ", "can we ", "could i ", "could you ", "would i ",
+    "would you ", "should i ", "should you ", "may i ", "might ", "do i ",
+    "does the ", "does a ", "will i ", "will the ", "want to ", "wanted to ",
+    "need to ", "needs to ", "plan to ", "planning to ", "able to ", "trying to ",
+    "help you ", "lets you ", "let you ", "allows you ", "allow you ",
+    "you can ", "you could ", "you would ", "you may ", "you might ",
+)
+
+
+def _is_guidance_not_claim(text: str, verb_start: int) -> bool:
+    """True when the verb at `verb_start` sits in modal/infinitive guidance."""
+    # Look back to the start of the sentence (bounded window — the guard must
+    # stay cheap and must never scan the whole reply for context).
+    window_start = max(0, verb_start - 48)
+    prefix = text[window_start:verb_start].lower()
+    # Cut at sentence/clause boundaries so a previous clause cannot lend its
+    # modal mood to this verb.
+    for boundary in (". ", "? ", "! ", "; ", "\n"):
+        cut = prefix.rfind(boundary)
+        if cut != -1:
+            prefix = prefix[cut + len(boundary):]
+    tail = prefix.rstrip()
+    return any(tail.endswith(p.rstrip()) for p in _GUIDANCE_PREFIXES)
+
 
 
 def apply_capability_guard(
