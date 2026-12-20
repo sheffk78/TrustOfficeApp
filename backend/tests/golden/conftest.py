@@ -1,8 +1,17 @@
 """Golden-path API E2E fixtures.
 
 Boots the full TrustOffice FastAPI app against a local isolated MongoDB.
-Intended to be collected with tests/golden/ as the testpath root so the
-project-level conftest.py (tests/conftest.py) does NOT load.
+
+RUN THIS SUITE ALONE, with tests/golden/ as the testpath root:
+
+    cd backend/tests/golden && ../../venv/bin/python -m pytest .
+
+Do NOT combine it with tests/replay (or set TA_REPLAY=1). tests/conftest.py
+swaps AsyncIOMotorClient for mongomock under that flag, so users written by
+_provision_user below land in one in-memory mock while the app reads another
+— every login then returns 401 and the whole suite looks like an auth regression.
+It is not: it is two databases. The guard below turns that silent trap into one
+loud error instead of 34 confusing failures (2026-12-20).
 """
 import os
 import sys
@@ -11,6 +20,19 @@ import asyncio
 import pytest
 from datetime import datetime, timezone
 from pathlib import Path
+
+# Fail fast on the mongomock collision instead of emitting meaningless 401s.
+# tests/conftest.py force-swaps the Motor client when TA_REPLAY=1, and because
+# that module sets MONGO_URL with setdefault AFTER ours, our env is silently
+# overridden too. Both conditions are fatal to this suite's premise: a real,
+# isolated Mongo that the app and the fixtures share.
+if os.environ.get("TA_REPLAY") == "1":
+    raise RuntimeError(
+        "tests/golden cannot run with TA_REPLAY=1. tests/conftest.py replaces "
+        "AsyncIOMotorClient with mongomock, so fixture-provisioned users and the "
+        "app end up in different databases and every login 401s. Run the golden "
+        "suite alone: cd backend/tests/golden && ../../venv/bin/python -m pytest ."
+    )
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
