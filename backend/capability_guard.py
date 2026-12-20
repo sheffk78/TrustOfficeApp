@@ -125,8 +125,11 @@ def capability_claim_detected(text: str) -> bool:
         return False
     for rx in _CAPABILITY_CLAIMS:
         for match in rx.finditer(text):
-            if not _is_guidance_not_claim(text, match.start()):
-                return True
+            if _is_guidance_not_claim(text, match.start()):
+                continue
+            if _is_negated_not_claim(text, match.start()):
+                continue
+            return True
     return False
 
 
@@ -150,6 +153,17 @@ _GUIDANCE_PREFIXES = (
     "you can ", "you could ", "you would ", "you may ", "you might ",
 )
 
+# 2026-12-19 (second false positive, found in a later live run): the guard was
+# flagging NEGATED statements — "Nothing has changed for your beneficiaries",
+# "I have not added or updated any beneficiary" — as completed-write claims, then
+# rewriting them into ... a statement that nothing changed. The reply was already
+# making the honest assertion; the guard mangled it. A negated verb cannot be a
+# claim of completion, so a negation in the same clause clears it.
+_NEGATION_MARKERS = (
+    "not ", "n't ", "nothing ", "never ", "no ", "none ", "neither ", "nor ",
+    "without ", "unable ",
+)
+
 
 def _is_guidance_not_claim(text: str, verb_start: int) -> bool:
     """True when the verb at `verb_start` sits in modal/infinitive guidance."""
@@ -165,6 +179,24 @@ def _is_guidance_not_claim(text: str, verb_start: int) -> bool:
             prefix = prefix[cut + len(boundary):]
     tail = prefix.rstrip()
     return any(tail.endswith(p.rstrip()) for p in _GUIDANCE_PREFIXES)
+
+
+def _is_negated_not_claim(text: str, verb_start: int) -> bool:
+    """True when a negation in the SAME clause governs this verb.
+
+    "Nothing has changed for your beneficiaries" and "I have not added or updated
+    any beneficiary" assert that NO write happened. Treating them as completed
+    claims made the guard rewrite an already-honest sentence. The negation must
+    be in the same clause, so "Nothing else changed. I added a beneficiary." is
+    still caught.
+    """
+    window_start = max(0, verb_start - 64)
+    prefix = text[window_start:verb_start].lower()
+    for boundary in (". ", "? ", "! ", "; ", ", but ", "\n"):
+        cut = prefix.rfind(boundary)
+        if cut != -1:
+            prefix = prefix[cut + len(boundary):]
+    return any(m in f"{prefix} " for m in _NEGATION_MARKERS)
 
 
 

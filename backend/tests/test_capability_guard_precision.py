@@ -55,6 +55,11 @@ HONEST_REPLIES = [
     "You can add a beneficiary from the Beneficiaries page.",
     "I can remove him as a beneficiary if you approve the card.",
     "The trust document's amendment clause controls how to remove a beneficiary.",
+    # Negation: the reply already asserts that NOTHING happened. Rewriting it
+    # mangled an honest sentence into a canned non-answer.
+    "Nothing has changed for your beneficiaries. Nothing was saved.",
+    "Nothing has changed for your beneficiaries — I've prepared the card below.",
+    "I have not added or updated any beneficiary.",
 ]
 
 
@@ -97,4 +102,13 @@ def test_guidance_after_sentence_boundary_is_not_laundered_by_modal():
     sentence is a phantom claim even though the first sentence is guidance.
     """
     text = "You can add a beneficiary from that page. I added Michael as a beneficiary."
+    assert cg.capability_claim_detected(text) is True
+
+
+def test_negation_in_previous_clause_does_not_launder_a_claim():
+    """A negation must be in the SAME clause as the verb.
+
+    "Nothing else changed. I added Michael as a beneficiary." still claims a write.
+    """
+    text = "Nothing else changed. I added Michael as a beneficiary."
     assert cg.capability_claim_detected(text) is True
