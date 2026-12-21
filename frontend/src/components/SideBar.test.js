@@ -13,7 +13,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Sidebar } from '@/components/SideBar';
+import { Sidebar } from '@/components/Sidebar';
 
 const mockNavigate = jest.fn();
 const mockUseLocation = jest.fn();
