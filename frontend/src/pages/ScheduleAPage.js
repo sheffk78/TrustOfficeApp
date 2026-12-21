@@ -7,6 +7,7 @@ import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FieldLabel } from '@/components/FieldHelp';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -566,9 +567,20 @@ export default function ScheduleAPage() {
                   </DialogHeader>
                   <form onSubmit={handleSubmit} className="space-y-4 mt-4">
                     <div>
-                      <Label className="label-trust">Asset Category</Label>
+                      <FieldLabel
+                        htmlFor="asset-category"
+                        help={{
+                          fieldId: 'asset-category',
+                          label: 'Asset Category',
+                          explanation: 'Choose the category that best describes the asset.',
+                          example: 'Real estate for a house or land',
+                          note: 'Each category includes a short description to help you choose.',
+                        }}
+                      >
+                        Asset Category
+                      </FieldLabel>
                       <Select value={formData.category} onValueChange={(v) => setFormData({ ...formData, category: v })}>
-                        <SelectTrigger className="mt-1">
+                        <SelectTrigger id="asset-category" className="mt-1">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -585,85 +597,176 @@ export default function ScheduleAPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                      {formData.category && (
-                        <p className="text-xs text-muted-foreground mt-1.5" data-testid="asset-category-hint">
-                          {getCategoryInfo(formData.category).description}
-                        </p>
-                      )}
                     </div>
                     
                     <div>
-                      <Label className="label-trust">Description *</Label>
+                      <FieldLabel
+                        htmlFor="asset-description"
+                        help={{
+                          fieldId: 'asset-description',
+                          label: 'Description',
+                          explanation: 'Describe the asset so someone else could identify it.',
+                          example: '2020 Toyota Camry, silver, four-door sedan',
+                          note: 'For real estate, include the street address.',
+                          usedIn: 'Schedule A',
+                        }}
+                      >
+                        Description *
+                      </FieldLabel>
                       <Input
+                        id="asset-description"
                         value={formData.description}
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        placeholder="e.g., Single-family residence, 2020 Toyota Camry"
+                        placeholder="2020 Toyota Camry, silver"
                         className="mt-1 input-trust"
                         required
+                        aria-describedby="asset-description-micro"
                         data-testid="asset-description-input"
                       />
+                      <p id="asset-description-micro" className="field-micro">
+                        This description appears on Schedule A.
+                      </p>
                     </div>
 
                     <div>
-                      <Label className="label-trust">Identifier / Serial Number</Label>
+                      <FieldLabel
+                        htmlFor="asset-identifier"
+                        help={{
+                          fieldId: 'asset-identifier',
+                          label: 'Identifier / Serial Number',
+                          explanation: 'Enter a number that identifies this specific asset.',
+                          example: 'VIN: 1HGBH41JXMN109186',
+                          note: 'Other identifiers include account numbers, serial numbers and trademark registration numbers. Leave blank if none applies.',
+                        }}
+                      >
+                        Identifier / Serial Number
+                      </FieldLabel>
                       <Input
+                        id="asset-identifier"
                         value={formData.identifier}
                         onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
-                        placeholder="e.g., VIN, Account #, USPTO Reg. No."
+                        placeholder="VIN: 1HGBH41JXMN109186"
                         className="mt-1 input-trust"
                       />
                     </div>
 
                     <div>
-                      <Label className="label-trust">Location / Legal Description</Label>
+                      <FieldLabel
+                        htmlFor="asset-location"
+                        help={{
+                          fieldId: 'asset-location',
+                          label: 'Location / Legal Description',
+                          explanation: "Enter the property's address, legal description or financial institution.",
+                          example: 'Lot 4, Block 2, Sunny Meadows Subdivision',
+                          note: 'For financial accounts, enter the bank or brokerage name.',
+                        }}
+                      >
+                        Location / Legal Description
+                      </FieldLabel>
                       <Input
+                        id="asset-location"
                         value={formData.location}
                         onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                        placeholder="e.g., 123 Main St, City, State or Bank Name"
+                        placeholder="123 Main St, Provo, UT"
                         className="mt-1 input-trust"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <Label className="label-trust">Approximate Value</Label>
+                        <FieldLabel
+                          htmlFor="asset-value"
+                          help={{
+                            fieldId: 'asset-value',
+                            label: 'Approximate Value',
+                            explanation: "Enter your best estimate of the asset's current market value.",
+                            example: '$250,000',
+                            note: 'An estimate is sufficient.',
+                          }}
+                        >
+                          Approximate Value
+                        </FieldLabel>
                         <Input
+                          id="asset-value"
                           type="number"
                           value={formData.approximate_value}
                           onChange={(e) => setFormData({ ...formData, approximate_value: e.target.value })}
-                          placeholder="$0.00"
+                          placeholder="250,000"
                           className="mt-1 input-trust"
                         />
                       </div>
                       <div>
-                        <Label className="label-trust">Date Conveyed *</Label>
+                        <FieldLabel
+                          htmlFor="asset-date-conveyed"
+                          help={{
+                            fieldId: 'asset-date-conveyed',
+                            label: 'Date Conveyed',
+                            explanation: 'Enter the transfer date, which may differ from the date you are adding this record.',
+                            example: 'February 23, 2024',
+                            note: 'Check the transfer documents if you are unsure.',
+                          }}
+                        >
+                          Date Conveyed *
+                        </FieldLabel>
                         <Input
+                          id="asset-date-conveyed"
                           type="date"
                           value={formData.date_conveyed}
                           onChange={(e) => setFormData({ ...formData, date_conveyed: e.target.value })}
                           className="mt-1 input-trust"
                           required
+                          aria-describedby="asset-date-conveyed-micro"
                         />
+                        <p id="asset-date-conveyed-micro" className="field-micro">
+                          Use the date ownership transferred to the trust.
+                        </p>
                       </div>
                     </div>
 
                     <div>
-                      <Label className="label-trust">Last Valued</Label>
+                      <FieldLabel
+                        htmlFor="asset-last-valued"
+                        help={{
+                          fieldId: 'asset-last-valued',
+                          label: 'Last Valued',
+                          explanation: "Enter the date you last reviewed the asset's value.",
+                          example: 'February 23, 2024',
+                          note: 'Update this date whenever you reassess the value.',
+                          usedIn: 'Trust health score',
+                        }}
+                      >
+                        Last Valued
+                      </FieldLabel>
                       <Input
+                        id="asset-last-valued"
                         type="date"
                         value={formData.last_valued_date}
                         onChange={(e) => setFormData({ ...formData, last_valued_date: e.target.value })}
                         className="mt-1 input-trust"
+                        aria-describedby="asset-last-valued-micro"
                       />
-                      <p className="text-xs text-muted-foreground mt-1">When the asset's value was last reviewed. The health score uses this date — update it whenever you re-value the asset.</p>
+                      <p id="asset-last-valued-micro" className="field-micro">
+                        This date affects the trust&apos;s health score.
+                      </p>
                     </div>
 
                     <div>
-                      <Label className="label-trust">Notes</Label>
+                      <FieldLabel
+                        htmlFor="asset-notes"
+                        help={{
+                          fieldId: 'asset-notes',
+                          label: 'Notes',
+                          explanation: 'Add useful details that do not fit in the other fields.',
+                          example: 'Appraisal dated February 23, 2024, stored in the Document Vault.',
+                        }}
+                      >
+                        Notes
+                      </FieldLabel>
                       <Textarea
+                        id="asset-notes"
                         value={formData.notes}
                         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                        placeholder="Additional details..."
+                        placeholder="Additional details about this asset"
                         className="mt-1"
                         rows={2}
                       />

@@ -700,6 +700,166 @@
     @apply font-mono text-[10px] uppercase tracking-widest text-muted-foreground;
 }
 
+/* ── Field help (question-mark pattern) ─────────────────────────────
+   Specification: Kit/life/brands/TrustOffice/FIELD-HELP-PATTERN-PROPOSAL-2026-12-20.md
+   Fixed site-wide: do not add per-instance sizes, colours or delays. */
+.field-help-label-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 20px;
+}
+
+.field-help-trigger {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: var(--navy);
+    opacity: 0.62;
+    flex: 0 0 auto;
+    transition: opacity 0.14s ease;
+}
+
+/* 44×44 touch target without changing the visual footprint */
+.field-help-trigger::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+}
+
+.field-help-trigger:hover,
+.field-help-trigger[data-state='open'] {
+    opacity: 1;
+}
+
+.field-help-trigger:focus-visible,
+.field-help-trigger[data-state='open']:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+}
+
+.field-help-trigger svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+}
+
+/* The question mark stays available and navy during an error. */
+.field-help-trigger.is-error {
+    opacity: 0.85;
+}
+
+.field-help-panel {
+    position: relative;
+    z-index: 60;
+    width: 318px;
+    max-width: calc(100vw - 24px);
+    padding: 15px 16px;
+    background: #fff;
+    border: 1px solid var(--navy);
+    box-shadow: 0 6px 24px rgba(1, 0, 121, 0.14);
+    font-family: 'DM Sans', 'Manrope', sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #1e293b;
+    text-align: left;
+    animation: field-help-in 0.13s ease;
+}
+
+@keyframes field-help-in {
+    from { opacity: 0; transform: translateY(3px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .field-help-panel { animation: none; }
+}
+
+.field-help-body {
+    margin: 0;
+}
+
+.field-help-example {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--navy);
+    border-left: 2px solid var(--navy);
+    padding: 2px 0 2px 10px;
+    margin: 9px 0;
+    word-break: break-word;
+}
+
+.field-help-note {
+    margin: 9px 0 0;
+}
+
+.field-help-used {
+    margin-top: 11px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(1, 0, 121, 0.12);
+    font-size: 11px;
+    color: var(--muted-foreground);
+    letter-spacing: 0.02em;
+}
+
+.field-help-used b {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    margin-bottom: 2px;
+}
+
+.field-help-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: var(--muted-foreground);
+    opacity: 0.7;
+}
+
+.field-help-close:hover {
+    opacity: 1;
+}
+
+.field-help-close svg {
+    width: 13px;
+    height: 13px;
+}
+
+.field-help-close:focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+}
+
+/* One short line of inline guidance that must stay visible. */
+.field-micro {
+    @apply text-xs text-muted-foreground mt-1;
+}
+
+.field-micro-strong {
+    @apply text-xs text-navy mt-1 font-medium;
+}
+
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
     width: 8px;
