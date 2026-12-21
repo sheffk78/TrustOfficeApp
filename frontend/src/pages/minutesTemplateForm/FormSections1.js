@@ -333,18 +333,31 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                 />
               </div>
             )}
-            <div className="md:col-span-2 flex items-center gap-3 mt-2">
-              <Checkbox
-                checked={item.add_to_schedule_a !== false}
-                onCheckedChange={(checked) => updateItem(index, 'add_to_schedule_a', checked)}
-                id={`add-schedule-a-${index}`}
-              />
-              <Label htmlFor={`add-schedule-a-${index}`} className="cursor-pointer">Automatically add to Schedule A</Label>
+            <div className="md:col-span-2 mt-2">
+              <div className="flex items-center gap-3">
+                <Checkbox
+                  checked={item.add_to_schedule_a !== false}
+                  onCheckedChange={(checked) => updateItem(index, 'add_to_schedule_a', checked)}
+                  id={`add-schedule-a-${index}`}
+                />
+                <FieldLabel
+                  htmlFor={`add-schedule-a-${index}`}
+                  className="cursor-pointer"
+                  help={{
+                    fieldId: `add-schedule-a-${index}`,
+                    label: 'Automatically add to Schedule A',
+                    explanation: 'Leave this selected to include the property on Schedule A. Clear it to omit the property from the asset list.',
+                    note: 'This setting records the property. It does not itself transfer legal ownership.',
+                    usedIn: 'Schedule A',
+                  }}
+                >
+                  <span className="cursor-pointer">Automatically add to Schedule A</span>
+                </FieldLabel>
+              </div>
+              <p className="field-micro">
+                Adds this property to the trust&apos;s asset list. This setting records the property; it does not itself transfer legal ownership.
+              </p>
             </div>
-            {/* LEGAL REVIEW PENDING — proposal §3 recommends replacing this with
-                "Adds this property to the trust's asset list. It does not itself
-                transfer legal ownership." Held until legal sign-off. */}
-            <p className="field-micro md:col-span-2">Keep ON so the trust officially owns this item and it's added to your trust's asset list. Turn OFF only for items the trust is NOT taking in.</p>
             {item.add_to_schedule_a !== false && (
               <div className="md:col-span-2">
                 <FieldLabel
