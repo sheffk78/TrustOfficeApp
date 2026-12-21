@@ -14,6 +14,7 @@
  *  - BenevolenceFields
  */
 import { Label } from '@/components/ui/label';
+import { FieldLabel } from '@/components/FieldHelp';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -172,79 +173,164 @@ export const PropertyFields = ({ data, setData, templateType }) => {
           )}
           <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
             <div className="md:col-span-2">
-              <Label className="label-trust">Grantor/Creator Name</Label>
+              <FieldLabel
+                htmlFor={`grantor-name-${index}`}
+                help={{
+                  fieldId: `grantor-name-${index}`,
+                  label: 'Grantor / Creator Name',
+                  explanation: 'Enter the full legal name of the person transferring the property to the trust.',
+                  example: 'John Michael Smith',
+                  note: 'This is often you.',
+                }}
+              >
+                Grantor/Creator Name
+              </FieldLabel>
               <Input
+                id={`grantor-name-${index}`}
                 value={item.grantor_name || ''}
                 onChange={(e) => updateItem(index, 'grantor_name', e.target.value)}
                 className="mt-1 input-trust"
-                placeholder="John Smith"
+                placeholder="John Michael Smith"
               />
-              <p className="text-xs text-muted-foreground mt-1">The person transferring this property into the trust — usually you. Use their full legal name.</p>
             </div>
             <div className="md:col-span-2">
-              <Label className="label-trust">Property Description</Label>
+              <FieldLabel
+                htmlFor={`property-description-${index}`}
+                help={{
+                  fieldId: `property-description-${index}`,
+                  label: 'Property Description',
+                  explanation: 'Describe the property precisely enough that someone else could identify it.',
+                  example: 'Single-family residence at 123 Main St, Provo, UT; Lot 4, Block 2, Sunny Meadows Subdivision',
+                  note: 'Include details that distinguish it from similar property.',
+                  usedIn: 'Minutes and Schedule A, if added',
+                }}
+              >
+                Property Description
+              </FieldLabel>
               <Textarea
+                id={`property-description-${index}`}
                 value={item.property_description || ''}
                 onChange={(e) => updateItem(index, 'property_description', e.target.value)}
                 className="mt-1"
-                placeholder="Single-family residence located at 123 Main Street, City, State 12345; Lot 4, Block 2, Subdivision XYZ"
+                placeholder="Single-family residence at 123 Main St, Provo, UT"
                 rows={3}
+                aria-describedby={`property-description-${index}-micro`}
               />
-              <p className="text-xs text-muted-foreground mt-1">Describe ONE property in this box — a residence, a vehicle, an account. Each additional property gets its own item via Add Another Property.</p>
-              <p className="text-xs text-muted-foreground mt-1">Describe each item so a stranger could identify it exactly — e.g. 'Single-family residence at 123 Main St, Provo, UT; Lot 4, Block 2, Sunny Meadows Subdivision' or '2004 Ford F-150 pickup, blue.' This wording goes into the legal minutes and Schedule A.</p>
+              <p id={`property-description-${index}-micro`} className="field-micro">
+                This wording appears in the minutes and, if added, Schedule A.
+              </p>
             </div>
             <div>
-              <Label className="label-trust">Identifier (VIN, Account #, Legal Description)</Label>
+              <FieldLabel
+                htmlFor={`property-identifier-${index}`}
+                help={{
+                  fieldId: `property-identifier-${index}`,
+                  label: 'Identifier',
+                  explanation: "Enter the property's identifying number or legal description.",
+                  example: 'VIN: 1HGBH41JXMN109186',
+                  note: 'Use an account number for financial accounts, or a parcel number or legal description for land. Leave blank if none applies.',
+                }}
+              >
+                Identifier (VIN, Account #, Legal Description)
+              </FieldLabel>
               <Input
+                id={`property-identifier-${index}`}
                 value={item.property_identifier || ''}
                 onChange={(e) => updateItem(index, 'property_identifier', e.target.value)}
                 className="mt-1 input-trust"
                 placeholder="VIN: 1HGBH41JXMN109186"
               />
-              <p className="text-xs text-muted-foreground mt-1">Only if the property has one: VIN for vehicles, account number for bank/brokerage accounts, parcel or legal description for land. Leave blank for items like furniture or jewelry.</p>
             </div>
             <div>
-              <Label className="label-trust">Location / Institution</Label>
+              <FieldLabel
+                htmlFor={`property-location-${index}`}
+                help={{
+                  fieldId: `property-location-${index}`,
+                  label: 'Location / Institution',
+                  explanation: "Enter the street address for physical property or the institution's name for an account.",
+                  example: 'First National Bank',
+                  note: 'For a vehicle, enter where it is normally kept.',
+                }}
+              >
+                Location / Institution
+              </FieldLabel>
               <Input
+                id={`property-location-${index}`}
                 value={item.property_location || ''}
                 onChange={(e) => updateItem(index, 'property_location', e.target.value)}
                 className="mt-1 input-trust"
-                placeholder="123 Main St, City, State 12345"
+                placeholder="123 Main St, Provo, UT"
               />
-              <p className="text-xs text-muted-foreground mt-1">Where the property lives — the bank's name for accounts, the street address for buildings or vehicles.</p>
             </div>
             <div>
-              <Label className="label-trust">Approximate Value ($)</Label>
+              <FieldLabel
+                htmlFor={`property-value-${index}`}
+                help={{
+                  fieldId: `property-value-${index}`,
+                  label: 'Approximate Value',
+                  explanation: "Enter your best estimate of the property's current market value.",
+                  example: '$250,000',
+                  note: 'An exact figure or professional appraisal is not required.',
+                  usedIn: 'Schedule A, if added',
+                }}
+              >
+                Approximate Value ($)
+              </FieldLabel>
               <Input
+                id={`property-value-${index}`}
                 type="text"
                 inputMode="numeric"
                 value={formatCurrency(item.property_value)}
                 onChange={(e) => updateItem(index, 'property_value', parseCurrencyInput(e.target.value))}
                 className="mt-1 input-trust"
-                placeholder="$250,000"
+                placeholder="250,000"
               />
-              <p className="text-xs text-muted-foreground mt-1">Your best estimate of today's market value — doesn't need to be exact or appraised. Numbers only. Used on Schedule A.</p>
             </div>
             <div>
-              <Label className="label-trust">Date of Conveyance</Label>
+              <FieldLabel
+                htmlFor={`conveyance-date-${index}`}
+                help={{
+                  fieldId: `conveyance-date-${index}`,
+                  label: 'Date of Conveyance',
+                  explanation: "Today's date is filled in automatically. Change it if ownership transfers on a different date.",
+                  example: 'February 23, 2024',
+                }}
+              >
+                Date of Conveyance
+              </FieldLabel>
               <Input
+                id={`conveyance-date-${index}`}
                 value={item.conveyance_date || ''}
                 onChange={(e) => updateItem(index, 'conveyance_date', e.target.value)}
                 className="mt-1 input-trust"
-                placeholder="e.g., February 23, 2024"
+                placeholder="MM/DD/YYYY"
+                aria-describedby={`conveyance-date-${index}-micro`}
               />
-              <p className="text-xs text-muted-foreground mt-1">Date ownership transfers to the trust. Today's date is pre-filled; change only if the transfer happened or will happen on a different date.</p>
+              <p id={`conveyance-date-${index}-micro`} className="field-micro">
+                Use the date ownership transfers to the trust.
+              </p>
             </div>
             {showAppraiser && (
               <div className="md:col-span-2">
-                <Label className="label-trust">Appraiser Name (if appraised)</Label>
+                <FieldLabel
+                  htmlFor={`appraiser-name-${index}`}
+                  help={{
+                    fieldId: `appraiser-name-${index}`,
+                    label: 'Appraiser Name',
+                    explanation: 'Enter the name of the person or company that appraised the property.',
+                    example: 'Smith Appraisal Services',
+                    note: 'An appraisal is not required. If you have one, store it in your Document Vault.',
+                  }}
+                >
+                  Appraiser Name (if appraised)
+                </FieldLabel>
                 <Input
+                  id={`appraiser-name-${index}`}
                   value={item.appraiser_name || ''}
                   onChange={(e) => updateItem(index, 'appraiser_name', e.target.value)}
                   className="mt-1 input-trust"
-                  placeholder="e.g., Sotheby's Appraisal Services"
+                  placeholder="Smith Appraisal Services"
                 />
-                <p className="text-xs text-muted-foreground mt-1">Professional appraisal not required. If you have one, store it in your Document Vault.</p>
               </div>
             )}
             <div className="md:col-span-2 flex items-center gap-3 mt-2">
@@ -255,15 +341,30 @@ export const PropertyFields = ({ data, setData, templateType }) => {
               />
               <Label htmlFor={`add-schedule-a-${index}`} className="cursor-pointer">Automatically add to Schedule A</Label>
             </div>
-            <p className="text-xs text-muted-foreground mt-1 md:col-span-2">Keep ON so the trust officially owns this item and it's added to your trust's asset list. Turn OFF only for items the trust is NOT taking in.</p>
+            {/* LEGAL REVIEW PENDING — proposal §3 recommends replacing this with
+                "Adds this property to the trust's asset list. It does not itself
+                transfer legal ownership." Held until legal sign-off. */}
+            <p className="field-micro md:col-span-2">Keep ON so the trust officially owns this item and it's added to your trust's asset list. Turn OFF only for items the trust is NOT taking in.</p>
             {item.add_to_schedule_a !== false && (
               <div className="md:col-span-2">
-                <Label className="label-trust">Asset Category (for Schedule A)</Label>
+                <FieldLabel
+                  htmlFor={`schedule-a-category-${index}`}
+                  help={{
+                    fieldId: `schedule-a-category-${index}`,
+                    label: 'Asset Category',
+                    explanation: 'Choose the category that best describes the property.',
+                    example: 'Real estate for a house or land',
+                    note: 'Read the descriptions in the list if you are unsure.',
+                    usedIn: 'Schedule A',
+                  }}
+                >
+                  Asset Category (for Schedule A)
+                </FieldLabel>
                 <Select
                   value={item.schedule_a_category || 'real_property'}
                   onValueChange={(v) => updateItem(index, 'schedule_a_category', v)}
                 >
-                  <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id={`schedule-a-category-${index}`} className="mt-1 h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ASSET_CATEGORIES.map((cat) => (
                       <SelectItem key={cat.value} value={cat.value}>
@@ -273,9 +374,6 @@ export const PropertyFields = ({ data, setData, templateType }) => {
                     ))}
                   </SelectContent>
                 </Select>
-                {CATEGORY_DESCRIPTIONS[item.schedule_a_category || 'real_property'] && (
-                  <p className="text-xs text-muted-foreground mt-1">{CATEGORY_DESCRIPTIONS[item.schedule_a_category || 'real_property']}</p>
-                )}
               </div>
             )}
           </div>
