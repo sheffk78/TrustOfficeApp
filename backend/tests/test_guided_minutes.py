@@ -439,9 +439,8 @@ async def test_fetch_scanner_prefill_downgrades_manual_mode(trust_user, monkeypa
         pass
     class DummyAnnual:
         pass
-    sys.modules["routers"] = type(sys)("routers")
-    sys.modules["routers.quarterly_scanner"] = DummyQuarterly()
-    sys.modules["routers.annual_scanner"] = DummyAnnual()
+    monkeypatch.setitem(sys.modules, "routers.quarterly_scanner", DummyQuarterly())
+    monkeypatch.setitem(sys.modules, "routers.annual_scanner", DummyAnnual())
     DummyQuarterly.get_quarterly_scan = mock_quarterly
     DummyAnnual.get_annual_scan = mock_annual
     prefill = await fetch_scanner_prefill(

@@ -33,6 +33,13 @@ from services.backup_providers import DropboxProvider, OneDriveProvider, GoogleD
 from services.proton_provider import BridgeClientError, ProtonDriveProvider
 import services.backup_service as backup_service
 # Avoid importing unrelated integrations via routers/__init__.py.
+#
+# CLEANUP CONTRACT (2026-12-21): snapshot + restore. A bare module left in
+# sys.modules["routers"] breaks submodule attribute-binding for every
+# later-alphabet suite (`module 'routers' has no attribute 'trusts'`).
+_saved_routers_modules = {
+    _k: sys.modules.get(_k) for _k in ("routers", "routers.cloud_backup")
+}
 _router_spec = importlib.util.spec_from_file_location(
     "routers.cloud_backup",
     os.path.join(os.path.dirname(__file__), "..", "routers", "cloud_backup.py"),
@@ -45,6 +52,14 @@ sys.modules["routers"] = _router_package
 cloud_backup = importlib.util.module_from_spec(_router_spec)
 sys.modules[_router_spec.name] = cloud_backup
 _router_spec.loader.exec_module(cloud_backup)
+
+# Restore the real routers package so every later test module imports cleanly.
+for _k, _v in _saved_routers_modules.items():
+    if _v is None:
+        sys.modules.pop(_k, None)
+    else:
+        sys.modules[_k] = _v
+del _saved_routers_modules
 
 
 class FakeRequest:

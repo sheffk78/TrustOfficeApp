@@ -32,6 +32,15 @@ from migrations import encrypt_oauth_credentials as migration
 migrate_oauth_credentials = migration.migrate_oauth_credentials
 # Load only this router: routers/__init__.py eagerly imports unrelated email,
 # billing, and 2FA integrations that are not dependencies of these tests.
+#
+# CLEANUP CONTRACT (2026-12-21): this stub MUST NOT outlive the module. pytest
+# imports every test file into ONE process, and a bare types.ModuleType("routers")
+# left in sys.modules stops submodule attribute-binding -- every later-alphabet
+# suite then died at setup with `module 'routers' has no attribute 'trusts'`
+# (382 of the 560 full-suite setup errors in CI run 50866005569). Snapshot first.
+_saved_routers_modules = {
+    _k: sys.modules.get(_k) for _k in ("routers", "routers.cloud_backup")
+}
 package = types.ModuleType("routers")
 package.__path__ = [os.path.join(os.path.dirname(__file__), "..", "routers")]
 sys.modules["routers"] = package
@@ -42,6 +51,14 @@ spec = importlib.util.spec_from_file_location(
 cloud_backup = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = cloud_backup
 spec.loader.exec_module(cloud_backup)
+
+# Restore the real routers package so every later test module imports cleanly.
+for _k, _v in _saved_routers_modules.items():
+    if _v is None:
+        sys.modules.pop(_k, None)
+    else:
+        sys.modules[_k] = _v
+del _saved_routers_modules
 from services.backup_providers import DropboxProvider
 from services.oauth_credentials import (
     ENCRYPTED_FIELDS,
