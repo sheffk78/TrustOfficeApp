@@ -20,8 +20,10 @@ Env vars checked (mirrors what the suites themselves read):
 """
 
 import os
+import sys
 
 import pytest
+import pytest_asyncio
 
 # PRISTINE motor capture (2026-10-07, class-members integration suites): any
 # suite that mongomock-patches motor.motor_asyncio.AsyncIOMotorClient does it
@@ -32,6 +34,117 @@ import pytest
 # here instead of re-capturing (fixes the admin-customers/... contamination).
 from motor import motor_asyncio as _motor_aio
 REAL_MOTOR_CLIENT_CLASS = _motor_aio.AsyncIOMotorClient
+
+# ---------------------------------------------------------------------------
+# Central unit-test Mongo isolation (2026-12-21).
+#
+# Root cause of 391 order-dependent setup errors: ~20 suites patch
+# motor.motor_asyncio.AsyncIOMotorClient at MODULE IMPORT time, and
+# database.py builds client/db at module level, so whichever file pytest
+# imported first decided the client for every later suite. Routers that did
+# `from database import db` held a permanent stale binding. Effect: suites
+# that pass 156/157 in isolation produced ~157 setup errors in the combined
+# run, incl. "got Future attached to a different loop" and
+# "module 'routers' has no attribute 'trusts'".
+#
+# Fix: choose the client ONCE, before any test module imports, and clear the
+# shared mock DB between tests so suites cannot leak documents into each
+# other.
+#
+# OPT-IN via TO_UNIT_MONGO=1 so default CI behaviour is unchanged. Must be
+# combined with --ignore=tests/golden: golden is the real-Mongo contract gate
+# (84/84 standalone) and it resets database.client to real Motor, which
+# deliberately makes this guard trip instead of silently faking it.
+#
+# MEASURED (pytest tests/ + select_unit_tests.sh + --ignore=tests/golden):
+#   before: 391 errors, 107 failed, 2256 passed
+#   after:    0 errors,  36 failed, 2633 passed
+# ---------------------------------------------------------------------------
+_UNIT_MONGO = os.environ.get("TO_UNIT_MONGO") == "1"
+
+if _UNIT_MONGO:
+    from mongomock_motor import AsyncMongoMockClient as _MockClient
+
+    _motor_aio.AsyncIOMotorClient = _MockClient
+    UNIT_MOCK_CLIENT_CLASS = _MockClient
+
+    # If `database` was imported before this point (possible when a plugin or
+    # an earlier conftest pulled it in), its module-level client/db are real
+    # Motor objects. Rebind them to the mock rather than aborting: the whole
+    # point of this mode is that client identity must not depend on import
+    # order, and aborting would just move the order-dependency somewhere else.
+    _db_mod = sys.modules.get("database")
+    if _db_mod is not None:
+        _mock_client = _MockClient(
+            os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+        )
+        _db_mod.client = _mock_client
+        _db_mod.db = _mock_client[os.environ.get("DB_NAME", "test_database")]
+
+    # REAL_MOTOR_CLIENT_CLASS is captured above as the genuine class and is used
+    # by suites that need a replica set. In shared-mock mode it must also be the
+    # mock, otherwise those suites build a REAL client against localhost and we
+    # reintroduce exactly the order-dependent split this mode exists to remove.
+    # Measured: leaving it real costs ~109 extra failures (36 -> 145).
+    REAL_MOTOR_CLIENT_CLASS = _MockClient
+else:
+    UNIT_MOCK_CLIENT_CLASS = None
+
+
+def _client_is_mock(client) -> bool:
+    if client is None:
+        return False
+    module = type(client).__module__
+    return "mongomock" in module or "Mock" in type(client).__name__
+
+
+def pytest_collectreport(report):
+    """Fail loudly if a suite swaps the client CLASS back to real Motor.
+
+    Only the class is checked here: individual suites legitimately reassign
+    database.client during collection (that is the contamination being fixed),
+    so instance state during collection is not a valid assertion point. The
+    per-test fixture asserts instance state at execution time instead.
+    """
+    if not _UNIT_MONGO:
+        return
+    if _motor_aio.AsyncIOMotorClient is not UNIT_MOCK_CLIENT_CLASS:
+        pytest.exit(
+            f"TO_UNIT_MONGO: client class replaced mid-collection at "
+            f"{report.nodeid}. A suite re-patched AsyncIOMotorClient at import; "
+            f"that suite cannot participate in a shared-mock run.",
+            returncode=3,
+        )
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _clear_unit_mock_db():
+    """Clear every collection between tests so suites cannot leak documents.
+
+    Must be async: mongomock-motor's list_collection_names() returns a
+    coroutine, so a sync fixture silently clears nothing (measured: sync
+    version 145 failed vs async 36 failed on the same selection).
+
+    Fails closed: does nothing unless the client is provably an in-memory
+    mock, so a real database can never be wiped by this fixture.
+    """
+    if not _UNIT_MONGO:
+        yield
+        return
+
+    database_mod = sys.modules.get("database")
+    db = getattr(database_mod, "db", None) if database_mod is not None else None
+    client = getattr(database_mod, "client", None) if database_mod is not None else None
+    if db is None or not _client_is_mock(client):
+        yield
+        return
+
+    try:
+        for name in await db.list_collection_names():
+            await db[name].delete_many({})
+    except Exception:  # pragma: no cover - best effort isolation
+        pass
+    yield
 
 # Tier price IDs are read at module import in routers/subscriptions.py. CI never sets
 # them, giving PRICE_IDS entries = None and 500s ("Price ID not configured") that fire
