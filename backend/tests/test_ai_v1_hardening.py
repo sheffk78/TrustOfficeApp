@@ -112,7 +112,7 @@ class TestAIHealthEndpoint:
         response = requests.get(
             f"{BASE_URL}/api/ai/health",
             headers=headers,
-            timeout=30  # Health check may perform a Claude ping
+            timeout=30  # Health check may perform an Ollama ping
         )
         
         assert response.status_code == 200, f"Expected 200, got {response.status_code}"
@@ -166,8 +166,8 @@ class TestAISafeErrorMessages:
         error_text = str(data)
         unsafe_patterns = [
             "traceback", "exception", "stack", "Traceback",
-            "File \"", "line ", "claude_client", "ai_service",
-            "EMERGENT_LLM_KEY", "api_key", "secret"
+            "File \"", "line ", "ollama_client", "ai_service",
+            "OLLAMA_API_KEY", "api_key", "secret"
         ]
         
         for pattern in unsafe_patterns:

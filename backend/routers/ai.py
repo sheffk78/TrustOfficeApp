@@ -1,8 +1,10 @@
 """
 AI Router - FastAPI endpoints for AI-powered features
-Provides minutes drafting and governance suggestions using Claude
+Provides minutes drafting and governance suggestions via the unified AI
+client (OpenRouter primary, Ollama emergency fallback).
 
-Note: Claude API key must be provided via CLAUDE_API_KEY or EMERGENT_LLM_KEY environment variable.
+Note: OPENROUTER_API_KEY is required for the primary provider. The Ollama
+emergency fallback is configured through OLLAMA_HOST (see ollama_client).
 
 === COST PROTECTION LAYERS (applied in order) ===
 1. Input Size Validation: Max 10,000 chars for minutes-draft (400 if exceeded)
@@ -52,7 +54,7 @@ from ai_service import (
     generate_governance_suggestions
 )
 from ai_client import ai_health_check as ai_backend_status, AI_PRIMARY_MODEL, AI_FALLBACK_MODEL, AI_ENABLED
-from claude_client import ping_claude
+from ollama_client import ping_ollama
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 logger = logging.getLogger(__name__)
@@ -60,7 +62,7 @@ logger = logging.getLogger(__name__)
 # ==================== CONFIGURATION ====================
 
 # Cost estimates per call (in cents) — for budget tracking only
-# Ollama is essentially free; Claude is the fallback cost
+# OpenRouter primary is metered; the Ollama emergency fallback is self-hosted
 COST_PER_CALL_CENTS = {
     "minutes-draft": 0.5,        # essentially free via Ollama
     "governance-suggestions": 0.1,  # ditto
@@ -168,17 +170,28 @@ async def check_daily_cap(user_id: str, endpoint: str) -> bool:
 
 async def record_daily_usage(user_id: str, endpoint: str, cost_cents: float):
     """
-    Record a usage event in ai_usage_tracking.
-    Increments count and adds to estimated_cost for today.
+    Record a usage event in ai_usage_tracking, and in the platform daily ledger.
+
+    The platform ledger is what check_platform_daily_ceiling() reads. Before
+    2026-12-20 only real-token calls (chat, when the caller passed `usage=`)
+    reached it, so the $2/day ceiling was blind to every legacy path — minutes
+    drafts, legal output, governance suggestions. A member could burn unlimited
+    spend through those endpoints and the ceiling would never trip.
+
+    This is the chokepoint every legacy path already funnels through, so metering
+    here closes all of them at once. Token counts are unknown on this path (it is
+    handed a flat estimate, not provider usage), so only cost is incremented —
+    platform token totals stay honest rather than being padded with guesses.
     """
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    
+    today = today_start.isoformat()
+
     await db.ai_usage_tracking.update_one(
         {
             "user_id": user_id,
             "endpoint": endpoint,
-            "date": today_start.isoformat()
+            "date": today
         },
         {
             "$inc": {"count": 1, "estimated_cost_cents": cost_cents},
@@ -186,6 +199,19 @@ async def record_daily_usage(user_id: str, endpoint: str, cost_cents: float):
         },
         upsert=True
     )
+
+    # Best-effort: spend tracking must never break a completed request.
+    try:
+        await db.ai_platform_usage.update_one(
+            {"date": today},
+            {
+                "$inc": {"calls": 1, "cost_cents": cost_cents},
+                "$set": {"last_request_at": now.isoformat()}
+            },
+            upsert=True
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning(f"platform usage record failed (non-fatal): {exc}")
 
 
 # ==================== NEW: MONTHLY BUDGET KILL-SWITCH ====================
@@ -315,7 +341,7 @@ async def create_minutes_draft(
     
     Uses Gemini (via OpenRouter) to create professional minutes with
     WHEREAS/RESOLVED structure based on the provided input.
-    Falls back to Claude if OpenRouter is unavailable.
+    Falls back to Ollama if OpenRouter is unavailable.
     
     The draft is returned for review and editing - it should not
     be used as-is without trustee review.
@@ -340,6 +366,13 @@ async def create_minutes_draft(
     
     # 4. CHECK MONTHLY BUDGET (new)
     await check_monthly_budget()
+
+    # 5. PLATFORM DAILY CEILING (2026-12-20)
+    # Steps 2-4 bound ONE subscriber. The platform ceiling bounds what the whole
+    # day can cost across all accounts. It was missing here while chat had it, so
+    # minutes drafts could spend past the cap indefinitely.
+    from ai_usage_meter import check_platform_daily_ceiling
+    await check_platform_daily_ceiling(db)
     
     # Get trust info if not provided
     trust_id = "unknown"
@@ -382,7 +415,7 @@ async def get_governance_suggestions(
     """
     Generate AI-powered governance improvement suggestions.
     
-    Uses Claude Haiku to analyze the current governance health
+    Uses the quick AI model (OpenRouter, with Ollama emergency fallback) to analyze the current governance health
     score and provide 2-4 actionable recommendations.
     
     If trust_id is not provided, uses the user's most recent trust.
@@ -429,6 +462,10 @@ async def get_governance_suggestions(
     
     # 3. CHECK MONTHLY BUDGET (new)
     await check_monthly_budget()
+
+    # 4. PLATFORM DAILY CEILING (2026-12-20) — see minutes-draft above.
+    from ai_usage_meter import check_platform_daily_ceiling
+    await check_platform_daily_ceiling(db)
     
     # Calculate governance health score
     from routers.governance import calculate_health_score
@@ -667,12 +704,12 @@ async def ai_health_check(user: dict = Depends(get_current_user)):
     """
     Health check endpoint for AI service.
     
-    Reports status of both Ollama (primary) and Claude (fallback) backends.
+    Reports status of both OpenRouter (primary) and Ollama (emergency fallback) backends.
     """
     try:
         status = await ai_backend_status()
         return {
-            "ok": status.get("ollama", {}).get("available", False) or status.get("claude", {}).get("available", False),
+            "ok": status.get("openrouter", {}).get("available", False) or status.get("ollama", {}).get("available", False),
             "providers": status
         }
     except Exception as e:

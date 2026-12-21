@@ -63,7 +63,7 @@ from routers.deadlines import router as deadlines_router
 from routers.beneficiary_reports import router as beneficiary_reports_router
 from routers.educational import router as educational_router
 from routers.exports_enhanced import router as exports_enhanced_router
-from routers.minutes import router as minutes_router
+from routers.minutes import router as minutes_router, ensure_minutes_asset_indexes
 from routers.schedule_a import router as schedule_a_router
 from routers.asset_resolution import router as asset_resolution_router
 from routers.compensation import router as compensation_router
@@ -787,6 +787,7 @@ async def startup_event():
         await db.subscriptions.create_index("stripe_customer_id", sparse=True)
         
         # Trust indexes
+        await ensure_minutes_asset_indexes(db)
         await db.trusts.create_index("user_id")
         await db.trusts.create_index("trust_id", unique=True)
         await db.trust_unit_certificates.create_index(

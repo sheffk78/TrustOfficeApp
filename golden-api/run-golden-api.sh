@@ -51,9 +51,48 @@ if lsof -iTCP:${MONGO_PORT} -sTCP:LISTEN > /dev/null 2>&1 || nc -z 127.0.0.1 ${M
     exit 2
 fi
 
-# Start isolated mongod (Homebrew build requires --fork/--logpath/--pidfilepath)
-/opt/homebrew/bin/mongod --dbpath "$DBPATH" --port "$MONGO_PORT" --bind_ip 127.0.0.1 \
-    --fork --logpath "$LOGPATH" --pidfilepath "$PIDFILE"
+# Start isolated mongod.
+#
+# 2026-12-20: this used `--fork`, which MongoDB REMOVED for macOS as of 8.x
+# (8.3.4 here). mongod exited with "Server fork+exec via --fork ... is
+# incompatible with macOS", `set -e` aborted the script, and the gate reported a
+# generic API-contract failure — so the gate could never pass, and a green gate
+# proved nothing. Start it in the background instead and track the PID ourselves.
+#
+# Also: the cached data dir is disposable (the DB is dropped below anyway), and a
+# stale one written by an older mongod will not start. So if mongod dies during
+# startup, move the dir aside and retry once with a clean one rather than
+# leaving the gate permanently wedged on a corrupt cache.
+_start_mongod() {
+    /opt/homebrew/bin/mongod --dbpath "$DBPATH" --port "$MONGO_PORT" \
+        --bind_ip 127.0.0.1 --logpath "$LOGPATH" >/dev/null 2>&1 &
+    echo $! > "$PIDFILE"
+    for _i in {1..30}; do
+        if /opt/homebrew/bin/mongosh --quiet --port "$MONGO_PORT" \
+            --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1; then
+            return 0
+        fi
+        kill -0 "$(cat "$PIDFILE")" 2>/dev/null || return 1   # died during startup
+        sleep 0.5
+    done
+    return 1
+}
+
+if ! _start_mongod; then
+    echo "mongod failed to start on port ${MONGO_PORT}; resetting disposable data dir" >&2
+    kill "$(cat "$PIDFILE")" 2>/dev/null || true
+    rm -f "$PIDFILE"
+    # Keep ONE stale copy for postmortem, then delete it — the earlier version
+    # moved the dir aside and never removed it, so every failed start leaked a
+    # full ~6MB mongo data dir into the working tree as untracked clutter.
+    rm -rf "${DBPATH}".stale.* 2>/dev/null || true
+    mv "$DBPATH" "${DBPATH}.stale.$(date +%s)" 2>/dev/null || true
+    mkdir -p "$DBPATH"
+    if ! _start_mongod; then
+        echo "ERROR: mongod still will not start; see $LOGPATH" >&2
+        exit 4
+    fi
+fi
 
 _cleanup() {
     if [ -f "$PIDFILE" ]; then
@@ -62,14 +101,6 @@ _cleanup() {
     fi
 }
 trap _cleanup EXIT INT TERM
-
-# Wait until mongod is reachable
-for i in {1..30}; do
-    if /opt/homebrew/bin/mongosh --quiet --port "$MONGO_PORT" --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1; then
-        break
-    fi
-    sleep 0.5
-done
 
 # Wipe the golden DB before running
 /opt/homebrew/bin/mongosh --quiet --port "$MONGO_PORT" --eval 'db.dropDatabase()' "${MONGO_URL}" >/dev/null 2>&1 || true

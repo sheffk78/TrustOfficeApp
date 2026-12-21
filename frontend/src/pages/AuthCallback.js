@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import { trackSignupConversion, trackTrialStarted } from '@/utils/analytics';
 import Spinner from '@/components/Spinner';
+import { mergeWingPointPurchaseResume, wingPointPricingRoute, wingPointRoute, wingPointPurchaseParams } from '@/utils/wingpointPurchase';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -20,7 +21,23 @@ export default function AuthCallback() {
       // Security: OAuth callback now sends a one-time authorization code instead of a JWT in the URL.
       // The code is exchanged for the JWT via POST /api/auth/session (no token in browser history/referrer).
       const code = searchParams.get('code');
-      const redirect = searchParams.get('redirect') || '/dashboard';
+      const rawRedirect = searchParams.get('redirect') || '/dashboard';
+      // Accept same-origin absolute paths only. Backslashes, control chars,
+      // fragments and external/scheme-relative targets fall back safely.
+      const safeRedirect = /^\/(?!\/)[^\\]*$/.test(rawRedirect)
+        && !rawRedirect.includes('#') && !Array.from(rawRedirect).some((char) => char.charCodeAt(0) < 32)
+        ? rawRedirect : '/dashboard';
+      const redirectParams = new URLSearchParams((safeRedirect.split('?')[1] || '').split('#')[0]);
+      // Purchase recovery after a cleared/new browser session. Connect-only
+      // OAuth remains connect-only: only an explicit purchase URL (or its
+      // validated session resume) may return to pricing/checkout.
+      const isPurchaseRedirect = redirectParams.get('wp') === '1'
+        && redirectParams.get('action') === 'subscribe';
+      const purchaseResume = mergeWingPointPurchaseResume(redirectParams);
+      const resumeDestination = isPurchaseRedirect && purchaseResume.toString().length
+        ? wingPointPricingRoute(wingPointPurchaseParams(purchaseResume))
+        : safeRedirect;
+      const errorLogin = purchaseResume.toString().length ? wingPointRoute('/login', purchaseResume) : '/login';
       const error = searchParams.get('error');
       
       
@@ -39,7 +56,7 @@ export default function AuthCallback() {
           'unexpected_error': 'An unexpected error occurred'
         };
         toast.error(errorMessages[error] || 'Authentication failed');
-        navigate('/login', { replace: true });
+        navigate(errorLogin, { replace: true });
         return;
       }
       
@@ -78,18 +95,18 @@ export default function AuthCallback() {
           
           // Track signup conversion for Google OAuth signups
           trackSignupConversion();
-          trackTrialStarted({ origin: 'google_oauth' });
+          if (!purchaseResume.toString()) trackTrialStarted({ origin: 'google_oauth' });
           
           toast.success('Welcome!');
           
-          navigate(redirect, { replace: true });
+          navigate(resumeDestination, { replace: true });
           return;
         } catch (err) {
           console.error('[AuthCallback] Error:', err);
           toast.error('Authentication failed');
           localStorage.removeItem('auth_token');
           hasProcessed.current = false; // Allow retry if user goes back
-          navigate('/login', { replace: true });
+          navigate(errorLogin, { replace: true });
         } finally {
           setLoading(false);
         }

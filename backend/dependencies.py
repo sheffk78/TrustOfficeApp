@@ -61,6 +61,7 @@ SUBSCRIPTION_EXEMPT_PATHS = {
     "/api/subscription/cancel",
     "/api/subscription/reactivate",
     "/api/subscription/upgrade",
+    "/api/subscription/change-plan-preview",
     "/api/stripe/webhook",
     "/api/categories",
 }
@@ -484,6 +485,20 @@ PLAN_FEATURES = {
     # New 3-tier system
     "trustee": {
         # All current features, single trust
+        Feature.MINUTES_BASIC,
+        Feature.DISTRIBUTIONS_BASIC,
+        Feature.GOVERNANCE_BASIC,
+        Feature.PDF_NO_WATERMARK,
+        Feature.CSV_EXPORT,
+        Feature.BENEVOLENCE_MODE,
+        Feature.BENEFICIARY_DASHBOARD,
+        Feature.TRUST_UNITS,
+        Feature.GOVERNANCE_HISTORY,
+        Feature.ADVANCED_TEMPLATES,
+        Feature.SINGLE_TRUST,
+    },
+    "wingpoint_trustee": {
+        # Exact public Trustee entitlement set, with one-trust limit below.
         Feature.MINUTES_BASIC,
         Feature.DISTRIBUTIONS_BASIC,
         Feature.GOVERNANCE_BASIC,

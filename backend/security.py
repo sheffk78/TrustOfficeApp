@@ -36,6 +36,16 @@ class RateLimitConfig:
         # log in once per test class aren't throttled by the 5/min auth limit.
         self.disabled = os.environ.get("RATE_LIMIT_DISABLED", "") == "1"
         if self.disabled:
+            # 2026-12-20: this used to be a silent prod foot-gun — one bad env
+            # value and every throttle vanished with only a log line. In a
+            # production environment, refuse to start instead.
+            _env = (os.environ.get("ENVIRONMENT") or os.environ.get("RAILWAY_ENVIRONMENT") or "").lower()
+            if _env in ("production", "prod"):
+                raise RuntimeError(
+                    "RATE_LIMIT_DISABLED=1 is set in a production environment. "
+                    "Rate limiting may not be disabled in production — unset "
+                    "RATE_LIMIT_DISABLED to start the service."
+                )
             logger.warning("RATE_LIMIT_DISABLED=1 — rate limiting is OFF (local/test use only)")
         if config:
             self.DEFAULT_LIMITS = {**type(self).DEFAULT_LIMITS, **config}

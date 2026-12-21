@@ -79,8 +79,11 @@ def _chunk_raw_text(raw_text: str) -> list[tuple[str, str]]:
                     if chunk:
                         out.append((heading, chunk))
             else:
-                # Only the first paragraph gets the heading; rest get empty
-                out.append((heading if j == 0 else "", p))
+                # Every paragraph inherits its section heading. A blank heading
+                # cannot be bound to an article later, which is what produced
+                # wrong-article citations (a heading-less passage matched the
+                # first available reference).
+                out.append((heading, p))
     return out
 
 
@@ -97,15 +100,42 @@ def _score_passage(query_tokens: set[str], heading: str, text: str) -> float:
 
 
 def _norm_ref(ref: str) -> str:
-    return (
-        ref.lower()
-        .replace("§", "section")
-        .replace("sec.", "section")
-        .replace("art.", "article")
-        .replace(",", " ")
-        .replace(".", "")
-        .strip()
-    )
+    """Normalize a section/article reference for exact comparison.
+
+    Returns (label, number) rendered as a single canonical token, e.g.
+    "Article IV, Section 4.1" -> "article iv section 4.1". Callers MUST compare
+    with equality, never substring containment: normalized refs are short and
+    substring matching produces false bindings ("article i" is a substring of
+    "article ii", "article iii", and "article ix").
+    """
+    s = (ref or "").lower()
+    s = s.replace("§", " section ").replace(",", " ")
+    s = re.sub(r"\bart\.?\b", "article", s)
+    s = re.sub(r"\bsec\.?\b", "section", s)
+    # Collapse anything that is not alphanumeric or roman-numeral text into a
+    # single space, then drop stray punctuation ("4.1" keeps its dot).
+    s = re.sub(r"[^\w\.\s]", " ", s)
+    s = re.sub(r"\s+\.", " ", s)
+    s = re.sub(r"\.(?=\s|$)", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _ref_covers(heading_norm: str, ref_norm: str) -> bool:
+    """True when two normalized references denote the same provision.
+
+    Equality, containment only on whole token boundaries, and prefix only when
+    the prefix ends on a token boundary (so "article iv" covers
+    "article iv section 4 1" but "article i" never covers "article ix").
+    """
+    if not heading_norm or not ref_norm:
+        return False
+    if heading_norm == ref_norm:
+        return True
+    if f" {ref_norm} " in f" {heading_norm} ":
+        return True
+    if f" {heading_norm} " in f" {ref_norm} ":
+        return True
+    return False
 
 
 def _extract_article_refs(extracted_fields: dict) -> dict[str, str]:
@@ -169,13 +199,17 @@ async def retrieve_document_passages(
     for heading, text in chunks:
         score = _score_passage(query_tokens, heading, text)
         if score > 0:
-            # Try to attach an article_reference if the heading matches a known ref
+            # Bind the passage to an article reference by exact provision
+            # identity. Never substring-match: short refs like "article i"
+            # are substrings of "article ii"/"article ix" and silently
+            # mis-attribute the quotation to the wrong article.
             attached_ref = None
             heading_norm = _norm_ref(heading)
-            for norm_key, original_ref in article_refs.items():
-                if norm_key in heading_norm or heading_norm in norm_key:
-                    attached_ref = original_ref
-                    break
+            if heading_norm:
+                for norm_key in sorted(article_refs):
+                    if _ref_covers(heading_norm, norm_key):
+                        attached_ref = article_refs[norm_key]
+                        break
             scored.append((score, heading, text, attached_ref))
 
     scored.sort(key=lambda x: x[0], reverse=True)

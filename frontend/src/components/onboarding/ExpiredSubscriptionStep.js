@@ -1,4 +1,6 @@
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/context/AuthContext';
+import { wingPointMemberPricingRoute } from '@/utils/wingpointMemberPricing';
 import { Button } from '@/components/ui/button';
 import {
   CheckCircle2, CreditCard, Clock,
@@ -19,6 +21,9 @@ const SUBSCRIPTION_FEATURES = [
  */
 export default function ExpiredSubscriptionStep() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isWingPointMember = Boolean(user?.wp_ref || user?.is_wingpoint);
+  const subscribeRoute = isWingPointMember ? wingPointMemberPricingRoute(user) : '/pricing';
   return (
     <div className="mt-8">
       <div className="card-trust corner-mark mb-8">
@@ -27,10 +32,12 @@ export default function ExpiredSubscriptionStep() {
             <Clock className="w-8 h-8 text-warning" />
           </div>
           <h1 className="font-serif text-4xl text-navy mb-3">
-            Your Free Access Has Ended
+            {isWingPointMember ? 'Choose your WingPoint plan' : 'Your Free Access Has Ended'}
           </h1>
           <p className="text-lg text-muted-foreground max-w-xl mx-auto">
-            Subscribe now to continue using TrustOffice and manage your trusts professionally.
+            {isWingPointMember
+              ? 'Your WingPoint trust is connected. Choose a plan to start managing it with TrustOffice.'
+              : 'Subscribe now to continue using TrustOffice and manage your trusts professionally.'}
           </p>
         </div>
 
@@ -48,12 +55,12 @@ export default function ExpiredSubscriptionStep() {
 
         <div className="flex flex-col gap-4">
           <Button
-            onClick={() => navigate('/pricing')}
+            onClick={() => navigate(subscribeRoute)}
             className="btn-primary w-full py-6 text-lg"
             data-testid="subscribe-now-cta"
           >
             <CreditCard className="w-5 h-5 mr-2" />
-            Subscribe Now - Starting at $99/month
+            {isWingPointMember ? 'Choose Your WingPoint Plan — $79/month or $780/year' : 'Subscribe Now - Starting at $99/month'}
           </Button>
 
           <div className="text-center">

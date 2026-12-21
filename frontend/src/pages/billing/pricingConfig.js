@@ -65,7 +65,7 @@ export const TIERS = [
 // Jeff-approved offer (msg 1565060388909744262): WingPoint customers get BOTH plans
 // at WingPoint-discounted rates:
 //
-//   (a) WingPoint Trustee Ã¢ÂÂ 1 trust only: $79/mo monthly ÃÂ· $758/yr annual (20% off)
+//   (a) WingPoint Trustee Ã¢ÂÂ 1 trust only: $79/mo monthly ÃÂ· $780/yr annual (20% off)
 //   (b) WingPoint Plan Ã¢ÂÂ unlimited trusts: $99/mo monthly ÃÂ· $948/yr annual (20% off)
 //
 // Public TrustOffice pricing (TIERS above) is untouched: Trustee $99/mo ÃÂ· $948/yr.
@@ -73,9 +73,9 @@ export const TIERS = [
 // checkout-gated by server-side WingPoint membership verification (wp_ref ledger).
 export const WINGPOINT_TRUSTEE_TIER = {
   id: 'wingpoint_trustee',
-  name: 'Trustee Plan (WingPoint)',
+  name: 'Trustee',
   monthly: 79,        // $79/mo Ã¢ÂÂ WingPoint discount vs public $99/mo
-  annual: 758,        // $758/yr Ã¢ÂÂ 20% off $948; real Stripe price below
+  annual: 780,        // $780/yr Ã¢ÂÂ Jeff-approved $780 annual price; real Stripe price below
   maxTrusts: 1,
   trustLimit: '1 trust',
   features: [
@@ -124,6 +124,7 @@ export const planDisplayName = (planType) => {
     case 'estate': return 'Estate Plan';
     case 'advisor': return 'Advisor Plan';
     case 'wingpoint': return 'WingPoint Plan';
+    case 'wingpoint_trustee': return 'Trustee';
     case 'monthly': return 'Trustee Plan (Legacy)';
     case 'annual': return 'Trustee Plan (Legacy)';
     case 'forever_free':
@@ -141,7 +142,7 @@ export const planDisplayName = (planType) => {
 export const tierPriceFor = (tierId, period) => {
   if (tierId === 'monthly') return LEGACY_TRUSTEE_RATES.monthly;
   if (tierId === 'annual') return LEGACY_TRUSTEE_RATES.annual;
-  const tier = TIERS.find((t) => t.id === tierId);
+  const tier = [...TIERS, WINGPOINT_TRUSTEE_TIER, WINGPOINT_TIER].find((t) => t.id === tierId);
   if (!tier) return null;
   return period === 'annual' ? tier.annual : tier.monthly;
 };

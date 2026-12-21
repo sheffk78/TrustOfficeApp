@@ -229,6 +229,17 @@ def _validate_connect_context(
         raise HTTPException(status_code=400, detail="Invalid WingPoint connect context.")
     if not redirect_url or not _redirect_host_is_wingpoint(redirect_url):
         raise HTTPException(status_code=400, detail="Invalid WingPoint connect context.")
+    parsed_redirect = urlparse(redirect_url)
+    query_keys = parse_qs(parsed_redirect.query or "")
+    if (
+        parsed_redirect.scheme != "https"
+        or parsed_redirect.username
+        or parsed_redirect.password
+        or parsed_redirect.fragment
+        or "token" in query_keys
+        or "connect_token" in query_keys
+    ):
+        raise HTTPException(status_code=400, detail="Invalid WingPoint connect context.")
     return wp_ref, app_id
 
 

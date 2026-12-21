@@ -23,6 +23,7 @@ import PlanCard from './billing/PlanCard';
 import WingPointPlanCard from './billing/WingPointPlanCard';
 import BillingPeriodToggle from './billing/BillingPeriodToggle';
 import WingPointBanners from './billing/WingPointBanners';
+import WingPointMemberBenefits from './billing/WingPointMemberBenefits';
 import SubscriptionStatusCard from './billing/SubscriptionStatusCard';
 import TierChangeSection from './billing/TierChangeSection';
 import BillingFAQ from './billing/BillingFAQ';
@@ -61,6 +62,10 @@ export default function BillingPage() {
   // Default to 'annual' — shows the cheapest monthly amount with total annual savings.
   const [pickerBillingPeriod, setPickerBillingPeriod] = useState('annual');
   const [changePlanBillingPeriod, setChangePlanBillingPeriod] = useState('annual');
+  // WingPoint billing-period switch preview (fetched before confirmation)
+  const [planPreview, setPlanPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState(null);
 
   // WingPoint flow: ?plan=XX triggers auto-scroll + highlight on the matching
   // tier card; ?action=upgrade shows a contextual banner at the top.
@@ -176,6 +181,43 @@ export default function BillingPage() {
     return `Change your plan to ${planDisplayName(planId)} (${period})? Your billing will be prorated for the remainder of your current cycle.${legacyWarning}`;
   };
 
+  // Fetch preview for same-plan billing-period switch before confirmation
+  const previewAbortRef = useRef(null);
+
+  const fetchPlanPreview = async (planId, period) => {
+    // Abort any in-flight preview request
+    if (previewAbortRef.current) {
+      previewAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const response = await fetchWithAuth('/subscription/change-plan-preview', {
+        method: 'POST',
+        body: JSON.stringify({ plan_type: planId, billing_period: period }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return; // ignore stale
+      if (response.ok) {
+        const data = await response.json();
+        setPlanPreview(data);
+      } else {
+        const err = await response.json();
+        setPreviewError(err.detail || 'Could not load preview.');
+        setPlanPreview(null);
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      setPreviewError('Could not load preview. Please try again.');
+      setPlanPreview(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
   // Phase 3: change-plan endpoint for tier upgrades/downgrades.
   // Body: { plan_type, billing_period }. Used by the existing-subscription
   // "Change Plan" buttons rendered for each tier card below. The buttons park
@@ -187,9 +229,16 @@ export default function BillingPage() {
     setPlanConfirm(null);
     setActionLoading('change-plan');
     try {
+      // Include preview_token for same-plan billing-period switches
+      const isSamePlan = subscription?.plan_type === planId;
+      const body = {
+        plan_type: planId,
+        billing_period: period,
+        ...(isSamePlan && planPreview?.preview_token ? { preview_token: planPreview.preview_token } : {}),
+      };
       const response = await fetchWithAuth('/subscription/change-plan', {
         method: 'POST',
-        body: JSON.stringify({ plan_type: planId, billing_period: period })
+        body: JSON.stringify(body)
       });
       if (response.ok) {
         const data = await response.json();
@@ -341,6 +390,8 @@ export default function BillingPage() {
             }}
           />
 
+          {isWp && <WingPointMemberBenefits isActivePaidSubscription={isActivePaidSubscription} />}
+
           {loading ? (
             <div className="card-trust corner-mark">
               <div className="skeleton h-32 w-full"></div>
@@ -435,11 +486,17 @@ export default function BillingPage() {
                   currentTierIndex={currentTierIndex}
                   currentBillingPeriod={currentBillingPeriod}
                   targetPlan={targetPlan}
-                  onChangePlan={(planId, period) => setPlanConfirm({ planId, period })}
+                  onChangePlan={(planId, period) => {
+                    setPlanConfirm({ planId, period });
+                    if (planId === 'wingpoint' && subscription?.plan_type === 'wingpoint') {
+                      fetchPlanPreview(planId, period);
+                    }
+                  }}
                   actionLoading={actionLoading}
                   cardRef={tierCardRef}
                   userTrustCount={userTrustCount}
                   isLegacyPrice={subscription?.is_legacy_price === true}
+                  isWingPointMember={isWp}
                 />
               )}
 
@@ -494,12 +551,47 @@ export default function BillingPage() {
           CTA parks {planId, period} here; Cancel, Esc, or an outside click
           aborts it — the same no-op semantics as the old browser prompt. The
           description is exactly the string the browser prompt used to show. */}
-      <AlertDialog open={!!planConfirm} onOpenChange={(open) => { if (!open) setPlanConfirm(null); }}>
+      <AlertDialog open={!!planConfirm} onOpenChange={(open) => { if (!open) { setPlanConfirm(null); setPlanPreview(null); setPreviewError(null); if (previewAbortRef.current) { previewAbortRef.current.abort(); previewAbortRef.current = null; } } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Change Your Plan</AlertDialogTitle>
             <AlertDialogDescription>
               {planConfirm ? planChangeMessage(planConfirm.planId, planConfirm.period) : ''}
+              {/* WingPoint billing-period switch preview details */}
+              {planConfirm?.planId === 'wingpoint' && subscription?.plan_type === 'wingpoint' && (
+                <div className="mt-4 space-y-2" data-testid="wp-preview-section">
+                  {previewLoading && (
+                    <p className="text-sm text-muted-foreground flex items-center gap-2">
+                      <span className="inline-block w-4 h-4 border-2 border-navy/30 border-t-navy rounded-full animate-spin" />
+                      Calculating proration…
+                    </p>
+                  )}
+                  {previewError && (
+                    <p className="text-sm text-error" data-testid="wp-preview-error">{previewError}</p>
+                  )}
+                  {planPreview && (
+                    <div className="p-3 bg-subtle-bg border border-border rounded-sm" data-testid="wp-preview-details">
+                      <p className="text-sm font-medium text-navy">
+                        {planPreview.amount_due_now_cents < 0 ? 'Credit applied: ' : 'Amount due now: '}
+                        <span className="font-mono">${Math.abs(planPreview.amount_due_now_cents / 100).toFixed(2)}</span>
+                      </p>
+                      {planPreview.next_renewal_price_cents > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          Next renewal: <span className="font-mono">${(planPreview.next_renewal_price_cents / 100).toFixed(2)}/{planConfirm?.period || 'year'}</span>
+                        </p>
+                      )}
+                      {planPreview.proration_credit_cents > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          Proration credit: <span className="font-mono">${(planPreview.proration_credit_cents / 100).toFixed(2)}</span>
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-2">
+                        {planPreview.explanation}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -507,6 +599,7 @@ export default function BillingPage() {
             <AlertDialogAction
               data-testid="plan-confirm-confirm"
               className="btn-primary"
+              disabled={previewLoading || !!previewError || (planConfirm?.planId === 'wingpoint' && subscription?.plan_type === 'wingpoint' && !planPreview?.preview_token)}
               onClick={(e) => {
                 e.preventDefault();
                 handleChangePlan(planConfirm?.planId, planConfirm?.period);

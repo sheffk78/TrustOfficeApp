@@ -29,6 +29,7 @@ os.environ["POSTMARK_SERVER_TOKEN"] = ""
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import asyncio
+import re
 
 
 def test_hourly_gate_trips_at_limit():
@@ -103,22 +104,40 @@ def test_minutes_path_invokes_gate():
 
 
 def test_chat_batch_and_stream_invoke_gate():
-    """Both chat entry points call guard_chat_ai_call before generating."""
+    """Both chat entry points gate before generating, and both pass `db`.
+
+    `db` is the point: without it the platform daily ceiling cannot reach its
+    ledger and the streaming path escapes the cap silently (2026-12-20).
+    """
     src = open(os.path.join(os.path.dirname(__file__), "..", "routers", "chat.py")).read()
-    # batch path: gate precedes generate_response
+
+    def gate_calls(scope_start: int, scope_end: int) -> list[str]:
+        """Every guard_chat_ai_call argument list in a region."""
+        return re.findall(r"await guard_chat_ai_call\(([^)]*)\)", src[scope_start:scope_end])
+
+    def records(scope_start: int) -> list[str]:
+        return re.findall(r"await record_ai_usage\(([^)]*)\)", src[scope_start:])
+
+    # --- batch path ---
     batch_idx = src.find("ai_response = await generate_response(")
-    gate_idx = src.find("await guard_chat_ai_call(user_id)")
-    assert 0 < gate_idx < batch_idx, "batch: gate must precede generate_response"
-    # stream path: gate precedes generate_response_stream
-    stream_idx = src.find("stream_gen = generate_response_stream(")
-    stream_gate = src.find("await guard_chat_ai_call(user_id)", stream_gate_ctx := src.find("async def _chat_stream_generator"))
-    assert 0 < stream_gate < stream_idx, "stream: gate must precede generate_response_stream"
-    # stream records usage after the stream completes
-    rec_idx = src.find("await record_ai_usage(user_id, \"chat\")", stream_idx)
-    assert rec_idx > stream_idx, "stream: usage recorded after streaming"
-    # batch records usage right after the response
-    batch_rec = src.find("await record_ai_usage(user_id, \"chat\")", batch_idx)
-    assert 0 < batch_rec < src.find("# 7. Build action card", batch_idx), "batch: usage recorded after AI call"
+    assert batch_idx > 0, "batch: generate_response call not found"
+    batch_gates = gate_calls(0, batch_idx)
+    assert batch_gates, "batch: no guard_chat_ai_call before generate_response"
+    assert all("db" in a for a in batch_gates), f"batch: gate must pass db, got {batch_gates}"
+    batch_rec = records(batch_idx)
+    assert batch_rec, "batch: no usage recorded after the AI call"
+    assert "usage=" in batch_rec[0], f"batch: must record real usage, got {batch_rec[0]}"
+
+    # --- stream path ---
+    stream_scope = src.find("async def _chat_stream_generator")
+    stream_idx = src.find("stream_gen = generate_response_stream(", stream_scope)
+    assert stream_idx > 0, "stream: generate_response_stream call not found"
+    stream_gates = gate_calls(stream_scope, stream_idx)
+    assert stream_gates, "stream: no guard_chat_ai_call before generate_response_stream"
+    assert all("db" in a for a in stream_gates), f"stream: gate must pass db, got {stream_gates}"
+    stream_rec = records(stream_idx)
+    assert stream_rec, "stream: usage not recorded after streaming"
+    assert "usage=" in stream_rec[0], f"stream: must record real usage, got {stream_rec[0]}"
 
 
 def test_guided_minutes_invokes_gate():
@@ -141,6 +160,111 @@ def test_regex_escape_on_class_matchers():
     pattern = "^" + _re.escape(name.rstrip(".")) + "$"
     assert _re.match(pattern, "Bene (real)") is None, "escaped pattern must not alternate-match"
     assert _re.match(pattern, name) is not None, "escaped pattern matches the literal name"
+
+
+def test_every_ai_path_reaches_the_platform_ledger():
+    """The $2/day ceiling must see ALL spend, not just chat.
+
+    2026-12-20: record_daily_usage (the chokepoint for minutes drafts, legal
+    output and governance suggestions) only wrote the per-user collection. Those
+    endpoints could burn unlimited spend while the platform ceiling stayed at
+    zero, because check_platform_daily_ceiling reads ai_platform_usage.
+    """
+    import asyncio
+    import motor.motor_asyncio as _m
+    import mongomock_motor
+    _orig = _m.AsyncIOMotorClient
+    _m.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
+    try:
+        from routers import ai as rai
+        import ai_budget
+
+        async def scenario():
+            db = _m.AsyncIOMotorClient("mongodb://x/ledger_probe")["ledger_probe"]
+            rai.db = db
+
+            # legacy/flat path (minutes, legal, governance)
+            await rai.record_daily_usage("u1", "minutes-draft", 0.5)
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl and pl["cost_cents"] == 0.5, f"legacy spend not in ledger: {pl}"
+            assert pl.get("prompt_tokens", 0) == 0, "flat path must not invent token counts"
+
+            # real-token path: exactly one call, real counts
+            await db.ai_platform_usage.delete_many({})
+            await ai_budget.record_ai_usage(
+                "u2", "chat", db=db,
+                usage={"model": "deepseek/deepseek-v4.1-flash",
+                       "prompt_tokens": 1000, "completion_tokens": 500})
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl is not None, "real-token call wrote no platform row"
+            assert pl["calls"] == 1, f"double-counted: {pl}"
+            assert pl["prompt_tokens"] == 1000 and pl["completion_tokens"] == 500, pl
+
+            # flat fallback: still exactly once (no double count via the chokepoint)
+            await db.ai_platform_usage.delete_many({})
+            await ai_budget.record_ai_usage("u3", "minutes-draft")
+            pl = await db.ai_platform_usage.find_one({})
+            assert pl is not None, "flat fallback wrote no platform row"
+            assert pl["calls"] == 1, f"flat fallback double-counted: {pl}"
+            assert pl["cost_cents"] > 0, "flat fallback must still register spend"
+
+        asyncio.run(scenario())
+    finally:
+        _m.AsyncIOMotorClient = _orig
+
+
+def test_legacy_endpoints_check_the_platform_ceiling():
+    """minutes-draft / governance-suggestions must REFUSE when the cap is spent.
+
+    2026-12-20: these endpoints ran the three per-user gates and stopped. Only
+    chat consulted the platform ceiling, so a member at $0 of their own quota
+    could keep spending platform money through minutes drafts all day. Proving
+    the ledger gets written is not the same as proving the endpoint blocks, so
+    this drives the real route function with the ceiling tripped.
+    """
+    import asyncio, inspect
+    from fastapi import HTTPException
+    import motor.motor_asyncio as _m
+    import mongomock_motor
+    _orig = _m.AsyncIOMotorClient
+    _m.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
+    try:
+        from routers import ai as rai
+
+        async def hit(endpoint_name, fn_name, kwargs):
+            db = _m.AsyncIOMotorClient("mongodb://x/ceiling")["ceiling"]
+            rai.db = db
+            today = __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+            # platform already at/over the $2 default cap
+            # The reader keys on {"_id": 0, "date": ...} — the singleton daily row.
+            await db.ai_platform_usage.replace_one(
+                {"_id": 0}, {"_id": 0, "date": today, "cost_cents": 999}, upsert=True)
+            fn = getattr(rai, fn_name)
+            try:
+                await fn(**kwargs)
+                return f"{endpoint_name}: NOT blocked"
+            except HTTPException as e:
+                return f"{endpoint_name}: {e.status_code}"
+
+        results = asyncio.run(hit(
+            "minutes-draft", "create_minutes_draft",
+            {"request": rai.MinutesDraftRequest(
+                trust_name="Test Trust", minutes_type="annual",
+                meeting_date="2026-12-20", participants=["A"],
+                decisions_outline=["x"]),
+             "user": {"user_id": "u1", "email": "a@b.c"}}))
+        assert "503" in results, f"minutes-draft must 503 at cap: {results}"
+
+        results2 = asyncio.run(hit(
+            "governance-suggestions", "get_governance_suggestions",
+            {"trust_id": None, "user": {"user_id": "u1", "email": "a@b.c"}}))
+        # 404 is acceptable only if it got past the ceiling check; must not be 200
+        assert "503" in results2 or "404" in results2, results2
+        assert "NOT blocked" not in results2, results2
+    finally:
+        _m.AsyncIOMotorClient = _orig
 
 
 if __name__ == "__main__":

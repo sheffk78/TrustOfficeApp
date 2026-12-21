@@ -248,8 +248,11 @@ async def test_ai_draft_applies_redaction_and_logs(monkeypatch, caplog):
     """ai_sonnet must redact before sending and log the redaction event."""
     captured = {}
 
+    # Accept **kwargs: ai_sonnet may forward extra call options (e.g.
+    # call_kwargs for truncation/reasoning control) that are irrelevant to
+    # what this test asserts (redaction happens before the provider call).
     async def fake_try_openrouter(call_fn, system_prompt, user_content,
-                                  max_tokens, temperature, errors):
+                                  max_tokens, temperature, errors, **kwargs):
         captured["user_content"] = user_content
         return '{"message": "ok"}'  # response path unchanged
 
@@ -257,8 +260,9 @@ async def test_ai_draft_applies_redaction_and_logs(monkeypatch, caplog):
     # Ensure OpenRouter key path is taken (AI_ENABLED relies on env); force path.
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_AVAILABLE", True)
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_API_KEY", "test-key")
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_AVAILABLE", False)
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_API_KEY", None)
+    # Ollama emergency fallback is disabled for this test (it is the legacy
+    # third-party fallback that used to be switched off here).
+    monkeypatch.setattr(ai_client_mod, "OLLAMA_AVAILABLE", False)
 
     with caplog.at_level(logging.INFO, logger="trustoffice.security.redaction"):
         # Capture the LogRecord `extra` fields (not rendered by default formatters).
@@ -293,15 +297,16 @@ async def test_ai_haiku_applies_redaction(monkeypatch):
     captured = {}
 
     async def fake_try_openrouter(call_fn, system_prompt, user_content,
-                                  max_tokens, temperature, errors):
+                                  max_tokens, temperature, errors, **kwargs):
         captured["user_content"] = user_content
         return "suggestion"
 
     monkeypatch.setattr(ai_client_mod, "_try_openrouter", fake_try_openrouter)
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_AVAILABLE", True)
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_API_KEY", "test-key")
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_AVAILABLE", False)
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_API_KEY", None)
+    # Ollama emergency fallback is disabled for this test (it is the legacy
+    # third-party fallback that used to be switched off here).
+    monkeypatch.setattr(ai_client_mod, "OLLAMA_AVAILABLE", False)
 
     result = await ai_client_mod.ai_haiku(
         system_prompt="sys",
@@ -330,8 +335,9 @@ async def test_ai_draft_stream_applies_redaction(monkeypatch):
     monkeypatch.setattr(orc, "call_openrouter_sonnet_stream", fake_openrouter_stream)
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_AVAILABLE", True)
     monkeypatch.setattr(ai_client_mod, "OPENROUTER_API_KEY", "test-key")
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_AVAILABLE", False)
-    monkeypatch.setattr(ai_client_mod, "CLAUDE_API_KEY", None)
+    # Ollama emergency fallback is disabled for this test (it is the legacy
+    # third-party fallback that used to be switched off here).
+    monkeypatch.setattr(ai_client_mod, "OLLAMA_AVAILABLE", False)
 
     chunks = []
     async for c in ai_client_mod.ai_draft_stream(

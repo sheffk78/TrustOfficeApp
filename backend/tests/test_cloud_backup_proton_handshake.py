@@ -14,6 +14,7 @@ Bridge is mocked at ProtonDriveProvider level (no real bridge process).
 import os
 import sys
 import json
+import asyncio
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "trustoffice_test_proton_handshake")
@@ -125,10 +126,31 @@ def test_proton_connect_completed(client, monkeypatch):
         db.cloud_backup_connections.find_one({"user_id": FAKE_USER["user_id"]})
     )
     assert conn["status"] == "connected"
-    assert "proton_credentials_encrypted" in conn
-    # Should be a Fernet token (starts with 'gAAAA')
-    assert conn["proton_credentials_encrypted"].startswith("gAAAA")
     assert conn["is_active"] is True
+    assert conn["last_backup_status"] == "connected"
+
+
+def test_status_filters_pending_and_redacts_stored_secrets(client):
+    """Pending handshakes must not appear as active; encrypted credentials never leave."""
+    async def seed():
+        await db.cloud_backup_connections.delete_many({})
+        await db.cloud_backup_connections.insert_many([
+            {"user_id": FAKE_USER["user_id"], "provider": "dropbox", "status": "connected", "is_active": True, "access_token": "mock-access", "refresh_token": "mock-refresh"},
+            {"user_id": FAKE_USER["user_id"], "provider": "proton_drive", "status": "failed", "is_active": True, "connect_id": "stale-connect"},
+            {"user_id": FAKE_USER["user_id"], "provider": "google_drive", "is_active": True, "access_token": "legacy-access"},
+            {"user_id": FAKE_USER["user_id"], "provider": "proton_drive", "status": "connected", "is_active": True, "proton_credentials_encrypted": "mock-encrypted", "bridge_url": "https://bridge.example.test"},
+        ])
+    asyncio.run(seed())
+    resp = client.get("/api/backup/status")
+    assert resp.status_code == 200
+    connections = resp.json()["connections"]
+    assert {c["provider"] for c in connections} == {"google_drive", "proton_drive", "dropbox"}
+    for conn in connections:
+        assert "access_token" not in conn
+        assert "refresh_token" not in conn
+        assert "proton_credentials_encrypted" not in conn
+        assert "connect_id" not in conn
+        assert "bridge_url" not in conn
 
 
 def test_proton_connect_failed(client, monkeypatch):
@@ -232,6 +254,23 @@ def test_vocabulary_alignment_bridge_completed_api_complete(client, monkeypatch)
     # FE modal only understands 'complete', 'expired', 'failed'
     assert body["status"] == "complete"
     assert body.get("status") != "completed"
+
+
+def test_proton_bridge_missing_route_is_unavailable_not_expired(client, monkeypatch):
+    """A deployment 404 is infrastructure failure, not an expired user handshake."""
+    async def seed():
+        await db.cloud_backup_connections.delete_many({})
+        await _seed_pending()
+    asyncio.run(seed())
+    def missing_route(*args, **kwargs):
+        raise cb.BridgeClientError(404, {"error": "bridge_unavailable", "message": "Bridge unavailable"})
+    monkeypatch.setattr(cb, "ProtonDriveProvider", lambda: type("B", (), {"connect_status": staticmethod(missing_route)})())
+    resp = client.post("/api/backup/proton/connect/status")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "failed"
+    assert resp.json()["error"] == "bridge_unavailable"
+    conn = asyncio.run(db.cloud_backup_connections.find_one({"user_id": FAKE_USER["user_id"]}))
+    assert conn["status"] == "failed"
 
 
 def test_proton_connect_bridge_404_returns_expired(client, monkeypatch):

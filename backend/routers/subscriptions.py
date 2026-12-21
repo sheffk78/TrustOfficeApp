@@ -10,11 +10,14 @@ import traceback
 
 import stripe
 from pymongo import ReturnDocument
+import hmac
+import hashlib
+import jwt
 
 from database import db
 from dependencies import (
-    get_current_user, 
-    get_subscription_state, 
+    get_current_user,
+    get_subscription_state,
     get_user_features,
     get_trust_limit,
     hash_password,
@@ -24,11 +27,17 @@ from dependencies import (
     create_refresh_token_record,
     ACCESS_TOKEN_EXPIRATION_MINUTES,
     REFRESH_TOKEN_EXPIRATION_DAYS,
-    TRIAL_DAYS
+    TRIAL_DAYS,
+    JWT_SECRET,
+    JWT_ALGORITHM,
 )
 from routers.auth import rate_limit, validate_password_strength
 from services.wingpoint_identity import is_wingpoint_user, wp_ref_belongs_to_referrer
-from models import SubscriptionResponse, CheckoutRequest, GuestCheckoutRequest, PortalRequest, ChangePlanRequest, GuestSetPasswordRequest
+from models import (
+    SubscriptionResponse, CheckoutRequest, GuestCheckoutRequest,
+    PortalRequest, ChangePlanRequest, ChangePlanPreviewRequest, ChangePlanPreviewResponse,
+    GuestSetPasswordRequest
+)
 
 # Import email service
 from email_service import email_service
@@ -85,11 +94,10 @@ PLAN_AMOUNTS = {
     ("wingpoint", "monthly"): 99.00,
     ("wingpoint", "annual"): 948.00,
     # WingPoint gated discount â 1 trust (WingPoint customers only,
-    # verified checkout-path membership): $79/mo monthly Â· $758/yr annual
-    # (Jeff approval msg 1565060388909744262; number = exact 20% off
-    # the $79/moÃ¢ÂÂ¨x12 annualized rate, mirroring "save 20% with annual")
+    # verified checkout-path membership): $79/mo monthly · $780/yr annual
+    # Jeff approval 2026-12-16, msg 1582879732557676678: $65/mo equivalent.
     ("wingpoint_trustee", "monthly"): 79.00,
-    ("wingpoint_trustee", "annual"): 758.00,
+    ("wingpoint_trustee", "annual"): 780.00,
     ("advisor", "monthly"): 499.00,
     ("advisor", "annual"): 4788.00,
     # Legacy rates (grandfathered subscribers keep these until cancel)
@@ -184,13 +192,13 @@ def _calc_trial_status(sub: dict, result: dict, now: datetime) -> dict:
 def calculate_subscription_status(sub: dict) -> dict:
     """Calculate current status and days remaining, fetch Stripe data if available"""
     now = datetime.now(timezone.utc)
-    
+
     result = {
         **sub,
         "current_period_end": None,
         "cancel_at_period_end": None
     }
-    
+
     # If there's an active Stripe subscription, fetch details
     if sub.get("stripe_subscription_id") and sub["status"] == "active":
         try:
@@ -199,7 +207,7 @@ def calculate_subscription_status(sub: dict) -> dict:
             # canceled, or partially migrated records. Never let a missing
             # optional field turn /api/subscription into a 500.
             stripe_data = getattr(stripe_sub, "_data", {}) or {}
-            period_end = stripe_data.get("current_period_end")
+            period_end = _resolve_period_end_ts(stripe_sub)
             if period_end:
                 result["current_period_end"] = datetime.fromtimestamp(
                     period_end, tz=timezone.utc
@@ -207,7 +215,7 @@ def calculate_subscription_status(sub: dict) -> dict:
             result["cancel_at_period_end"] = stripe_data.get("cancel_at_period_end")
             result["is_active"] = True
             result["days_remaining"] = None
-            
+
             # Update plan type from Stripe if needed
             # Stripe may return items as a ListObject (not a plain dict),
             # so access via .data attribute or .to_dict() to avoid
@@ -257,21 +265,21 @@ def calculate_subscription_status(sub: dict) -> dict:
                     result["is_legacy_price"] = True
                     result["price_amount"] = (79.00 if legacy_info[1] == "monthly" else 790.00)
                 # If price_id doesn't match anything, leave plan_type as-is from DB
-            
+
             return result
         except stripe.StripeError as e:
             logger.warning(f"Could not fetch Stripe subscription: {e}")
-    
+
     if sub["status"] == "active":
         return {
             **result,
             "is_active": True,
             "days_remaining": None
         }
-    
+
     if sub["status"] == "trialing" and sub.get("trial_end_date"):
         return _calc_trial_status(sub, result, now)
-    
+
     return {
         **result,
         "is_active": sub["status"] == "active",
@@ -294,7 +302,7 @@ async def get_subscription_state_endpoint(user: dict = Depends(get_current_user)
     """
     Get normalized subscription state with all computed fields.
     This endpoint provides the single source of truth for subscription status.
-    
+
     Returns:
         - plan_type: "trial", "free", "forever_free", "monthly", "annual"
         - status: "trialing", "active", "past_due", "canceled", "expired"
@@ -310,7 +318,7 @@ async def get_subscription_state_endpoint(user: dict = Depends(get_current_user)
     PRIMARY_ADMIN_EMAIL = "contact@trustoffice.app"
     user_email = user.get("email", "").lower()
     is_primary_admin = user_email == PRIMARY_ADMIN_EMAIL
-    
+
     if is_primary_admin:
         # Ensure admin has forever_free subscription in database
         await db.subscriptions.update_one(
@@ -321,17 +329,17 @@ async def get_subscription_state_endpoint(user: dict = Depends(get_current_user)
             }},
             upsert=True
         )
-    
+
     state = await get_subscription_state(user["user_id"])
     state_dict = state.model_dump()
-    
+
     # Enrich with trust count and upgrade status for frontend use
     trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
     current_limit = get_trust_limit(state.plan_type, state.legacy_trust_limit)
     state_dict["trust_count"] = trust_count
     state_dict["trust_limit"] = current_limit if current_limit != float('inf') else "unlimited"
     state_dict["needs_upgrade"] = trust_count > current_limit if current_limit != float('inf') else False
-    
+
     return state_dict
 
 
@@ -340,13 +348,13 @@ async def get_subscription_features(user: dict = Depends(get_current_user)):
     """
     Get available features for the user's subscription plan.
     Used by frontend to show/hide premium features.
-    
+
     Returns:
         - plan_type: Current plan
         - is_active: Whether subscription is active
         - is_trial: Whether on trial
         - features: Dict of feature flags (feature_name -> boolean)
-    
+
     Feature flags:
         - minutes_basic, distributions_basic, governance_basic, single_trust (core)
         - pdf_no_watermark, csv_export, multiple_trusts, benevolence_mode,
@@ -362,7 +370,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
     valid_new_plans = ["trustee", "estate", "advisor", "wingpoint", "wingpoint_trustee"]
     valid_legacy_plans = ["monthly", "annual"]
     valid_periods = ["monthly", "annual"]
-    
+
     # Determine billing_period for legacy plan_type values
     if checkout.plan_type in valid_legacy_plans:
         billing_period = checkout.plan_type  # "monthly" or "annual" IS the billing period for legacy
@@ -402,7 +410,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 status_code=403,
                 detail="The WingPoint plan is only available to WingPoint customers.",
             )
-    
+
     # Trust count validation — prevent checkout for plans that can't support
     # the user's existing number of trusts. This check happens BEFORE any
     # Stripe API call so users never reach checkout for an ineligible plan.
@@ -429,7 +437,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
     else:
         # Legacy
         price_id = STRIPE_MONTHLY_PRICE_ID if checkout.plan_type == "monthly" else STRIPE_ANNUAL_PRICE_ID
-    
+
     # Get amount for logging
     # 2026-09-08 restructure: checkout fallbacks reflect current listed prices
     # (new signups always bill at current prices; grandfathered subscribers
@@ -437,13 +445,13 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
     # plan_type identifiers (monthly/annual) still map to legacy price IDs.
     _amount_fallbacks = {"trustee": 99.00, "estate": 189.00, "advisor": 499.00, "wingpoint": 948.00, "wingpoint_trustee": 79.00, "monthly": 79.00, "annual": 790.00}
     amount = PLAN_AMOUNTS.get((checkout.plan_type, billing_period), _amount_fallbacks.get(checkout.plan_type, 99.00))
-    
+
     # Get or create subscription to get/create stripe customer
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     try:
         customer_id = None
-        
+
         # Try to use existing customer if we have one
         if sub.get("stripe_customer_id"):
             try:
@@ -454,7 +462,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 # Customer doesn't exist (likely switched from test to live mode)
                 logger.info(f"Customer {sub['stripe_customer_id']} not found in Stripe, creating new one")
                 customer_id = None
-        
+
         # Create new customer if needed
         if not customer_id:
             customer = stripe.Customer.create(
@@ -467,7 +475,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 {"user_id": user["user_id"]},
                 {"$set": {"stripe_customer_id": customer_id, "updated_at": datetime.now(timezone.utc).isoformat()}}
             )
-        
+
         # Create checkout session params
         checkout_params = {
             "customer": customer_id,
@@ -485,12 +493,12 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                        ("utm_medium", checkout.utm_medium), ("referrer", checkout.referrer)):
             if _v:
                 checkout_params["metadata"][_k] = str(_v)[:200]
-        
+
         # Pass Rewardful referral ID as client_reference_id for affiliate tracking
         if checkout.referral_id:
             checkout_params["client_reference_id"] = checkout.referral_id
             logger.info(f"Added Rewardful referral ID: {checkout.referral_id}")
-        
+
         # Check for referral discount first (50% off for referred users)
         try:
             from routers.referrals import apply_referral_discount_to_checkout, mark_referee_discount_applied
@@ -501,7 +509,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 logger.info(f"Applied referral discount for user {user['user_id']}")
         except Exception as e:
             logger.error(f"Failed to check/apply referral discount: {e}")
-        
+
         # If no referral discount and a direct coupon is provided, apply it
         if "discounts" not in checkout_params and checkout.coupon:
             try:
@@ -519,7 +527,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 # Continue without the coupon - user can still enter codes manually
             except stripe.StripeError as coupon_error:
                 logger.warning(f"Could not apply coupon {checkout.coupon}: {coupon_error}")
-        
+
         # If no referral discount/coupon and a specific promotion code is provided, try to apply it
         if "discounts" not in checkout_params and checkout.promotion_code:
             try:
@@ -531,10 +539,10 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
             except stripe.StripeError as promo_error:
                 logger.warning(f"Could not apply promotion code {checkout.promotion_code}: {promo_error}")
                 # Continue without the promo code - user can still enter it manually
-        
+
         # Create checkout session
         session = stripe.checkout.Session.create(**checkout_params)
-        
+
         # Record transaction
         await db.payment_transactions.insert_one({
             "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
@@ -548,7 +556,7 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
             "created_at": datetime.now(timezone.utc).isoformat(),
             "updated_at": datetime.now(timezone.utc).isoformat()
         })
-        
+
         return {"checkout_url": session.url, "session_id": session.id}
 
     except stripe.StripeError as e:
@@ -838,7 +846,7 @@ async def verify_payment(session_id: str, user: dict = Depends(get_current_user)
             # For legacy plans, infer billing_period from plan_type
             if not billing_period and plan_type in ("monthly", "annual"):
                 billing_period = plan_type
-            
+
             # Update subscription
             await db.subscriptions.update_one(
                 {"user_id": user["user_id"]},
@@ -860,17 +868,17 @@ async def verify_payment(session_id: str, user: dict = Depends(get_current_user)
                 },
                 upsert=True
             )
-            
+
             # Update transaction
             await db.payment_transactions.update_one(
                 {"session_id": session_id},
                 {"$set": {"payment_status": "paid", "updated_at": datetime.now(timezone.utc).isoformat()}}
             )
-            
+
             return {"status": "success", "plan_type": plan_type}
-        
+
         return {"status": "pending"}
-        
+
     except stripe.StripeError as e:
         logger.error(f"Stripe verification error: {e}")
         raise HTTPException(status_code=500, detail="Payment verification failed. Please try again. If the charge appears on your card, contact support@trustoffice.app.")
@@ -880,10 +888,10 @@ async def verify_payment(session_id: str, user: dict = Depends(get_current_user)
 async def create_customer_portal(portal: PortalRequest, user: dict = Depends(get_current_user)):
     """Create a Stripe customer portal session for managing subscription"""
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     if not sub.get("stripe_customer_id"):
         raise HTTPException(status_code=400, detail="No billing account found. Please subscribe first.")
-    
+
     try:
         session = stripe.billing_portal.Session.create(
             customer=sub["stripe_customer_id"],
@@ -899,7 +907,7 @@ async def create_customer_portal(portal: PortalRequest, user: dict = Depends(get
 async def cancel_subscription(user: dict = Depends(get_current_user)):
     """Cancel subscription at end of current billing period"""
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     if not sub.get("stripe_subscription_id"):
         raise HTTPException(status_code=400, detail="No active subscription found. Please subscribe to a plan first at trustoffice.app/settings/billing.")
 
@@ -909,16 +917,31 @@ async def cancel_subscription(user: dict = Depends(get_current_user)):
             sub["stripe_subscription_id"],
             cancel_at_period_end=True
         )
-        
+
+        # Stripe API 2025-03-31+ moved current_period_end onto the items.
+        period_end_ts = _resolve_period_end_ts(stripe_sub)
+        if not period_end_ts:
+            raise stripe.StripeError(
+                "Stripe did not return a billing period end; refusing to confirm a date."
+            )
+
+        cancel_date = datetime.fromtimestamp(
+            period_end_ts, tz=timezone.utc
+        ).strftime('%B %d, %Y')
+
+        # Persist the scheduled cancellation immediately. Webhooks can lag; the
+        # account must reflect reality in the same request that made the change.
         await db.subscriptions.update_one(
             {"user_id": user["user_id"]},
-            {"$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
+            {"$set": {
+                "cancel_at_period_end": True,
+                "cancel_at": datetime.fromtimestamp(period_end_ts, tz=timezone.utc).isoformat(),
+                "current_period_end": datetime.fromtimestamp(period_end_ts, tz=timezone.utc).isoformat(),
+                "canceled_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }}
         )
-        
-        cancel_date = datetime.fromtimestamp(
-            stripe_sub.current_period_end, tz=timezone.utc
-        ).strftime('%B %d, %Y')
-        
+
         # Send cancellation email
         await _try_send_email(
             lambda: email_service.send_subscription_canceled(
@@ -928,11 +951,11 @@ async def cancel_subscription(user: dict = Depends(get_current_user)):
             ),
             "cancellation email"
         )
-        
+
         return {
             "status": "canceled",
             "message": f"Your subscription will be canceled on {cancel_date}. You'll have access until then.",
-            "cancel_at": stripe_sub.current_period_end
+            "cancel_at": period_end_ts
         }
     except stripe.StripeError as e:
         logger.error(f"Stripe cancel error: {e}")
@@ -943,21 +966,21 @@ async def cancel_subscription(user: dict = Depends(get_current_user)):
 async def reactivate_subscription(user: dict = Depends(get_current_user)):
     """Reactivate a subscription that was set to cancel at period end"""
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     if not sub.get("stripe_subscription_id"):
         raise HTTPException(status_code=400, detail="No subscription found. Please subscribe to a plan first at trustoffice.app/settings/billing.")
-    
+
     try:
         stripe.Subscription.modify(
             sub["stripe_subscription_id"],
             cancel_at_period_end=False
         )
-        
+
         await db.subscriptions.update_one(
             {"user_id": user["user_id"]},
             {"$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
         )
-        
+
         return {
             "status": "active",
             "message": "Your subscription has been reactivated."
@@ -970,31 +993,31 @@ async def reactivate_subscription(user: dict = Depends(get_current_user)):
 @router.post("/subscription/upgrade")
 async def upgrade_subscription(user: dict = Depends(get_current_user)):
     """Upgrade from monthly to annual plan (legacy endpoint — kept for backward compat).
-    
+
     New clients should use /subscription/change-plan for 3-tier changes.
     """
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     if not sub.get("stripe_subscription_id"):
         raise HTTPException(status_code=400, detail="No active subscription found. Please subscribe to a plan first at trustoffice.app/settings/billing.")
-    
+
     # Determine current plan to find what "annual" means for them
     current_plan = sub.get("plan_type", "monthly")
     current_billing = sub.get("billing_period", "monthly" if current_plan in ("monthly", "trustee") else "annual")
-    
+
     # Map to new tier system: legacy monthly/annual -> trustee
     if current_plan in ("monthly", "annual"):
         target_tier = "trustee"
     else:
         target_tier = current_plan  # keep same tier, just switch billing period
-    
+
     target_price = PRICE_IDS.get((target_tier, "annual"))
     if not target_price:
         raise HTTPException(status_code=500, detail="Annual price not configured")
-    
+
     try:
         stripe_sub = stripe.Subscription.retrieve(sub["stripe_subscription_id"])
-        
+
         stripe.Subscription.modify(
             sub["stripe_subscription_id"],
             items=[{
@@ -1003,7 +1026,7 @@ async def upgrade_subscription(user: dict = Depends(get_current_user)):
             }],
             proration_behavior="create_prorations"
         )
-        
+
         await db.subscriptions.update_one(
             {"user_id": user["user_id"]},
             {"$set": {
@@ -1012,7 +1035,7 @@ async def upgrade_subscription(user: dict = Depends(get_current_user)):
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
         )
-        
+
         # Send upgrade email
         await _try_send_email(
             lambda: email_service.send_subscription_upgraded(
@@ -1023,7 +1046,7 @@ async def upgrade_subscription(user: dict = Depends(get_current_user)):
             ),
             "upgrade email"
         )
-        
+
         return {
             "status": "upgraded",
             "message": "Successfully upgraded to annual billing. You'll be charged the prorated difference.",
@@ -1037,35 +1060,56 @@ async def upgrade_subscription(user: dict = Depends(get_current_user)):
 
 @router.post("/subscription/change-plan")
 async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_current_user)):
-    """Change plan tier or billing period (3-tier system).
-    
-    Supports upgrades and downgrades between trustee/estate/advisor,
+    """Change plan tier or billing period (3-tier system + WingPoint).
+
+    Supports upgrades and downgrades between trustee/estate/advisor/wingpoint/wingpoint_trustee,
     and switching between monthly/annual billing.
     Uses Stripe proration for mid-cycle changes.
+    When a preview_token is provided for same-plan billing-period switches,
+    it validates the token and uses the exact proration_date from the preview
+    so the charge matches the previewed amount.
     """
-    valid_plans = ["trustee", "estate", "advisor"]
+    valid_plans = ["trustee", "estate", "advisor", "wingpoint_trustee"]
     valid_periods = ["monthly", "annual"]
-    
+
+    user_doc = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    is_wingpoint = is_wingpoint_user(user_doc)
+
+    # WingPoint permission: new access requires membership; existing on plan can switch period.
+    is_wingpoint_target = request.plan_type in ("wingpoint", "wingpoint_trustee")
+    if is_wingpoint_target:
+        sub_check = await db.subscriptions.find_one({"user_id": user["user_id"]}, {"_id": 0, "plan_type": 1})
+        current_plan = sub_check.get("plan_type", "") if sub_check else ""
+        if not is_wingpoint and current_plan != request.plan_type:
+            raise HTTPException(status_code=403, detail="The WingPoint plan is only available to WingPoint customers.")
+        valid_plans.append("wingpoint")
+
     if request.plan_type not in valid_plans:
         raise HTTPException(status_code=400, detail="Invalid plan type. Choose 'trustee', 'estate', or 'advisor'.")
     if request.billing_period not in valid_periods:
         raise HTTPException(status_code=400, detail="Invalid billing period. Choose 'monthly' or 'annual'.")
-    
+
     sub = await get_or_create_subscription(user["user_id"])
-    
+
     if not sub.get("stripe_subscription_id"):
         raise HTTPException(status_code=400, detail="No active subscription found. Please subscribe at trustoffice.app/settings/billing.")
-    
+
+    # Guard parity with preview
+    if sub.get("status") != "active":
+        raise HTTPException(status_code=400, detail="Subscription is not active.")
+    if sub.get("cancel_at_period_end"):
+        raise HTTPException(status_code=400, detail="Subscription is scheduled to cancel.")
+
     new_price_id = PRICE_IDS.get((request.plan_type, request.billing_period))
     if not new_price_id:
         raise HTTPException(status_code=500, detail=f"Price ID not configured for {request.plan_type}/{request.billing_period}")
-    
+
     # Check if already on this plan
     current_plan = sub.get("plan_type", "")
     current_billing = sub.get("billing_period", "")
     if current_plan == request.plan_type and current_billing == request.billing_period:
         raise HTTPException(status_code=400, detail=f"You are already on the {request.plan_type} {request.billing_period} plan.")
-    
+
     # Trust count validation — prevent downgrade to a plan that can't support
     # the user's existing number of trusts. This check happens BEFORE the
     # Stripe Subscription.modify call so the plan change never goes through.
@@ -1081,30 +1125,106 @@ async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_curre
             detail=f"Your account has {trust_count} trusts. The {plan_display_name} plan supports up to {int(trust_limit)}. Please select a higher tier."
         )
 
+    # --- Required preview-token validation (same-plan billing-period switch) ---
+    preview_token = getattr(request, "preview_token", None)
+    proration_date = None
+    if current_plan == request.plan_type:
+        if not preview_token:
+            raise HTTPException(status_code=400, detail="Preview token required for billing period switches. Please review the plan change again.")
+        if not JWT_SECRET:
+            raise HTTPException(status_code=503, detail="Service temporarily unavailable. Please try again later.")
+        try:
+            payload = jwt.decode(preview_token, JWT_SECRET, algorithms=[JWT_ALGORITHM], options={"require": ["exp"], "verify_iat": False})
+            # Verify token belongs to this user and target
+            if payload.get("sub") != user["user_id"]:
+                raise HTTPException(status_code=400, detail="Preview token mismatch: user.")
+            if payload.get("plan") != request.plan_type or payload.get("period") != request.billing_period:
+                raise HTTPException(status_code=400, detail="Preview token mismatch: plan/period.")
+            # Bind to exact subscription and source plan/period at preview time
+            if payload.get("stripe_subscription_id") != sub.get("stripe_subscription_id"):
+                raise HTTPException(status_code=400, detail="Preview token mismatch: subscription.")
+            if payload.get("from_plan") != current_plan or payload.get("from_period") != current_billing:
+                raise HTTPException(status_code=400, detail="Preview token mismatch: source plan changed since preview.")
+            # Strict lifetime bounds: iat not in future beyond 5s, total lifetime <=60s
+            iat = payload.get("iat")
+            exp = payload.get("exp")
+            if not isinstance(iat, (int, float)) or not isinstance(exp, (int, float)):
+                raise HTTPException(status_code=400, detail="Preview token invalid: missing timestamps.")
+            now_ts = datetime.now(timezone.utc).timestamp()
+            if iat > now_ts + 5:
+                raise HTTPException(status_code=400, detail="Preview token invalid: issued in future.")
+            if exp - iat > 60:
+                raise HTTPException(status_code=400, detail="Preview token invalid: lifetime exceeds allowed maximum.")
+            # Use exact proration_date from preview
+            proration_date = payload.get("proration_date")
+            if not isinstance(proration_date, int):
+                raise HTTPException(status_code=400, detail="Preview token invalid: missing proration_date.")
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=400, detail="Preview token has expired. Please review the plan change again.")
+        except jwt.InvalidTokenError:
+            raise HTTPException(status_code=400, detail="Preview token is invalid. Please review the plan change again.")
+
     try:
         stripe_sub = stripe.Subscription.retrieve(sub["stripe_subscription_id"])
         old_plan_label = f"{current_plan} ({current_billing})" if current_billing else current_plan
         new_plan_label = f"{request.plan_type} ({request.billing_period})"
+
+        # Multi-item guard
+        sub_items = stripe_sub.get("items", {}).get("data", [])
+        if len(sub_items) != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Your subscription has multiple items. Please contact support@trustoffice.app to change your plan."
+            )
 
         # 2026-09-08 restructure: detect whether the CURRENT Stripe price is a
         # legacy (pre-restructure) Trustee price. If so, this change ENDS the
         # legacy rate — surface that in the confirmation response and email.
         current_price_id = None
         try:
-            current_price_id = stripe_sub["items"]["data"][0]["price"]["id"]
+            current_price_id = sub_items[0]["price"]["id"]
         except (KeyError, IndexError, TypeError):
             current_price_id = None
         current_plan_info_is_legacy = current_price_id in LEGACY_TRUSTEE_PRICE_IDS if current_price_id else False
 
-        stripe.Subscription.modify(
-            sub["stripe_subscription_id"],
-            items=[{
-                "id": stripe_sub["items"]["data"][0]["id"],
+        # Verify current Stripe single-item price maps to current DB plan/period (anti-swap)
+        # Only relevant when a preview_token is used for same-plan switches
+        # The current Stripe price is authoritative for the source state; an
+        # unknown/unmapped price must never be accepted for a token-bound switch.
+        if preview_token:
+            mapped = PRICE_ID_TO_PLAN.get(current_price_id)
+            if not mapped:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Your subscription price changed. Please contact support@trustoffice.app before switching."
+                )
+            mapped_plan, mapped_period = mapped
+            if mapped_plan != current_plan or mapped_period != current_billing:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Preview token mismatch: subscription price changed since preview."
+                )
+
+        # Deterministic idempotency key (includes token digest for same-plan switches)
+        token_digest = hashlib.sha256(preview_token.encode()).hexdigest()[:16] if preview_token else ""
+        idempotency_key = f"change_plan_{user['user_id']}_{request.plan_type}_{request.billing_period}_{token_digest}"
+
+        modify_kwargs = {
+            "items": [{
+                "id": sub_items[0]["id"],
                 "price": new_price_id
             }],
-            proration_behavior="create_prorations"
+            "proration_behavior": "create_prorations",
+            "idempotency_key": idempotency_key,
+        }
+        if proration_date is not None:
+            modify_kwargs["proration_date"] = proration_date
+
+        stripe.Subscription.modify(
+            sub["stripe_subscription_id"],
+            **modify_kwargs
         )
-        
+
         # Clear grandfathering only when changing to a different tier (not billing period switch within same tier)
         update_set = {
             "plan_type": request.plan_type,
@@ -1113,12 +1233,12 @@ async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_curre
         }
         if current_plan != request.plan_type:
             update_set["legacy_trust_limit"] = None
-        
+
         await db.subscriptions.update_one(
             {"user_id": user["user_id"]},
             {"$set": update_set}
         )
-        
+
         # Send upgrade/downgrade email
         await _try_send_email(
             lambda: email_service.send_subscription_upgraded(
@@ -1133,17 +1253,17 @@ async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_curre
             ),
             "plan change email"
         )
-        
+
         return {
             "status": "changed",
             "message": (
                 f"Successfully changed to {request.plan_type} ({request.billing_period}). "
-                "Proration will be applied to your next billing cycle. "
+                "Proration is applied immediately and you will be charged/credited now. "
                 "Note: if you were on a legacy rate, changing plans ends that rate — "
                 "your subscription now bills at the current listed price."
                 if current_plan_info_is_legacy else
                 f"Successfully changed to {request.plan_type} ({request.billing_period}). "
-                "Proration will be applied to your next billing cycle."
+                "Proration is applied immediately and you will be charged/credited now."
             ),
             "new_plan": request.plan_type,
             "billing_period": request.billing_period
@@ -1151,6 +1271,166 @@ async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_curre
     except stripe.StripeError as e:
         logger.error(f"Stripe plan change error: {e}")
         raise HTTPException(status_code=500, detail="Could not change plan. Please try again or contact support@trustoffice.app.")
+
+
+@router.post("/subscription/change-plan-preview", response_model=ChangePlanPreviewResponse)
+async def change_plan_preview(request: ChangePlanPreviewRequest, user: dict = Depends(get_current_user)):
+    """Read-only preview of changing plan tier or billing period (3-tier + WingPoint).
+
+    Uses Stripe Invoice.create_preview with proration_behavior=create_prorations.
+    Returns exact amount_due, credits, and next renewal price. Never mutates.
+    Uses a short-lived signed preview token to guarantee exact proration at execution.
+    """
+    # --- Read-only lookup (no upsert) ---
+    sub = await db.subscriptions.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not sub or not sub.get("stripe_subscription_id"):
+        raise HTTPException(status_code=400, detail="No active subscription found.")
+    if sub.get("status") != "active":
+        raise HTTPException(status_code=400, detail="Subscription is not active.")
+    if sub.get("cancel_at_period_end"):
+        raise HTTPException(status_code=400, detail="Subscription is scheduled to cancel.")
+
+    current_plan = sub.get("plan_type", "")
+    current_billing = sub.get("billing_period", "")
+
+    # --- Determine allowed targets ---
+    user_doc = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    is_wingpoint = is_wingpoint_user(user_doc)
+
+    # Allowed: current plan + standard tiers + wingpoint_trustee.
+    # WingPoint added only if user is wingpoint member.
+    allowed_targets = {current_plan, "trustee", "estate", "advisor", "wingpoint_trustee"}
+    if is_wingpoint:
+        allowed_targets.add("wingpoint")
+
+    if request.plan_type not in allowed_targets:
+        raise HTTPException(status_code=403, detail="Selected plan is not available for this account.")
+
+    # WingPoint target requires membership
+    if request.plan_type == "wingpoint" and not is_wingpoint:
+        raise HTTPException(status_code=403, detail="The WingPoint plan is only available to WingPoint customers.")
+
+    # WingPoint trustee requires being on it already OR explicit authorization
+    if request.plan_type == "wingpoint_trustee" and current_plan != "wingpoint_trustee" and not is_wingpoint:
+        raise HTTPException(status_code=403, detail="WingPoint Trustee plan is not available for this account.")
+
+    if request.billing_period not in ("monthly", "annual"):
+        raise HTTPException(status_code=400, detail="Invalid billing period. Choose 'monthly' or 'annual'.")
+
+    if current_plan == request.plan_type and current_billing == request.billing_period:
+        raise HTTPException(status_code=400, detail="You are already on this plan and billing period.")
+
+    # Trust count validation
+    trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
+    trust_limit = get_trust_limit(request.plan_type, None)
+    if trust_limit != float('inf') and trust_count > trust_limit:
+        _plan_display_names = {"trustee": "Trustee", "estate": "Estate", "advisor": "Advisor", "wingpoint": "WingPoint", "wingpoint_trustee": "Trustee"}
+        plan_display_name = _plan_display_names.get(request.plan_type, request.plan_type.title())
+        raise HTTPException(
+            status_code=400,
+            detail=f"Your account has {trust_count} trusts. The {plan_display_name} plan supports up to {int(trust_limit)}. Please select a higher tier."
+        )
+
+    new_price_id = PRICE_IDS.get((request.plan_type, request.billing_period))
+    if not new_price_id:
+        raise HTTPException(status_code=500, detail=f"Price ID not configured for {request.plan_type}/{request.billing_period}")
+
+    try:
+        stripe_sub = stripe.Subscription.retrieve(sub["stripe_subscription_id"])
+
+        # Multi-item guard: we only support single-plan-item subscriptions today.
+        sub_items = stripe_sub.get("items", {}).get("data", [])
+        if len(sub_items) != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Your subscription has multiple items. Please contact support@trustoffice.app to change your plan."
+            )
+        item_id = sub_items[0]["id"]
+
+        proration_date = int(datetime.now(timezone.utc).timestamp())
+
+        preview = stripe.Invoice.create_preview(
+            customer=sub.get("stripe_customer_id"),
+            subscription=sub["stripe_subscription_id"],
+            subscription_details={
+                "items": [{"id": item_id, "price": new_price_id}],
+                "proration_date": proration_date,
+                "proration_behavior": "create_prorations",
+            },
+        )
+
+        preview_dict = _stripe_to_dict(preview)
+        lines = preview_dict.get("lines", {}).get("data", [])
+        currency = preview_dict.get("currency", "usd")
+
+        amount_due_now = preview_dict.get("amount_due", 0)
+        credit_cents = sum(
+            int(line.get("amount", 0)) for line in lines
+            if int(line.get("amount", 0)) < 0
+        )
+        next_renewal_cents = 0
+        for line in lines:
+            if int(line.get("amount", 0)) > 0 and not line.get("proration"):
+                next_renewal_cents = int(line.get("amount", 0))
+                break
+        if next_renewal_cents == 0:
+            next_renewal_cents = int(PLAN_AMOUNTS.get((request.plan_type, request.billing_period), 0) * 100)
+
+        period_end = preview_dict.get("period_end")
+        next_period_start = None
+        if period_end:
+            next_period_start = datetime.fromtimestamp(int(period_end), tz=timezone.utc).strftime("%Y-%m-%d")
+
+        is_downgrade = amount_due_now < 0 and abs(credit_cents) > 0
+
+        # --- Mint short-lived preview token for exact-proration execution ---
+        preview_jti = str(uuid.uuid4())
+        now_utc = datetime.now(timezone.utc)
+        token_payload = {
+            "jti": preview_jti,
+            "sub": user["user_id"],
+            "stripe_subscription_id": sub["stripe_subscription_id"],
+            "from_plan": current_plan,
+            "from_period": current_billing,
+            "plan": request.plan_type,
+            "period": request.billing_period,
+            "proration_date": proration_date,
+            "amount": amount_due_now,
+            "exp": now_utc + timedelta(seconds=60),
+            "iat": now_utc,
+        }
+        preview_token = jwt.encode(token_payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+        explanation = (
+            f"Switching to {request.plan_type} ({request.billing_period}) "
+            f"will result in a charge of ${amount_due_now/100:.2f} now "
+            f"({'including a $' + str(abs(credit_cents)/100) + ' credit' if credit_cents else 'with no credit'}). "
+            f"Your next renewal will be ${next_renewal_cents/100:.2f}."
+        )
+        if is_downgrade:
+            explanation = (
+                f"Switching to {request.plan_type} ({request.billing_period}) "
+                f"applies a credit of ${abs(credit_cents)/100:.2f}. "
+                f"Your next renewal will be ${next_renewal_cents/100:.2f}."
+            )
+
+        return ChangePlanPreviewResponse(
+            current_plan=current_plan,
+            current_billing_period=current_billing or "",
+            target_plan=request.plan_type,
+            target_billing_period=request.billing_period,
+            amount_due_now_cents=amount_due_now,
+            currency=currency,
+            proration_credit_cents=abs(credit_cents),
+            next_renewal_price_cents=next_renewal_cents,
+            next_renewal_period_start=next_period_start,
+            explanation=explanation,
+            is_downgrade=is_downgrade,
+            preview_token=preview_token,
+        )
+    except stripe.StripeError as e:
+        logger.error(f"Stripe preview error: {e}")
+        raise HTTPException(status_code=500, detail="Could not generate preview. Please try again or contact support@trustoffice.app.")
 
 
 # ==================== STRIPE WEBHOOK ====================
@@ -1197,6 +1477,25 @@ def _stripe_to_dict(obj) -> dict:
         return dict(obj)
     except Exception:
         return {}
+
+
+def _resolve_period_end_ts(stripe_sub) -> Optional[int]:
+    """Billing period end for a Stripe Subscription, across API versions.
+
+    Stripe API 2025-03-31+ moved current_period_start/end off the Subscription
+    object and onto each subscription ITEM. Older records still expose the
+    top-level field. Never let a relocated field turn cancel/renewal into a 500
+    (incident 2026-12-15: Jaylan's cancel committed in Stripe, then the route
+    crashed on stripe_sub.current_period_end and the user saw a network error).
+    """
+    sub_dict = _stripe_to_dict(stripe_sub) or {}
+    cpe = sub_dict.get("current_period_end")
+    if cpe:
+        return cpe
+    for item in (sub_dict.get("items", {}) or {}).get("data", []) or []:
+        if isinstance(item, dict) and item.get("current_period_end"):
+            return item["current_period_end"]
+    return None
 
 
 def format_date(timestamp) -> Optional[str]:
@@ -1442,7 +1741,7 @@ async def _send_activation_emails_safe(user: dict, plan_type: str, amount: str, 
         return
     try:
         stripe_sub = stripe.Subscription.retrieve(getattr(session, "subscription", None))
-        next_billing = format_date(stripe_sub.current_period_end)
+        next_billing = format_date(_resolve_period_end_ts(stripe_sub))
         await email_service.send_subscription_activated(
             to_email=user["email"],
             user_name=user.get("name", ""),
@@ -1617,7 +1916,7 @@ async def _webhook_checkout_session_completed(event) -> None:
         from routers.repository import handle_repository_checkout_completed
         await handle_repository_checkout_completed(metadata, session)
     except Exception as e:
-        logger.error(f"repository entitlement webhook failed: {e}")    
+        logger.error(f"repository entitlement webhook failed: {e}")
 
 
 def _resolve_plan_from_price(price_id: str) -> tuple:
@@ -1670,7 +1969,7 @@ async def _handle_subscription_plan_change(user: dict, sub: dict, old_price: str
 
 async def _handle_subscription_cancel_scheduled(user: dict, subscription: dict) -> None:
     """Handle cancel_at_period_end change in customer.subscription.updated webhook."""
-    access_until = format_date(_stripe_get(subscription, "current_period_end"))
+    access_until = format_date(_resolve_period_end_ts(subscription))
     await _try_send_email(
         lambda: email_service.send_subscription_canceled(
             to_email=user["email"],
@@ -1708,7 +2007,7 @@ async def _webhook_customer_subscription_updated(event) -> None:
             await _handle_subscription_cancel_scheduled(user, subscription)
 
     # ========== SUBSCRIPTION DELETED (fully canceled) ==========
-    
+
 
 
 async def _webhook_customer_subscription_deleted(event) -> None:
@@ -1738,7 +2037,7 @@ async def _webhook_customer_subscription_deleted(event) -> None:
             logger.error(f"Failed to send payment-failed cancellation email: {e}")
 
     # ========== INVOICE PAID (renewal) ==========
-    
+
 
 
 def _iso_or_none(value):
@@ -1778,19 +2077,7 @@ async def _webhook_invoice_paid(event) -> None:
     current_period_end_from_stripe = None
     try:
         stripe_sub = stripe.Subscription.retrieve(_stripe_get(invoice, "subscription"))
-        cpe_ts = None
-        try:
-            cpe_ts = stripe_sub.current_period_end
-        except Exception:
-            # Newer Stripe API versions: period fields live on subscription items.
-            try:
-                items = stripe_sub.items.data if hasattr(stripe_sub, "items") else []
-                for item in items:
-                    if getattr(item, "current_period_end", None):
-                        cpe_ts = item.current_period_end
-                        break
-            except Exception:
-                cpe_ts = None
+        cpe_ts = _resolve_period_end_ts(stripe_sub)
         current_period_end_from_stripe = _iso_or_none(cpe_ts)
     except Exception as e:
         logger.error(f"Failed to retrieve subscription for period_end update: {e}")
@@ -1839,7 +2126,7 @@ async def _webhook_invoice_paid(event) -> None:
     if email_service.is_configured and billing_reason == "subscription_cycle":
         try:
             # Reuse already-fetched subscription for next billing date
-            next_billing = format_date(stripe_sub.current_period_end)
+            next_billing = format_date(_resolve_period_end_ts(stripe_sub))
             amount = format_amount(_stripe_get(invoice, "amount_paid", 0))
             plan_type = sub.get("plan_type", "monthly")
 
@@ -1854,7 +2141,7 @@ async def _webhook_invoice_paid(event) -> None:
             logger.error(f"Failed to send renewal email: {e}")
 
     # ========== INVOICE PAYMENT FAILED ==========
-    
+
 
 
 async def _webhook_invoice_payment_failed(event) -> None:
@@ -1896,30 +2183,30 @@ async def _webhook_invoice_created(event) -> None:
     """Handle Stripe webhook event: invoice.created.
     Apply pending referral credits to the referrer's invoice."""
     from routers.referrals import apply_pending_credits_to_invoice
-    
+
     invoice = event.data.get("object", {})
     customer_id = invoice.get("customer")
     invoice_id = invoice.get("id")
-    
+
     if not customer_id or not invoice_id:
         return
-    
+
     # Skip if this is the first invoice (creation invoice, handled by checkout)
     if invoice.get("billing_reason") == "subscription_create":
         return
-    
+
     # Find the user by Stripe customer ID
     sub = await db.subscriptions.find_one(
         {"stripe_customer_id": customer_id},
         {"_id": 0, "user_id": 1, "billing_period": 1, "plan_type": 1}
     )
-    
+
     if not sub:
         return
-    
+
     user_id = sub["user_id"]
     billing_period = sub.get("billing_period", "monthly")
-    
+
     try:
         result = await apply_pending_credits_to_invoice(user_id, invoice_id, billing_period)
         if result.get("applied", 0) > 0:
@@ -1932,24 +2219,24 @@ async def _webhook_charge_refunded(event) -> None:
     """Handle Stripe webhook event: charge.refunded.
     Claw back referral credits if the refunded charge belongs to a referee."""
     from routers.referrals import clawback_credit
-    
+
     charge = event.data.get("object", {})
     customer_id = charge.get("customer")
-    
+
     if not customer_id:
         return
-    
+
     # Find the user by Stripe customer ID
     sub = await db.subscriptions.find_one(
         {"stripe_customer_id": customer_id},
         {"_id": 0, "user_id": 1}
     )
-    
+
     if not sub:
         return
-    
+
     referee_user_id = sub["user_id"]
-    
+
     try:
         result = await clawback_credit(referee_user_id, reason="referee_refunded")
         if result.get("clawed_back"):
@@ -1973,7 +2260,7 @@ async def stripe_webhook(request: Request):
     """Handle Stripe webhook events for subscription lifecycle"""
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature")
-    
+
     try:
         event = stripe.Webhook.construct_event(payload, sig_header, STRIPE_WEBHOOK_SECRET)
     except ValueError:

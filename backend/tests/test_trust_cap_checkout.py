@@ -35,7 +35,7 @@ for _stripe_env in (
     "STRIPE_ADVISOR_MONTHLY_PRICE_ID", "STRIPE_ADVISOR_ANNUAL_PRICE_ID",
     "STRIPE_WINGPOINT_MONTHLY_PRICE_ID", "STRIPE_WINGPOINT_ANNUAL_PRICE_ID",
 ):
-    os.environ.setdefault(_stripe_env, "price_test_placeholder")
+    os.environ[_stripe_env] = _stripe_env.lower().replace("stripe_", "price_test_")
 
 import motor.motor_asyncio
 import mongomock_motor
@@ -43,7 +43,7 @@ motor.motor_asyncio.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
@@ -51,7 +51,8 @@ from fastapi.testclient import TestClient
 
 import database
 import dependencies
-from dependencies import get_current_user
+import jwt as pyjwt
+from dependencies import get_current_user, JWT_SECRET, JWT_ALGORITHM
 from routers import subscriptions as sub_mod
 
 db = database.db
@@ -59,6 +60,26 @@ db = database.db
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+# Registry for sync fake Stripe to know the correct price_id per subscription
+_test_sub_registry = {}
+
+def _make_preview_token(user_id, plan, period, from_plan, from_period, stripe_sub_id="sub_stripe_cap"):
+    now = datetime.now(timezone.utc)
+    payload = {
+        "jti": "test-jti",
+        "sub": user_id,
+        "stripe_subscription_id": stripe_sub_id,
+        "from_plan": from_plan,
+        "from_period": from_period,
+        "plan": plan,
+        "period": period,
+        "proration_date": int(now.timestamp()),
+        "amount": 0,
+        "exp": now + timedelta(seconds=60),
+        "iat": now,
+    }
+    return pyjwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
 @pytest_asyncio.fixture
@@ -126,7 +147,8 @@ class TestCheckoutCapGuard:
             @staticmethod
             def retrieve(sub_id):
                 # change-plan flow reads stripe_sub["items"]["data"][0]...
-                return {"id": sub_id, "items": {"data": [{"id": "si_test", "price": {"id": "price_test_placeholder"}}]}}
+                price_id = _test_sub_registry.get(sub_id, "price_test_placeholder")
+                return {"id": sub_id, "items": {"data": [{"id": "si_test", "price": {"id": price_id}}]}}
 
             @staticmethod
             def modify(sub_id, **kwargs):
@@ -197,9 +219,15 @@ class TestCheckoutCapGuard:
             "status": "active", "stripe_customer_id": "cus_cap",
             "stripe_subscription_id": "sub_stripe_cap",
             "created_at": _now()})
+        _test_sub_registry["sub_stripe_cap"] = sub_mod.PRICE_IDS.get(("trustee", "annual"), "price_test_placeholder")
         c = _client(u)
-        res = c.post("/api/subscription/change-plan", json={
-            "plan_type": plan, "billing_period": "monthly"})
+        body = {"plan_type": plan, "billing_period": "monthly"}
+        # Same-plan switches now require a preview_token
+        if plan == "trustee":
+            body["preview_token"] = _make_preview_token(
+                u["user_id"], plan, "monthly", from_plan="trustee", from_period="annual",
+                stripe_sub_id="sub_stripe_cap")
+        res = c.post("/api/subscription/change-plan", json=body)
         detail = ""
         try:
             detail = str(res.json())

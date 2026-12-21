@@ -46,10 +46,28 @@ DOCTRINE_TRIGGERS: dict[str, tuple[str, ...]] = {
         r"\bmy\s+dut(y|ies)\b",
         r"\btrustee\s+dut(y|ies)\b",
         r"\bfiduciary\s+dut(y|ies)\b",
+        # 2026-12-19: third-person/generic framing missed entirely, so core
+        # doctrine questions ("What does the duty of loyalty mean for a
+        # trustee?") never triggered retrieval and were answered with zero
+        # grounding. Member-possessive patterns alone covered only questions
+        # written in first person.
+        r"\bdut(y|ies)\s+of\s+(loyalty|care|prudence|impartiality|accountability)\b",
+        r"\bwhat\s+(does|is)\s+the\s+dut(y|ies)\b",
+        r"\bwhat\s+(are|is)\s+(a\s+)?trustee'?s?\s+(duties|obligations|responsibilit)",
+        r"\btrustee\s+(duties|obligations|responsibilit)",
         r"\bwhat\s+(am\s+i|do\s+i)\s+(supposed|required|obligated)\b",
         r"\bwhat\s+are\s+my\s+(obligations|responsibilit)",
         r"\bam\s+i\s+allowed\s+to\b",
         r"\bcan\s+i\s+(as\s+a\s+trustee|self-deal|deal\s+with)",
+    ),
+    "beneficiary_reporting": (
+        # "What reports must a trustee send to beneficiaries?" — duty to
+        # account / information duty. No concept covered this framing.
+        r"\bwhat\s+reports?\b",
+        r"\breports?\s+(must|should|do)\s+(a\s+)?trustee",
+        r"\btrustee\s+(send|report|inform)\b",
+        r"\bduty\s+to\s+(account|inform)\b",
+        r"\baccounting\s+to\s+(the\s+)?beneficiar",
     ),
     "utc": (
         r"\buniform\s+trust\s+code\b",

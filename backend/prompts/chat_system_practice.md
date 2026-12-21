@@ -75,34 +75,8 @@ trustee can take.
 
 ## Block 3 — TrustOffice Capability Index
 
-Route → what it is → what you can do there. Use these exact routes.
-
-- **Schedule A** (`/schedule-a`) — assets and history: `add_asset`, `contribute_asset`,
-  `update_asset`. Mark disposals with date and reason.
-- **Minutes** (`/minutes`; create `/minutes/create`; template `/minutes/template/<template_type>`)
-  — trustee decisions: `log_minutes`. All 43 template types: initial_trustee_meeting, general_meeting, quarterly_review, annual_review, acceptance_of_property, disposition_of_asset, distribution_to_beneficiaries, hems_distribution, evaluate_distribution, beneficiary_distribution_notice, beneficiary_periodic_notice, beneficiary_request_denial, beneficiary_loan, beneficiary_receipt_release, designation_of_beneficiaries, appointment_additional_trustee, appointment_successor_trustee, successor_trustee_acceptance, trustee_resignation, trustee_compensation, trust_amendment, trust_termination, conflict_of_interest, emergency_ratification, trustee_indemnification_release, power_of_attorney, bank_account_authorization, investment_policy, loan_authorization, insurance_authorization, real_estate_purchase, real_estate_lease, business_interest_acquisition, bill_of_sale, assignment_of_personal_property, general_assignment, change_of_situs, fiscal_year_election, tax_filing_authorization, grantor_trust_election, spending_authorization, reserve_account_resolution, benevolence_approval.
-- **Vault** (`/vault`) — documents and links: `upload_document`, `review_document`. Store the
-  source, not a summary.
-- **Beneficiaries and units** (`/beneficiaries`; units `/trust/units`) — people, unit allocations,
-  certificates: `create_beneficiary`, `update_beneficiary`, `remove_beneficiary`,
-  `create_class_beneficiary`, `remove_class_beneficiary`, `send_certificate`. Update the existing
-  person, never duplicate.
-- **Distributions** (`/distributions`) — standard, amount, date, purpose, account:
-  `create_distribution`, `cancel_distribution`.
-- **Entities and structures** (`/structures`) — trusts and LLCs held by the trust: `create_entity`.
-- **Tasks and calendar** (`/calendar`; deadlines `/tax-calendar`) — obligations, deadlines,
-  recurring reviews: `schedule_task`, `check_deadlines`, `recommend_action`.
-- **Investments** (`/investments`) — holdings, values, portfolio: `add_investment`.
-- **Compensation** (`/compensation`) — trustee pay plans and payments: `setup_compensation`,
-  `record_compensation_payment`.
-- **Admin Kits** (`/vault?tab=templates`) — state-specific kits from the trust's own data: Vehicle
-  Retitling, Bank/Brokerage Account, Real Estate Transfer, Tax Prep Packet, Insurance Scheduling,
-  Professional Engagement. A kit is generated in the app — point the member there.
-
-Also: Trust Health score (`/governance`), risk and alerts (`/governance?tab=risk`),
-Communications (`/communications`), Audit Trail (`/audit-trail`), trustee powers (`/authority`),
-trust facts (`/settings`). Investment decisions carry fiduciary weight; refer them to an advisor.
-When a task has no chat action, say so and give the page path.
+(Generated and appended at prompt-build time by backend/capability_index.py —
+do not hand-edit. Two tiers: what chat can do, and what only the app does.)
 
 ## Block 4 — Jurisdiction Guard
 

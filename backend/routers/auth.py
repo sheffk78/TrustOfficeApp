@@ -1085,6 +1085,65 @@ async def change_password(body: PasswordChange, request: Request, response: Resp
 
 # ==================== CUSTOM GOOGLE OAUTH ====================
 
+def _safe_oauth_relative_redirect(value, default="/onboarding"):
+    """Return only a same-origin-relative path/query for the SPA to route.
+
+    OAuth state is server-side, but its stored target originally came from a
+    query parameter. Never turn an absolute/scheme-relative target into an
+    off-site redirect, and never reflect OAuth credentials into that target.
+    """
+    if not isinstance(value, str) or not value.startswith("/"):
+        return default
+    if value.startswith("//") or "\\" in value or any(ord(c) < 32 for c in value):
+        return default
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme or parsed.netloc:
+        return default
+    return value
+
+
+def _unknown_google_redirect(frontend_url, redirect_after, email, name):
+    """Keep a validated, allowlisted WP continuation without creating a user.
+
+    The connect page resolves the WingPoint-supplied email to its real signup,
+    login, or verified recovery branch. The Google email/name are deliberately
+    not copied onto this private-plan path, and no auth code/session is minted.
+    Non-WP and invalid targets retain the existing generic pricing fallback.
+    """
+    candidate = _safe_oauth_relative_redirect(redirect_after, default="")
+    if candidate:
+        parsed = urllib.parse.urlsplit(candidate)
+        raw_params = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+        allowed_keys = {
+            "wp", "action", "plan", "billing", "coupon", "email", "wp_ref",
+            "trust_name", "redirect_url", "app_id",
+        }
+        params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        is_wp_purchase = (
+            not parsed.fragment
+            and parsed.path in ("/pricing", "/connect/wingpoint")
+            and all(key in allowed_keys for key, _ in raw_params)
+            and all(len(params[key]) == 1 for key in params)
+            and params.get("wp") == ["1"]
+            and params.get("action") == ["subscribe"]
+            and params.get("plan") in (["wingpoint_trustee"], ["wingpoint"])
+            and params.get("billing") in (["monthly"], ["annual"])
+        )
+        if is_wp_purchase:
+            params["error"] = ["google_account_not_found"]
+            query = urllib.parse.urlencode(
+                [(key, values[0]) for key, values in params.items()], doseq=False
+            )
+            return RedirectResponse(url=f"{frontend_url}{parsed.path}?{query}")
+
+    pricing_params = urllib.parse.urlencode({
+        "google_email": email,
+        "google_name": name or "",
+        "error": "signup_disabled",
+    })
+    return RedirectResponse(url=f"{frontend_url}/pricing?{pricing_params}")
+
+
 @router.get("/auth/google/login")
 async def google_login(request: Request):
     """
@@ -1247,10 +1306,10 @@ async def google_callback(request: Request, response: Response, code: str = None
             # Checkout-first model: Google sign-in must NOT create free accounts.
             # New Google users are bounced to pricing to subscribe first; their
             # account gets created by the Stripe webhook on first payment.
-            logger.info(f"Google OAuth signup blocked (checkout-first): {email}")
-            from urllib.parse import quote as _quote
-            pricing_params = f"?google_email={_quote(email)}&google_name={_quote(google_user.get('name', ''))}"
-            return RedirectResponse(url=f"{frontend_url}/pricing{pricing_params}&error=signup_disabled")
+            logger.info("Google OAuth signup blocked (checkout-first)")
+            return _unknown_google_redirect(
+                frontend_url, redirect_after, email, google_user.get("name", "")
+            )
         
         # Note: Google OAuth no longer creates accounts (checkout-first model) —
         # existing-account sign-in continues below.
@@ -1289,6 +1348,7 @@ async def google_callback(request: Request, response: Response, code: str = None
         })
         
         # Set session cookie
+        redirect_after = _safe_oauth_relative_redirect(redirect_after)
         response = RedirectResponse(url=f"{frontend_url}/auth/callback?code={auth_code}&redirect={urllib.parse.quote(redirect_after)}")
         response.set_cookie(
             key="session_token",
@@ -1383,6 +1443,19 @@ async def connect_wingpoint_confirm(
     email = user.get("email")
     if not user_id or not email:
         raise HTTPException(status_code=401, detail="Not authenticated")
+
+    # Reject a second connection before WingPoint receives a connect token and
+    # calls link-trust. The link-trust write boundary enforces this too.
+    if body.wp_ref:
+        existing_trust = await db.trusts.find_one(
+            {"wingpoint_ref": body.wp_ref, "user_id": user_id},
+            {"_id": 0, "trust_id": 1},
+        )
+        if existing_trust:
+            raise HTTPException(
+                status_code=409,
+                detail="This trust is already connected to your TrustOffice account.",
+            )
 
     # Mint a short-lived connect_token. WingPoint verifies the signature
     # using the shared secret (CONNECT_TOKEN_SECRET / EXTERNAL_API_KEY).

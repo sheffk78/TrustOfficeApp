@@ -410,6 +410,7 @@ async def report_error(
     extra_context: Optional[Dict[str, Any]] = None,
     alert: bool = True,
     severity: Optional[str] = None,
+    fingerprint_override: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Report an error: log it with full context and (optionally) alert Discord.
 
@@ -496,7 +497,14 @@ async def report_error(
             if line.strip():
                 tb_first_line = line.strip()
                 break
-    fp = _fingerprint(error_type, request_path or "", tb_first_line)
+    # Member reports (2026-12-20): the default fingerprint is
+    # sha1(error_type|path|traceback_first_line). A member report has no
+    # traceback, so every member's bug in the same category would collide onto one
+    # fingerprint. The orchestrator keys its state on fp:{fingerprint} and freezes
+    # error_message at first sight, so unrelated members' bugs would be merged and
+    # only the first member's text would ever be surfaced. Callers that know their
+    # identity (member reports: user + category + normalised message) pass it in.
+    fp = fingerprint_override or _fingerprint(error_type, request_path or "", tb_first_line)
 
     _ctx = extra_context or {}
 

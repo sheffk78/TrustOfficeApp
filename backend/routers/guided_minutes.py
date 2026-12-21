@@ -99,7 +99,7 @@ async def create_guided_minutes_draft(
     """
     Generate an AI draft from guided minutes wizard input.
     
-    Uses the existing AI minutes drafting service (Claude Sonnet) to create
+    Uses the existing AI minutes drafting service (OpenRouter, Ollama emergency fallback) to create
     a professional WHEREAS/RESOLVED style document from the wizard's
     structured input (agenda items + key decisions).
     """

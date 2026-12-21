@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Check, CreditCard, Lock } from 'lucide-react';
 import Spinner from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-import { WINGPOINT_TIER, TRUSTEE_TIER } from './pricingConfig';
+import { WINGPOINT_TRUSTEE_TIER, WINGPOINT_TIER } from './pricingConfig';
 
 // WingPoint-exclusive purchase section — only shown to WingPoint customers
 // (user.is_wingpoint). Renders BOTH options Jeff requires:
-//   (a) Trustee — $99/mo · annual $948/yr ($79/mo equivalent)
+//   (a) WingPoint Trustee — 1 trust, $79/mo · annual $780/yr ($65/mo equivalent)
 //   (b) WingPoint — $99/mo · annual $948/yr ($79/mo equivalent)
 //
 // Both monthly and annual are real purchasable plans with Stripe price IDs.
@@ -28,22 +28,27 @@ import { WINGPOINT_TIER, TRUSTEE_TIER } from './pricingConfig';
 // shared choice across both cards — Jeff 2026-12-01: "if they're showing
 // monthly, both should show monthly"). A card-level toggle click flips
 // BOTH cards because they render from the same state.
-function TrusteeOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, userTrustCount, period, setPeriod }) {
-  const monthlyEquivalent = period === 'annual' ? (TRUSTEE_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : TRUSTEE_TIER.monthly;
+function TrusteeOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, userTrustCount, period, setPeriod, isCurrent, currentBillingPeriod }) {
+  const monthlyEquivalent = period === 'annual' ? (WINGPOINT_TRUSTEE_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : WINGPOINT_TRUSTEE_TIER.monthly;
+  const isCurrentPeriod = isCurrent && period === currentBillingPeriod;
 
-// 2026-10-03 trust-count gate fix: backend rejects checkout when
-// trust_count >= plan limit (Trustee=1). Frontend must match with >= so a
-// WingPoint customer holding 1 trust sees this card locked instead of
-// hitting a server 400 after clicking (Kevin Jemison incident).
-const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infinity && userTrustCount >= TRUSTEE_TIER.maxTrusts;
+  // 2026-12-14 trust-count gate fix (JOB-20261214): backend rejects checkout
+  // when trust_count > plan limit (strict). Frontend must match with > so
+  // "exactly at limit" remains selectable. (Brandon incident: 2 trusts,
+  // unlimited WP plan still works.)
+const isIneligible = userTrustCount != null && WINGPOINT_TRUSTEE_TIER.maxTrusts !== Infinity && userTrustCount > WINGPOINT_TRUSTEE_TIER.maxTrusts;
 
   return (
     <div
       ref={cardRef}
       className={`card-trust corner-mark relative border-border bg-card ${isIneligible ? 'opacity-50 pointer-events-none' : ''} ${isTargetPlan && !isIneligible ? 'ring-2 ring-gold ring-offset-2 ring-offset-subtle-bg' : ''}`}
-      data-testid="plan-card-trustee"
+      data-testid="plan-card-wingpoint_trustee"
     >
-      {isIneligible ? (
+      {isCurrentPeriod ? (
+        <div className="absolute top-0 right-0 bg-navy text-white px-3 py-1 font-mono text-xs uppercase">
+          Current Plan
+        </div>
+      ) : isIneligible ? (
         <div className="absolute top-0 right-0 bg-muted text-muted-foreground px-3 py-1 font-mono text-xs uppercase flex items-center gap-1">
           <Lock className="w-3 h-3" />
           Not Enough Trusts
@@ -54,12 +59,12 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
         </div>
       )}
       <h3 className="font-serif text-xl text-navy mb-2">Trustee Plan</h3>
-      <p className="text-xs font-mono text-muted-foreground mb-3">{TRUSTEE_TIER.trustLimit}</p>
+      <p className="text-xs font-mono text-muted-foreground mb-3">{WINGPOINT_TRUSTEE_TIER.trustLimit}</p>
       {isIneligible && (
         <p className="text-xs text-warning mb-3 font-medium">
           Your account has <span className="font-mono">{userTrustCount}</span> trust
           {userTrustCount !== 1 ? 's' : ''}. This plan supports up to{' '}
-          {TRUSTEE_TIER.maxTrusts === Infinity ? 'unlimited' : TRUSTEE_TIER.maxTrusts}.
+          {WINGPOINT_TRUSTEE_TIER.maxTrusts === Infinity ? 'unlimited' : WINGPOINT_TRUSTEE_TIER.maxTrusts}.
         </p>
       )}
 
@@ -92,7 +97,7 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
       {period === 'annual' ? (
         <>
           <p className="text-xs font-mono text-muted-foreground mb-2">
-            ${TRUSTEE_TIER.annual.toLocaleString()} billed annually · save ${TRUSTEE_TIER.monthly * 12 - TRUSTEE_TIER.annual}/yr
+            ${WINGPOINT_TRUSTEE_TIER.annual.toLocaleString()} billed annually · save ${WINGPOINT_TRUSTEE_TIER.monthly * 12 - WINGPOINT_TRUSTEE_TIER.annual}/yr
           </p>
           <p className="text-xs text-success mb-3 font-medium">
             Save 20% with annual
@@ -100,12 +105,12 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
         </>
       ) : (
         <p className="text-xs font-mono text-muted-foreground mb-3">
-          ${TRUSTEE_TIER.monthly * 12}/year · switch to annual to save ${TRUSTEE_TIER.monthly * 12 - TRUSTEE_TIER.annual}
+          ${WINGPOINT_TRUSTEE_TIER.monthly * 12}/year · switch to annual to save ${WINGPOINT_TRUSTEE_TIER.monthly * 12 - WINGPOINT_TRUSTEE_TIER.annual}
         </p>
       )}
 
       <ul className="space-y-3 mb-6">
-        {TRUSTEE_TIER.features.map((feature, i) => (
+        {WINGPOINT_TRUSTEE_TIER.features.map((feature, i) => (
           <li key={i} className="flex items-center gap-2 text-sm">
             <Check className="w-4 h-4 text-success flex-shrink-0" />
             <span>{feature}</span>
@@ -113,12 +118,14 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
         ))}
       </ul>
       <Button
-        onClick={() => onSubscribe('trustee', period)}
+        onClick={() => onSubscribe('wingpoint_trustee', period)}
         className="w-full btn-secondary"
-        disabled={processing || isIneligible}
-        data-testid="subscribe-trustee-btn"
+        disabled={processing || isIneligible || isCurrentPeriod}
+        data-testid="subscribe-wingpoint_trustee-btn"
       >
-        {processing ? (
+        {isCurrentPeriod ? (
+          'Current Plan'
+        ) : processing ? (
           <>
             <Spinner size={16} className="mr-2" />
             Processing...
@@ -140,8 +147,9 @@ const isIneligible = userTrustCount != null && TRUSTEE_TIER.maxTrusts !== Infini
 }
 
 // ── WingPoint plan option card ───────────────────
-function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, period, setPeriod }) {
+function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, period, setPeriod, isCurrent, currentBillingPeriod, hasCurrentPlan }) {
   const monthlyEquivalent = period === 'annual' ? (WINGPOINT_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : WINGPOINT_TIER.monthly;
+  const isCurrentPeriod = isCurrent && period === currentBillingPeriod;
 
   return (
     <div
@@ -150,7 +158,7 @@ function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, p
       data-testid={`plan-card-${WINGPOINT_TIER.id}`}
     >
       <div className="absolute top-0 right-0 bg-gold text-navy px-3 py-1 font-mono text-xs uppercase">
-        WingPoint Exclusive
+        {isCurrentPeriod ? 'Current Plan' : 'WingPoint Exclusive'}
       </div>
       <h3 className="font-serif text-xl text-navy mb-2">WingPoint Plan</h3>
       <p className="text-xs font-mono text-muted-foreground mb-3">{WINGPOINT_TIER.trustLimit}</p>
@@ -207,10 +215,12 @@ function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, p
       <Button
         onClick={() => onSubscribe('wingpoint', period)}
         className="w-full btn-primary"
-        disabled={processing}
+        disabled={processing || isCurrentPeriod}
         data-testid="subscribe-wingpoint-btn"
       >
-        {processing ? (
+        {isCurrentPeriod ? (
+          'Current Plan'
+        ) : processing ? (
           <>
             <Spinner size={16} className="mr-2" />
             Processing...
@@ -218,7 +228,7 @@ function WingPointOptionCard({ onSubscribe, processing, isTargetPlan, cardRef, p
         ) : (
           <>
             <CreditCard className="w-4 h-4 mr-2" />
-            Subscribe to WingPoint {period === 'annual' ? 'Annual' : 'Monthly'}
+            {hasCurrentPlan ? 'Upgrade to' : 'Subscribe to'} WingPoint {period === 'annual' ? 'Annual' : 'Monthly'}
           </>
         )}
       </Button>
@@ -237,10 +247,12 @@ export default function WingPointPlanCard({
   isTargetPlan,
   registerCardRef,
   userTrustCount,
+  currentPlanType,
+  currentBillingPeriod,
 }) {
   // ONE billing period for the whole purchase section (Jeff 2026-12-01):
   // both cards render the same period, so the comparison is apples-to-apples.
-  const [period, setPeriod] = useState('annual');
+  const [period, setPeriod] = useState(currentBillingPeriod || 'annual');
   return (
     <div className="mb-8" data-testid="wingpoint-purchase-section">
       <div className="flex items-center gap-2 mb-1">
@@ -253,11 +265,13 @@ export default function WingPointPlanCard({
         <TrusteeOptionCard
           onSubscribe={onSubscribe}
           processing={processing}
-          isTargetPlan={isTargetPlan === true || isTargetPlan === 'trustee'}
-          cardRef={registerCardRef ? registerCardRef('trustee') : undefined}
+          isTargetPlan={isTargetPlan === true || isTargetPlan === 'wingpoint_trustee'}
+          cardRef={registerCardRef ? registerCardRef('wingpoint_trustee') : undefined}
           userTrustCount={userTrustCount}
           period={period}
           setPeriod={setPeriod}
+          isCurrent={currentPlanType === 'wingpoint_trustee'}
+          currentBillingPeriod={currentBillingPeriod}
         />
         <WingPointOptionCard
           onSubscribe={onSubscribe}
@@ -266,6 +280,9 @@ export default function WingPointPlanCard({
           cardRef={registerCardRef ? registerCardRef('wingpoint') : undefined}
           period={period}
           setPeriod={setPeriod}
+          isCurrent={currentPlanType === 'wingpoint'}
+          currentBillingPeriod={currentBillingPeriod}
+          hasCurrentPlan={Boolean(currentPlanType)}
         />
       </div>
     </div>

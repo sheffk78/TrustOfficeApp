@@ -635,6 +635,7 @@ async def test_finalization_block_walk_incomplete(fake_db, user_ctx, trust_seed,
 
 class _FakeResult:
     modified_count = 1
+    matched_count = 1
     deleted_count = 0
 
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { showError, reportErrorToBackend } from '@/utils/errors';
 import { is2faChallenge, login2fa, get2faRateLimitMessage, get2faAttemptsRemaining } from '@/utils/twoFactor';
 import { use2faLockout, formatLockout } from '@/hooks/use2faLockout';
+import { wingPointPricingRoute, wingPointPurchaseParams, stashWingPointPurchaseResume, wingPointRoute, hasWingPointPurchaseIntent, clearWingPointPurchaseResume } from '@/utils/wingpointPurchase';
 import {
   CONNECT_STATES,
   CONNECT_STEPS,
@@ -18,7 +19,6 @@ import {
   stepForState,
   prefilledEmail,
   buildResolveBody,
-  buildConnectHandoffUrl,
   stashConnectResumeParams,
   validateConnectPassword,
   isValidConnectCode,
@@ -88,6 +88,16 @@ const xhrPost = (url, data, headers = {}) => {
   });
 };
 
+function selectedPurchaseParams(searchParams) {
+  const params = wingPointPurchaseParams(searchParams);
+  if (!params.get('plan')) params.set('plan', 'wingpoint_trustee');
+  if (!params.get('billing')) params.set('billing', 'monthly');
+  params.set('wp', '1');
+  params.set('action', 'subscribe');
+  stashWingPointPurchaseResume(params);
+  return params;
+}
+
 const getAuthHeaders = () => {
   const token = localStorage.getItem('auth_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -97,11 +107,14 @@ const hasStoredToken = () => localStorage.getItem('auth_token') !== null;
 
 export default function ConnectWingPoint() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { user, setUser, loadTrusts, loadSubscriptionState, loading } = useAuth();
 
   // Connect context from WingPoint (redirect_url, wp_ref, trust_name, email).
   const context = readConnectContext(searchParams);
   const { wpRef, trustName, redirectUrl } = context;
+  const googleAccountNotFound = searchParams.get('error') === 'google_account_not_found';
+  const selectedTrustee = searchParams.get('plan') === 'wingpoint_trustee';
 
   // Local state
   const [step, setStep] = useState(CONNECT_STEPS.CHECKING); // 'checking' | 'login' | 'signup' | 'activate' | 'confirm' | 'redirecting'
@@ -147,12 +160,15 @@ export default function ConnectWingPoint() {
       return;
     }
     const prefilled = prefilledEmail(context, emailOverridden);
-    if (!prefilled) {
-      // Cannot resolve without an email — let the member type one. The
-      // "Use a different email" escape always works.
+    if (!prefilled && searchParams.get('action') !== 'subscribe') {
+      // Without a WingPoint-known email, the visitor supplies one before the
+      // backend resolves new vs returning vs unactivated account state.
       setStep(CONNECT_STEPS.LOGIN);
       return;
     }
+    // Always resolve, including subscribe visits. A prefill must not turn a
+    // returning member into a duplicate-account signup. `new` lands on the
+    // real account-creation form; other states use sign-in or account claim.
     try {
       const data = await xhrPost(
         `${API_URL}/api/wingpoint-connect/resolve`,
@@ -172,10 +188,23 @@ export default function ConnectWingPoint() {
 
   // Determine step based on auth state once loading completes
   useEffect(() => {
+    // readConnectContext drops the Stripe marker when it reconstructs the
+    // scoped WP query, so inspect the actual URL rather than that parsed copy.
+    const currentParams = new URLSearchParams(window.location.search);
+    if (currentParams.get('from_checkout') === '1') {
+      clearWingPointPurchaseResume();
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     if (loading) return; // still checking auth
 
     // If we have a stored token AND a user object from context, go to confirm
     if (hasStoredToken() && user) {
+      if (hasWingPointPurchaseIntent(searchParams) && !searchParams.get('from_checkout')) {
+        navigate(wingPointPricingRoute(selectedPurchaseParams(searchParams)), { replace: true });
+        return;
+      }
       setStep(CONNECT_STEPS.CONFIRM);
     } else if (hasStoredToken() && !user) {
       // Token exists but user didn't load — token may be invalid/expired.
@@ -188,14 +217,17 @@ export default function ConnectWingPoint() {
       autoResolvedRef.current = true;
       resolveBranch();
     }
-  }, [loading, user, resolveBranch]);
+  }, [loading, user, resolveBranch, navigate, searchParams]);
 
   // Stash the connect params so the pricing page can send the member back to
   // the WingPoint connect callback after Stripe checkout. The pricing page
   // reads these from sessionStorage to build its post-payment success URL.
   useEffect(() => {
     if (!hasRedirectUrl) return;
-    stashConnectResumeParams(searchParams.toString());
+    if (hasRedirectUrl) {
+      stashConnectResumeParams(searchParams.toString());
+      stashWingPointPurchaseResume(searchParams);
+    }
   }, [hasRedirectUrl, searchParams]);
 
   // Prefill the email field once we know the WingPoint-known address.
@@ -296,6 +328,10 @@ export default function ConnectWingPoint() {
       ]);
 
       toast.success('Your account is ready');
+      if (hasWingPointPurchaseIntent(searchParams)) {
+        navigate(wingPointPricingRoute(selectedPurchaseParams(searchParams)), { replace: true });
+        return;
+      }
       setStep(CONNECT_STEPS.CONFIRM);
     } catch (error) {
       const msg = error.message || 'Could not activate your account.';
@@ -351,14 +387,13 @@ export default function ConnectWingPoint() {
 
       // Straight to payment with the chosen plan, carrying the WP context so
       // the trust stays attached and the connect completes afterwards.
-      const handoff = buildConnectHandoffUrl(
-        { ...context, email: email.trim() },
-        context.plan,
-        context.billing,
-      );
+      const params = selectedPurchaseParams(searchParams);
+      params.set('email', email.trim());
+      const handoff = params.toString();
       // Keep the post-checkout return path pointing at this connect context.
       stashConnectResumeParams(handoff);
-      window.location.href = `/pricing?${handoff}`;
+      stashWingPointPurchaseResume(params);
+      navigate(wingPointPricingRoute(params), { replace: true });
     } catch (error) {
       const rawMsg = error.message || 'Could not create your account.';
       let friendlyMsg = rawMsg;
@@ -424,6 +459,14 @@ export default function ConnectWingPoint() {
       ]);
 
       toast.success('Welcome back');
+      // Subscribe context must reach checkout, not stop at the generic connect
+      // confirmation screen. This also applies after the 2FA branch below.
+      if (searchParams.get('action') === 'subscribe') {
+        const params = selectedPurchaseParams(searchParams);
+        stashWingPointPurchaseResume(params);
+        navigate(wingPointPricingRoute(params));
+        return;
+      }
       setStep(CONNECT_STEPS.CONFIRM);
     } catch (error) {
       const rawMsg = error.message || 'Login failed';
@@ -500,6 +543,14 @@ export default function ConnectWingPoint() {
       ]);
 
       toast.success('Welcome back');
+      // Subscribe context must reach checkout, not stop at the generic connect
+      // confirmation screen. This also applies after the 2FA branch below.
+      if (searchParams.get('action') === 'subscribe') {
+        const params = selectedPurchaseParams(searchParams);
+        stashWingPointPurchaseResume(params);
+        navigate(wingPointPricingRoute(params));
+        return;
+      }
       setStep(CONNECT_STEPS.CONFIRM);
     } catch (error) {
       const rawMsg = error.message || 'Verification failed';
@@ -531,12 +582,18 @@ export default function ConnectWingPoint() {
       setStep(CONNECT_STEPS.LOGIN);
       return;
     }
+    // Never append a token/identity to an unvalidated callback; require an
+    // HTTPS WingPoint host before confirming the account relationship.
+    if (!hasValidContext) {
+      setConfirmError('This connection link is invalid or no longer trusted. Return to WingPoint and start the connection again.');
+      return;
+    }
     if (!hasRedirectUrl) {
       setConfirmError('Missing redirect URL from WingPoint. Please restart the connection flow from WingPoint.');
       return;
     }
 
-    setConfirmLoading(true);
+      setConfirmLoading(true);
     setConfirmError('');
 
     try {
@@ -675,9 +732,16 @@ export default function ConnectWingPoint() {
             </div>
 
             <div className="mb-6 bg-gold/10 border border-gold/30 p-4 text-navy">
+              {googleAccountNotFound && (
+                <p className="text-sm mb-2" role="status" data-testid="connect-wp-google-account-note">
+                  No TrustOffice account is linked to that Google identity. Continue below with the
+                  email supplied by WingPoint to create your account or recover an existing one.
+                </p>
+              )}
               <p className="text-sm">
                 <strong>Your trust is ready.</strong> Create your TrustOffice
-                account to start managing it.
+                account to start managing it{hasWingPointPurchaseIntent(searchParams)
+                  ? ` and continue with your ${selectedTrustee ? 'one-trust' : 'unlimited-trust'} selection.` : '.'}
               </p>
             </div>
 
@@ -1026,8 +1090,14 @@ export default function ConnectWingPoint() {
             {/* WingPoint connect banner */}
             <div className="mb-6 bg-gold/10 border border-gold/30 p-4 text-navy">
               <p className="text-sm">
-                <strong>Connect to WingPoint.</strong> Log in to your TrustOffice
-                account to confirm the connection.
+                {googleAccountNotFound && (
+                  <span className="block mb-2" role="status" data-testid="connect-wp-google-account-note">
+                    That Google identity is not linked to a TrustOffice account. Use the
+                    WingPoint-supplied email below to sign in or recover your account.
+                  </span>
+                )}
+                <strong>{hasWingPointPurchaseIntent(searchParams) ? 'Continue your TrustOffice purchase.' : 'Connect to WingPoint.'}</strong> Log in to your TrustOffice
+                account to {hasWingPointPurchaseIntent(searchParams) ? 'return to your selected plan' : 'confirm the connection'}.
               </p>
             </div>
 
@@ -1104,7 +1174,7 @@ export default function ConnectWingPoint() {
                 <>
               <h1 className="font-serif text-3xl text-navy mb-2">Sign In</h1>
               <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-8">
-                Log in to connect your WingPoint account
+                {hasWingPointPurchaseIntent(searchParams) ? 'Sign in to continue to secure checkout' : 'Log in to connect your WingPoint account'}
               </p>
 
               <form onSubmit={handleLogin}>
@@ -1168,7 +1238,7 @@ export default function ConnectWingPoint() {
                         Password
                       </Label>
                       <Link
-                        to="/forgot-password"
+                        to={wingPointRoute('/forgot-password', searchParams)}
                         className="text-xs text-navy hover:text-navy/70"
                       >
                         Forgot password?
@@ -1202,7 +1272,7 @@ export default function ConnectWingPoint() {
                     disabled={loginLoading}
                     className="w-full h-12 uppercase tracking-wider text-xs"
                   >
-                    {loginLoading ? 'Signing in…' : 'Sign In & Connect'}
+                    {loginLoading ? 'Signing in…' : (hasWingPointPurchaseIntent(searchParams) ? 'Sign In & Continue to Checkout' : 'Sign In & Connect')}
                   </Button>
 
                   {/* Google login */}
@@ -1210,7 +1280,8 @@ export default function ConnectWingPoint() {
                     type="button"
                     onClick={() => {
                       // Preserve the connect flow params through Google OAuth
-                      const connectPath = `/connect/wingpoint?${searchParams.toString()}`;
+                      stashWingPointPurchaseResume(searchParams);
+                      const connectPath = wingPointRoute('/connect/wingpoint', wingPointPurchaseParams(searchParams));
                       window.location.href = `${API_URL}/api/auth/google/login?redirect=${encodeURIComponent(connectPath)}`;
                     }}
                     className="w-full bg-white border border-navy/20 text-navy hover:bg-navy hover:text-white font-sans uppercase tracking-wider text-xs h-12"
@@ -1228,9 +1299,17 @@ export default function ConnectWingPoint() {
 
               <p className="text-center text-xs text-muted-foreground mt-6">
                 Need an account?{' '}
-                <Link to={`/signup?${searchParams.toString()}`} className="text-navy hover:text-navy/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConnectState(CONNECT_STATES.NEW);
+                    setStep(CONNECT_STEPS.SIGNUP);
+                  }}
+                  className="text-navy hover:text-navy/70 underline underline-offset-2"
+                  data-testid="connect-wp-signup-link"
+                >
                   Sign up
-                </Link>
+                </button>
               </p>
                 </>
               )}

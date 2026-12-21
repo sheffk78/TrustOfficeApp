@@ -195,3 +195,7 @@ backend/trust_knowledge.db
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
 backend/data/.wp_corpus_key
+
+# Golden-API gate disposable mongo data (generated, never committed)
+golden-api/.mongodb-data/
+golden-api/.mongodb-data.stale.*/

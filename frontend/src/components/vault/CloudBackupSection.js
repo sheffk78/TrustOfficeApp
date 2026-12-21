@@ -1,8 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Cloud, HardDrive, RefreshCw, CheckCircle2, AlertCircle, Loader2, CloudUpload, X, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Cloud, HardDrive, RefreshCw, CheckCircle2, AlertCircle, Loader2, CloudUpload } from 'lucide-react';
 import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
 import ProtonConnectModal from './ProtonConnectModal';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const PROVIDER_LABELS = {
   google_drive: 'Google Drive',
@@ -10,6 +20,68 @@ const PROVIDER_LABELS = {
   onedrive: 'OneDrive',
   proton_drive: 'Proton Drive',
 };
+
+const OAUTH_ERROR_MESSAGES = {
+  access_denied: 'Cloud provider connection was canceled or denied. Your existing backup connections are unchanged. Try again when you are ready.',
+  token_exchange_failed: 'The cloud provider could not complete the connection. Your existing backup connections are unchanged. Please try again.',
+  missing_params: 'The cloud provider returned an incomplete connection response. Your existing backup connections are unchanged. Please try again.',
+  invalid_provider: 'That cloud provider is not available for backup. Your existing backup connections are unchanged.',
+  no_access_token: 'The cloud provider did not grant backup access. Your existing backup connections are unchanged. Please reconnect.',
+  no_refresh_token: 'The cloud provider did not grant ongoing backup access. Your existing backup connections are unchanged. Please reconnect.',
+  server_config: 'Cloud backup is not configured correctly right now. Your existing backup connections are unchanged. Please try again later or contact support.',
+};
+const GENERIC_OAUTH_ERROR = 'The cloud provider connection was not completed. Your existing backup connections are unchanged. Please try again.';
+const GENERIC_BACKUP_ERROR = 'The latest backup could not be completed. Try Back Up Now again; if it still fails, reconnect this provider.';
+
+export function backupOAuthMessage(code) {
+  if (code && /^state_\d{3}$/.test(code)) {
+    return 'The connection attempt expired or could not be verified. Your existing backup connections are unchanged. Please start again.';
+  }
+  return OAUTH_ERROR_MESSAGES[code] || GENERIC_OAUTH_ERROR;
+}
+
+// Backup history predates a structured, public error schema. Only expose exact
+// known safe sentences; never echo stored provider codes, paths, or responses.
+function safeBackupError(value) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.split(/\s+/).join(' ').trim();
+  if (!normalized) return null;
+  if (/^The provider could not complete the operation\. Please reconnect or try again\.$/.test(normalized)) {
+    return normalized;
+  }
+  if (/authorization failed|No refresh token is stored|did not return an access token|returned an invalid (?:token|refresh token)/i.test(normalized)) {
+    return 'The cloud provider authorization needs attention. Reconnect this provider, then try the backup again.';
+  }
+  if (/rate-limited/i.test(normalized)) return 'The cloud provider is temporarily limiting requests. Please try the backup again later.';
+  if (/insufficient storage/i.test(normalized)) return 'The cloud provider does not have enough available storage. Free up space or choose another provider.';
+  if (/path conflict/i.test(normalized)) return 'A file or folder conflict prevented the backup. Try Back Up Now again; if it still fails, contact support.';
+  if (/Manifest upload failed/i.test(normalized)) return 'Document files were uploaded, but the backup record could not be saved. Run the backup again to finish it.';
+  if (/could not be reached|unreachable|unavailable|could not complete the operation/i.test(normalized)) {
+    return 'The cloud provider could not complete the operation. Please try again; if it still fails, reconnect this provider.';
+  }
+  return null;
+}
+
+function backupResult(conn) {
+  const status = conn.last_backup_status;
+  const docs = Number.isFinite(conn.last_backup_doc_count) ? conn.last_backup_doc_count : 0;
+  const failed = Number.isFinite(conn.last_backup_failed_count) ? conn.last_backup_failed_count : 0;
+  const safeError = safeBackupError(conn.last_backup_error);
+  if (status === 'in_progress') return { icon: Loader2, label: 'Latest backup: In progress', text: 'Backup in progress. Connection remains active.', color: 'text-info', spin: true };
+  if (status === 'success') return { icon: CheckCircle2, label: 'Latest backup: Succeeded', text: `${docs} document${docs === 1 ? '' : 's'} backed up in the latest run.`, color: 'text-success', spin: false };
+  if (status === 'partial') {
+    return {
+      icon: AlertCircle,
+      label: 'Latest backup: Partial',
+      text: `${docs} document${docs === 1 ? '' : 's'} backed up; ${failed} document${failed === 1 ? '' : 's'} failed. ${safeError || 'Run the backup again to finish the remaining work.'}`,
+      color: 'text-warning',
+      spin: false,
+    };
+  }
+  if (status === 'failed') return { icon: AlertCircle, label: 'Latest backup: Failed', text: safeError || GENERIC_BACKUP_ERROR, color: 'text-error', spin: false };
+  if (status === 'connected') return { icon: Cloud, label: 'Latest backup: None yet', text: 'Connection established. The first backup has not run yet.', color: 'text-info', spin: false };
+  return { icon: Cloud, label: 'Latest backup: None recorded', text: 'No completed backup has been recorded for this connection.', color: 'text-muted-foreground', spin: false };
+}
 
 const PROVIDER_ICONS = {
   google_drive: DriveIcon,
@@ -65,6 +137,8 @@ export default function CloudBackupSection({ selectedTrust }) {
   const [backupRunning, setBackupRunning] = useState(false);
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [showProtonModal, setShowProtonModal] = useState(false);
+  const [oauthResult, setOauthResult] = useState(null);
+  const [disconnectProvider, setDisconnectProvider] = useState(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -86,15 +160,24 @@ export default function CloudBackupSection({ selectedTrust }) {
     // Check for OAuth callback success / error
     const params = new URLSearchParams(window.location.search);
     if (params.get('backup_connected') === 'true') {
-      toast.success('Cloud backup connected successfully!');
-      window.history.replaceState({}, '', window.location.pathname);
+      const message = 'Cloud backup connected. Your first backup will run on the next backup cycle.';
+      setOauthResult({ type: 'success', message });
+      toast.success(message);
     }
     const backupError = params.get('backup_error');
     if (backupError) {
-      toast.error('Cloud backup failed: ' + decodeURIComponent(backupError));
-      window.history.replaceState({}, '', window.location.pathname);
+      const message = backupOAuthMessage(backupError);
+      setOauthResult({ type: 'error', message });
+      toast.error(message);
     }
-  }, []);
+    if (params.has('backup_connected') || params.has('backup_error')) {
+      // Remove only consumed backup params; preserve unrelated deep links.
+      params.delete('backup_connected');
+      params.delete('backup_error');
+      const search = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+    }
+  }, [loadStatus]);
 
   const connectProvider = async (provider) => {
     try {
@@ -103,8 +186,8 @@ export default function CloudBackupSection({ selectedTrust }) {
         const { auth_url } = await resp.json();
         window.location.href = auth_url;
       } else {
-        const data = await resp.json();
-        toast.error(data.detail || 'Failed to connect');
+        await resp.json().catch(() => ({}));
+        toast.error('Could not start the cloud provider connection. Please try again.');
       }
     } catch (e) {
       toast.error('Connection failed. Please try again.');
@@ -117,11 +200,20 @@ export default function CloudBackupSection({ selectedTrust }) {
       const resp = await fetchWithAuth('/backup/trigger', { method: 'POST' });
       if (resp.ok) {
         const data = await resp.json();
-        toast.success(data.message || `Backup complete: ${data.result.backed_up} files backed up`);
+        const results = Object.values(data.result || {});
+        const complete = results.filter((r) => r.status === 'success').length;
+        const partial = results.filter((r) => r.status === 'partial').length;
+        const failed = results.filter((r) => r.status === 'failed' || r.error).length;
+        if (complete === results.length && results.length > 0) {
+          toast.success(data.message || `Backup complete: ${complete} provider(s) succeeded`);
+        } else {
+          const summary = `Backup needs attention: ${complete} complete, ${partial} partial, ${failed} failed.`;
+          toast.error(summary);
+        }
         loadStatus();
       } else {
-        const data = await resp.json();
-        toast.error(data.detail || 'Backup failed');
+        await resp.json().catch(() => ({}));
+        toast.error('Backup failed. Please try again.');
       }
     } catch (e) {
       toast.error('Backup failed. Please try again.');
@@ -134,11 +226,11 @@ export default function CloudBackupSection({ selectedTrust }) {
 
   const disconnect = async (provider) => {
     const label = PROVIDER_LABELS[provider] || 'Proton Drive';
-    if (!confirm(`Disconnect ${label}? Your files will remain in your cloud storage.`)) return;
     try {
       const resp = await fetchWithAuth(`/backup/disconnect?provider=${provider}`, { method: 'DELETE' });
       if (resp.ok) {
-        toast.success('Cloud backup disconnected');
+        toast.success(`${label} disconnected. Your cloud files are unchanged.`);
+        setDisconnectProvider(null);
         loadStatus();
       } else {
         toast.error('Failed to disconnect');
@@ -158,12 +250,11 @@ export default function CloudBackupSection({ selectedTrust }) {
   };
 
   const formatStatus = (conn) => {
-    if (conn.last_backup_status === 'in_progress') return { icon: Loader2, text: 'Backup in progress...', color: 'text-info', spin: true };
-    if (conn.last_backup_status === 'success') return { icon: CheckCircle2, text: `${conn.last_backup_doc_count || 0} files backed up`, color: 'text-success', spin: false };
-    if (conn.last_backup_status === 'partial') return { icon: AlertCircle, text: `Partial: ${conn.last_backup_doc_count || 0} backed up, some failed`, color: 'text-warning', spin: false };
-    if (conn.last_backup_status === 'failed') return { icon: AlertCircle, text: conn.last_backup_error || 'Backup failed', color: 'text-error', spin: false };
-    if (conn.last_backup_status === 'connected') return { icon: CheckCircle2, text: 'Connected — first backup pending', color: 'text-info', spin: false };
-    return { icon: Cloud, text: 'Ready', color: 'text-muted-foreground', spin: false };
+    const incomplete = conn.is_active !== true || ['pending', 'failed', 'expired'].includes(conn.status);
+    return {
+      ...backupResult(conn),
+      connectionLabel: incomplete ? 'Connection incomplete' : 'Connected',
+    };
   };
 
   if (loading) {
@@ -182,6 +273,18 @@ export default function CloudBackupSection({ selectedTrust }) {
         <CloudUpload className="w-5 h-5 text-navy" />
         <h3 className="text-lg font-semibold text-navy">Cloud Backup</h3>
       </div>
+
+      {oauthResult && (
+        <div
+          className={`mb-4 border p-3 text-sm break-words ${oauthResult.type === 'error' ? 'border-error/30 bg-error/5 text-error' : 'border-success/30 bg-success/5 text-success'}`}
+          role={oauthResult.type === 'error' ? 'alert' : 'status'}
+          aria-live={oauthResult.type === 'error' ? 'assertive' : 'polite'}
+          aria-atomic="true"
+          data-testid="backup-oauth-result"
+        >
+          {oauthResult.message}
+        </div>
+      )}
 
       {/* Connected providers */}
       {connections.length > 0 ? (
@@ -207,35 +310,45 @@ export default function CloudBackupSection({ selectedTrust }) {
             const providerLabel = PROVIDER_LABELS[conn.provider] || 'Proton Drive';
             const status = formatStatus(conn);
             return (
-              <div key={conn.provider} className="border border-navy/20 p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <ProviderIcon className="w-5 h-5" />
-                    <span className="font-medium text-navy">{providerLabel}</span>
-                    <span className="text-xs bg-success/10 text-success px-2 py-0.5 rounded-full" data-testid={`badge-connected-${conn.provider}`}>Connected</span>
+              <div key={conn.provider} className="min-w-0 border border-navy/20 p-4" data-testid={`connection-${conn.provider}`}>
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <ProviderIcon className="w-5 h-5 shrink-0" />
+                    <span className="font-medium text-navy break-words">{providerLabel}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${status.connectionLabel === 'Connected' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`} data-testid={`badge-connected-${conn.provider}`}>{status.connectionLabel}</span>
                   </div>
                   <button
-                    onClick={() => disconnect(conn.provider)}
-                    className="text-xs text-muted-foreground hover:text-error transition-colors"
+                    onClick={() => setDisconnectProvider(conn.provider)}
+                    className="min-h-11 px-2 text-xs text-muted-foreground hover:text-error transition-colors"
                     data-testid={`disconnect-${conn.provider}`}
+                    aria-label={`Disconnect ${providerLabel}`}
                   >
                     Disconnect
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                  <StatusIcon className={`w-4 h-4 ${status.color} ${status.spin ? 'animate-spin' : ''}`} />
-                  <span className={status.color}>{status.text}</span>
-                  <span className="text-muted-foreground">·</span>
-                  <span>Last backup: {formatDate(conn.last_backup_at)}</span>
+                <div
+                  className="min-w-0 text-sm mb-3"
+                  role={conn.last_backup_status === 'failed' ? 'alert' : 'status'}
+                  aria-live={conn.last_backup_status === 'failed' ? 'assertive' : 'polite'}
+                  aria-atomic="true"
+                  data-testid={`latest-backup-${conn.provider}`}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <StatusIcon className={`w-4 h-4 mt-0.5 shrink-0 ${status.color} ${status.spin ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <div className="min-w-0 break-words [overflow-wrap:anywhere]">
+                      <p className={`font-medium ${status.color}`}>{status.label}</p>
+                      <p className="text-muted-foreground mt-1">{status.text}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 font-mono text-xs text-muted-foreground break-words">
+                    Latest backup time: <time dateTime={conn.last_backup_at || undefined}>{formatDate(conn.last_backup_at)}</time>
+                  </p>
                 </div>
 
                 {/* Per-provider truth-in-display */}
-                <div className="text-xs text-muted-foreground mb-3" data-testid={`provider-stats-${conn.provider}`}>
-                  Last run: {conn.last_backup_doc_count || 0} documents
-                  {conn.last_backup_status === 'failed' && (
-                    <span className="text-error"> — this provider failed</span>
-                  )}
+                <div className="text-xs text-muted-foreground mb-3 break-words" data-testid={`provider-stats-${conn.provider}`}>
+                  Latest run: {conn.last_backup_doc_count || 0} backed up, {conn.last_backup_failed_count || 0} failed
                 </div>
 
                 {/* Actions */}
@@ -324,6 +437,23 @@ export default function CloudBackupSection({ selectedTrust }) {
         onClose={() => setShowProtonModal(false)}
         onConnected={loadStatus}
       />
+
+      <AlertDialog open={!!disconnectProvider} onOpenChange={(nextOpen) => { if (!nextOpen) setDisconnectProvider(null); }}>
+        <AlertDialogContent className="border-navy/20 bg-background">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-navy">Disconnect {PROVIDER_LABELS[disconnectProvider] || 'cloud backup'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Automatic and manual backups from TrustOffice will stop. Files already stored in your cloud account are unchanged.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep connection</AlertDialogCancel>
+            <AlertDialogAction className="bg-error text-white hover:bg-error/90" onClick={() => disconnect(disconnectProvider)}>
+              Disconnect backup
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

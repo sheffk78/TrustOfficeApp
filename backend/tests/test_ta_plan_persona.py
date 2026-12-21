@@ -81,7 +81,10 @@ def _make_chat_service_with_fake_db(wp_user: bool, wp_trust: bool,
 
     fake_db = types.SimpleNamespace(
         name="fakedb",
-        trusts=types.SimpleNamespace(find_one=AsyncMock(return_value=trust_doc)),
+        trusts=types.SimpleNamespace(
+            find_one=AsyncMock(return_value=trust_doc),
+            find=lambda *args, **kwargs: _EmptyCursor(),
+        ),
         users=types.SimpleNamespace(find_one=AsyncMock(return_value=user_doc)),
         state_compliance_profiles=types.SimpleNamespace(
             find_one=AsyncMock(return_value=None)),
@@ -90,7 +93,7 @@ def _make_chat_service_with_fake_db(wp_user: bool, wp_trust: bool,
         benevolence_policies=types.SimpleNamespace(
             find_one=AsyncMock(return_value=None)),
         vault_documents=types.SimpleNamespace(
-            find=AsyncMock(return_value=[])),
+            find=lambda *args, **kwargs: _EmptyCursor()),
         distribution_records=types.SimpleNamespace(
             count_documents=AsyncMock(return_value=0),
             find=AsyncMock(return_value=_EmptyCursor())),
@@ -106,6 +109,18 @@ def _make_chat_service_with_fake_db(wp_user: bool, wp_trust: bool,
 
 
 class _EmptyCursor:
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    def __aiter__(self):
+        async def _iterate():
+            return
+            yield
+        return _iterate()
+
     async def to_list(self, n):
         return []
 

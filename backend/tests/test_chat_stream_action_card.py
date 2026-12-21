@@ -124,7 +124,9 @@ os.environ["MAILERCLOUD_API_KEY"] = ""
 os.environ["POSTMARK_SERVER_TOKEN"] = ""
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ["OPENROUTER_API_KEY"] = ""
-os.environ["CLAUDE_API_KEY"] = ""
+# No Ollama emergency fallback in the subprocess either: the wrapper fakes
+# ai_client entirely, and a reachable/unreachable Ollama must not matter.
+os.environ["OLLAMA_HOST"] = "http://localhost:1"
 
 backend_dir = {backend_dir}
 sys.path.insert(0, backend_dir)
@@ -167,8 +169,11 @@ async def fake_generate_response_stream(*args, **kwargs):
 def fake_build_citation_notes(_ctx, _intent, **kw):
     return (None, None)
 
-def fake_apply_capability_guard(text):
-    return (text, False)
+def fake_apply_capability_guard(*args, **kwargs):
+    # The real route passes keyword args (execution_result, conversation_id,
+    # action_type, action_data). This stub only needs to return (text, False),
+    # so accept anything to stay signature-compatible with the real function.
+    return (args[0] if args else "", False)
 
 # Patch both chat_router (which imported these names at module load) and the
 # underlying chat_service module.

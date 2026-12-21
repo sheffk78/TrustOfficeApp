@@ -126,6 +126,12 @@ class ChatResponse(BaseModel):
     conversation_id: str
     trust_context_summary: Optional[dict] = Field(None, description="Snapshot data for the column UI")
     has_pending_actions: bool = Field(default=False, description="Whether the user has unreviewed actions")
+    # 2026-12-19: the classifier's verdict was computed server-side but never
+    # returned, so the eval harness had to GUESS intent by keyword-scraping the
+    # assistant's prose ("due" in a sentence => check_deadlines). That fabricated
+    # 4 intent failures out of 25 and made the score untrustworthy. Exposed
+    # additively (default None) so clients ignoring it are unaffected.
+    intent: Optional[str] = Field(None, description="Classified intent for this turn")
 
 class UploadReceiptBody(BaseModel):
     """Payload for persisting an upload receipt message in a conversation."""
@@ -502,6 +508,61 @@ async def _try_preferences_interception(
     )
 
 
+async def _file_member_report_if_reported(
+    db, user_id: str, message: str, intent: str, conv_id: str,
+    trust_context: dict, messages: list,
+) -> Optional[dict]:
+    """File a bug report when the member is reporting a problem.
+
+    Deliberately NOT a full interception. Preference traffic can be answered
+    deterministically because the answer is a fixed acknowledgment. A bug report
+    is different: the member still deserves a real reply about their situation, so
+    the LLM keeps writing that. What must NOT depend on the LLM is the report
+    reaching us — a model that decides to be reassuring instead of filing loses
+    the signal. So: file here, deterministically, then let the turn continue and
+    let the model acknowledge it.
+
+    Returns the filing result so the caller can surface a reference id, or None.
+    """
+    try:
+        from member_reports import looks_like_report, file_report, categorize, _m
+
+        # Two independent triggers. The intent classifier is the primary path;
+        # the phrase check catches the case where the classifier routes a bug
+        # report to ask_knowledge (it is deliberately biased to over-report).
+        if intent != "report_issue" and not looks_like_report(message):
+            return None
+
+        # History entries are plain dicts (conversation["messages"] is read as
+        # dicts at chat.py:667: m.get("role")). An earlier version used m.role /
+        # m.content, which raised AttributeError on every conversation that had any
+        # history — swallowed by the except below, so reports from returning members
+        # were silently never filed. Accept both shapes: the tests pass objects,
+        # production passes dicts.
+        excerpt = "\n".join(
+            f"{str(_m(m, 'role') or '').upper()}: {str(_m(m, 'content') or '')[:400]}"
+            for m in (messages or [])[-6:]
+        ) if messages else None
+
+        result = await file_report(
+            user_id=user_id,
+            user_message=message,
+            category=categorize(message),
+            screen=(trust_context or {}).get("current_screen"),
+            conversation_excerpt=excerpt,
+            attempted_action=intent if intent != "report_issue" else None,
+        )
+        logger.info(
+            "member report filed from chat: conv=%s intent=%s id=%s duplicate=%s",
+            conv_id, intent, result.get("id"), result.get("duplicate"),
+        )
+        return result
+    except Exception:
+        # Filing must never break the member's chat turn.
+        logger.warning("member report filing failed (non-fatal)", exc_info=True)
+        return None
+
+
 async def public_config():
     """Public, unauthenticated config endpoint for the Trust Assistant."""
     from ta_reliability_config import TAConfig
@@ -712,6 +773,14 @@ async def chat(
     )
     if pref_response is not None:
         return pref_response
+
+    # 5c. Member bug reports / complaints (2026-12-20). Filed deterministically
+    # BEFORE generation so the report reaches us even if the model's reply is
+    # unhelpful or the generation call fails. The turn continues either way —
+    # the member still gets a real answer, plus a reference id when filed.
+    _member_report = await _file_member_report_if_reported(
+        db, user_id, request.message, intent, conv_id, trust_context, messages
+    )
 
     # 6. Generate response
     # On-demand retrieval (Layer 2, council-approved 2026-09-14): minutes
@@ -1015,7 +1084,7 @@ async def chat(
     # spend hole — 120/hour + 200/day caps + monthly budget + usage recording now
     # wrap every chat LLM call, batch and stream alike.
     from ai_budget import guard_chat_ai_call, record_ai_usage
-    await guard_chat_ai_call(user_id)
+    await guard_chat_ai_call(user_id, db)
 
     ai_response = await generate_response(
         intent=intent,
@@ -1026,7 +1095,14 @@ async def chat(
         conversation_history=history_for_ai,
         ai_client_module=None,
     )
-    await record_ai_usage(user_id, "chat")
+    # Real token metering (2026-12-20): record what the provider reported rather
+    # than a flat per-call guess, so the budget kill-switch sees actual spend.
+    try:
+        import openrouter_client as _orc
+        _tok = _orc.last_token_usage()
+    except Exception:
+        _tok = None
+    await record_ai_usage(user_id, "chat", db=db, usage=_tok)
 
     # 7. Build action card if applicable
     # Prod 500 fix (2026-09-22, error_logs 19:49+): OpenRouter occasionally
@@ -1196,6 +1272,7 @@ async def chat(
         conversation_id=conv_id,
         trust_context_summary=trust_context_summary,
         has_pending_actions=pending_count > 0,
+        intent=intent,
     )
 
 
@@ -4484,6 +4561,18 @@ async def _chat_stream_generator(
                 # the connection alive through proxy idle timeouts)
                 yield ": heartbeat\n\n"
 
+        # 5b. Member report filing (2026-12-20). This is the path the Trust
+        # Assistant page actually uses (useChatStream.js:540 -> POST
+        # /ai/chat/stream). The earlier version only wired the non-streaming
+        # chat(), whose sole caller is MinutesTemplateFormPage — so bug reports
+        # from the main chat page were never filed, and the model (told to say a
+        # person will review it) would cheerfully confirm a report that did not
+        # exist. Filed BEFORE generation for the same reason as the non-streaming
+        # path: a failed or unhelpful generation must not lose the signal.
+        await _file_member_report_if_reported(
+            db, user_id, message, intent, conv_id, trust_context, messages
+        )
+
         # 5c. Preference-file interception (deterministic, Jeff 2026-12-11).
         _pref_text = await _preferences_response_text(user_id, message, intent)
         if _pref_text is not None:
@@ -4643,7 +4732,10 @@ async def _chat_stream_generator(
         # endpoint's caps — 120/hour + 200/day + monthly budget. Recorded after
         # the stream completes, below.
         from ai_budget import guard_chat_ai_call, record_ai_usage
-        await guard_chat_ai_call(user_id)
+        # 2026-12-20: `db` must be passed or the platform daily ceiling cannot
+        # read its ledger — the stream path was silently exempt from the cap
+        # while the batch path was not.
+        await guard_chat_ai_call(user_id, db)
         stream_gen = generate_response_stream(
             intent=intent,
             entities=entities,
@@ -4711,8 +4803,15 @@ async def _chat_stream_generator(
         citation_note, unknown_note = build_citation_notes(trust_context, intent, user_message=message)
 
         # 6b. Usage recording (2026-10-17 deep-audit C1): after a completed stream.
+        # Real token metering added 2026-12-20 — the provider's reported usage for
+        # the streamed call, priced, instead of a flat per-call estimate.
         try:
-            await record_ai_usage(user_id, "chat")
+            try:
+                import openrouter_client as _orc
+                _tok = _orc.last_token_usage()
+            except Exception:
+                _tok = None
+            await record_ai_usage(user_id, "chat", db=db, usage=_tok)
         except Exception as usage_err:
             logger.warning(f"chat usage recording failed (non-fatal): {usage_err}")
 
@@ -4780,9 +4879,14 @@ async def _chat_stream_generator(
             )
             # If any gate fired, treat it the same as capability_flagged for
             # telemetry and downstream correction-event emission.
+            #
+            # Always adopt the grounded text: `_strip_grounding_note_for_member`
+            # removes the internal marker on every turn, so display must follow
+            # the scrubbed string even when no gate flag is set. Previously this
+            # only updated on a fired flag, leaving the marker in streamed text.
+            guarded_response_text = grounded_response_text
             if any(gate_flags.values()):
                 capability_flagged = True
-                guarded_response_text = grounded_response_text
                 logger.info(
                     f"Grounding gates fired for conv={conv_id}: {gate_flags}"
                 )
@@ -4869,13 +4973,24 @@ async def _chat_stream_generator(
 
         # 9. Send done event — carries the finalized text, action card, and
         # citation metadata so the frontend can render the card immediately.
-        yield await _sse_event("done", {
+        #
+        # `content` is included ONLY when a backend guard actually rewrote the
+        # reply. Tokens are streamed as they are generated (line ~4678), so the
+        # member has already seen the UNGUARDED text by the time grounding,
+        # capability, and de-wedge guards run. Without this field the frontend
+        # keeps its own accumulated stream and the guarded correction is never
+        # displayed. Omitted when unchanged to avoid duplicating every reply.
+        _done_payload = {
             "action_card": action_card,
             "citation_note": citation_note,
             "unknown_note": unknown_note,
             "caveat": caveat,
             "intent": intent,
-        })
+        }
+        if guarded_response_text and guarded_response_text != full_response_text:
+            _done_payload["content"] = guarded_response_text
+            _done_payload["corrected"] = True
+        yield await _sse_event("done", _done_payload)
 
         # 10. Persist the streamed assistant message and any action card.
         user_msg_doc = ChatMessage(role="user", content=message)

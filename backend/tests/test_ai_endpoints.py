@@ -1,8 +1,9 @@
 """
 AI Endpoints Tests for TrustOffice
-Tests AI integration layer using Claude API for:
-- Minutes drafting (Claude Sonnet)
-- Governance suggestions (Claude Haiku)
+Tests AI integration layer using the unified AI client (OpenRouter primary,
+Ollama emergency fallback) for:
+- Minutes drafting
+- Governance suggestions
 """
 import pytest
 import requests
@@ -74,7 +75,7 @@ class TestAIStatusEndpoint:
 
 
 class TestMinutesDraftEndpoint:
-    """Tests for POST /api/ai/minutes-draft (Claude Sonnet)"""
+    """Tests for POST /api/ai/minutes-draft"""
     
     def test_minutes_draft_requires_authentication(self):
         """Verify minutes drafting endpoint requires auth"""
@@ -112,7 +113,7 @@ class TestMinutesDraftEndpoint:
             "additional_context": "Routine annual review meeting"
         }
         
-        # Note: Claude API calls may take 5-15 seconds
+        # Note: AI calls may take 5-15 seconds
         response = requests.post(
             f"{BASE_URL}/api/ai/minutes-draft",
             headers=headers,
@@ -169,7 +170,7 @@ class TestMinutesDraftEndpoint:
 
 
 class TestGovernanceSuggestionsEndpoint:
-    """Tests for POST /api/ai/governance-suggestions (Claude Haiku)"""
+    """Tests for POST /api/ai/governance-suggestions"""
     
     def test_governance_suggestions_requires_authentication(self):
         """Verify governance suggestions endpoint requires auth"""
@@ -183,7 +184,7 @@ class TestGovernanceSuggestionsEndpoint:
         token = TestSetup.get_auth_token()
         headers = {"Authorization": f"Bearer {token}"}
         
-        # Note: Claude API calls may take 5-15 seconds
+        # Note: AI calls may take 5-15 seconds
         response = requests.post(
             f"{BASE_URL}/api/ai/governance-suggestions",
             headers=headers,

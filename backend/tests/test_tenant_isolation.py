@@ -60,6 +60,15 @@ ROUTE_MAP = [
         ("GET", "/api/schedule-a/{item_id}/resolution/download", False),
         ("GET", "/api/schedule-a/{item_id}/resolution/history", False),
     ]),
+    # Assistant preferences (2026-12-20): per-user operating preferences keyed on
+    # user_id. No object-ID path except DELETE /{pref_id}, which scopes by user_id
+    # before matching the id (services/user_preferences.remove_preference). Covered
+    # here so the cross-tenant probe actually exercises that DELETE instead of
+    # trusting a read of the code.
+    ("assistant_preferences", [
+        ("GET", "/api/assistant-preferences", False),
+        ("DELETE", "/api/assistant-preferences/{pref_id}", False),
+    ]),
     # Quarterly minutes auto-assembly (2026-12-07 phase-1): trust-scoped
     # read-only digest; owner/org-viewer enforced inside the handler; missing
     # required year/quarter query params also yield non-2xx pre-auth.
@@ -393,6 +402,18 @@ def iso_db(monkeypatch):
     db.schedule_a_items.docs.append({"_id": "saA", "item_id": "asset_of_A",
                                      "user_id": USER_A["user_id"], "trust_id": TRUST_A_ID,
                                      "category": "real_property", "description": "A Asset"})
+    # Assistant preference (2026-12-20): the DELETE path takes a caller-supplied
+    # pref_id, so it is exactly the shape that leaks across accounts if the
+    # handler matches the id before scoping by user. Seeded with account A's id in
+    # the preference id AND its text, so any leak is visible in a 200 body.
+    # collection: services/user_preferences._collection -> db.ta_preferences
+    db.ta_preferences.docs.append({
+        "_id": "prefA",
+        "user_id": USER_A["user_id"],
+        "preferences": [{"id": "pref_of_A", "text": "always address me as user_A",
+                         "created_at": "2026-12-20T00:00:00+00:00"}],
+        "updated_at": "2026-12-20T00:00:00+00:00",
+    })
 
     monkeypatch.setattr(database, "db", db)
     monkeypatch.setattr(dependencies, "db", db)
@@ -413,6 +434,7 @@ def app(iso_db):
     import routers.asset_resolution
     import routers.quarterly_scanner, routers.annual_scanner  # phase-1 digest routers (2026-12-07/08)
     import routers.legal_facts  # p2 trustee-dir merge (2026-12-08)
+    import routers.assistant_preferences  # per-user preference file (2026-12-20)
 
     app = FastAPI()
     for r in (routers.trusts, routers.vault, routers.minutes, routers.banking,
@@ -422,7 +444,8 @@ def app(iso_db):
               routers.trust_parties, routers.leads_service, routers.people_service,
               routers.asset_resolution,
               routers.quarterly_scanner, routers.annual_scanner,
-              routers.legal_facts):
+              routers.legal_facts,
+              routers.assistant_preferences):
         app.include_router(r.router, prefix="/api")
     return app
 

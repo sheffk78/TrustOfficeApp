@@ -2,7 +2,8 @@
 AI Service - AI-powered features for TrustOffice
 Provides minutes drafting and governance suggestions.
 
-Uses the unified ai_client which defaults to OpenRouter (Gemini) with Claude fallback.
+Uses the unified ai_client which defaults to OpenRouter (Gemini) with an Ollama
+emergency fallback.
 """
 import json
 import logging
@@ -64,7 +65,7 @@ The JSON must have exactly these keys:
 
 async def draft_minutes_from_structured_input(req: MinutesDraftRequest) -> MinutesDraftResponse:
     """
-    Generate a draft of meeting minutes using AI (OpenRouter/Gemini with Claude fallback).
+    Generate a draft of meeting minutes using AI (OpenRouter/Gemini, Ollama emergency fallback).
     
     Takes structured input about a trust meeting and generates
     professional minutes with WHEREAS/RESOLVED language.
@@ -225,7 +226,7 @@ The JSON must have exactly this structure:
 
 async def generate_governance_suggestions(req: GovernanceSuggestionsRequest) -> GovernanceSuggestionsResponse:
     """
-    Generate governance improvement suggestions using AI (OpenRouter/Gemini with Claude fallback).
+    Generate governance improvement suggestions using AI (OpenRouter/Gemini, Ollama emergency fallback).
     
     Analyzes the current governance health score and criteria to
     provide actionable recommendations for trustees.

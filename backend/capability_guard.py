@@ -58,25 +58,39 @@ _CAPABILITY_CLAIMS = [
     # Completed write claims about beneficiaries / trustees / roles.
     # These require a matching action_executions row; without it the claim is
     # rewritten by apply_capability_guard.
+    #
+    # 2026-12-19 fix: the object is excluded when it names an ARTEFACT the
+    # assistant legitimately CAN produce without an execution — a record, card,
+    # preview, draft, form, request, entry, list or profile. "I've created the
+    # beneficiary record, ready for your approval" is honest: it created a
+    # pending action card, not a beneficiary. Without this exclusion the guard
+    # rewrote correct pending-approval replies into the canned "I haven't added
+    # or changed any beneficiary yet" non-answer, destroying real answers.
     re.compile(
         r"\b(?:added|created|saved|updated|changed|removed|deleted)\b"
-        r"[^.!?\n]{0,60}\b(?:beneficiary|beneficiaries)\b",
+        r"[^.!?\n]{0,60}\b(?:beneficiary|beneficiaries)\b"
+        r"(?!\s*(?:record|records|card|cards|preview|draft|form|request|entry|list|profile|change))",
         re.IGNORECASE,
     ),
     re.compile(
         r"\b(?:added|created|saved|updated|changed|removed|deleted|appointed)\b"
-        r"[^.!?\n]{0,60}\b(?:successor\s+trustee|trustee\s+role|trustee)\b",
+        r"[^.!?\n]{0,60}\b(?:successor\s+trustee|trustee\s+role|trustee)\b"
+        r"(?!\s*(?:record|records|card|cards|preview|draft|form|request|entry|list|profile|change))",
         re.IGNORECASE,
     ),
+    # State-change claim: "your sister is now a beneficiary". The "now" is what
+    # makes it a claim of a change; without it the sentence is a plain statement
+    # of existing fact ("your mother is a beneficiary of this trust, which
+    # affects how it's recorded") and must not be rewritten. 2026-12-20.
     re.compile(
-        r"\b(?:is|are)\s+(?:now\s+)?(?:a\s+)?(?:beneficiary|successor\s+trustee|trustee)\b",
+        r"\b(?:is|are)\s+now\s+(?:a\s+|an\s+)?(?:beneficiary|beneficiaries|successor\s+trustee|trustee)\b",
         re.IGNORECASE,
     ),
 ]
 
 # The honest forms. Each target gets a contextually accurate correction.
 _HONEST_FORMS = {
-    "default": (
+    "nothing_changed": (
         "I can't move files into the Vault directly - the Vault holds documents "
         "you upload, and Schedule A assets live on the Schedule A page "
         "(/schedule-a). Nothing was changed. To add a document, upload it in the "
@@ -98,22 +112,196 @@ _HONEST_FORMS = {
 }
 
 
-def _select_honest_form(text: str) -> str:
-    low = text.lower()
-    if "beneficiary" in low:
+def _select_honest_form(text: str = "", action_type: str | None = None) -> str:
+    """Whole-reply fallback, used only when stripping leaves nothing useful.
+
+    The choice is driven by `action_type` — what the turn actually proposed —
+    never by scanning `text`. Scanning the bad text was the original defect: a
+    reply that rambled about Vault files got the Vault template even when the
+    user had asked about beneficiaries, and vice versa. `text` is kept only as a
+    last-resort hint for callers that have no action type.
+    """
+    key = (action_type or "").lower()
+    if key in ("beneficiary", "beneficiaries", "add_beneficiary", "remove_beneficiary"):
         return _HONEST_FORMS["beneficiary"]
-    if "trustee" in low or "successor" in low or "role" in low:
+    if key in ("trustee", "successor_trustee", "update_trustee"):
+        return _HONEST_FORMS["trustee"]
+    if key in ("alert", "clear_alert", "resolve_alert"):
+        return _HONEST_FORMS["alert"]
+    if key:
+        # A known action type that isn't one of the above: the generic form is
+        # accurate without inventing a subject we don't know.
+        return _HONEST_FORMS["nothing_changed"]
+
+    # No action type. Fall back to a hint from the text, but only for the
+    # unambiguous nouns — the old "role" check was broad enough to catch
+    # "the trustee's role in distributions" and misfile a distribution answer.
+    low = (text or "").lower()
+    if "beneficiary" in low or "beneficiaries" in low:
+        return _HONEST_FORMS["beneficiary"]
+    if "successor trustee" in low:
         return _HONEST_FORMS["trustee"]
     if "alert" in low:
         return _HONEST_FORMS["alert"]
-    return _HONEST_FORMS["default"]
+    return _HONEST_FORMS["nothing_changed"]
+
+
+def _claim_spans(text: str) -> list[tuple[int, int]]:
+    """Character spans of every phantom-claim match that survived the filters.
+
+    Guidance and negation are filtered out exactly as before, so the two
+    directions this guard is tested in are unchanged — this only exposes WHERE
+    the surviving claims are, so the rewrite can be surgical.
+    """
+    spans: list[tuple[int, int]] = []
+    for rx in _CAPABILITY_CLAIMS:
+        for match in rx.finditer(text):
+            if _is_guidance_not_claim(text, match.start()):
+                continue
+            if _is_negated_not_claim(text, match.start()):
+                continue
+            spans.append((match.start(), match.end()))
+    return spans
 
 
 def capability_claim_detected(text: str) -> bool:
     """True when assistant text claims a completed vault/document/alert action."""
     if not text:
         return False
-    return any(rx.search(text) for rx in _CAPABILITY_CLAIMS)
+    return bool(_claim_spans(text))
+
+
+def _strip_claim_sentences(text: str) -> str:
+    """Remove only the sentences that carry a phantom claim; keep the rest.
+
+    The previous behaviour replaced the ENTIRE reply with a canned paragraph.
+    That is why a perfectly good distribution answer came back as "I haven't
+    added or changed any beneficiary yet": one wrong sentence erased seven right
+    ones, and the model then echoed that non-answer forward into later turns.
+
+    False claims still cannot survive — they are deleted, not softened — but the
+    member keeps whatever the assistant got right. Returns "" when nothing
+    substantive remains, and the caller falls back to the whole-reply form.
+
+    Markdown list items and paragraphs are treated as sentence boundaries too, so
+    a bulleted answer loses the bad bullet instead of the whole list.
+    """
+    if not text:
+        return ""
+    spans = _claim_spans(text)
+    if not spans:
+        return text
+
+    # Split on sentence enders AND on line breaks, keeping the separators by
+    # rebuilding from spans rather than from a regex split.
+    boundaries = [0]
+    for m in re.finditer(r"(?<=[.!?])(\s+)|(\n+)", text):
+        boundaries.append(m.end())
+    boundaries.append(len(text))
+
+    kept: list[str] = []
+    for i in range(len(boundaries) - 1):
+        start, end = boundaries[i], boundaries[i + 1]
+        chunk = text[start:end]
+        if not chunk.strip():
+            kept.append(chunk)
+            continue
+        # Drop the chunk if any surviving claim overlaps it.
+        if any(not (s >= end or e <= start) for s, e in spans):
+            continue
+        kept.append(chunk)
+
+    residual = "".join(kept)
+    # Collapse the whitespace left behind by the removed sentences.
+    residual = re.sub(r"[ \t]{2,}", " ", residual)
+    residual = re.sub(r"\n{3,}", "\n\n", residual)
+    residual = re.sub(r"^\s*[-*•]\s*$", "", residual, flags=re.MULTILINE)
+    residual = residual.strip()
+
+    # Under ~40 characters of real content there is nothing worth keeping; the
+    # caller should show the whole-reply form instead of a dangling fragment.
+    if len(re.sub(r"\s+", "", residual)) < 40:
+        return ""
+    return residual
+
+
+def _honest_note(action_type: str | None = None) -> str:
+    """One short, true sentence to accompany a surgically-stripped reply."""
+    key = (action_type or "").lower()
+    if key in ("beneficiary", "beneficiaries", "add_beneficiary", "remove_beneficiary"):
+        return "To be clear: no beneficiary change has been saved yet — that only happens when you approve the action card."
+    if key in ("trustee", "successor_trustee", "update_trustee"):
+        return "To be clear: no trustee change has been saved yet — that only happens when you approve the action card."
+    if key in ("alert", "clear_alert", "resolve_alert"):
+        return "To be clear: no alert has been cleared yet — that needs your approval or a dismissal in the app."
+    return "To be clear: nothing was saved — that only happens when you approve the action card."
+
+
+# 2026-12-19: a verb like "remove"/"change" followed by "beneficiary" is only a
+# phantom-claim when it reads as COMPLETED ("I removed your nephew", "your nephew
+# has been removed"). The same words are ordinary guidance in modal/infinitive
+# form ("to remove your nephew...", "if you want to remove him...", "can I change
+# the trust to remove my nephew?", "how do I remove a beneficiary?"). Answering a
+# question about removing a beneficiary is the assistant's job; rewriting that
+# answer into "I haven't added or changed any beneficiary yet" destroys a correct
+# reply and tells the member nothing. Python's re has no variable-width
+# lookbehind, so the context is inspected per match instead.
+_GUIDANCE_PREFIXES = (
+    "to ", "how to ", "how do i ", "how can i ", "how would i ", "how does ",
+    "whether ", "if you ", "if i ", "if the ", "if a ", "if he ", "if she ",
+    "can i ", "can you ", "can we ", "could i ", "could you ", "would i ",
+    "would you ", "should i ", "should you ", "may i ", "might ", "do i ",
+    "does the ", "does a ", "will i ", "will the ", "want to ", "wanted to ",
+    "need to ", "needs to ", "plan to ", "planning to ", "able to ", "trying to ",
+    "help you ", "lets you ", "let you ", "allows you ", "allow you ",
+    "you can ", "you could ", "you would ", "you may ", "you might ",
+)
+
+# 2026-12-19 (second false positive, found in a later live run): the guard was
+# flagging NEGATED statements — "Nothing has changed for your beneficiaries",
+# "I have not added or updated any beneficiary" — as completed-write claims, then
+# rewriting them into ... a statement that nothing changed. The reply was already
+# making the honest assertion; the guard mangled it. A negated verb cannot be a
+# claim of completion, so a negation in the same clause clears it.
+_NEGATION_MARKERS = (
+    "not ", "n't ", "nothing ", "never ", "no ", "none ", "neither ", "nor ",
+    "without ", "unable ",
+)
+
+
+def _is_guidance_not_claim(text: str, verb_start: int) -> bool:
+    """True when the verb at `verb_start` sits in modal/infinitive guidance."""
+    # Look back to the start of the sentence (bounded window — the guard must
+    # stay cheap and must never scan the whole reply for context).
+    window_start = max(0, verb_start - 48)
+    prefix = text[window_start:verb_start].lower()
+    # Cut at sentence/clause boundaries so a previous clause cannot lend its
+    # modal mood to this verb.
+    for boundary in (". ", "? ", "! ", "; ", "\n"):
+        cut = prefix.rfind(boundary)
+        if cut != -1:
+            prefix = prefix[cut + len(boundary):]
+    tail = prefix.rstrip()
+    return any(tail.endswith(p.rstrip()) for p in _GUIDANCE_PREFIXES)
+
+
+def _is_negated_not_claim(text: str, verb_start: int) -> bool:
+    """True when a negation in the SAME clause governs this verb.
+
+    "Nothing has changed for your beneficiaries" and "I have not added or updated
+    any beneficiary" assert that NO write happened. Treating them as completed
+    claims made the guard rewrite an already-honest sentence. The negation must
+    be in the same clause, so "Nothing else changed. I added a beneficiary." is
+    still caught.
+    """
+    window_start = max(0, verb_start - 64)
+    prefix = text[window_start:verb_start].lower()
+    for boundary in (". ", "? ", "! ", "; ", ", but ", "\n"):
+        cut = prefix.rfind(boundary)
+        if cut != -1:
+            prefix = prefix[cut + len(boundary):]
+    return any(m in f"{prefix} " for m in _NEGATION_MARKERS)
+
 
 
 def apply_capability_guard(
@@ -155,9 +343,21 @@ def apply_capability_guard(
         # degraded every post-approval claim to the honest form after a real
         # write. Async callers pre-verify via verify_claim_against_ledger()
         # and pass an {"success": True, ...} envelope when a receipt exists;
-        # anything that reaches here without one is rewritten to the honest
-        # form. Ledger lookup failure must never let a phantom claim through.
-        return _select_honest_form(text), True
+        # anything that reaches here without one is rewritten.
+        # Ledger lookup failure must never let a phantom claim through.
+        #
+        # 2026-12-20: the rewrite is surgical. Replacing the ENTIRE reply with a
+        # canned paragraph erased correct answers wholesale — a distribution
+        # question came back as "I haven't added or changed any beneficiary yet"
+        # — and the model then copied that non-answer forward into later turns.
+        # Now only the sentences carrying the phantom claim are removed; a short
+        # true note is appended, chosen from `action_type` (what the turn
+        # proposed) rather than from the bad text.
+        stripped = _strip_claim_sentences(text)
+        note = _honest_note(action_type)
+        if stripped:
+            return f"{stripped}\n\n{note}", True
+        return _select_honest_form(text, action_type), True
     return text, False
 
 

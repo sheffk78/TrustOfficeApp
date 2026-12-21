@@ -1,7 +1,8 @@
 import { Lock } from 'lucide-react';
 import Spinner from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-import { TIERS } from './pricingConfig';
+import { TIERS, WINGPOINT_TIER } from './pricingConfig';
+import WingPointPlanCard from './WingPointPlanCard';
 import BillingPeriodToggle from './BillingPeriodToggle';
 
 // Phase 3: Tier change section for active paid subscriptions.
@@ -36,13 +37,34 @@ export default function TierChangeSection({
   cardRef,
   userTrustCount,
   isLegacyPrice,
+  isWingPointMember = false,
 }) {
+  const isWingpointCurrent = normalizedPlanType === 'wingpoint';
+  const isWingPointTrusteeCurrent = normalizedPlanType === 'wingpoint_trustee';
+  const effectiveTierIndex = isWingpointCurrent || isWingPointTrusteeCurrent ? 0 : currentTierIndex;
+
   return (
     <div className="mt-8" data-testid="tier-change-section">
       <h3 className="font-serif text-xl text-navy mb-1">Change Your Plan</h3>
       <p className="text-sm text-muted-foreground mb-4">
         Upgrade or downgrade at any time. Changes are prorated for the remainder of your billing cycle.
       </p>
+      {isWingPointMember && (
+        <div className="mb-6" data-testid="wingpoint-change-plan-options">
+          <p className="mb-4 text-sm text-navy">
+            WingPoint member options — exclusive pricing for your connected account.
+          </p>
+          <WingPointPlanCard
+            onSubscribe={onChangePlan}
+            processing={actionLoading === 'change-plan'}
+            isTargetPlan={targetPlan}
+            registerCardRef={cardRef}
+            userTrustCount={userTrustCount}
+            currentPlanType={normalizedPlanType}
+            currentBillingPeriod={currentBillingPeriod}
+          />
+        </div>
+      )}
       {isLegacyPrice && (
         <div className="p-4 bg-warning/10 border border-warning/20 mb-4" data-testid="legacy-rate-warning">
           <p className="text-sm font-medium text-warning">
@@ -54,14 +76,55 @@ export default function TierChangeSection({
       )}
       <BillingPeriodToggle value={billingPeriod} onChange={onBillingPeriodChange} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* WingPoint billing-period card for active WingPoint subscribers */}
+        {isWingpointCurrent && (
+          <div
+            className="card-trust corner-mark relative p-6 border-gold/40 bg-gold/5 ring-2 ring-gold"
+            data-testid="tier-change-card-wingpoint"
+          >
+            <div className="absolute top-0 right-0 bg-gold text-navy px-3 py-1 font-mono text-xs uppercase">
+              Current
+            </div>
+            <h4 className="font-serif text-lg text-navy mb-1">{WINGPOINT_TIER.name}</h4>
+            <p className="text-xs font-mono text-muted-foreground mb-3">{WINGPOINT_TIER.trustLimit}</p>
+            <div className="flex items-baseline gap-1 mb-1">
+              <span className="font-mono text-2xl text-navy">
+                ${billingPeriod === 'annual' ? (WINGPOINT_TIER.annual / 12).toFixed(2).replace(/\.00$/, '') : WINGPOINT_TIER.monthly}
+              </span>
+              <span className="text-muted-foreground text-sm">/month</span>
+            </div>
+            {billingPeriod === 'annual' ? (
+              <p className="text-xs font-mono text-muted-foreground mb-2">
+                ${WINGPOINT_TIER.annual.toLocaleString()}/yr
+              </p>
+            ) : (
+              <p className="text-xs font-mono text-muted-foreground mb-2">
+                ${WINGPOINT_TIER.monthly * 12}/yr
+              </p>
+            )}
+            <Button
+              onClick={() => onChangePlan('wingpoint', billingPeriod)}
+              disabled={billingPeriod === currentBillingPeriod || actionLoading === 'change-plan'}
+              variant="outline"
+              className="w-full mt-3"
+              data-testid="change-to-wingpoint-btn"
+            >
+              {actionLoading === 'change-plan' ? (
+                <Spinner size={16} className="mr-2" />
+              ) : billingPeriod === currentBillingPeriod
+                ? 'Current Plan'
+                : `Switch to ${billingPeriod === 'annual' ? 'Annual' : 'Monthly'}`}
+            </Button>
+          </div>
+        )}
         {TIERS.map((tier) => {
           const isCurrentTier = tier.id === normalizedPlanType;
-          const isUpgrade = TIERS.findIndex((t) => t.id === tier.id) > currentTierIndex;
-          // Same >= semantics as backend checkout/change-plan guards (2026-10-03 fix).
+          const isUpgrade = TIERS.findIndex((t) => t.id === tier.id) > effectiveTierIndex;
+          // Same > semantics as backend checkout/change-plan guards (2026-12-14 fix).
           const isIneligible =
             userTrustCount != null &&
             tier.maxTrusts !== Infinity &&
-            userTrustCount >= tier.maxTrusts;
+            userTrustCount > tier.maxTrusts;
           return (
             <div
               key={tier.id}

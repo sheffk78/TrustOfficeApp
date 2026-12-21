@@ -307,6 +307,10 @@ ACTION_INTENTS = {
     "check_amendment_preconditions", "run_minutes_cadence",
     "log_distribution_minutes",
     "guided_minutes",
+    # Member bug reports / complaints (2026-12-20). Not a write to trust records,
+    # but it does file a record, so it lives with the action intents rather than
+    # the passive read-only ones.
+    "report_issue",
     # Trust Funding Preparation v1 (deterministic stage flow)
     "prepare_funding",
     # Wave 2 — Talk to Your Documents (read-only cards)
@@ -320,7 +324,7 @@ SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_de
                 "recommend_action", "review_document", "check_amendment_preconditions",
                 "run_minutes_cadence", "whats_needs_attention",
                 "ask_document", "check_compliance", "financial_overview",
-                "change_brief", "deadline_inbox", "weekly_digest"}
+                "change_brief", "deadline_inbox", "weekly_digest", "report_issue"}
 
 # --------------------------------------------------------------------------- #
 # Retrieval-ranked knowledge slice (P2a, 2026-10-23)
@@ -338,6 +342,18 @@ SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_de
 # Char budget for the knowledge slice in the system prompt. Same as the
 # blind truncation it replaces, so the prompt budget does not grow.
 KNOWLEDGE_SLICE_BUDGET = 4500
+
+# Trust Assistant reply budget (2026-12-19, prod incident: ~2/11 replies came back
+# empty/truncated). Both OpenRouter models are REASONING models and reasoning
+# tokens count against max_tokens, at a share set by reasoning effort
+# (low≈20%, high≈80%; deepseek defaults to "high"). At the old 2000/high that
+# left ~400 visible tokens — sometimes zero. We now ask for the LOWEST effort
+# and size the budget so reasoning + answer both fit: 4000 → ~800 reasoning,
+# ~3200 visible (~2400 words, far more than any chat reply needs). Still a sane
+# ceiling: well under both models' output limits and worst-case cost is a few
+# cents of output per reply. Intent/action extraction stays on its small budgets.
+CHAT_REPLY_MAX_TOKENS = 4000
+CHAT_REPLY_REASONING_EFFORT = "low"
 
 # Minimum relevance score for a passage to earn a place in the slice. A
 # passage must either match the member's own words or match the intent's
@@ -1126,7 +1142,7 @@ def _parse_llm_json(text, default=None):
 async def classify_intent(user_message: str, ai_client_module) -> dict:
     """
     Classify the user's message into an intent type.
-    Uses the existing AI client (OpenRouter Gemini → Claude fallback).
+    Uses the existing AI client (OpenRouter Gemini → Ollama emergency fallback).
     """
     from ai_client import ai_draft
 
@@ -1562,6 +1578,16 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
         else:
             context["trust_document"] = {}
 
+        # Getting-started state (2026-12-20): a brand-new member's first question
+        # is "what am I supposed to do?" — that lands on a lightweight intent, so
+        # the walkthrough state must be present HERE, not only on the full path.
+        # One indexed lookup, same cheap cost class as the trust profile above.
+        try:
+            from getting_started import load_progress
+            context["getting_started"] = await load_progress(db, user_id)
+        except Exception:
+            logger.warning("getting_started context unavailable (lightweight path)", exc_info=True)
+
         return context
 
     # 3. Upcoming deadlines (next 14 days)
@@ -1895,6 +1921,16 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
             context["member_preferences"] = prefs_text
     except Exception:
         pass
+
+    # 13. Getting-started walkthrough state (2026-12-20). Read live from
+    # db.user_onboarding so the Assistant always speaks to the member's actual
+    # position in the checklist rather than a memorized step list — change the
+    # checklist and this follows automatically.
+    try:
+        from getting_started import load_progress
+        context["getting_started"] = await load_progress(db, user_id)
+    except Exception:
+        logger.warning("getting_started context unavailable (full path)", exc_info=True)
 
     return context
 
@@ -2557,6 +2593,24 @@ def _build_system_prompt(
         system_prompt_base += "\n\n" + CHAT_SYSTEM_ESCALATION
     system_prompt_base += "\n\n" + CHAT_SYSTEM_PRACTICE
 
+    # Capability index (G1, 2026-12-19): generated from action_registry +
+    # ACTION_INTENTS + the template/kit registries instead of hand-written prose.
+    # Rendered in two tiers — actions chat can actually be routed to, versus
+    # capabilities the product has but chat cannot start — because the council's
+    # warning is that "TrustOffice supports this" is not "I can do this for you in
+    # chat". Benevolence-gated minutes templates are offered only when the trust
+    # has the policy, or the model offers a template the router rejects.
+    from capability_index import render_capability_index, LAST_RENDER_ERROR as _CI_ERR
+
+    _benevolence_on = bool(((ctx or {}).get("trust") or {}).get("benevolence_enabled"))
+    _capability_index = render_capability_index(benevolence_enabled=_benevolence_on)
+    if _capability_index:
+        system_prompt_base += "\n\n" + _capability_index
+    if _CI_ERR:
+        # Degraded rather than broken: chat still works, but the assistant is
+        # blind to capabilities. Surfaced in logs so it cannot rot silently.
+        logger.error("capability index degraded, assistant is capability-blind: %s", _CI_ERR)
+
     # WingPoint doctrine overlay (2026-10-30): appended ONLY for a trust whose
     # audience context grants the wingpoint audience — never on general Chat.
     if "wingpoint" in (audiences or []):
@@ -2639,7 +2693,25 @@ ACTIVE TRUST: '{active_name}' (id: {active_id})
 SAME-ACCOUNT TRUST ROSTER: {roster_lines}
 You are scoped to the ACTIVE TRUST. When the user references a trust by a different name than the active one, assume they may have switched context: ask ONE short clarifying question or offer to switch via a switch_trust action card — never silently answer with the active trust's data. Never mix data across trusts in one answer. You may state the roster (names/types only) of the user's other trusts, but details and any actions require switching first. When offering a switch, emit a switch_trust action card rather than instructing the user to navigate."""
 
-    shared_header = f"""{system_prompt_base}
+    # Getting-started walkthrough + member-report guidance (2026-12-20).
+    # Both are appended to the SHARED header so streaming and non-streaming paths
+    # get identical behaviour — a walkthrough that only exists in one mode is a
+    # bug waiting for someone to hit a different surface.
+    _walkthrough_block = ""
+    _gs = (ctx or {}).get("getting_started")
+    if _gs:
+        try:
+            from getting_started import prompt_block as _gs_prompt_block
+            _walkthrough_block = _gs_prompt_block(_gs) + "\n\n"
+        except Exception:
+            logger.warning("getting_started prompt block failed to render", exc_info=True)
+    try:
+        from member_reports import prompt_block as _mr_prompt_block
+        _walkthrough_block += _mr_prompt_block() + "\n\n"
+    except Exception:
+        logger.warning("member_reports prompt block failed to render", exc_info=True)
+
+    shared_header = f"""{_walkthrough_block}{system_prompt_base}
 
 {orientation_block}
 
@@ -2700,6 +2772,165 @@ Do NOT wrap your response in JSON. Do NOT include code blocks around your entire
     )
 
 
+# --- AI-generation failure capture (2026-12-19 outage post-mortem) ---------
+# On 2026-12-19 seven of eleven production chat requests returned the
+# "trouble connecting to my AI backend" fallback. The exception only reached
+# stdout logging, never the Mongo error_logs collection the TrustOffice error
+# loop polls — an outage of the flagship feature was invisible to monitoring.
+#
+# This helper persists the failure through the SAME mechanism the 4xx capture
+# middleware uses (error_alerting.report_error -> db.error_logs), so there is
+# one error store, one error_id scheme (err_*), and one alert/dedupe policy.
+# It is best-effort and total: it can never raise, so a Mongo/network failure
+# while reporting can never turn a degraded chat into a 500 or replace the
+# user-facing fallback message.
+AI_GENERATION_FAILURE_TYPE = "ai_generation_failure"
+# Stable logical location. The fingerprint report_error derives is
+# error_type|path|first-traceback-line; passing this fixed path (and NO
+# traceback) makes every repeat of the same error_type collapse onto ONE
+# fingerprint — repeats group instead of flooding error_logs alerts.
+AI_GENERATION_FAILURE_PATH = "/ai/chat/generate_response"
+
+# Never stored: exception text can embed a provider response body, and a
+# request/headers dump could carry credentials. Scrub these shapes and cap
+# the length before anything is persisted.
+_SECRET_SCRUB_PATTERNS = (
+    re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"(?i)(api[_-]?key|authorization|x-api-key|access[_-]?token)\s*[=:]\s*[\"']?[^\s\"',;}]+"),
+)
+_SECRET_SCRUB_REPLACEMENT = "[REDACTED]"
+_MAX_STORED_MESSAGE_CHARS = 1000
+
+
+def _scrub_ai_error_text(text: object) -> str:
+    """Render an exception/response as a short, credential-free string.
+
+    Never raises: any failure to render returns a fixed placeholder.
+    """
+    try:
+        out = str(text or "")
+        for pat in _SECRET_SCRUB_PATTERNS:
+            out = pat.sub(_SECRET_SCRUB_REPLACEMENT, out)
+        out = out.replace("\x00", " ")
+        if len(out) > _MAX_STORED_MESSAGE_CHARS:
+            out = out[:_MAX_STORED_MESSAGE_CHARS] + "…"
+        return out
+    except Exception:
+        return "(unprintable error)"
+
+
+def _classify_ai_failure(exc: BaseException) -> str:
+    """Bucket an AI-generation failure for triage: timeout / rate_limit / auth
+    / provider_unavailable / unclassified.
+
+    ai_client raises a single AIClientError whose message joins the
+    per-provider causes, so classification is by exception type name plus
+    message text. Order matters: auth before rate-limit (a 401 must not read
+    as a 429), timeouts before generic provider failures.
+    """
+    try:
+        name = type(exc).__name__ or ""
+        msg = str(exc or "").lower()
+    except Exception:
+        return "unclassified"
+    if isinstance(exc, TimeoutError) or "timeout" in name.lower() or any(
+        m in msg for m in ("timed out", "timeout", "deadline exceeded")
+    ):
+        return "timeout"
+    if isinstance(exc, PermissionError) or "auth" in name.lower() or any(
+        m in msg
+        for m in ("401", "403", "unauthorized", "invalid api key", "invalid_api_key", "authentication")
+    ):
+        return "auth"
+    if "rate" in name.lower() or any(
+        m in msg for m in ("429", "rate limit", "rate_limit", "quota", "too many requests")
+    ):
+        return "rate_limit"
+    if "unavailable" in name.lower() or any(
+        m in msg for m in ("502", "503", "504", "server error", "cannot reach", "connection error", "all ai providers failed")
+    ):
+        return "provider_unavailable"
+    return "unclassified"
+
+
+def _ai_failure_context(
+    exc: Optional[BaseException],
+    intent: Optional[str],
+    failure_mode: str,
+) -> Dict[str, Any]:
+    """Build the diagnostic context stored in error_logs.metadata.
+
+    Deliberately excludes user message content, prompts, request headers and
+    the full system prompt (audience-tiered knowledge lives there).
+    """
+    ctx: Dict[str, Any] = {
+        "capture": "ai_generation",
+        "failure_mode": failure_mode,
+        "exception_type": type(exc).__name__ if exc is not None else None,
+        "failure_category": _classify_ai_failure(exc) if exc is not None else "unclassified",
+        "intent": intent,
+        "provider": None,
+        "primary_model": None,
+        "fallback_model": None,
+    }
+    try:
+        import ai_client as _ai_client
+
+        ctx["provider"] = "openrouter+ollama_fallback"
+        ctx["primary_model"] = getattr(_ai_client, "OPENROUTER_DEFAULT_MODEL", None)
+        ctx["fallback_model"] = getattr(_ai_client, "OPENROUTER_FALLBACK_MODEL", None)
+    except Exception:
+        pass
+    return ctx
+
+
+async def _report_ai_generation_failure(
+    exc: Optional[BaseException],
+    intent: Optional[str],
+    failure_mode: str,
+) -> None:
+    """Persist an AI-generation failure to error_logs. Total — never raises.
+
+    exc=None covers the silent failure mode (provider returned an
+    empty/garbled reply with no exception).
+    """
+    try:
+        import traceback as _tb
+
+        from error_alerting import report_error
+
+        message = (
+            _scrub_ai_error_text(f"{type(exc).__name__}: {exc}")
+            if exc is not None
+            else "AI provider returned an empty or garbled response"
+        )
+        context = _ai_failure_context(exc, intent, failure_mode)
+        # The raising frame is the most useful diagnostic and varies per
+        # occurrence; it rides in metadata so it never fragments the
+        # fingerprint (which is why traceback_str is not passed).
+        try:
+            if exc is not None:
+                context["traceback_tail"] = _scrub_ai_error_text(
+                    "".join(_tb.format_exception(type(exc), exc, exc.__traceback__))[-4000:]
+                )
+        except Exception:
+            context["traceback_tail"] = None
+
+        await report_error(
+            source="server",
+            error_type=AI_GENERATION_FAILURE_TYPE,
+            error_message=message,
+            request_path=AI_GENERATION_FAILURE_PATH,
+            extra_context=context,
+        )
+    except Exception as report_exc:
+        # Observability must never break the chat path or replace the fallback.
+        logger.debug(
+            f"AI failure report failed (non-fatal): {type(report_exc).__name__}"
+        )
+
+
 async def generate_response(
     intent: str,
     entities: dict,
@@ -2723,8 +2954,9 @@ async def generate_response(
         response_text = await ai_draft(
             system_prompt=system_prompt,
             user_content=user_content,
-            max_tokens=2000,
+            max_tokens=CHAT_REPLY_MAX_TOKENS,
             temperature=0.3,
+            reasoning_effort=CHAT_REPLY_REASONING_EFFORT,
         )
 
         if response_text and not _is_garbled(response_text):
@@ -2758,8 +2990,18 @@ async def generate_response(
                     "unknown_note": None,
                     "caveat": None,
                 }
+        else:
+            # No exception, but nothing usable came back — this reaches the
+            # same user-facing fallback as a hard failure, so it is persisted
+            # the same way (failure_mode distinguishes the two for triage).
+            await _report_ai_generation_failure(None, intent, "empty_or_garbled")
     except Exception as e:
-        logger.error(f"AI response generation error: {type(e).__name__}: {e}")
+        # Same line as before, but scrubbed: provider error bodies can embed
+        # credentials, and stdout logs are a broader surface than error_logs.
+        logger.error(
+            f"AI response generation error: {_scrub_ai_error_text(f'{type(e).__name__}: {e}')}"
+        )
+        await _report_ai_generation_failure(e, intent, "exception")
 
     # Fallback response
     return {
@@ -2808,8 +3050,9 @@ async def generate_response_stream(
     async for chunk in ai_draft_stream(
         system_prompt=system_prompt,
         user_content=user_content,
-        max_tokens=2000,
+        max_tokens=CHAT_REPLY_MAX_TOKENS,
         temperature=0.3,
+        reasoning_effort=CHAT_REPLY_REASONING_EFFORT,
     ):
         yield chunk
 
