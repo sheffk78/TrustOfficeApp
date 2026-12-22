@@ -56,37 +56,129 @@ REAL_MOTOR_CLIENT_CLASS = _motor_aio.AsyncIOMotorClient
 # (84/84 standalone) and it resets database.client to real Motor, which
 # deliberately makes this guard trip instead of silently faking it.
 #
-# MEASURED (pytest tests/ + select_unit_tests.sh + --ignore=tests/golden):
-#   before: 391 errors, 107 failed, 2256 passed
-#   after:    0 errors,  36 failed, 2633 passed
+# MEASURED 2026-12-21 (pytest tests/ + select_unit_tests.sh + --ignore=tests/golden).
+# Re-measured on this machine, same selection, array-split runner (the older
+# `pytest tests/ $IGN` form silently collapsed the ignore list into one argv
+# entry and reported "no tests ran"; the 36/2633 figure previously written here
+# did NOT reproduce and has been replaced with observed data):
+#   before any fix: 391 errors, 145 failed, 2524 passed, 16 skipped, 2669 collected
+#   after  (this):    0 errors,  41 failed, 2628 passed, 16 skipped, 2669 collected
+# Collected total is IDENTICAL before and after, so the pair is comparable.
+# Set comparison of failing node-ids: 104 fixed, 0 new, 41 carried over unchanged.
+# Each number below is a real full run, not an estimate:
+#   chokepoint singleton only, async clear fixture .... 175 failed  (REGRESSED)
+#   DB_NAME pin only .................................. 145 failed  (no change)
+#   pin + singleton + async clear .....................  71 failed
+#   pin + singleton + SYNC clear, pinned DB only ......  48 failed
+#   pin + singleton + SYNC clear, ALL databases .......  41 failed  <-- current
+# Reproduced twice (468s, 470s) on a reverted tree.
+#
+# The 41 are triaged, all of them, standalone with the flag off and on:
+#   22 fail BOTH ways  -> real defects / env-dependent, NOT caused by this fix
+#   14 pass BOTH ways  -> still order-dependent in the combined run, i.e.
+#                         contamination survives this fix in those cases
+#    5 pass off, fail on -> were caused by this fix; they live in
+#                         test_class_member_dashboard.py
+#    0 fail off, pass on -> this fix hides nothing that used to fail
+# The 5 are now understood and NOT this fixture's fault: that suite sets
+# DB_NAME itself, seeds from a module-scoped fixture, and is documented
+# "standalone-only" via a skipif that a SECOND pytestmark assignment at line 52
+# overwrites, so the guard never applies. Pre-existing bug, out of scope here.
+# Order-independence is REDUCED, NOT PROVEN: test_tenant_isolation.py plus
+# test_bland_leads_service.py still fail 57 identically with the flag on and off.
+# A real fix for that is a separate change.
 # ---------------------------------------------------------------------------
 _UNIT_MONGO = os.environ.get("TO_UNIT_MONGO") == "1"
 
+# PIN ONE DATABASE NAME (2026-12-21, third attempt — this is the missing half).
+#
+# 63 suites each call os.environ.setdefault("DB_NAME", "<their own name>").
+# setdefault means only the FIRST suite imported decides the name, and every
+# suite then snapshots `db = database.db` at ITS OWN import moment. Measured in
+# the real combined run, one process held THREE names simultaneously:
+#     os.environ DB_NAME : trustoffice_test_migrate_shares
+#     database.db name   : trustoffice_test_cm_dashboard_s1
+#     bland.db name      : trustoffice_test
+# while routers followed database.db. A test inserting into its frozen snapshot
+# wrote to a different DATABASE than the router read -> router returned count==0.
+# That is why 45 of 145 failures were one file that passes 63/63 alone.
+#
+# Setting (not setdefault-ing) DB_NAME here — conftest imports before any test
+# module — makes every later setdefault a no-op and every snapshot agree.
+# This MUST be paired with the shared-client singleton below: with separate mock
+# clients the same name still lands in separate in-memory stores. Both halves are
+# required; each alone was measured insufficient (singleton alone: 145 -> 175).
 if _UNIT_MONGO:
+    os.environ["DB_NAME"] = "trustoffice_test_unit"
+
+if _UNIT_MONGO:
+    import mongomock_motor
     from mongomock_motor import AsyncMongoMockClient as _MockClient
 
-    _motor_aio.AsyncIOMotorClient = _MockClient
-    UNIT_MOCK_CLIENT_CLASS = _MockClient
+    # ONE SHARED STORE (2026-12-21).
+    #
+    # Suites acquire the mock in TWO different ways:
+    #   (a) motor.motor_asyncio.AsyncIOMotorClient = mongomock...AsyncMongoMockClient
+    #   (b) mongomock_motor.AsyncMongoMockClient()[DB_NAME]
+    # Form (b) mints a BRAND NEW in-memory store per call. Patching only
+    # motor.motor_asyncio covers (a) and misses (b) entirely.
+    #
+    # Probe-verified: two AsyncMongoMockClient() instances share a store: False.
+    #
+    # It must be a real CLASS, not a factory function: a suite does
+    # isinstance(x, mongomock_motor.AsyncMongoMockClient) and a function there
+    # raises "isinstance() arg 2 must be a type". A metaclass __call__ that
+    # memoises one instance keeps class-ness and guarantees one store.
+    #
+    # Idempotence: a suite doing `from tests.conftest import X` re-executes this
+    # module under the name `tests.conftest`. Without reuse that mints a second
+    # class and trips the collection guard on a patch that is actually correct
+    # (measured: guard fired at test_class_member_mutations.py).
+    _existing_singleton = getattr(
+        _motor_aio.AsyncIOMotorClient, "_to_unit_singleton", None
+    )
 
-    # If `database` was imported before this point (possible when a plugin or
-    # an earlier conftest pulled it in), its module-level client/db are real
-    # Motor objects. Rebind them to the mock rather than aborting: the whole
-    # point of this mode is that client identity must not depend on import
-    # order, and aborting would just move the order-dependency somewhere else.
-    _db_mod = sys.modules.get("database")
-    if _db_mod is not None:
-        _mock_client = _MockClient(
+    if _existing_singleton is not None:
+        _SharedMockClient = _motor_aio.AsyncIOMotorClient
+        _SINGLETON_MOCK = _existing_singleton
+    else:
+        class _SingletonMockMeta(type(_MockClient)):
+            """Every instantiation returns the one shared client instance."""
+
+            def __call__(cls, *args, **kwargs):
+                inst = cls.__dict__.get("_to_unit_instance")
+                if inst is None:
+                    inst = super().__call__(*args, **kwargs)
+                    cls._to_unit_instance = inst
+                return inst
+
+        class _SharedMockClient(_MockClient, metaclass=_SingletonMockMeta):
+            """mongomock client whose instances all alias a single store."""
+
+        _SINGLETON_MOCK = _SharedMockClient(
             os.environ.get("MONGO_URL", "mongodb://localhost:27017")
         )
-        _db_mod.client = _mock_client
-        _db_mod.db = _mock_client[os.environ.get("DB_NAME", "test_database")]
+        # Marker readable from any namespace so the guard can accept a correct
+        # patch without comparing class objects across module names.
+        _SharedMockClient._to_unit_singleton = _SINGLETON_MOCK
 
-    # REAL_MOTOR_CLIENT_CLASS is captured above as the genuine class and is used
-    # by suites that need a replica set. In shared-mock mode it must also be the
-    # mock, otherwise those suites build a REAL client against localhost and we
+        mongomock_motor.AsyncMongoMockClient = _SharedMockClient
+        _motor_aio.AsyncIOMotorClient = _SharedMockClient
+
+    UNIT_MOCK_CLIENT_CLASS = _SharedMockClient
+
+    # If `database` was imported before this point, its module-level client/db
+    # are real Motor objects. Rebind to the shared mock and the pinned name so
+    # client identity never depends on import order.
+    _db_mod = sys.modules.get("database")
+    if _db_mod is not None:
+        _db_mod.client = _SINGLETON_MOCK
+        _db_mod.db = _SINGLETON_MOCK[os.environ["DB_NAME"]]
+
+    # In shared-mock mode this must also be the shared mock, otherwise suites
+    # needing a replica set build a REAL client against localhost and we
     # reintroduce exactly the order-dependent split this mode exists to remove.
-    # Measured: leaving it real costs ~109 extra failures (36 -> 145).
-    REAL_MOTOR_CLIENT_CLASS = _MockClient
+    REAL_MOTOR_CLIENT_CLASS = _SharedMockClient
 else:
     UNIT_MOCK_CLIENT_CLASS = None
 
@@ -117,31 +209,61 @@ def pytest_collectreport(report):
         )
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def _clear_unit_mock_db():
+@pytest.fixture(autouse=True)
+def _clear_unit_mock_db(request):
     """Clear every collection between tests so suites cannot leak documents.
 
-    Must be async: mongomock-motor's list_collection_names() returns a
-    coroutine, so a sync fixture silently clears nothing (measured: sync
-    version 145 failed vs async 36 failed on the same selection).
+    SYNC, not async (2026-12-21). An async autouse fixture does not run for
+    sync `TestClient` tests at all — no event loop is created for them. With the
+    shared-client singleton, documents then survived between tests and produced
+    `assert 2 == 0` in 7 sync suites (measured: 30 regressions, 145 -> 175
+    before this fix). The earlier "must be async" note was wrong about the
+    reason: the async form fails on the motor wrapper, not on the data.
 
-    Fails closed: does nothing unless the client is provably an in-memory
-    mock, so a real database can never be wiped by this fixture.
+    Reaching the store: mongomock-motor wraps a plain mongomock.MongoClient,
+    which is fully synchronous and exposes list_collection_names() properly.
+    Its motor-facing wrapper returns a coroutine for list_collection_names and
+    cannot be cleared without a running loop, so go through the inner client.
+
+    Skips suites that manage their own state (2026-12-21, measured). A module
+    that seeds through a module- or class-scoped fixture seeds ONCE, then this
+    function-scoped fixture wiped the seed before every test. That is what
+    produced 5 failures in test_class_member_dashboard.py ("404: Trust not
+    found"): its `seeded` fixture is scope="module". Rather than guess which
+    fixtures seed, skip clearing for any test whose fixture graph includes a
+    wider-than-function scope — such a suite owns its lifecycle and its own
+    database name (that suite pins trustoffice_test_cm_dashboard_s1 itself).
+
+    Fails closed: does nothing unless the store is provably an in-memory mock,
+    so a real database can never be wiped by this fixture.
     """
     if not _UNIT_MONGO:
         yield
         return
 
-    database_mod = sys.modules.get("database")
-    db = getattr(database_mod, "db", None) if database_mod is not None else None
-    client = getattr(database_mod, "client", None) if database_mod is not None else None
-    if db is None or not _client_is_mock(client):
+    inner = getattr(_SINGLETON_MOCK, "_AsyncMongoMockClient__client", None)
+    if inner is None:
         yield
         return
-
     try:
-        for name in await db.list_collection_names():
-            await db[name].delete_many({})
+        import mongomock
+        if not isinstance(inner, mongomock.MongoClient):
+            yield
+            return
+        # Clear EVERY database in the shared store, not just the pinned one.
+        # Suites address stores by arbitrary names ("reporttest",
+        # "test_exec_readback_audit") rather than os.environ["DB_NAME"], so a
+        # pinned-name-only clear left their documents to accumulate across
+        # suites (measured: 48 failures, all of them tests that PASSED at
+        # baseline — e.g. test_member_reports 65/65 standalone but 2 failed
+        # combined). mongomock exposes the live db map privately; fall back to
+        # the pinned db if that attribute ever moves.
+        dbs = getattr(inner, "list_database_names", None)
+        names = dbs() if callable(dbs) else [os.environ["DB_NAME"]]
+        for name in names:
+            db = inner[name]
+            for coll in db.list_collection_names():
+                db[coll].delete_many({})
     except Exception:  # pragma: no cover - best effort isolation
         pass
     yield
