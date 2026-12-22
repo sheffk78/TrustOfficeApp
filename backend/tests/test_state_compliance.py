@@ -59,7 +59,13 @@ class FakeCollection:
                 return dict(doc)
         return None
 
-    async def find(self, query, projection=None):
+    # Motor's find() is SYNC: it returns a cursor whose to_list() is awaited.
+    # This used to be `async def`, which returned a coroutine with no
+    # .to_list — so routers.minutes.next_minute_number (cursor = db[coll]
+    # .find(...); await cursor.to_list(...)) could not run against this
+    # double at all. It only went unnoticed because an empty trust never
+    # reaches that function (prior == 0 short-circuits ensure_minute_number).
+    def find(self, query, projection=None):
         results = []
         for doc in self.docs.values():
             match = True
@@ -114,8 +120,11 @@ class FakeCursor:
     def __init__(self, docs):
         self._docs = docs
 
-    async def to_list(self, limit):
-        return self._docs[:limit]
+    # Motor's cursor signature is to_list(length=...). (The old fake took
+    # `limit`, which next_minute_number's `to_list(length=2000)` could never
+    # have satisfied.)
+    async def to_list(self, length):
+        return self._docs[:length]
 
 
 @pytest.fixture
@@ -125,7 +134,21 @@ def fake_db(monkeypatch):
     db.trusts = FakeCollection()
     db.trust_state_compliance = FakeCollection()
     db.minutes_templates = FakeCollection()
+    db.minutes_records = FakeCollection()
+    db.meeting_minutes = FakeCollection()
     db.vault_documents = FakeCollection()
+
+    # routers.minutes (next_minute_number / ensure_minute_number) reaches its
+    # collections by subscript: `for coll in (...): await db[coll]...`. A bare
+    # MagicMock answers db["x"] with a child MagicMock, and awaiting its
+    # count_documents() result raises "'MagicMock' object can't be awaited"
+    # (minutes.py:181). Against the real Motor database a subscript and an
+    # attribute are the same collection, so the stand-in must resolve both to
+    # ONE FakeCollection — db["minutes_templates"] is db.minutes_templates.
+    def _same_collection_as_attribute(name):
+        return getattr(db, name)
+
+    db.__getitem__.side_effect = _same_collection_as_attribute
 
     monkeypatch.setattr("database.db", db)
     monkeypatch.setattr(sc, "db", db)
@@ -522,6 +545,37 @@ class TestCreateMinutesAutoRecord:
         assert 59 <= (due - sent).days <= 60
 
     @pytest.mark.asyncio
+    async def test_prior_minutes_advance_the_minute_number(self, fake_db):
+        """A trust with earlier minutes gets the NEXT number on create.
+
+        Regression guard for the fixture itself: ensure_minute_number only
+        reaches next_minute_number() when the trust already has minutes, so
+        an empty-trust test never proves the numbering engine ran. This one
+        seeds a prior document rendered as 'Minute Number: YYYY-007', so
+        next_minute_number() must execute against db[coll].find(...) and
+        return 008. If the db double stops serving subscripts or cursors the
+        way Motor does, this fails instead of silently passing on prior == 0.
+        """
+        await _seed_full_ca_state(fake_db)
+        await fake_db.trusts.insert_one(dict(_seed_trust_obj("trust_ca")))
+        year = datetime.now(timezone.utc).year
+        await fake_db.minutes_records.insert_one({
+            "trust_id": "trust_ca",
+            "generated_document": f"Minute Number: {year}-007\n",
+        })
+
+        template = MagicMock()
+        template.trust_id = "trust_ca"
+        template.template_type.value = "general_meeting"
+        template.template_data = {}
+
+        result = await minutes_router.create_minutes_from_template(
+            template, {"user_id": "user_1"}
+        )
+
+        assert result["template_data"]["minute_number"] == f"{year}-008"
+
+    @pytest.mark.asyncio
     async def test_other_templates_do_not_record(self, fake_db):
         await _seed_full_ca_state(fake_db)
         await fake_db.trusts.insert_one(dict(_seed_trust_obj("trust_ca")))
@@ -693,7 +747,7 @@ class TestSeedUpsertMissing:
         assert result["message"] == "Upserted missing states"
 
         # All 50 states should now be present
-        all_docs = await (await fake_db.state_compliance_profiles.find({}, {"_id": 0})).to_list(60)
+        all_docs = await fake_db.state_compliance_profiles.find({}, {"_id": 0}).to_list(60)
         assert len(all_docs) == 50
 
     @pytest.mark.asyncio

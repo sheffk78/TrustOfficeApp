@@ -11,6 +11,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "trustoffice_declaration_analysis_test")
+# Standalone runs (and fresh worktrees, which have no gitignored backend/.env)
+# import trust_doc_analyzer -> routers -> dependencies, which hard-fails at
+# import without JWT_SECRET. Self-seed like the sibling suites do.
+os.environ.setdefault("JWT_SECRET", "test-jwt-secret-for-declaration-analysis-tests")
 
 import openrouter_client
 import trust_doc_analyzer
@@ -46,9 +50,18 @@ def test_truncated_provider_completion_is_not_accepted(monkeypatch):
 @pytest.mark.asyncio
 async def test_truncated_primary_retries_existing_fallback_model(monkeypatch):
     attempts = []
+    usage_sinks = {}
 
-    def complete(model, system_prompt, user_content, max_tokens, temperature):
+    # `_fallback_call` has passed the optional `usage_out` dict through to
+    # the sync client since the token-metering change (2026-12-19, d7b8c6e),
+    # and call_openrouter_sonnet's truncation branch goes through
+    # `_fallback_call`. The stub mirrors the real signature and keeps the
+    # sink it was handed, so the hand-off is exercised, not just tolerated.
+    def complete(model, system_prompt, user_content, max_tokens, temperature,
+                reasoning_effort=None, usage_out=None):
         attempts.append(model)
+        if usage_out is not None:
+            usage_sinks[model] = usage_out
         if model == "primary-fixture":
             raise openrouter_client.OpenRouterOutputTruncatedError("truncated")
         return '{"status": "complete"}'
