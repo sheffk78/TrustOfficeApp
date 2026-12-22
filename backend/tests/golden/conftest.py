@@ -34,6 +34,114 @@ if os.environ.get("TA_REPLAY") == "1":
         "suite alone: cd backend/tests/golden && ../../venv/bin/python -m pytest ."
     )
 
+# --- This suite is real-Mongo: undo the UNIT suite's Mongo isolation ----------
+# (2026-12-22) TO_UNIT_MONGO=1 is the unit suite's flag; it belongs to a run
+# paired with --ignore=tests/golden. The parent tests/conftest.py reads it at
+# import, BEFORE this file loads, and then:
+#   * replaces motor.motor_asyncio.AsyncIOMotorClient with a shared in-memory
+#     mongomock class (and rebinds mongomock_motor.AsyncMongoMockClient),
+#   * pins os.environ["DB_NAME"] = "trustoffice_test_unit" (an assignment, so
+#     the setdefault below could never win),
+#   * rebinds database.client / database.db IF `database` is already imported.
+#
+# With the flag merely exported in the launching shell, this suite put the app
+# on that in-memory mock while its fixtures and the tests that seed through
+# pymongo (_sync_db_client in test_p2_legal_fact_gate.py) wrote to real Mongo.
+# Measured 2026-12-22, same commit, no product change:
+#   TO_UNIT_MONGO=1 -> 4 failed, 80 passed      flag unset -> 84 passed
+#   test_suggest_then_confirm              facts list lacks formation_date
+#   test_suggest_then_reject               404 "No suggestion found for this field"
+#   test_minutes_422_when_unconfirmed...   gate saw no suggested fact -> 200
+#   test_auto_confirm_threshold            provision wrote facts to the mock
+# test_cross_tenant_isolation passes under the flag for the wrong reason (its
+# seeded fact is never visible), so the flag also hides a real check.
+#
+# Why this can be undone here rather than only reported: pytest loads the parent
+# conftest first, but the app's `database` module is NOT imported during
+# conftest loading or collection (probed: sys.modules holds no "database" at
+# pytest_collection_finish). It is first imported inside the session `app`
+# fixture below, which runs after this file. So restoring the real client class
+# and this suite's own DB name HERE is in time for database.py to build a real
+# Motor client, exactly as it does when the flag was never set.
+#
+# The real class is reloaded from motor's own installed source file. It cannot
+# be taken from tests.conftest.REAL_MOTOR_CLIENT_CLASS: under this flag the
+# parent assigns the MOCK to that name (tests/conftest.py, unit branch), and the
+# already-imported motor.motor_asyncio module object carries the mock on its
+# AsyncIOMotorClient attribute. The file on disk is untouched; a private module
+# load of it yields the pristine class.
+#
+# Scope is this pytest process only: a caller's shell is never modified, and
+# the unit run never loads this file (it passes --ignore=tests/golden).
+if os.environ.get("TO_UNIT_MONGO") == "1":
+    import importlib.util
+
+    _spec = importlib.util.find_spec("motor.motor_asyncio")
+    if _spec is None or _spec.origin is None:
+        raise RuntimeError(
+            "tests/golden cannot undo TO_UNIT_MONGO=1: motor.motor_asyncio source "
+            "not found. Run without the flag: env -u TO_UNIT_MONGO python -m "
+            "pytest tests/golden"
+        )
+    _fresh = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_fresh)
+    _real_cls = _fresh.AsyncIOMotorClient
+
+    import motor.motor_asyncio as _motor
+    _motor.AsyncIOMotorClient = _real_cls
+
+    # The parent conftest keeps TWO more effects of this flag, both keyed off
+    # its import-time module globals (not the env var), so clearing the env
+    # alone would leave them active:
+    #   1. pytest_collectreport aborts the run (exit 3) if
+    #      AsyncIOMotorClient is not UNIT_MOCK_CLIENT_CLASS. After the restore
+    #      above that identity check would fail, so UNIT_MOCK_CLIENT_CLASS is
+    #      pointed at the restored real class in pytest_configure below (the
+    #      parent is registered as a plugin module, which is not reachable
+    #      through sys.modules by name).
+    #   2. the autouse _clear_unit_mock_db fixture wipes only the in-memory mock
+    #      store (mongomock.mongo_client), never real Mongo, so it cannot touch
+    #      this suite's data; it is left alone.
+    # Both are attribute writes on the already-imported parent plugin in THIS
+    # process only. tests/conftest.py itself is not edited.
+    _RESTORED_REAL_MOTOR_CLASS = _real_cls
+
+    os.environ.pop("TO_UNIT_MONGO", None)
+    # Drop the unit-pinned DB name so the setdefault below restores this suite's
+    # own isolated database. MONGO_URL is kept when the caller named a golden
+    # URL (run-golden-api.sh exports mongodb://127.0.0.1:27018/...); only the
+    # bare unit default is dropped so the golden default can take over.
+    os.environ.pop("DB_NAME", None)
+    if os.environ.get("MONGO_URL") in ("mongodb://localhost:27017", "mongodb://127.0.0.1:27017"):
+        os.environ.pop("MONGO_URL", None)
+else:
+    _RESTORED_REAL_MOTOR_CLASS = None
+
+
+def pytest_configure(config):
+    """Finish undoing TO_UNIT_MONGO: satisfy the parent's class-identity guard.
+
+    The guard (tests/conftest.py pytest_collectreport) runs for every collect
+    report and exits 3 unless AsyncIOMotorClient is UNIT_MOCK_CLIENT_CLASS. The
+    parent is a registered plugin MODULE object, so find it through the plugin
+    manager rather than sys.modules, and set that attribute to the restored
+    real class. pytest_configure runs after all conftests are registered and
+    before the first collect report.
+    """
+    if _RESTORED_REAL_MOTOR_CLASS is None:
+        return
+    for _plugin in config.pluginmanager.get_plugins():
+        if getattr(_plugin, "__file__", None) and _plugin.__file__.endswith("tests/conftest.py") \
+                and hasattr(_plugin, "pytest_collectreport") \
+                and hasattr(_plugin, "UNIT_MOCK_CLIENT_CLASS"):
+            _plugin.UNIT_MOCK_CLIENT_CLASS = _RESTORED_REAL_MOTOR_CLASS
+            return
+    raise RuntimeError(
+        "tests/golden could not find the parent tests/conftest.py plugin to "
+        "reconcile its TO_UNIT_MONGO class guard. Run without the flag: "
+        "env -u TO_UNIT_MONGO python -m pytest tests/golden"
+    )
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 

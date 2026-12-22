@@ -162,7 +162,7 @@ def test_regex_escape_on_class_matchers():
     assert _re.match(pattern, name) is not None, "escaped pattern matches the literal name"
 
 
-def test_every_ai_path_reaches_the_platform_ledger():
+def test_every_ai_path_reaches_the_platform_ledger(monkeypatch):
     """The $2/day ceiling must see ALL spend, not just chat.
 
     2026-12-20: record_daily_usage (the chokepoint for minutes drafts, legal
@@ -181,7 +181,12 @@ def test_every_ai_path_reaches_the_platform_ledger():
 
         async def scenario():
             db = _m.AsyncIOMotorClient("mongodb://x/ledger_probe")["ledger_probe"]
-            rai.db = db
+            # RESTORED (2026-12-22): a bare `rai.db = db` left routers.ai bound
+            # to this throwaway store for every later suite in the same process.
+            # Measured: test_granted_member_reads then got 404 on
+            # /api/ai/weekly-briefing for the OWNER too (3 order-dependent
+            # failures in the CI unit run). monkeypatch undoes it at teardown.
+            monkeypatch.setattr(rai, "db", db)
 
             # legacy/flat path (minutes, legal, governance)
             await rai.record_daily_usage("u1", "minutes-draft", 0.5)
@@ -213,7 +218,7 @@ def test_every_ai_path_reaches_the_platform_ledger():
         _m.AsyncIOMotorClient = _orig
 
 
-def test_legacy_endpoints_check_the_platform_ceiling():
+def test_legacy_endpoints_check_the_platform_ceiling(monkeypatch):
     """minutes-draft / governance-suggestions must REFUSE when the cap is spent.
 
     2026-12-20: these endpoints ran the three per-user gates and stopped. Only
@@ -233,7 +238,11 @@ def test_legacy_endpoints_check_the_platform_ceiling():
 
         async def hit(endpoint_name, fn_name, kwargs):
             db = _m.AsyncIOMotorClient("mongodb://x/ceiling")["ceiling"]
-            rai.db = db
+            # RESTORED (2026-12-22): see test_every_ai_path_reaches_the_platform_ledger.
+            # This assignment is the one that broke test_granted_member_reads in
+            # the combined run: after it, routers.ai.db was the "ceiling" store
+            # while the grant suite seeded database.db.
+            monkeypatch.setattr(rai, "db", db)
             today = __import__("datetime").datetime.now(
                 __import__("datetime").timezone.utc
             ).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
