@@ -1424,10 +1424,15 @@ async def send_beneficiary_certificate(
     }
     await db.communications.insert_one(comm_doc)
 
+    # 2026-12-22 (kit/fix-lane1): the communication row is the record THIS
+    # action writes. It is returned so the chat exec read-back can verify the
+    # send by it (certificate_id belongs to a certificate that existed before
+    # the send, so it proves nothing about the send).
     return {
         "success": True,
         "email_sent_to": cert_email,
         "units": total_units,
         "percentage": round(percentage, 2),
         "certificate_id": first_cert.get("certificate_id"),
+        "communication_id": comm_doc["communication_id"],
     }

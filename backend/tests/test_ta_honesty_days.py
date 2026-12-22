@@ -532,13 +532,65 @@ def test_no_literal_review_link_placeholders_remain():
 # 4. READBACK_MAP completeness + trust scoping
 # --------------------------------------------------------------------------- #
 def test_readback_map_covers_every_action_execution_map_type():
-    from exec_hardening import READBACK_MAP, REMOVAL_MAP
+    """Every ACTION_EXECUTION_MAP endpoint_type is either read-back verified
+    or an EXPLICIT write-free exemption. A type in neither fails here."""
+    from exec_hardening import READBACK_MAP, REMOVAL_MAP, READONLY_ENDPOINT_TYPES
     from routers.chat import ACTION_EXECUTION_MAP
 
     endpoint_types = {mapping["endpoint_type"] for mapping in ACTION_EXECUTION_MAP.values()}
-    covered = set(READBACK_MAP.keys()) | set(REMOVAL_MAP.keys())
+    covered = set(READBACK_MAP.keys()) | set(REMOVAL_MAP.keys()) | set(READONLY_ENDPOINT_TYPES)
     missing = endpoint_types - covered
     assert not missing, f"endpoint types with no read-back entry: {sorted(missing)}"
+    # The exemption must not grow a stale entry either.
+    stray = set(READONLY_ENDPOINT_TYPES) - endpoint_types
+    assert not stray, f"READONLY_ENDPOINT_TYPES lists types no card uses: {sorted(stray)}"
+
+
+@pytest.mark.asyncio
+async def test_readonly_exemptions_really_write_nothing(seeded, patched_db):
+    """A write-free exemption is only honest while the handler writes nothing.
+
+    Prove it from the handler's own behaviour, not from the list:
+      1. run each exempted handler and diff EVERY collection before/after —
+         a write through any module's db handle shows up as a changed count;
+      2. require the handler to report verification_readonly=True;
+      3. require the gate to fail closed again if that report is missing.
+    """
+    import exec_hardening
+    import routers.chat
+
+    raw = patched_db._db  # the mongomock database underneath the async shim
+
+    def counts() -> dict:
+        return {name: raw[name].count_documents({}) for name in raw.list_collection_names()}
+
+    for endpoint_type in sorted(exec_hardening.READONLY_ENDPOINT_TYPES):
+        before = counts()
+        handler = getattr(routers.chat, f"_exec_{endpoint_type}")
+        result = await handler({}, "trust_test_honesty", "user_test_honesty")
+        after = counts()
+        assert after == before, (
+            f"{endpoint_type} is exempt as write-free but changed collections: "
+            f"{ {k: (before.get(k, 0), after.get(k, 0)) for k in set(before) | set(after) if before.get(k, 0) != after.get(k, 0)} }"
+        )
+        assert result.get("verification_readonly") is True, result
+
+        # The gate honours the exemption ONLY with the handler's own flag...
+        envelope = dict(result)
+        envelope["success"] = True
+        out = await exec_hardening.verify_exec_write(
+            None, endpoint_type=endpoint_type, result=envelope,
+            user_id="user_x", trust_id="trust_x",
+        )
+        assert out["verified"] is True and out["success"] is True, out
+        # ...and fails closed the moment a future handler drops it.
+        stripped = {k: v for k, v in envelope.items() if k != "verification_readonly"}
+        out = await exec_hardening.verify_exec_write(
+            None, endpoint_type=endpoint_type, result=stripped,
+            user_id="user_x", trust_id="trust_x",
+        )
+        assert out["success"] is False and out["verified"] is False, out
+        assert "verification_readonly" in out["verification_skipped"]
 
 
 def test_settings_update_and_alert_dismiss_are_trust_scoped():

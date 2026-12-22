@@ -108,7 +108,9 @@ READ_ALLOWED_ENDPOINTS = [
 # Endpoints that MUST remain WRITE-GATED (403 for free/expired).
 # (file_fragment, expected_file)
 WRITE_GATED_ENDPOINTS = [
-    ('POST', '/chat"', "chat.py"),
+    # Paths are matched against the route decorator exactly
+    # (@router.post("/chat")), so they carry no quote/anchor hacks.
+    ('POST', '/chat', "chat.py"),
     ('POST', '/chat/stream', "chat.py"),
     ('POST', '/chat/actions/{conversation_id}/{message_index}/confirm', "chat.py"),
     ('POST', '/chat/conversations/{conversation_id}/rename', "chat.py"),
@@ -122,38 +124,99 @@ AI_WRITE_GATED_ENDPOINTS = [
 ]
 
 
+def route_decorator(src: str, method: str, path: str, router_file: str) -> str:
+    """Return `@router.<method>("<path>")` plus the function SIGNATURE under it.
+
+    Anchors on the route DECORATOR rather than on the first occurrence of the
+    path string, which may be a comment, a docstring, a frontend note or a
+    different HTTP method on the same path. The signature is included because
+    that is where the route's dependencies are declared
+    (`user: dict = Depends(require_write_access)`).
+
+    Fails when the route is missing or declared more than once, so a silent
+    no-match can never look like a pass.
+    """
+    import re
+
+    # The path may be followed by further decorator arguments on the same
+    # line (e.g. `, response_model=TrustUnitCertificateResponse`).
+    pattern = re.compile(
+        r'^@router\.' + re.escape(method.lower()) + r'\(\s*r?["\']'
+        + re.escape(path) + r'["\']\s*(?:,[^\n]*)?\)\s*$',
+        re.MULTILINE,
+    )
+    matches = list(pattern.finditer(src))
+    assert len(matches) == 1, (
+        f"expected exactly one @router.{method.lower()}(\"{path}\") route in "
+        f"{router_file}, found {len(matches)}"
+    )
+    start = matches[0].start()
+    # ...through the end of the `def` signature directly beneath it: the
+    # first line that closes the parameter list (a `)` or `):` alone on a
+    # line). A decorator without a def underneath is not a route.
+    sig = re.compile(r'^\s*(?:async\s+)?def\s+\w+\s*\(', re.MULTILINE)
+    def_match = sig.search(src, matches[0].end())
+    assert def_match is not None, (
+        f"@router.{method.lower()}(\"{path}\") in {router_file} has no function"
+    )
+    close = re.compile(r'^\s*\)\s*(?:->[^:]*)?:\s*$', re.MULTILINE)
+    close_match = close.search(src, def_match.start())
+    assert close_match is not None, (
+        f"@router.{method.lower()}(\"{path}\") in {router_file}: no end of signature"
+    )
+    return src[start:close_match.end()]
+
+
 class TestGatingModelInvariants:
     """Static guard: the route decorators in the source must reflect the model."""
 
     @pytest.mark.parametrize("method,frag,router_file", READ_ALLOWED_ENDPOINTS)
     def test_read_endpoints_use_auth_only(self, method, frag, router_file):
         """Free/expired users must be able to READ these — so they must NOT use
-        require_premium_feature anywhere in their route definitions."""
+        require_premium_feature anywhere in their route definitions.
+
+        Anchored on the route decorator + signature, like the write test:
+        a first-match on the path string can land on a DIFFERENT method's
+        route for the same path (GET /trust-units/certificates first matched
+        the POST route 176 lines earlier), which never inspects the read route.
+        """
         import os
+
         base = os.path.join(os.path.dirname(__file__), "..", "routers")
         path = os.path.join(base, router_file)
         assert os.path.exists(path), f"{path} missing"
         with open(path) as fh:
             src = fh.read()
-        assert frag in src, f"route {frag} not in {router_file}"
-        block = src[src.find(frag)-50:src.find(frag)+400]
-        assert "require_premium_feature" not in block, \
-            f"{frag} must not use require_premium_feature (blocks reads): {block[:150]}"
+        route = route_decorator(src, method, frag, router_file)
+        assert "require_premium_feature" not in route, \
+            f"{frag} must not use require_premium_feature (blocks reads): {route[:240]}"
 
     @pytest.mark.parametrize("method,frag,router_file", WRITE_GATED_ENDPOINTS)
     def test_write_endpoints_use_write_access(self, method, frag, router_file):
         """Chat + write actions must be gated to active subscribers via
-        require_write_access (403), never left open with get_current_user."""
+        require_write_access (403), never left open with get_current_user.
+
+        The check is anchored on the ROUTE DECORATOR, not on the first
+        occurrence of the path string: in chat.py the first '/chat/stream'
+        match is a comment about the frontend caller (useChatStream.js), so
+        a first-match window could never see the route's own dependencies.
+        """
         import os
+        import re
+
         base = os.path.join(os.path.dirname(__file__), "..", "routers")
         path = os.path.join(base, router_file)
         assert os.path.exists(path), f"{path} missing"
         with open(path) as fh:
             src = fh.read()
-        assert frag in src, f"route {frag} not in {router_file}"
-        block = src[src.find(frag)-50:src.find(frag)+600]
-        assert "require_write_access" in block, \
-            f"{frag} must be gated with require_write_access: {block[:200]}"
+
+        decorator_and_signature = route_decorator(src, method, frag, router_file)
+        # Only the dependencies declared on THIS route's signature can gate
+        # THIS route; a neighbouring route's gate must not leak in.
+        assert "require_write_access" in decorator_and_signature, (
+            f"{method} {frag} in {router_file} must be gated with "
+            f"require_write_access; route is: {decorator_and_signature[:240]}"
+        )
 
     @pytest.mark.parametrize("method,frag,router_file", AI_WRITE_GATED_ENDPOINTS)
     def test_ai_write_endpoints_use_write_access(self, method, frag, router_file):

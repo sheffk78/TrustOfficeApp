@@ -209,11 +209,60 @@ def _seal_discord(monkeypatch):
     )
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _module_db(_patch_motor, monkeypatch_module):
+    """ONE in-memory db for every `db` handle in this module, order-proof.
+
+    Routers do `from database import db`, so the tests only work when the
+    module-level `db` of `database` AND of every router they call resolves to
+    the same store they seed. That used to hold by accident: it relied on
+    `database.db` being whatever the last module-scoped patch left it as. With
+    test_ta_honesty_days.py running first, its patch is undone on teardown
+    and `database.db` / `routers.*.db` revert to the REAL motor client, so
+    this file's tests read live Mongo (order-dependent 404s and stale rows).
+    Here the handle is fixed explicitly for the whole module.
+    """
+    import database
+    import dependencies
+    import exec_hardening
+    import action_execution_ledger
+    import approval_handler
+    import utils.audit
+    import routers.alerts
+    import routers.chat
+    import routers.governance
+    import routers.minutes
+    import routers.schedule_a
+
+    fake = _AsyncDatabase(_patch_motor["test_exec_readback_audit"])
+    modules = (
+        database, dependencies, exec_hardening, action_execution_ledger,
+        approval_handler, utils.audit, routers.alerts, routers.chat,
+        routers.governance, routers.minutes, routers.schedule_a,
+    )
+    for mod in modules:
+        monkeypatch_module.setattr(mod, "db", fake, raising=False)
+    return fake
+
+
+@pytest.fixture(scope="module")
+def monkeypatch_module():
+    from _pytest.monkeypatch import MonkeyPatch
+
+    mp = MonkeyPatch()
+    yield mp
+    mp.undo()
+
+
 @pytest.fixture
-def seeded(_patch_motor):
-    """A seeded in-memory DB with a user, a trust and a subscription."""
+def seeded(_patch_motor, _module_db):
+    """A seeded in-memory DB with a user, a trust and a subscription.
+
+    Returns `_module_db`: this module's own in-memory handle, which is also
+    the `db` of `database` and of the routers the tests call. It is never the
+    app-global `database.db`, whose value depends on module ordering.
+    """
     import routers.minutes  # noqa: F401  (ensures the app modules import)
-    from database import db
 
     client = _patch_motor
     client.drop_database("test_exec_readback_audit")
@@ -241,7 +290,7 @@ def seeded(_patch_motor):
         "status": "active",
         "created_at": now,
     })
-    return db
+    return _AsyncDatabase(raw)
 
 
 # --------------------------------------------------------------------------- #

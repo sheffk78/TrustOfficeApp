@@ -97,7 +97,12 @@ READBACK_MAP: dict[str, Any] = {
     # beneficiary_removal is a SOFT delete (certificate flipped to
     # status=inactive), so the document still exists — the read-back finds it.
     "beneficiary_removal":     ("trust_unit_certificates", "certificate_id", "", "user_id"),
-    "send_certificate":        ("trust_unit_certificates", "certificate_id", "", "user_id"),
+    # send_certificate (endpoint "certificate_notice") writes a communications
+    # row and sends the email. It is verified by THAT row (result_key
+    # "record_id" = communication_id, written by the beneficiaries router).
+    # certificate_id is NOT used: it names a certificate that existed before
+    # the send, so finding it proves nothing about the send.
+    "send_certificate":        ("communications", "communication_id", "", "user_id"),
     "document_upload":         ("vault_documents", "doc_id", "", "user_id"),
     "compensation_plan":       ("compensation_plans", "plan_id", "", "user_id"),
     "compensation_payment":    ("compensation_payments", "payment_id", "", "user_id"),
@@ -140,6 +145,24 @@ REMOVAL_MAP: dict[str, Any] = {
     "asset_delete":            ("schedule_a_items", "item_id", "user_id"),
     "beneficiary_removal":     ("trust_unit_certificates", "certificate_id", "user_id"),
 }
+
+# endpoint_types that perform NO durable write, so there is nothing to read
+# back. They are listed here EXPLICITLY so the gate is honest about them: an
+# unlisted type fails closed (success=false + verification_skipped), and
+# adding a made-up READBACK_MAP entry for a write-free action would claim a
+# verification that cannot exist.
+#
+#   distribution_simulation — distribution_simulation.py: a what-if solvency
+#                             calculation; returns a proposal, writes nothing.
+#   quarterly_review        — quarterly_review_wizard.py: aggregates existing
+#                             records into attention items; writes nothing.
+#
+# The handler must also self-report verification_readonly=True. Adding a type
+# here requires quoting the handler code that shows it writes nothing.
+READONLY_ENDPOINT_TYPES: frozenset[str] = frozenset({
+    "distribution_simulation",
+    "quarterly_review",
+})
 
 # The error string the council specified verbatim.
 READBACK_MISS_ERROR = "record not found after write"
@@ -377,6 +400,29 @@ async def verify_exec_write(
             trust_id=trust_id,
             action_type=action_type,
         )
+
+    if endpoint_type in READONLY_ENDPOINT_TYPES:
+        # Explicit write-free exemption (see READONLY_ENDPOINT_TYPES). The
+        # exemption is only honoured when the handler ITSELF reports that it
+        # wrote nothing. If it no longer does, the action is no longer the
+        # write-free one that was exempted, so it fails closed rather than
+        # borrowing a stale exemption.
+        if result.get("verification_readonly") is True:
+            result["verified"] = True
+            result["verification_readonly"] = True
+            return result
+        result["success"] = False
+        result["verified"] = False
+        result["verification_skipped"] = (
+            f"'{endpoint_type}' is exempt as write-free, but the handler did "
+            f"not report verification_readonly=True"
+        )
+        logger.error(
+            "EXEC_READBACK_READONLY_UNCONFIRMED | endpoint_type=%s action=%s user=%s "
+            "| exempted as write-free but the handler did not report verification_readonly",
+            endpoint_type, action_type, user_id,
+        )
+        return result
 
     targets = await readback_targets(db, endpoint_type, result, user_id=user_id)
     if not targets:

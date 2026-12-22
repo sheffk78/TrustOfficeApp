@@ -1035,7 +1035,11 @@ async def _chat_send_certificate(params: dict, ctx: ActionContext) -> dict:
         )
         return {
             "success": True,
-            "record_id": result.get("certificate_id", ""),
+            # 2026-12-22: record_id is the communication row this send
+            # wrote (the read-back key). The certificate id — a record that
+            # existed before the send — is kept under certificate_id.
+            "record_id": result.get("communication_id") or result.get("certificate_id", ""),
+            "certificate_id": result.get("certificate_id", ""),
             "endpoint": "certificate_notice",
             "action": "emailed",
             "email_sent_to": result.get("email_sent_to", ""),

@@ -2689,7 +2689,11 @@ async def _exec_send_certificate(mapped_data: dict, trust_id: str, user_id: str)
         )
         return {
             "success": True,
-            "record_id": result.get("certificate_id", ""),
+            # 2026-12-22: record_id is the communication row this send
+            # wrote (the read-back key). The certificate id — a record that
+            # existed before the send — is kept under certificate_id.
+            "record_id": result.get("communication_id") or result.get("certificate_id", ""),
+            "certificate_id": result.get("certificate_id", ""),
             "endpoint": "certificate_notice",
             "action": "emailed",
             "email_sent_to": result.get("email_sent_to", ""),
@@ -2701,7 +2705,7 @@ async def _exec_send_certificate(mapped_data: dict, trust_id: str, user_id: str)
     except Exception as e:
         return {"success": False, "error": f"Failed to send certificate: {str(e)}"}
 
-    
+
 
 
 async def _exec_distribution_cancel(mapped_data: dict, trust_id: str, user_id: str) -> dict:
@@ -3874,10 +3878,19 @@ async def _execute_approved_action(
         # report a criterion instead of a record_id; verify_exec_write resolves
         # those targets from READBACK_MAP and marks a truly unverifiable
         # envelope honestly (verified=false + verification_skipped).
+        # 2026-12-22 (kit/fix-lane1): look the read-back map up by the CARD's
+        # endpoint_type — the key READBACK_MAP/REMOVAL_MAP are built on (the
+        # same key ACTION_EXECUTION_MAP uses). Handlers report a ROUTE string
+        # under "endpoint" ("investments", "trusts", "trust-units/certificates",
+        # ...), which is not a map key, so using it here skipped the
+        # verification of real writes (success flipped to false with
+        # verification_skipped on records that were correctly persisted) and
+        # sent removals down the creation path. "endpoint" stays on the
+        # envelope for links/logs; it is not the verification key.
         try:
             verified = await verify_exec_write(
                 db,
-                endpoint_type=result.get("endpoint") or endpoint_type,
+                endpoint_type=endpoint_type,
                 result=result,
                 user_id=user_id,
                 trust_id=trust_id,
@@ -3905,7 +3918,7 @@ async def _execute_approved_action(
             try:
                 verified = await verify_exec_write(
                     db,
-                    endpoint_type=retry_result.get("endpoint") or result.get("endpoint") or endpoint_type,
+                    endpoint_type=endpoint_type,
                     result=retry_result,
                     user_id=user_id,
                     trust_id=trust_id,
