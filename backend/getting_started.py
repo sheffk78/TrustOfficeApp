@@ -148,12 +148,16 @@ async def load_progress(db, user_id: str) -> Dict[str, Any]:
     try:
         doc = await db.user_onboarding.find_one({"user_id": user_id}, {"_id": 0}) or {}
     except Exception:
-        # Never let a checklist lookup break a chat turn.
+        # Never let a checklist lookup break a chat turn — but never let it lie
+        # either. Before 2026-12-22 this returned build_progress({}), which is
+        # byte-identical to a brand-new member: a member nine steps in, hitting
+        # one bad read, was told "You're 0 of 10 through setup. Next up: Add your
+        # trust document." Unknown state is not empty state.
         import logging
         logging.getLogger(__name__).warning(
-            "onboarding lookup failed for %s — walkthrough degrades to generic", user_id,
-            exc_info=True)
-        return build_progress({})
+            "onboarding lookup failed for %s — withholding progress, not zeroing it",
+            user_id, exc_info=True)
+        return build_progress(state_unknown=True)
     return build_progress(doc)
 
 
@@ -161,11 +165,17 @@ def _is_done(onboarding: Dict[str, Any], step_id: str) -> bool:
     return bool((onboarding or {}).get(STEPS[step_id]["field"]))
 
 
-def build_progress(onboarding: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def build_progress(onboarding: Optional[Dict[str, Any]] = None,
+                   state_unknown: bool = False) -> Dict[str, Any]:
     """Shape live onboarding state into an ordered, speakable walkthrough.
 
     Pure function — no DB access, no AI. Given whatever db.user_onboarding holds
     right now, it says what's done, what's next, and what remains.
+
+    state_unknown=True means the read failed and we know nothing. The counts are
+    then meaningless, so next_step is suppressed and every consumer is expected
+    to branch on the flag before speaking. Consumers that ignore it still can't
+    invent a next step, because there isn't one.
     """
     onboarding = onboarding or {}
     steps = []
@@ -176,20 +186,22 @@ def build_progress(onboarding: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             "label": meta["label"],
             "where_plain": meta.get("where_plain", meta["action"]),
             "action": meta["action"],
-            "done": _is_done(onboarding, step_id),
+            "done": False if state_unknown else _is_done(onboarding, step_id),
             "why": meta["why"],
             "how": meta["how"],
         })
 
     completed = [s for s in steps if s["done"]]
     remaining = [s for s in steps if not s["done"]]
-    next_step = remaining[0] if remaining else None
+    next_step = None if state_unknown else (remaining[0] if remaining else None)
 
     return {
+        "state_unknown": state_unknown,
         "total": len(steps),
         "completed_count": len(completed),
         "remaining_count": len(remaining),
-        "complete": not remaining,
+        # Never report completion we did not observe.
+        "complete": False if state_unknown else not remaining,
         # A dismissed checklist is a member preference, not a completed step.
         # Surfaced so the Assistant can stay quiet unprompted without losing the
         # ability to answer when asked directly.
@@ -207,6 +219,16 @@ def next_step_guidance(progress: Dict[str, Any]) -> str:
     walkthrough — one piece at a time — not a wall of ten checkboxes. A member who
     asks "what do I do?" and gets ten items does nothing; one item gets done.
     """
+    if progress.get("state_unknown"):
+        # We could not read the checklist. Say that plainly and offer the page —
+        # never narrate a progress figure we did not observe, and never imply the
+        # member has done nothing.
+        return (
+            "I can't see your setup checklist right now — the lookup didn't come "
+            "back, so I won't guess at your progress. Your Getting Started page "
+            "always shows the live state. Want me to walk you through a step you "
+            "name, or try again in a moment?"
+        )
     nxt = progress.get("next_step")
     if not nxt:
         return (
@@ -229,7 +251,7 @@ def prompt_block(progress: Optional[Dict[str, Any]] = None) -> str:
     definitions are described, not enumerated one-by-one in prose, because the
     model reads the live structure below rather than reciting a memorized list.
     """
-    progress = progress or build_progress({})
+    progress = progress or build_progress()
     lines = [
         "## Getting Started walkthrough (live member state)",
         "",
@@ -238,8 +260,28 @@ def prompt_block(progress: Optional[Dict[str, Any]] = None) -> str:
         "the whole list. Do not invent steps — the checklist below is authoritative,",
         "and completion state comes from the member's account, not from memory.",
         "",
-        f"Progress: {progress['completed_count']} of {progress['total']} complete.",
     ]
+    if progress.get("state_unknown"):
+        # The lookup failed. The honest block is short: no counts, no next step,
+        # no implication that anything is undone. Silence about progress is
+        # correct; stating zero is not.
+        lines += [
+            "Your view of this member's checklist FAILED TO LOAD this turn.",
+            "Do NOT state or imply a progress count, do NOT name a next step, and",
+            "do NOT suggest they have not started. If they ask about setup, say you",
+            "can't see the checklist right now and point them to their Getting",
+            "Started page, which shows live state. Offer general help normally.",
+            "",
+            "Refer to screens in plain words — 'your Vault', 'your Schedule A'.",
+            "Never print a route path or URL.",
+            "",
+            "If the member says the checklist is wrong or a step doesn't apply, do",
+            "not argue and do not invent a workaround — treat it as product feedback",
+            "and tell them you can pass it to the team.",
+        ]
+        return "\n".join(lines)
+
+    lines.append(f"Progress: {progress['completed_count']} of {progress['total']} complete.")
     nxt = progress.get("next_step")
     if nxt:
         lines += [
