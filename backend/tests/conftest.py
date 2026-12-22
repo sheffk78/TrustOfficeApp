@@ -73,17 +73,38 @@ REAL_MOTOR_CLIENT_CLASS = _motor_aio.AsyncIOMotorClient
 #   pin + singleton + SYNC clear, ALL databases .......  41 failed  <-- current
 # Reproduced twice (468s, 470s) on a reverted tree.
 #
-# The 41 are triaged, all of them, standalone with the flag off and on:
-#   22 fail BOTH ways  -> real defects / env-dependent, NOT caused by this fix
-#   14 pass BOTH ways  -> still order-dependent in the combined run, i.e.
-#                         contamination survives this fix in those cases
-#    5 pass off, fail on -> were caused by this fix; they live in
+# The 41 are triaged, all of them, individually. FIRST ATTEMPT AT THIS WAS WRONG:
+# it classified by grepping pytest's tail line, and a collection error ends
+# "1 warning, 1 error", which that regex did not match, so those tests were
+# recorded as passing. It also left JWT_SECRET unset for standalone runs, while
+# 131 test modules touch that variable and several import `server` at module
+# scope (which hard-fails without it). Standalone results therefore depended on
+# which module was imported first — the very thing being measured. Corrected
+# triage pins JWT_SECRET in BOTH modes and classifies by exit code only, so the
+# two runs differ solely in TO_UNIT_MONGO. Corrected split:
+#   25 fail BOTH ways  -> real defects / env-dependent, NOT caused by this fix
+#   11 pass BOTH ways  -> still order-dependent in the combined run. NOT a mock
+#                         -store leak: the failing assertion is
+#                         "Preview token mismatch: subscription price changed since preview"
+#                         from routers/subscriptions.py:1205, raised when
+#                         PRICE_ID_TO_PLAN (built once at import, line 112)
+#                         disagrees with the subscription's Stripe price id.
+#                         Shared import-time pricing table, i.e. the same
+#                         territory as the known 78000-vs-75800 WingPoint
+#                         pricing failure. Fixing it belongs in that layer, not
+#                         in this file.
+#    5 pass off, fail on -> caused by this fixture; all in
 #                         test_class_member_dashboard.py
 #    0 fail off, pass on -> this fix hides nothing that used to fail
-# The 5 are now understood and NOT this fixture's fault: that suite sets
-# DB_NAME itself, seeds from a module-scoped fixture, and is documented
-# "standalone-only" via a skipif that a SECOND pytestmark assignment at line 52
-# overwrites, so the guard never applies. Pre-existing bug, out of scope here.
+# The 5 are NOT this fixture's fault: that suite sets DB_NAME itself, seeds from
+# a module-scoped fixture, and is documented "standalone-only" via a skipif that
+# a SECOND pytestmark assignment at line 52 overwrites, so the guard never
+# applies. Pre-existing bug, out of scope here. Skipping the clear for suites
+# with wide-scoped fixtures was tried and REVERTED: it took the run from 41
+# failures to 66, because nearly every module-scoped fixture then stopped
+# being cleared between tests.
+# For the 11: no single test-pair reproduces them (each pair passes), so the
+# polluter accumulates across a file rather than arriving from one test.
 # Order-independence is REDUCED, NOT PROVEN: test_tenant_isolation.py plus
 # test_bland_leads_service.py still fail 57 identically with the flag on and off.
 # A real fix for that is a separate change.
