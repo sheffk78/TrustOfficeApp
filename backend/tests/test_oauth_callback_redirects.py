@@ -154,7 +154,20 @@ def test_success_redirects_to_app_vault_and_saves_connection():
             {"user_id": "test_user_oauth", "provider": "dropbox"}
         )
     )
-    assert conn and conn.get("is_active") and conn.get("access_token") == "at"
+    assert conn and conn.get("is_active")
+    # OAuth credentials are stored ENCRYPTED AT REST (493a350,
+    # services/oauth_credentials.py): the plaintext `access_token` field must
+    # not exist, the ciphertext field must be present and must not be the
+    # plaintext token, and it must round-trip to the real value.
+    from services.oauth_credentials import ENCRYPTED_FIELDS, decrypt_oauth_credential
+
+    ciphertext = conn.get(ENCRYPTED_FIELDS["access_token"])
+    assert isinstance(ciphertext, str) and ciphertext
+    assert ciphertext != "at"
+    assert "at" not in ciphertext
+    assert "access_token" not in conn
+    assert conn.get("oauth_credentials_version") == 1
+    assert decrypt_oauth_credential(conn, "access_token") == "at"
 
 
 def test_missing_frontend_url_falls_back_to_app_domain(monkeypatch):
