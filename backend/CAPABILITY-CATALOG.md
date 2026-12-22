@@ -12,10 +12,10 @@ Regenerate: `cd backend && ./venv/bin/python scripts/gen_capability_catalog.py`
 
 ## Counts
 
-- Registry actions: **50**
-- Doable in chat: **33**
+- Registry actions: **51**
+- Doable in chat: **34**
 - App only (no chat route): **14**
-- Prompt index size: **695 tokens** (budget 800)
+- Prompt index size: **698 tokens** (budget 800)
 
 ## Capabilities
 
@@ -187,6 +187,9 @@ Remove a class beneficiary designation
 Endpoint: `DELETE /api/beneficiaries/class-beneficiaries/{class_beneficiary_id}`
 Required: `class_type`
 Optional: `reason`
+
+### `report_issue` — **chat** (read)
+Acknowledged in chat; a person reviews it. Filing happens automatically.
 
 ### `review_document` — **chat** (read)
 Search and retrieve documents from the vault

@@ -12,7 +12,7 @@
 - Compensation (`/compensation`): record_compensation_payment, setup_compensation
 - Investments (`/investments`): add_investment
 - Settings (`/settings`): change_settings
-- Guidance (`/governance`): change_brief, check_amendment_preconditions, dismiss_alert, health_check, recommend_action, weekly_digest
+- Guidance (`/governance`): change_brief, check_amendment_preconditions, dismiss_alert, health_check, recommend_action, report_issue, weekly_digest
 
 **App only** — the product does this, chat cannot. Name the page in plain words (never a route path); do not imply you will perform it:
 - Changing or removing existing records: Calendar, Distributions, Minutes, Schedule A, Transactions

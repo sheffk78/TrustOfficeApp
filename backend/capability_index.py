@@ -158,6 +158,7 @@ _SURFACE: Dict[str, str] = {
     "check_amendment_preconditions": "Guidance",
     "dismiss_alert": "Guidance",
     "whats_needs_attention": "Guidance",
+    "report_issue": "Guidance",
 }
 
 # Conversational plumbing: real registry entries, but not things a member

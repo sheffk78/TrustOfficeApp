@@ -190,6 +190,10 @@ def build_progress(onboarding: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "completed_count": len(completed),
         "remaining_count": len(remaining),
         "complete": not remaining,
+        # A dismissed checklist is a member preference, not a completed step.
+        # Surfaced so the Assistant can stay quiet unprompted without losing the
+        # ability to answer when asked directly.
+        "dismissed": bool((onboarding or {}).get("checklist_dismissed")),
         "next_step": next_step,
         "remaining": remaining,
         "steps": steps,
@@ -261,4 +265,16 @@ def prompt_block(progress: Optional[Dict[str, Any]] = None) -> str:
         "argue and do not invent a workaround — treat it as product feedback and",
         "tell them you can pass it to the team.",
     ]
+    if progress.get("dismissed") and nxt:
+        # Dismissal is a preference, not completion. Stay quiet unprompted, but
+        # answer honestly if they ask — never claim the remaining work is done.
+        open_count = progress["remaining_count"]
+        total_count = progress["total"]
+        lines += [
+            "",
+            "This member has dismissed the setup checklist. Do NOT raise setup or",
+            "offer the next step unprompted. If they ask what remains, tell them",
+            f"honestly that {open_count} of {total_count} steps are still open, and",
+            "name the one above only because they asked.",
+        ]
     return "\n".join(lines)

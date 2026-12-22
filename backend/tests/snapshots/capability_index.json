@@ -5,10 +5,10 @@
   "routers.template_registry"
  ],
  "counts": {
-  "registry": 50,
-  "in_chat": 33,
+  "registry": 51,
+  "in_chat": 34,
   "app_only": 14,
-  "index_tokens": 695,
+  "index_tokens": 698,
   "budget_tokens": 800
  },
  "in_chat": [
@@ -36,6 +36,7 @@
   "record_compensation_payment",
   "remove_beneficiary",
   "remove_class_beneficiary",
+  "report_issue",
   "review_document",
   "run_minutes_cadence",
   "schedule_task",

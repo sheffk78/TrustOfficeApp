@@ -212,3 +212,38 @@ def test_prompt_block_for_completed_setup_tells_model_not_to_invent_work():
     block = gs.prompt_block(gs.build_progress(done))
     assert "complete" in block.lower()
     assert "do not invent" in block.lower()
+
+
+# ---------------------------------------------------------------------------
+# Dismissal is a preference, not completion (council 2026-12-22)
+# ---------------------------------------------------------------------------
+
+
+def test_dismissed_checklist_is_reported_as_a_preference_not_progress():
+    p = gs.build_progress({"checklist_dismissed": True})
+    assert p["dismissed"] is True
+    # Dismissal must not be mistaken for completing any step.
+    assert p["completed_count"] == 0
+    assert p["complete"] is False
+    assert p["next_step"]["id"] == "trust_doc"
+
+
+def test_undismissed_checklist_reports_dismissed_false():
+    assert gs.build_progress({})["dismissed"] is False
+    assert gs.build_progress({"checklist_dismissed": False})["dismissed"] is False
+
+
+def test_prompt_block_tells_model_to_stay_quiet_when_dismissed():
+    p = gs.build_progress({"checklist_dismissed": True})
+    block = gs.prompt_block(p)
+    lowered = block.lower()
+    assert "dismissed" in lowered
+    assert "do not raise" in lowered
+    # ...but stays honest if asked, rather than claiming the work is done.
+    assert "10" in block
+    assert "still open" in lowered or "still\nopen" in lowered
+
+
+def test_prompt_block_does_not_mention_dismissal_when_not_dismissed():
+    block = gs.prompt_block(gs.build_progress({}))
+    assert "do not raise" not in block.lower()
