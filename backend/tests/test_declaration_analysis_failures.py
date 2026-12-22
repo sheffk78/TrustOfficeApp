@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import mongomock_motor
+import motor.motor_asyncio
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -15,6 +16,15 @@ os.environ.setdefault("DB_NAME", "trustoffice_declaration_analysis_test")
 # import trust_doc_analyzer -> routers -> dependencies, which hard-fails at
 # import without JWT_SECRET. Self-seed like the sibling suites do.
 os.environ.setdefault("JWT_SECRET", "test-jwt-secret-for-declaration-analysis-tests")
+
+# This suite mocks all storage, but importing trust_doc_analyzer pulls in
+# routers -> database, which builds a REAL motor client at import time. Pytest
+# collects every module before running any test, so that client is created
+# before sibling suites install their mongomock shim, and their `db` handle then
+# binds to a dead loop -- "Event loop is closed" at every later fixture setup
+# (measured: 66 errors in test_leads_service alone). Install the in-memory shim
+# before the import so this suite never mints a real client.
+motor.motor_asyncio.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
 
 import openrouter_client
 import trust_doc_analyzer
