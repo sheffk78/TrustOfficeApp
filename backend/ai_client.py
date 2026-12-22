@@ -42,13 +42,24 @@ except ImportError:  # pragma: no cover - defensive
 
 # Primary: OpenRouter
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
+# Defaults must name models that EXIST. The previous defaults
+# (google/gemini-2.5-flash and google/gemini-2.5-pro) were retired by
+# OpenRouter and now return 404 -- production only kept working because
+# Railway sets OPENROUTER_DEFAULT_MODEL / OPENROUTER_FALLBACK_MODEL.
+# Any environment that forgot to set them would silently degrade to the
+# Ollama path. Keep these in sync with ai_usage_meter.py's price table.
+# Verify with: python -c "from ai_client import ping_openrouter; ..." or
+# curl -s https://openrouter.ai/api/v1/models
 OPENROUTER_DEFAULT_MODEL = os.environ.get(
     'OPENROUTER_DEFAULT_MODEL',
-    'google/gemini-2.5-flash'
+    'deepseek/deepseek-v4-flash'
 )
+# The fallback is the model we land on when the primary errors or is
+# rate-limited, so it must be a DIFFERENT vendor -- a same-vendor fallback
+# fails exactly when you need it (see SEAT-LADDER: councils need >=2 families).
 OPENROUTER_FALLBACK_MODEL = os.environ.get(
     'OPENROUTER_FALLBACK_MODEL',
-    'google/gemini-2.5-pro'
+    'google/gemini-3.8-flash'
 )
 
 # Emergency fallback: Ollama. There is NO vendor API key required here —
