@@ -47,7 +47,13 @@ def test_truncated_provider_completion_is_not_accepted(monkeypatch):
 async def test_truncated_primary_retries_existing_fallback_model(monkeypatch):
     attempts = []
 
-    def complete(model, system_prompt, user_content, max_tokens, temperature):
+    # Mirrors the real `_call_openrouter` signature (openrouter_client.py), which
+    # gained `reasoning_effort` and then `usage_out` (d7b8c6e, 2026-12-19 token
+    # metering) after this stub was written; a positional-only stub raised
+    # TypeError on `usage_out=`. The real signature is unchanged — the stub
+    # accepts what production passes and this test only records the model.
+    def complete(model, system_prompt, user_content, max_tokens=1000, temperature=0.3,
+                reasoning_effort=None, usage_out=None):
         attempts.append(model)
         if model == "primary-fixture":
             raise openrouter_client.OpenRouterOutputTruncatedError("truncated")
