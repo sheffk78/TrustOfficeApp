@@ -379,6 +379,31 @@ async def _education_library_block(message: str, intent: str) -> str:
     )
 
 
+def _fail_safe_unverified_text(text: "str | None") -> str:
+    """Mark a reply as unverified after the grounding gates crashed.
+
+    Pure and idempotent so the contract is unit-testable without standing up
+    the streaming stack. Returns the member-visible string only; persistence
+    of the failure is the caller's job.
+
+    Rationale (2026-12-22): the gates verify claims against live trust data. If
+    they crash we have NOT verified anything, so presenting the text as normal
+    is a silent integrity failure. We keep the answer (a technical error is a
+    worse experience) but label it honestly and exactly once.
+    """
+    note = (
+        "_Note: I could not finish checking this reply against your trust "
+        "records just now. Please confirm anything important before acting "
+        "on it._"
+    )
+    body = (text or "").rstrip()
+    if note in body:
+        return body
+    if not body:
+        return note
+    return f"{body}\n\n{note}"
+
+
 def _strip_grounding_note_for_member(text: str) -> str:
     """Remove internal [Grounding note: ...] markers from member-visible text.
 
@@ -4891,9 +4916,37 @@ async def _chat_stream_generator(
                     f"Grounding gates fired for conv={conv_id}: {gate_flags}"
                 )
         except Exception as _gate_err:
-            # Fail-open: never let a gate bug break the member experience.
-            logger.error(f"Grounding gates crashed (stream): {_gate_err}")
-            gate_flags = {}
+            # Fail-SAFE, not fail-open (2026-12-22). A gate crash means we could
+            # not verify the claims in this reply. Previously we let the text
+            # through untouched and the member saw unverified assertions about
+            # their own trust — the worst possible failure mode for a fiduciary
+            # product. Now we record the failure as a fired gate so the
+            # downstream correction path runs, and we attach an honesty marker
+            # that tells the member verification did not run. We deliberately do
+            # NOT swallow the text: a bare technical error is a worse experience
+            # than a correct-but-unverified answer, and this path is rare.
+            logger.error(
+                f"Grounding gates crashed (stream) conv={conv_id}: "
+                f"{type(_gate_err).__name__}: {_gate_err}"
+            )
+            gate_flags = {"gate_crashed": True}
+            capability_flagged = True
+            guarded_response_text = _fail_safe_unverified_text(guarded_response_text)
+            # Audit trail: this turn bypassed verification, so record it rather
+            # than leaving an unexplained gap in the gate history.
+            try:
+                await db.grounding_gate_failures.insert_one({
+                    "conversation_id": conv_id,
+                    "trust_id": trust_id_resolved,
+                    "user_id": user_id,
+                    "error_type": type(_gate_err).__name__,
+                    "error": str(_gate_err)[:500],
+                    "fail_mode": "fail_safe_unverified",
+                    "at": datetime.now(timezone.utc).isoformat(),
+                })
+            except Exception as _audit_err:
+                # Never let the audit write become a second outage.
+                logger.warning(f"Could not persist gate failure audit: {_audit_err}")
 
         # If the guard rewrote a claim that has no ledger receipt, record the
         # block in the execution ledger so the claim cannot be later presented

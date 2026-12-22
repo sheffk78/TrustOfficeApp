@@ -8,7 +8,7 @@ Given a user message in a trust administration context, classify it into exactly
 | Intent | Trigger Examples | What the user wants |
 |--------|-----------------|-------------------|
 | `ask_knowledge` | "What is HEMS?", "How does a 1041 work?", "What's a Schedule A?" | General trust admin information |
-| `check_deadlines` | "What's due this month?", "When is my next filing?", "What do I need to do?" | Upcoming deadlines and tasks |
+| `check_deadlines` | "What's due this month?", "When is my next filing?", "What's overdue?", "What's in my deadline inbox?" | Upcoming deadlines, filings, and overdue tasks |
 | `health_check` | "How is my trust doing?", "What's my score?", "Am I on track?" | Defensibility score and health status |
 | `recommend_action` | "What should I do next?", "What's the most important thing?", "Where do I start?" | Prioritized next steps |
 | `log_minutes` | "I had a meeting yesterday", "I need to record a decision", "Draft minutes for..." | Create or draft meeting minutes |
@@ -63,6 +63,15 @@ Given a user message in a trust administration context, classify it into exactly
 - IMPORTANT: Distinguish between `add_investment` (recording a completed purchase) vs `ask_knowledge` (asking for investment advice). "I bought 100 shares of VTI", "Record a new holding", "We purchased real estate" = add_investment. "Should I buy Apple?", "Is crypto a good investment?", "What should I invest in?" = ask_knowledge with financial advisor referral. Recording a completed purchase = add_investment. Asking for investment advice = ask_knowledge.
 - IMPORTANT: Distinguish between `add_asset` (logging an existing trust asset to Schedule A inventory) vs `contribute_asset` (transferring/contributing a new asset INTO the trust, which also requires acceptance minutes/resolution). "I bought a property" = add_asset. "I'm contributing my house to the trust" / "transfer my car into the trust" / "put my business into the trust" = contribute_asset. "Add my house to the trust" / "add to the trust" with transfer intent = contribute_asset. "Add to Schedule A" / "log an asset" = add_asset.
 - IMPORTANT: Distinguish `report_issue` (something is BROKEN) from `ask_knowledge` (they want to understand something) and from `recommend_action` (they want guidance on what to do next). "Where is the minutes button?" is a question — `ask_knowledge`. "I click Create Minutes and it spins forever" is broken — `report_issue`. "What should I do next?" is guidance — `recommend_action`. When a member describes a FAILURE (spins, won't save, error, crashed, nothing happens, won't let me, is wrong), classify as `report_issue` even if they also sound like they're asking for help.
+- IMPORTANT: `recommend_action` also owns the member's SETUP checklist — the Getting
+  Started list of steps to finish setting up their account (adding the trust document,
+  adding assets, beneficiaries, etc.). If the member asks what is left to do to set up /
+  finish onboarding / complete their getting-started list ("What's left on my checklist?",
+  "Am I set up?", "What's left to finish setting up?", "What steps haven't I done?"),
+  classify as `recommend_action`. Do NOT classify those as `check_deadlines`: deadlines are
+  dated obligations (filings, tax dates, overdue task reviews), whereas the setup checklist
+  is account setup with no due date. Only choose `check_deadlines` when the member asks
+  about dates, filings, what is due/overdue, or their deadline inbox.
 - IMPORTANT: When the user asks "what do I do for a quarterly review", "what does a quarterly review cover", "help me prepare for a quarterly/annual review", or similar — classify as `check_deadlines` (NOT `ask_knowledge`). This ensures the AI gets full calendar and trust context to give an actionable answer, not a lightweight knowledge-only response.
 
 ## Output Format
