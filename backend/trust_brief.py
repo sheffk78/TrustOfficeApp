@@ -313,13 +313,30 @@ def _render_summaries(money: dict, structure: dict, health: dict) -> list[str]:
             f" {money.get('investments_count', 0)} investments"
             f" ({_fmt_money(money.get('investments_total_value', 0))})"
         ),
-        (
+    ]
+    # Structure line: never state a zero we did not actually measure. A partial
+    # summary (lightweight path) carries only the counts it fetched, so render
+    # the known facts and label the rest as not checked rather than as empty.
+    if structure.get("partial"):
+        known = []
+        if "entity_count" in structure:
+            known.append(f"{structure['entity_count']} entities")
+        if "beneficiary_count" in structure:
+            known.append(f"{structure['beneficiary_count']} beneficiaries")
+        if "schedule_a_asset_count" in structure:
+            known.append(
+                f"{structure['schedule_a_asset_count']} Schedule A assets"
+                f" ({_fmt_money(structure.get('schedule_a_total_value', 0))})"
+            )
+        if known:
+            lines.append("Structure: " + ", ".join(known) + " (counts only — detail not loaded for this question)")
+    else:
+        lines.append(
             f"Structure: {structure.get('entity_count', 0)} entities,"
             f" {structure.get('beneficiary_count', 0)} beneficiaries,"
             f" {structure.get('schedule_a_asset_count', 0)} Schedule A assets"
             f" ({_fmt_money(structure.get('schedule_a_total_value', 0))})"
-        ),
-    ]
+        )
     return lines
 
 

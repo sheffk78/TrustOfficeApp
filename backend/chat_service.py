@@ -1545,7 +1545,18 @@ async def build_trust_context(user_id: str, trust_id: str, intent: str = "") -> 
             for d in recent_docs
         ]
         context["money_summary"] = {}
-        context["structure_summary"] = {}
+        # Structure counts (2026-12-22): the knowledge path used to set this to
+        # {} and the brief rendered "0 entities, 0 beneficiaries, 0 Schedule A
+        # assets" — telling a member with a populated schedule that they own
+        # nothing. Counts-only build (indexed count + $group, no document scan)
+        # so "what does my trust own?" is answerable without the full read cost.
+        try:
+            context["structure_summary"] = await _build_structure_summary(
+                trust_id, user_id, lightweight=True
+            )
+        except Exception:
+            logger.warning("structure summary unavailable (lightweight path)", exc_info=True)
+            context["structure_summary"] = {"partial": True}
 
         # Fetch trust document analysis — it's a single find_one query and is
         # essential for knowledge questions about the trust's own provisions.
@@ -1988,22 +1999,37 @@ async def _build_money_summary(trust_id: str, user_id: str, now: datetime) -> di
     }
 
 
-async def _build_structure_summary(trust_id: str, user_id: str) -> dict:
+async def _build_structure_summary(trust_id: str, user_id: str, lightweight: bool = False) -> dict:
     """Build a concise summary of Structure section data for the AI prompt.
 
     Returns counts and aggregate values — not raw records — to keep the prompt small.
     All queries filter by user_id.
+
+    lightweight=True (2026-12-22): the knowledge/chat path must NOT claim the
+    trust owns nothing just because we skipped the expensive reads. That path
+    previously passed structure_summary={} into the brief, which rendered as
+    "0 entities, 0 beneficiaries, 0 Schedule A assets" — a false statement of
+    fact to a member whose Schedule A was fully populated. On the lightweight
+    path we now fetch the COUNTS ONLY (indexed count_documents + one $group
+    aggregate, no document scans) and mark the result partial so the renderer
+    omits anything we genuinely did not load instead of printing a zero.
     """
     # Entities: count + type breakdown
-    entities = await db.entities.find(
-        {"trust_id": trust_id, "user_id": user_id},
-        {"_id": 0, "entity_type": 1},
-    ).to_list(100)
-    entity_count = len(entities)
-    type_counts: dict[str, int] = {}
-    for e in entities:
-        etype = e.get("entity_type", "Unknown")
-        type_counts[etype] = type_counts.get(etype, 0) + 1
+    if lightweight:
+        entity_count = await db.entities.count_documents(
+            {"trust_id": trust_id, "user_id": user_id}
+        )
+        type_counts: dict[str, int] = {}
+    else:
+        entities = await db.entities.find(
+            {"trust_id": trust_id, "user_id": user_id},
+            {"_id": 0, "entity_type": 1},
+        ).to_list(100)
+        entity_count = len(entities)
+        type_counts = {}
+        for e in entities:
+            etype = e.get("entity_type", "Unknown")
+            type_counts[etype] = type_counts.get(etype, 0) + 1
 
     # Beneficiaries: active count (trust unit certificates)
     bene_count = await db.trust_unit_certificates.count_documents(
@@ -2011,6 +2037,25 @@ async def _build_structure_summary(trust_id: str, user_id: str) -> dict:
     )
 
     # Schedule A: active asset count + total value
+    if lightweight:
+        schedule_a_query = {"trust_id": trust_id, "user_id": user_id, "status": "active"}
+        schedule_a_count = await db.schedule_a_items.count_documents(schedule_a_query)
+        agg = await db.schedule_a_items.aggregate([
+            {"$match": schedule_a_query},
+            {"$group": {"_id": None, "total": {"$sum": "$approximate_value"}}},
+        ]).to_list(1)
+        schedule_a_total = (agg[0].get("total") or 0) if agg else 0
+        return {
+            "partial": True,
+            "entity_count": entity_count,
+            "entity_type_counts": type_counts,
+            "beneficiary_count": bene_count,
+            "schedule_a_asset_count": schedule_a_count,
+            "schedule_a_total_value": round(schedule_a_total, 2),
+            # communications deliberately not loaded on the lightweight path —
+            # absent keys are omitted by the renderer, never rendered as zero.
+        }
+
     schedule_a_items = await db.schedule_a_items.find(
         {"trust_id": trust_id, "user_id": user_id, "status": "active"},
         {"_id": 0, "approximate_value": 1},
@@ -3238,12 +3283,14 @@ def _money_unknowns(money: dict) -> list:
     return out
 
 
-def _structure_unknowns(struct: dict) -> list:
+def _structure_unknowns(struct: dict) -> list[str]:
     """Unknown/gap lines for the structure section summary."""
     if not struct:
         return ["Structure section data unavailable"]
     out = []
-    if struct.get("schedule_a_asset_count", 0) == 0:
+    # Only call an empty schedule a fact when we actually counted it. A partial
+    # (lightweight) summary that failed to load must read as unknown, not empty.
+    if "schedule_a_asset_count" in struct and struct.get("schedule_a_asset_count", 0) == 0:
         out.append("No Schedule A assets recorded — trust inventory unknown")
     if struct.get("communications_pending_action", 0) > 0:
         out.append(f"{struct['communications_pending_action']} communication(s) with pending actions")
