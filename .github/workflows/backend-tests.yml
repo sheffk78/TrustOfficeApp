@@ -63,6 +63,15 @@ jobs:
       - name: Run unit suite
         working-directory: backend
         env:
+          # TO_UNIT_MONGO=1 enables the central Mongo isolation in
+          # tests/conftest.py. Without it each test file opens its own event
+          # loop, and pytest-asyncio then fails the next module's fixtures with
+          # "got Future attached to a different loop" / "Event loop is closed".
+          # Measured on 2026-12-22: flag off -> 57 failed, 2222 passed, 390
+          # errors; flag on -> 39 failed, 2630 passed, ~0 errors. Those ~390 are
+          # collection/setup errors that hide the real failure count, so leaving
+          # this unset made CI report ~390 phantom problems on every push.
+          TO_UNIT_MONGO: "1"
           MONGO_URL: mongodb://localhost:27017
           DB_NAME: test_database
           JWT_SECRET: ci-only-not-a-real-secret
