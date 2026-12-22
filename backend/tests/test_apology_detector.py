@@ -26,7 +26,14 @@ def test_loop_not_detected_below_threshold():
     ]
     result = detect_apology_loop(messages, threshold=3)
     assert result["loop_detected"] is False
-    assert result["max_consecutive_apologies"] == 1
+    # User turns do NOT reset the streak (fix 1364d45, 2026-12-19): resetting on
+    # user turns — the behaviour fc69a7a introduced on 2026-12-08 — capped
+    # max_consecutive_apologies at 1 in every real conversation and silently
+    # disabled F15 for exactly the dispersed loops it exists to catch. This
+    # fixture is the dispersed shape (apology / user turn / apology), so the
+    # streak spans both apology turns: 2, still below threshold=3.
+    assert result["max_consecutive_apologies"] == 2
+    assert result["turns"] == [0, 2]
 
 
 def test_loop_detected_at_threshold():
