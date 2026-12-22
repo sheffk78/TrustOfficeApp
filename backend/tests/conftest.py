@@ -295,6 +295,15 @@ def _clear_unit_mock_db(request):
 # (2026-10-07 CI emails: Backend Tests red since Oct 3). Placeholders make the
 # pass-path deterministic in any env: placeholder key/price → Stripe error path.
 # setdefault preserves real values in local/prod-shaped envs.
+#
+# Unique placeholder PER TIER (was: one shared "price_test_placeholder").
+# routers/subscriptions.py builds PRICE_ID_TO_PLAN as a value->key reverse map,
+# so ten tiers sharing one value collapsed the map to a single entry
+# {'price_test_placeholder': ('wingpoint','monthly')} -- measured 2026-12-22.
+# Every reverse lookup for any other tier then resolved to the WRONG plan and
+# raised "Preview token mismatch: subscription price changed since preview."
+# That is test-infra, not product: in production each tier has a distinct Stripe
+# price id. Uniqueness is what makes the placeholder env model reality.
 for _env in (
     "STRIPE_TRUSTEE_MONTHLY_PRICE_ID", "STRIPE_TRUSTEE_ANNUAL_PRICE_ID",
     "STRIPE_ESTATE_MONTHLY_PRICE_ID", "STRIPE_ESTATE_ANNUAL_PRICE_ID",
@@ -302,7 +311,7 @@ for _env in (
     "STRIPE_WINGPOINT_MONTHLY_PRICE_ID", "STRIPE_WINGPOINT_ANNUAL_PRICE_ID",
     "STRIPE_WPTRUSTEE_MONTHLY_PRICE_ID", "STRIPE_WPTRUSTEE_ANNUAL_PRICE_ID",
 ):
-    os.environ.setdefault(_env, "price_test_placeholder")
+    os.environ.setdefault(_env, "price_test_" + _env[len("STRIPE_"):].lower().replace("_price_id", ""))
 
 PROD_HOST_MARKERS = ("api.trustoffice.app", "app.trustoffice.app", "trustoffice.app")
 

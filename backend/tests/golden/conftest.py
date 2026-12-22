@@ -52,7 +52,13 @@ for _price_env in (
     "STRIPE_WPTRUSTEE_MONTHLY_PRICE_ID", "STRIPE_WPTRUSTEE_ANNUAL_PRICE_ID",
     "STRIPE_MONTHLY_PRICE_ID", "STRIPE_ANNUAL_PRICE_ID",
 ):
-    os.environ.setdefault(_price_env, "price_test_placeholder")
+    # Unique per tier -- a shared value collapses subscriptions.PRICE_ID_TO_PLAN
+    # (a value->key reverse map) to one entry. See tests/conftest.py for the
+    # measured failure this caused on 2026-12-22.
+    os.environ.setdefault(
+        _price_env,
+        "price_test_" + _price_env[len("STRIPE_"):].lower().replace("_price_id", ""),
+    )
 os.environ.setdefault("FRONTEND_URL", "http://localhost:3001")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "placeholder")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "placeholder")

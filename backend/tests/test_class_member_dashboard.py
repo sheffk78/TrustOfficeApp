@@ -31,10 +31,24 @@ os.environ["JWT_SECRET"] = "test-jwt-dashboard-s1"
 # sharing database.db inside one pytest process make the second module's
 # module-scoped loop hit closed-loop futures (established 2026-10-07 combined
 # run). Run:  TR_CLASS_DASHBOARD_SUITE=1 .venv/bin/python -m pytest tests/test_class_member_dashboard.py
-pytestmark = pytest.mark.skipif(
-    os.environ.get("TR_CLASS_DASHBOARD_SUITE", "") != "1",
-    reason="real-mongo suite sharing database.db — run standalone with TR_CLASS_DASHBOARD_SUITE=1",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("TR_CLASS_DASHBOARD_SUITE", "") != "1",
+        reason="real-mongo suite sharing database.db — run standalone with TR_CLASS_DASHBOARD_SUITE=1",
+    ),
+    # motor futures bind to the loop running at first use; with pytest-asyncio's
+    # default function-scoped loop the SECOND test's loop gets futures created on
+    # the first test's loop → "Event loop is closed". One module-scoped loop
+    # keeps the real-motor client coherent (repo pattern:
+    # tests/test_migrate_class_member_shares.py).
+    #
+    # Both marks live in ONE list on purpose. This used to be a second
+    # `pytestmark = ...` assignment at what was line 52, which silently replaced
+    # the skipif above and let the suite run inside the combined run — the exact
+    # thing the skipif exists to prevent (measured 2026-12-22: 5 failures in the
+    # combined CI run, 0 when the file runs standalone).
+    pytest.mark.asyncio(loop_scope="module"),
+]
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -43,13 +57,6 @@ from fastapi import HTTPException
 from routers.beneficiaries import get_beneficiary_dashboard, list_class_members
 
 db = database.db
-
-# motor futures bind to the loop running at first use; with pytest-asyncio's
-# default function-scoped loop the SECOND test's loop gets futures created on
-# the first test's loop → "Event loop is closed". One module-scoped loop
-# keeps the real-motor client coherent (repo pattern:
-# tests/test_migrate_class_member_shares.py).
-pytestmark = pytest.mark.asyncio(loop_scope="module")
 
 USER = "u_dash_s1"
 TRUST = "tr_dash_s1"
