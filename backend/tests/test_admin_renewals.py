@@ -22,6 +22,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 from database import db as real_db
 import routers.admin_api as admin_api
 import routers.subscriptions as subscriptions
+import stripe
 
 
 class FakeCollection:
@@ -530,9 +531,19 @@ async def test_webhook_invoice_paid_persists_current_period_end(fake_db, now):
 
     period_end = now + timedelta(days=30)
 
-    class FakeStripeSub:
-        current_period_end = int(period_end.timestamp())
-        id = "sub_web"
+    # Use a REAL stripe.Subscription object, as stripe.Subscription.retrieve
+    # returns in production. Since 29c4197 (2026-12-15) the handler resolves the
+    # period end via _resolve_period_end_ts() -> _stripe_to_dict(), which needs
+    # either a dict or a StripeObject with .to_dict(); a bare class attribute
+    # (the previous fake) is not a shape production ever receives and silently
+    # resolved to None. StripeObject is also what the 2025-03-31+ item-level
+    # `current_period_end` relocation is handled for.
+    # (the key argument is Stripe SDK's inert test-mode token; nothing is sent —
+    # Subscription.retrieve is patched below and construct_from makes no network call)
+    FakeStripeSub = stripe.Subscription.construct_from(
+        {"id": "sub_web", "current_period_end": int(period_end.timestamp())},
+        "sk_test_placeholder",
+    )
 
     class FakeInvoice:
         class data:
@@ -548,7 +559,7 @@ async def test_webhook_invoice_paid_persists_current_period_end(fake_db, now):
         class data:
             object = FakeInvoice.data.object
 
-    with patch.object(subscriptions.stripe.Subscription, "retrieve", return_value=FakeStripeSub()):
+    with patch.object(subscriptions.stripe.Subscription, "retrieve", return_value=FakeStripeSub):
         await subscriptions._webhook_invoice_paid(FakeEvent())
 
     updated = await fake_db.subscriptions.find_one({"user_id": "u_web"})

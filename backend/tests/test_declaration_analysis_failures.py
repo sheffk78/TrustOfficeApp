@@ -52,12 +52,14 @@ async def test_truncated_primary_retries_existing_fallback_model(monkeypatch):
     attempts = []
     usage_sinks = {}
 
-    # `_fallback_call` has passed the optional `usage_out` dict through to
-    # the sync client since the token-metering change (2026-12-19, d7b8c6e),
-    # and call_openrouter_sonnet's truncation branch goes through
-    # `_fallback_call`. The stub mirrors the real signature and keeps the
-    # sink it was handed, so the hand-off is exercised, not just tolerated.
-    def complete(model, system_prompt, user_content, max_tokens, temperature,
+    # Mirrors the real `_call_openrouter` signature (openrouter_client.py),
+    # which gained `reasoning_effort` and then `usage_out` (d7b8c6e,
+    # 2026-12-19 token metering) after this stub was written; a
+    # positional-only stub raised TypeError on `usage_out=`. The real
+    # signature is unchanged. `_fallback_call` passes `usage_out` through,
+    # and call_openrouter_sonnet's truncation branch goes through it — so the
+    # stub keeps the sink it was handed and the hand-off is exercised.
+    def complete(model, system_prompt, user_content, max_tokens=1000, temperature=0.3,
                 reasoning_effort=None, usage_out=None):
         attempts.append(model)
         if usage_out is not None:
