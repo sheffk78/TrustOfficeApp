@@ -55,6 +55,19 @@ class _AsyncCursor:
         except StopIteration:
             raise StopAsyncIteration
 
+    async def to_list(self, length=None):
+        """Motor cursors expose to_list(length); the shim must too.
+
+        routers/minutes.next_minute_number() awaits to_list(length=2000)
+        (minutes.py:162), and _build_minutes_prefill does the same for the
+        next-relevant-date lookup. Without this, every exec-minutes path dies
+        with "'_AsyncCursor' object has no attribute 'to_list'".
+        """
+        out = list(self._cursor)
+        if length is not None:
+            out = out[:length]
+        return out
+
 
 class _AsyncCollection:
     def __init__(self, coll):
@@ -105,6 +118,18 @@ class _AsyncDB:
     def __getattr__(self, name):
         if name.startswith("_"):
             return object.__getattribute__(self, name)
+        if name not in self._cols:
+            self._cols[name] = _AsyncCollection(self._db[name])
+        return self._cols[name]
+
+    def __getitem__(self, name):
+        """Motor databases support db["name"] as well as db.name.
+
+        routers/minutes.next_minute_number() uses the subscription form
+        (minutes.py:158, Jeff 2026-12-02), so the double must support it or
+        every minutes-prefill test dies with "'_AsyncDB' object is not
+        subscriptable". Same cache, so both forms yield one collection.
+        """
         if name not in self._cols:
             self._cols[name] = _AsyncCollection(self._db[name])
         return self._cols[name]
