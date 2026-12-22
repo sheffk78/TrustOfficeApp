@@ -1350,7 +1350,16 @@ class TestRosterEnrichment:
         assert person["wp_origin"] is True
         assert person["wp_product"] is True
         assert person["product"] == "WingPoint Trustee"
-        assert person["amount_cents"] == 75800
+        # amount_cents is the CURRENT plan price from the canonical PLAN_AMOUNTS
+        # map (routers/subscriptions.py:89), per the roster-enrichment contract
+        # (2a7acf3: "amount_cents + billing_period (canonical PLAN_AMOUNTS)").
+        # wingpoint_trustee/annual is 780.00 since d5e6ed0 (2026-12-16, Jeff
+        # approval msg 1582879732557676678); the old 758.00 rate is retired.
+        assert person["amount_cents"] == 78000
+        # The amount actually paid lives in last_amount_cents (payment_transactions
+        # trail, Stripe fallback only when the stored trail is empty).
+        assert person["last_amount_cents"] == 75800
+        assert person["last_paid_at"] is not None
         assert person["billing_period"] == "annual"
         assert person["next_due_at"] == "2027-03-01T00:00:00+00:00"
 
