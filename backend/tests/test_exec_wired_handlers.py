@@ -10,6 +10,14 @@ Prod context: four cards sat approved-but-failed with "Unknown action type",
 and a fifth (beneficiary_update) died with "Internal error: NameError" after its
 type resolved fine. Type resolution tests cannot see inside a handler, so this
 file closes that gap.
+
+DB BINDING (2026-12-23): these tests were green standalone but red inside the
+full suite. Cause: tests/test_education_links.py does `rc.db = _StubDB()` at
+module level with only `knowledge_articles` stubbed, and never restores it, so
+any later suite touching another collection dies with
+`'_StubDB' object has no attribute 'users'`. Rather than depend on ambient
+module state, every test here binds its own mongomock database and restores the
+previous object on teardown.
 """
 import pytest
 
@@ -24,7 +32,28 @@ TRUST = "trust_nonexistent_zzz"
 USER = "user_nonexistent_zzz"
 
 # An internal failure is any exception class name leaking into the result.
-INTERNAL_MARKERS = ("NameError", "ImportError", "AttributeError", "TypeError", "UnboundLocalError")
+INTERNAL_MARKERS = (
+    "NameError",
+    "ImportError",
+    "AttributeError",
+    "TypeError",
+    "UnboundLocalError",
+    "_StubDB",
+)
+
+
+@pytest.fixture(autouse=True)
+def bound_db():
+    """Give each test a real (in-memory) db, immune to cross-suite leakage."""
+    import routers.chat as rc
+    from mongomock_motor import AsyncMongoMockClient
+
+    previous = getattr(rc, "db", None)
+    rc.db = AsyncMongoMockClient()["trustoffice_test_exec_wired_handlers"]
+    try:
+        yield rc.db
+    finally:
+        rc.db = previous
 
 
 def _assert_clean(result, label):
@@ -33,8 +62,8 @@ def _assert_clean(result, label):
     err = str(result.get("error", ""))
     for marker in INTERNAL_MARKERS:
         assert marker not in err, (
-            f"{label}: handler hit an internal {marker}: {err!r}. The type is "
-            f"wired but the handler is broken, so approve would still fail."
+            f"{label}: handler hit an internal error ({marker}): {err!r}. The "
+            f"type is wired but the handler is broken, so approve would fail."
         )
     return err
 
