@@ -1,0 +1,13 @@
+{
+  "name": "trustofficeapp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Test/orchestration entrypoint ONLY. Not a workspace, not a package. backend/ and frontend/ remain independent projects with their own manifests and lockfiles.",
+  "scripts": {
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:full": "npm run test",
+    "test:backend": "(cd backend && ./run_unit_isolated.sh)",
+    "test:frontend": "(cd frontend && CI=true npx craco test --watchAll=false --ci --silent)",
+    "test:quick": "(cd backend && .venv/bin/python -m pytest tests/test_acceptance_session_20261223.py -q) && (cd frontend && CI=true npx craco test --watchAll=false --ci --silent --testPathPattern ActionCard)"
+  }
+}

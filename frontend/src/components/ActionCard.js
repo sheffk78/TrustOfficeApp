@@ -646,7 +646,7 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage
       )}
 
       {/* Action buttons */}
-      {!isDisabled && !isExecuting && !isDraftLink && (
+      {!isDisabled && !executionFailed && !isExecuting && !isDraftLink && (
         <>
           {card.doctrine_hint && (
             <DoctrineBlock doctrine={card.doctrine_hint} />
