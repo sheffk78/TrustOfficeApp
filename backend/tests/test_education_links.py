@@ -78,7 +78,30 @@ def test_gate_blocks_action_and_write_intents():
     class _StubDB:
         knowledge_articles = _StubColl()
 
+        def __getattr__(self, name):
+            # 2026-12-23: this assignment used to leak into the rest of the
+            # pytest process. rc.db was overwritten at test time and never
+            # restored, so any LATER suite touching a non-stubbed collection
+            # died with "_StubDB' object has no attribute 'users'". Delegating
+            # unknown attributes to the real db keeps this test DB-free for the
+            # gate it exercises without poisoning the process.
+            return getattr(_real_db, name)
+
+    _real_db = rc.db
     rc.db = _StubDB()
+    try:
+        return _run_gate_checks(rc)
+    finally:
+        rc.db = _real_db
+
+
+def _run_gate_checks(rc):
+    """The actual assertions, with rc.db stubbed for the duration."""
+    import asyncio
+    import os
+
+    os.environ.setdefault("JWT_SECRET", "test-jwt-secret-education-links")
+    os.environ.setdefault("CORS_ORIGINS", "https://app.trustoffice.app")
 
     async def _run():
         return await rc._education_library_block("what is HEMS", "create_distribution")
@@ -164,6 +187,33 @@ def test_stream_path_uses_same_education_gate_as_batch():
     # batch site uses request.message, stream site uses message
     assert "await _education_library_block(request.message, intent)" in src
     assert "await _education_library_block(message, intent)" in src
+
+
+def test_gate_test_does_not_leak_stub_db():
+    """The stubbed db must not survive into later suites (2026-12-23).
+
+    test_gate_blocks_action_and_write_intents replaces rc.db to avoid real
+    Motor I/O. It used to leave that stub installed for the rest of the pytest
+    process, which broke any later suite touching a non-stubbed collection
+    ('_StubDB' object has no attribute 'users' / 'schedule_a_items' /
+    'trust_unit_certificates'). This asserts the assignment is now scoped.
+    """
+    import routers.chat as rc
+
+    before = getattr(rc, "db", None)
+    assert type(before).__name__ != "_StubDB", (
+        "rc.db is still a _StubDB after the gate test ran — the stub leaked "
+        "out of its test and will break any later suite that reads another "
+        "collection."
+    )
+
+    # And the restoration must be real: the prior object is a database-like
+    # handle, not the stub.
+    assert hasattr(before, "__getitem__") or hasattr(before, "list_collection_names"), (
+        f"rc.db was left as {type(before)!r}, which does not look like a "
+        f"database handle."
+    )
+
 
 
 def test_stream_path_preference_interception_precedes_llm_and_education():
