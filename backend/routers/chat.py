@@ -3826,6 +3826,16 @@ async def _execute_approved_action(
         "create_minutes": "minutes_preview",
         "log_distribution_minutes": "distribution_minutes_preview",
         "distribution_minutes": "distribution_minutes_preview",
+        # 2026-12-23: card types found in prod that fell through to
+        # "Unknown action type" because the AI emitted a natural action name
+        # rather than the *_preview type the execution map keys on. Each target
+        # below exists in ACTION_EXECUTION_MAP; only the spelling was missing.
+        # Evidence: 9 dishonest prod cards (June-Sep 2026) that were marked
+        # approved, reported failure, and could never be retried successfully.
+        "update_asset_value": "asset_update_preview",
+        "send_certificate_notice": "certificate_preview",
+        "remove_beneficiary": "beneficiary_removal_preview",
+        "create_entity": "entity_preview",
     }
     card_type = TYPE_ALIASES.get(card_type, card_type)
     
