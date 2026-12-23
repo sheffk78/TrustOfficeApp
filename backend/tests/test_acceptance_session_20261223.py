@@ -177,3 +177,58 @@ def test_confirm_action_rolls_card_back_when_executor_raises():
     # and the failure envelope must be success=False so the rollback fires
     tail = src[call_idx:]
     assert '"success": False' in tail
+
+
+# ---------------------------------------------------------------- defect 5
+
+def test_every_underscored_minutes_type_resolves_to_itself():
+    """
+    normalize_minutes_type_value() collapses underscores to spaces, so
+    "acceptance_of_property" became "acceptance of property", missed the
+    valid-enum check, missed the alias table, and was reported unresolvable —
+    every underscored MinutesType therefore silently fell back to "general".
+    A valid enum value must round-trip to itself.
+    """
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    failures = []
+    for member in MinutesType:
+        resolved, caveat = resolve_minutes_type(member.value, valid_types=valid)
+        if resolved is None:
+            failures.append((member.value, resolved))
+        elif resolved != member.value and not caveat:
+            # A substitution is acceptable ONLY when the normalizer reports it
+            # (the documented aliases annual_review/quarterly_review -> the
+            # member-facing type). A silent change is the bug.
+            failures.append((member.value, resolved))
+    assert not failures, f"valid enum values did not resolve: {failures}"
+
+
+def test_acceptance_of_property_is_not_downgraded_to_general():
+    """The exact value the seeded asset-contribution card emits."""
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    for raw in ("acceptance_of_property", "Acceptance of Property"):
+        resolved, caveat = resolve_minutes_type(raw, valid_types=valid)
+        assert resolved == "acceptance_of_property", f"{raw!r} -> {resolved!r}"
+        assert caveat is None
+
+
+def test_underscore_fallback_does_not_shadow_documented_aliases():
+    """
+    The underscore fallback was briefly placed before the alias table, which
+    made "Quarterly Review" resolve to quarterly_review instead of the
+    documented "quarterly". Aliases must win.
+    """
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    resolved, caveat = resolve_minutes_type("Quarterly Review", valid_types=valid)
+    assert resolved == "quarterly"
+    assert caveat and "quarterly" in caveat
+

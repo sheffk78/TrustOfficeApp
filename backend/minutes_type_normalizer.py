@@ -231,7 +231,19 @@ def resolve_minutes_type(
             caveat = None
         return alias, caveat
 
-    # 4. Unresolvable. Do NOT silently downgrade — the caller decides between
+    # 4. Underscored enum members (2026-12-23, kit).
+    # normalize_minutes_type_value() collapses underscores to spaces, so a
+    # perfectly valid enum value like "acceptance_of_property" became
+    # "acceptance of property" and was reported unresolvable — every
+    # underscored type (acceptance_of_property, disposition_of_asset,
+    # real_estate_purchase, bank_account_authorization, ...) then silently
+    # fell back to "general". Checked AFTER the alias table so the documented
+    # alias behavior ("Quarterly Review" -> "quarterly") is preserved.
+    underscored = key.replace(" ", "_")
+    if underscored in valid:
+        return underscored, None
+
+    # 5. Unresolvable. Do NOT silently downgrade — the caller decides between
     # a failed exec and an intent-derived fallback WITH a caveat.
     logger.warning(
         "MINUTES_TYPE_UNRESOLVED | raw=%r | normalized=%r | context=%r | "
