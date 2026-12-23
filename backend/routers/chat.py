@@ -1450,6 +1450,10 @@ ACTION_EXECUTION_MAP = {
         "endpoint_type": "asset_update",
         "field_map": {
             "asset_description": "asset_description",
+            # 2026-12-23: the AI emits asset_name (see prod card
+            # conv_b7598119ee5e); asset_description was the only accepted key, so
+            # the name was dropped and the handler saw an empty description.
+            "asset_name": "asset_description",
             "new_value": "new_value",
             "new_description": "new_description",
             "valuation_date": "valuation_date",
@@ -1504,6 +1508,9 @@ ACTION_EXECUTION_MAP = {
         "endpoint_type": "send_certificate",
         "field_map": {
             "beneficiary_name": "holder_name",
+            # 2026-12-23: prod card conv_6e546ea3cb7f carries email_address;
+            # only "email" was accepted, so the address was silently dropped.
+            "email_address": "email",
             "email": "email",
             "notes": "notes",
         },
@@ -1587,6 +1594,10 @@ ACTION_EXECUTION_MAP = {
         "endpoint_type": "entity",
         "field_map": {
             "name": "name",
+            # 2026-12-23: prod card conv_9ed6623fc928 carries entity_name.
+            # Only "name" was accepted, so it was dropped and the handler built
+            # EntityCreate(name="") — a silently blank-named entity.
+            "entity_name": "name",
             "entity_type": "entity_type",
             "legal_name": "legal_name",
             "governing_law": "governing_law",
@@ -3040,6 +3051,12 @@ async def _exec_entity(mapped_data: dict, trust_id: str, user_id: str) -> dict:
         entity_type_enum = EntityType.trust  # default to Trust if unrecognized
 
     name = mapped_data.get("name", "")
+    # 2026-12-23: refuse a blank name rather than creating an unnamed entity.
+    # EntityCreate.name is a bare `str` with no min_length, so an empty value
+    # would persist. Cards emitted entity_name; the field_map now maps it, and
+    # this guard makes a future drop fail loudly instead of writing junk.
+    if not str(name).strip():
+        return {"success": False, "error": "Entity name is required to create an entity."}
     entity_create = EntityCreate(
         trust_id=trust_id,
         name=name,
