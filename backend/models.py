@@ -154,6 +154,72 @@ class AssetCategory(str, Enum):
     notes_receivable = "notes_receivable"
     other_property = "other_property"
 
+    @classmethod
+    def coerce(cls, value):
+        """Best-effort map of model/LLM free text onto a category.
+
+        2026-12-23 (kit): the TA emits display labels ("Financial Account",
+        "Real Property") on action cards. Feeding those to AssetCategory(...)
+        raised ValueError and both chat handlers silently fell back to
+        other_property, so every contributed bank account was filed under
+        "other". Normalize instead of falling back.
+        """
+        if isinstance(value, cls):
+            return value
+        if value is None:
+            return None
+        raw = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+        if not raw:
+            return None
+        try:
+            return cls(raw)
+        except ValueError:
+            pass
+        # singular -> plural
+        if not raw.endswith("s"):
+            try:
+                return cls(raw + "s")
+            except ValueError:
+                pass
+        # common synonyms / partial matches
+        synonyms = {
+            "real_estate": "real_property",
+            "property": "real_property",
+            "house": "real_property",
+            "home": "real_property",
+            "land": "real_property",
+            "bank": "financial_accounts",
+            "bank_account": "financial_accounts",
+            "savings": "financial_accounts",
+            "checking": "financial_accounts",
+            "brokerage": "financial_accounts",
+            "investment": "financial_accounts",
+            "financial": "financial_accounts",
+            "cash": "financial_accounts",
+            "business": "business_interests",
+            "business_interest": "business_interests",
+            "llc": "business_interests",
+            "vehicle": "personal_property",
+            "car": "personal_property",
+            "jewelry": "personal_property",
+            "crypto": "digital_assets",
+            "digital": "digital_assets",
+            "patent": "intellectual_property",
+            "copyright": "intellectual_property",
+            "trademark": "intellectual_property",
+            "note": "notes_receivable",
+            "loan": "notes_receivable",
+            "other": "other_property",
+            "misc": "other_property",
+            "miscellaneous": "other_property",
+        }
+        if raw in synonyms:
+            return cls(synonyms[raw])
+        for key, target in synonyms.items():
+            if key in raw:
+                return cls(target)
+        return None
+
 class MinutesTemplateType(str, Enum):
     blank = "blank"
     initial_trustee_meeting = "initial_trustee_meeting"

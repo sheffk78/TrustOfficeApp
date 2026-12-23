@@ -489,6 +489,7 @@ async def _chat_distribution(params: dict, ctx: ActionContext) -> dict:
         F("description", "string", required=True),
         F("approximate_value", "number", required=False),
         F("date_conveyed", "string", required=False),
+        F("ownership_pct", "number", required=False),
         F("notes", "string", required=False),
     ],
 )
@@ -500,10 +501,18 @@ async def _chat_asset(params: dict, ctx: ActionContext) -> dict:
     from fastapi import BackgroundTasks
 
     category = params.pop("category", "other_property")
-    try:
-        category_enum = AssetCategory(category)
-    except ValueError:
-        category_enum = AssetCategory.other_property
+    # 2026-12-23 (kit): normalize display labels ("Financial Account") instead
+    # of silently filing every unrecognized label under other_property.
+    category_enum = AssetCategory.coerce(category) or AssetCategory.other_property
+
+    # 2026-12-23 (kit): the card's ownership_pct is a number; fold it into the
+    # free-text notes the way contribute_asset already does, so the share is
+    # not silently lost.
+    notes = params.get("notes", "") or ""
+    ownership_pct = params.get("ownership_pct")
+    if ownership_pct is not None:
+        ownership_note = f"Ownership: {ownership_pct}%"
+        notes = f"{notes}\n{ownership_note}".strip() if notes else ownership_note
 
     asset_create = ScheduleAItemCreate(
         trust_id=ctx.trust_id,
@@ -511,7 +520,7 @@ async def _chat_asset(params: dict, ctx: ActionContext) -> dict:
         description=params.get("description", ""),
         approximate_value=params.get("approximate_value"),
         date_conveyed=params.get("date_conveyed", datetime.now(timezone.utc).strftime("%Y-%m-%d")),
-        notes=params.get("notes", ""),
+        notes=notes,
     )
     user = ctx.user or await _user_doc(ctx.user_id)
     result = await _create_asset(item=asset_create, user=user)
@@ -634,6 +643,7 @@ async def _chat_asset_update(params: dict, ctx: ActionContext) -> dict:
         F("meeting_date", "string", required=False),
         F("participants_text", "string", required=False),
         F("grantor_name", "string", required=False),
+        F("ownership_pct", "number", required=False),
         F("notes", "string", required=False),
     ],
 )
@@ -665,10 +675,9 @@ async def _chat_contribute_asset(params: dict, ctx: ActionContext) -> dict:
 
     # --- 1) Create the Schedule A item (same pattern as the asset block) ---
     category = params.pop("category", "other_property")
-    try:
-        category_enum = AssetCategory(category)
-    except ValueError:
-        category_enum = AssetCategory.other_property
+    # 2026-12-23 (kit): normalize display labels ("Financial Account") instead
+    # of silently filing every unrecognized label under other_property.
+    category_enum = AssetCategory.coerce(category) or AssetCategory.other_property
 
     # Build notes: include ownership_pct as a meaningful note if present
     notes = params.get("notes", "")

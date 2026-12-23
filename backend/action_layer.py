@@ -164,7 +164,15 @@ def validate_params(action: "Action", params: dict) -> dict:
             if f.required:
                 raise ActionError("action_params_invalid", f"Field '{f.name}' is required")
             continue
-        coerced = _validate_type(value, f.type, f.name)
+        # 2026-12-23 (kit): _validate_type raises bare TypeError, but every
+        # caller (call_action, chat_service) catches only ActionError — so an
+        # LLM-shaped type mismatch (e.g. ownership_pct:int into notes:string)
+        # escaped as an unhandled 500 instead of a clean 400 the member can
+        # retry. Normalize here, at the single validation choke point.
+        try:
+            coerced = _validate_type(value, f.type, f.name)
+        except TypeError as e:
+            raise ActionError("action_params_invalid", str(e)) from e
         if f.type == "string":
             if f.max_length is not None and len(coerced) > f.max_length:
                 raise ActionError(

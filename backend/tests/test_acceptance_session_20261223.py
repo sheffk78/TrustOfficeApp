@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""
+Acceptance-session regression tests (2026-12-23, kit).
+
+These four defects were all found by driving the LIVE assistant on a freshly
+seeded disposable trust — none were covered by the existing suite, which is
+why 2699 green tests coexisted with a broken approve button.
+
+1. `_validate_type` raised bare TypeError; every caller catches only
+   ActionError → an LLM-shaped type mismatch escaped as HTTP 500.
+2. `contribute_asset_preview` / `asset_preview` mapped the card's numeric
+   `ownership_pct` into `notes` (declared string) → TypeError on approve.
+3. `AssetCategory("Financial Account")` raised ValueError and both chat
+   handlers silently fell back to `other_property`, so contributed bank
+   accounts were filed under "other".
+4. `confirm_action` flipped the card to "approved" BEFORE executing, and an
+   exception escaping the executor left the card stuck "approved" with no
+   record and no retry path.
+
+Pure-unit where possible so these run without a live server.
+Run: .venv/bin/python -m pytest tests/test_acceptance_session_20261223.py -q
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+os.environ.setdefault("JWT_SECRET", "acceptance-regression-secret-not-prod")
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27999")
+os.environ.setdefault("DB_NAME", "trustoffice_acceptance_regression")
+os.environ["RATE_LIMIT_DISABLED"] = "1"
+os.environ["MAILERCLOUD_API_KEY"] = ""
+os.environ["DISCORD_WEBHOOK_URL"] = ""
+os.environ["POSTMARK_SERVER_TOKEN"] = ""
+
+import pytest
+
+from action_layer import (
+    Action,
+    ActionError,
+    F,
+    validate_params,
+)
+from models import AssetCategory
+
+# The action registry is populated by importing actions_seed (the @action
+# decorator registers on import). Without this, get_action() returns None and
+# the assertions test nothing.
+import actions_seed  # noqa: F401
+
+
+# ---------------------------------------------------------------- defect 1
+
+def _action(**fields):
+    return Action(
+        name="test-action",
+        description="test",
+        write=False,
+        trust_scoped=False,
+        surfaces=("chat",),
+        fields=list(fields.values()),
+        handler=None,
+    )
+
+
+def test_type_mismatch_raises_action_error_not_typeerror():
+    """A bad type must surface as ActionError (400), never bare TypeError (500)."""
+    act = _action(notes=F("notes", "string"))
+    with pytest.raises(ActionError) as exc:
+        validate_params(act, {"notes": 100})
+    assert exc.value.code == "action_params_invalid"
+    assert "notes" in exc.value.detail
+
+
+def test_type_mismatch_is_not_a_typeerror():
+    """The regression was specifically 'catch ActionError misses it'."""
+    act = _action(notes=F("notes", "string"))
+    try:
+        validate_params(act, {"notes": 100})
+    except ActionError:
+        pass
+    except TypeError:  # pragma: no cover - this is the bug
+        pytest.fail("validate_params leaked bare TypeError; callers 500")
+
+
+# ---------------------------------------------------------------- defect 2
+
+@pytest.mark.parametrize("card_type", ["contribute_asset_preview", "asset_preview"])
+def test_ownership_pct_maps_to_number_field_not_notes(card_type):
+    """ownership_pct must not be routed into the string `notes` field."""
+    from routers.chat import ACTION_EXECUTION_MAP
+
+    field_map = ACTION_EXECUTION_MAP[card_type]["field_map"]
+    assert field_map.get("ownership_pct") == "ownership_pct", (
+        f"{card_type} still maps ownership_pct to {field_map.get('ownership_pct')}"
+    )
+
+
+@pytest.mark.parametrize("action_name", ["contribute-property-to-trust", "add-schedule-a-asset"])
+def test_asset_actions_declare_ownership_pct_as_number(action_name):
+    from action_layer import get_action
+
+    act = get_action(action_name)
+    assert act is not None, f"{action_name} not registered"
+    spec = {f.name: f for f in act.fields}
+    assert "ownership_pct" in spec, f"{action_name} drops ownership_pct"
+    assert spec["ownership_pct"].type == "number"
+
+
+def test_ownership_pct_survives_validation_as_number():
+    from action_layer import get_action
+
+    act = get_action("contribute-property-to-trust")
+    out = validate_params(act, {"description": "Chase savings", "ownership_pct": 100})
+    assert out["ownership_pct"] == 100
+
+
+# ---------------------------------------------------------------- defect 3
+
+@pytest.mark.parametrize(
+    "label,expected",
+    [
+        ("Financial Account", "financial_accounts"),
+        ("financial_account", "financial_accounts"),
+        ("Financial", "financial_accounts"),
+        ("bank account", "financial_accounts"),
+        ("Chase savings", "financial_accounts"),
+        ("Real Property", "real_property"),
+        ("real_estate", "real_property"),
+        ("business_interests", "business_interests"),
+        ("Business Interest", "business_interests"),
+        ("Digital Assets", "digital_assets"),
+        ("Intellectual Property", "intellectual_property"),
+        ("Notes Receivable", "notes_receivable"),
+        ("Other", "other_property"),
+    ],
+)
+def test_asset_category_coerces_display_labels(label, expected):
+    got = AssetCategory.coerce(label)
+    assert got is not None, f"{label!r} was not recognized"
+    assert got.value == expected
+
+
+def test_asset_category_coerce_passthrough_and_empty():
+    assert AssetCategory.coerce(AssetCategory.real_property) is AssetCategory.real_property
+    assert AssetCategory.coerce(None) is None
+    assert AssetCategory.coerce("") is None
+
+
+def test_unrecognized_category_still_falls_back_not_crashes():
+    """coerce() returns None for junk; callers keep the other_property default."""
+    assert AssetCategory.coerce("banana hammock") is None
+
+
+# ---------------------------------------------------------------- defect 4
+
+def test_confirm_action_rolls_card_back_when_executor_raises():
+    """
+    The executor is wrapped so an escaping exception becomes a clean failure
+    and the card returns to pending. Verified structurally: the source must
+    contain the guard, since the alternative is a 500 with a stranded card.
+    """
+    import inspect
+
+    from routers import chat as chat_router
+
+    src = inspect.getsource(chat_router.confirm_action)
+    assert "_execute_approved_action" in src
+    # the executor call must sit inside a try/except
+    call_idx = src.index("execution_result = await _execute_approved_action")
+    pre = src[:call_idx]
+    assert pre.rstrip().endswith("try:"), (
+        "confirm_action calls the executor outside a try block — an exception "
+        "will strand the card at 'approved' with no record"
+    )
+    assert "except Exception" in src[call_idx:], "no guard after the executor call"
+    # and the failure envelope must be success=False so the rollback fires
+    tail = src[call_idx:]
+    assert '"success": False' in tail

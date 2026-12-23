@@ -1425,7 +1425,9 @@ ACTION_EXECUTION_MAP = {
             "value": "approximate_value",
             "asset_value": "approximate_value",
             "date_acquired": "date_conveyed",
-            "ownership_pct": "notes",
+            # 2026-12-23 (kit): was mapped into notes (string), so an int
+            # ownership_pct failed string validation and 500'd the approval.
+            "ownership_pct": "ownership_pct",
         },
     },
     "contribute_asset_preview": {
@@ -1441,7 +1443,7 @@ ACTION_EXECUTION_MAP = {
             "meeting_date": "meeting_date",
             "participants": "participants_text",
             "grantor_name": "grantor_name",
-            "ownership_pct": "notes",
+            "ownership_pct": "ownership_pct",
         },
     },
     "asset_update_preview": {
@@ -1779,10 +1781,9 @@ async def _exec_asset(mapped_data: dict, trust_id: str, user_id: str) -> dict:
     from fastapi import BackgroundTasks
 
     category = mapped_data.pop("category", "other_property")
-    try:
-        category_enum = AssetCategory(category)
-    except ValueError:
-        category_enum = AssetCategory.other_property
+    # 2026-12-23 (kit): normalize display labels ("Financial Account") instead
+    # of silently filing every unrecognized label under other_property.
+    category_enum = AssetCategory.coerce(category) or AssetCategory.other_property
 
     asset_create = ScheduleAItemCreate(
         trust_id=trust_id,
@@ -2346,10 +2347,9 @@ async def _exec_contribute_asset(mapped_data: dict, trust_id: str, user_id: str)
 
     # --- 1) Create the Schedule A item (same pattern as the asset block) ---
     category = mapped_data.pop("category", "other_property")
-    try:
-        category_enum = AssetCategory(category)
-    except ValueError:
-        category_enum = AssetCategory.other_property
+    # 2026-12-23 (kit): normalize display labels ("Financial Account") instead
+    # of silently filing every unrecognized label under other_property.
+    category_enum = AssetCategory.coerce(category) or AssetCategory.other_property
 
     # Build notes: include ownership_pct as a meaningful note if present
     notes = mapped_data.get("notes", "")
@@ -4241,11 +4241,28 @@ async def confirm_action(
     if request.action == "approve":
         trust_id = conv.get("trust_id")
         if trust_id:
-            execution_result = await _execute_approved_action(
-                action_card=action_card,
-                user_id=user_id,
-                trust_id=trust_id,
-            )
+            # 2026-12-23 (kit): the card is flipped to "approved" ABOVE, before
+            # anything is written. An exception escaping the executor therefore
+            # 500'd the request and left the card stuck "approved" with no
+            # record and no retry path (observed in prod: status=approved,
+            # executed_at=null, 0 assets, 0 minutes, 0 ledger rows). Catch
+            # here, record the failure, and roll the card back to pending.
+            try:
+                execution_result = await _execute_approved_action(
+                    action_card=action_card,
+                    user_id=user_id,
+                    trust_id=trust_id,
+                )
+            except Exception as e:  # noqa: BLE001 — approval must never strand a card
+                logger.exception(
+                    "ACTION_EXEC_UNHANDLED | user=%s conversation=%s message=%s action=%s",
+                    user_id, conversation_id, message_index, action_card.get("type"),
+                )
+                execution_result = {
+                    "success": False,
+                    "error": "Something went wrong saving that. Nothing was changed — please try again.",
+                    "error_detail": f"{type(e).__name__}: {e}",
+                }
             # Store the execution result in the action card
             if execution_result:
                 await db.chat_conversations.update_one(
