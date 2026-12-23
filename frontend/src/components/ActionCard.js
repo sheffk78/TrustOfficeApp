@@ -218,7 +218,12 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage
   const Icon = config.icon;
   const isSwitchTrust = card.type === 'switch_trust';
   const isDisabled = disabled || card.status === 'approved' || card.status === 'discarded' || switchReceipt;
-  const isApproved = card.status === 'approved';
+  // 2026-12-23 (kit): "approved" means the member pressed Approve, NOT that the
+  // write succeeded. A failed execution used to render a gold "Approved" badge
+  // directly above an amber "Could not save" line — the card said both at once.
+  // Never claim approval for an action that failed.
+  const executionFailed = card.execution_result && card.execution_result.success === false;
+  const isApproved = card.status === 'approved' && !executionFailed;
   const isDiscarded = card.status === 'discarded';
   const isExecuting = card.executing;
 
@@ -364,6 +369,12 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage
           <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider border border-gold text-gold bg-gold/5">
             <Check className="w-3 h-3" />
             Approved
+          </span>
+        )}
+        {executionFailed && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider border border-warning text-warning bg-warning/5">
+            <AlertTriangle className="w-3 h-3" />
+            Not saved
           </span>
         )}
         {isDiscarded && (

@@ -156,6 +156,7 @@ const TrustAssistantPage = () => {
     }
     try {
       const result = await confirmAction(conversationId, card.message_index, 'approve');
+      const executionFailedHere = result?.execution_result?.success === false;
       // Update local state to reflect the approved status
       setMessages(prev => prev.map((msg, idx) => {
         if (idx !== card.message_index) return msg;
@@ -165,7 +166,11 @@ const TrustAssistantPage = () => {
             ac.id === card.id
               ? {
                   ...ac,
-                  status: 'approved',
+                  // 2026-12-23 (kit): was hardcoded 'approved' regardless of the
+                  // outcome, so a failed write still showed an Approved card while
+                  // the toast below said "Action failed". On failure the backend
+                  // rolls the card back to pending, so mirror that here.
+                  status: executionFailedHere ? 'pending' : (result?.action_status || 'approved'),
                   execution_result: result?.execution_result || null,
                 }
               : ac
@@ -221,6 +226,7 @@ const TrustAssistantPage = () => {
     }
     try {
       const result = await confirmAction(conversationId, card.message_index, 'approve');
+      const executionFailedHere = result?.execution_result?.success === false;
       setMessages(prev => prev.map((msg, idx) => {
         if (idx !== card.message_index) return msg;
         return {
@@ -229,7 +235,8 @@ const TrustAssistantPage = () => {
             ac.id === card.id
               ? {
                   ...ac,
-                  status: 'approved',
+                  // Same rule as handleActionApprove: never claim approved on failure.
+                  status: executionFailedHere ? 'pending' : (result?.action_status || 'approved'),
                   execution_result: result?.execution_result || null,
                 }
               : ac

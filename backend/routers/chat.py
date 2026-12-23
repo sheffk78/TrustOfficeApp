@@ -4296,6 +4296,13 @@ async def confirm_action(
     }
     if execution_result:
         response["execution_result"] = execution_result
+        # 2026-12-23 (kit): the card was rolled back to "pending" in the DB when
+        # the write failed, but this response still said action_status="approved".
+        # Any client that trusts the response (rather than re-reading the card)
+        # rendered a failed action as approved. Report the status we actually
+        # persisted.
+        if execution_result.get("success") is False:
+            response["action_status"] = "pending"
         # 2026-10-23 (Jerel Kratt): the button-approval path returned a bare
         # "Action approved" with no link to the record it created. Now the
         # same success message the text-approval path uses is returned, so

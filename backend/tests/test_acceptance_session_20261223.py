@@ -232,3 +232,29 @@ def test_underscore_fallback_does_not_shadow_documented_aliases():
     assert resolved == "quarterly"
     assert caveat and "quarterly" in caveat
 
+
+# ---------------------------------------------------------------- defect 6
+
+def test_confirm_response_reports_pending_when_execution_failed():
+    """
+    The confirm endpoint rolled the card back to "pending" in Mongo when the
+    write failed, but the HTTP response still said action_status="approved".
+    Live prod 2026-12-23: 9 cards carried confirmation_status="approved" with
+    execution_result.success=false, and clients that trusted the response
+    rendered them as approved.
+
+    Source-level guard: the response must correct action_status on failure.
+    """
+    import pathlib
+
+    src = pathlib.Path(__file__).resolve().parents[1].joinpath("routers/chat.py").read_text()
+    marker = 'response["execution_result"] = execution_result'
+    idx = src.index(marker)
+    window = src[idx:idx + 900]
+    assert 'execution_result.get("success") is False' in window, (
+        "failure path does not correct action_status in the HTTP response"
+    )
+    assert 'response["action_status"] = "pending"' in window, (
+        "failed execution still reports action_status=approved"
+    )
+
