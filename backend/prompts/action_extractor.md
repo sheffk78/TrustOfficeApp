@@ -203,6 +203,39 @@ For `create_entity`, `name` and `entity_type` are required. `entity_type` must b
 }
 ```
 
+### Contributing Real Property From an Uploaded Deed
+When the user uploads a deed (or any property document) and asks to transfer it
+into the trust, read the DOCUMENT TEXT and populate every field it supports.
+Do not ask the user to retype what the document already states.
+
+```json
+{
+  "action_type": "contribute_asset",
+  "extracted": {
+    "asset_type": "real_property",
+    "description": "Single-family residence — Lot 14, Block 3, Sunset Acres Subdivision, Provo, UT",
+    "value": 418000,
+    "date_acquired": "2019-04-09",
+    "identifier": "34-052-0112",
+    "location": "882 W Sunset Drive, Provo, UT 84601 — Lot 14, Block 3, PLAT \"A\", SUNSET ACRES SUBDIVISION, per plat Entry No. 448212, Book 1180 Page 44",
+    "grantor_name": "Robert J. Halverson"
+  },
+  "missing_required": ["meeting_date", "participants"],
+  "suggested_clarification": "I pulled the parcel number, legal description, grantor, and value off the deed. When did the trustee meeting accepting this property happen, and which trustees were present?"
+}
+```
+
+Rules for reading a deed:
+- `identifier` = the APN / tax parcel number / parcel ID (e.g. "34-052-0112").
+- `location` = the street address AND the full legal description (lot, block, plat, subdivision, book/page).
+- `grantor_name` = the individual conveying the property (often NOT the trustee).
+- `value` = the most defensible figure on the document. Prefer a current assessed
+  value over an old sale price, and note in `suggested_clarification` if the two
+  differ materially so the trustee can confirm.
+- `date_acquired` = the deed's execution/recording date.
+- Only put a field in `missing_required` when the document genuinely does not
+  contain it. Never ask for a value the deed already shows.
+
 ```json
 {
   "action_type": "contribute_asset",

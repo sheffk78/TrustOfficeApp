@@ -1444,6 +1444,18 @@ ACTION_EXECUTION_MAP = {
             "participants": "participants_text",
             "grantor_name": "grantor_name",
             "ownership_pct": "ownership_pct",
+            # 2026-12-24 (kit): title identifiers. field_map is a strict
+            # allowlist, so without these keys an APN or legal description read
+            # from an uploaded deed was dropped before the handler saw it.
+            "identifier": "identifier",
+            "apn": "identifier",
+            "parcel_number": "identifier",
+            "account_number": "identifier",
+            "vin": "identifier",
+            "location": "location",
+            "legal_description": "location",
+            "address": "location",
+            "property_address": "location",
         },
     },
     "asset_update_preview": {
@@ -2376,6 +2388,11 @@ async def _exec_contribute_asset(mapped_data: dict, trust_id: str, user_id: str)
         approximate_value=mapped_data.get("approximate_value"),
         date_conveyed=mapped_data.get("date_conveyed", datetime.now(timezone.utc).strftime("%Y-%m-%d")),
         notes=notes,
+        # 2026-12-24 (kit): carry the title identifiers through. Real property
+        # was landing on Schedule A as a bare description + value, so the APN
+        # and legal description lifted off the deed were lost at the last step.
+        identifier=mapped_data.get("identifier", "") or "",
+        location=mapped_data.get("location", "") or "",
     )
     user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user_doc:

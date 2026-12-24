@@ -46,6 +46,12 @@ KNOWLEDGE_DIR = os.path.join(os.path.dirname(__file__), "knowledge")
 with open(os.path.join(PROMPTS_DIR, "intent_classifier.md"), "r") as f:
     INTENT_CLASSIFIER_PROMPT = f.read()
 
+# Cap on document text injected into the action extractor (2026-12-24). A deed or
+# trust instrument is a page or two; 12k chars covers it with room for a long
+# legal description without letting a 50-page package blow the extractor's
+# 800-token output budget or the model's context.
+DOCUMENT_TEXT_LIMIT = 12000
+
 # System prompt — split into core (always), actions (action intents), escalation (fiduciary)
 with open(os.path.join(PROMPTS_DIR, "chat_system_core.md"), "r") as f:
     CHAT_SYSTEM_CORE = f.read()
@@ -1179,11 +1185,21 @@ async def extract_action_data(
     user_message: str,
     intent: str,
     entities: dict,
-    ai_client_module
+    ai_client_module,
+    document_text: str = "",
+    document_titles: Optional[list] = None,
 ) -> dict:
     """
     Extract structured data from the user message for creating records.
     Only called for write-intents (add_asset, contribute_asset, log_minutes, create_distribution, create_beneficiary, create_class_beneficiary, remove_class_beneficiary, create_entity).
+
+    document_text (2026-12-24, Jeff directive): text of documents shared in this
+    conversation. Without it the extractor only ever saw the raw chat message, so
+    "transfer the property in this deed into my trust" produced a card with no
+    grantor, no APN, no legal description, and no value — the deed's actual
+    contents never reached the extractor even though the reply text could see
+    them (trust_brief renders conversation docs). Extraction from an uploaded
+    document is the whole point of the upload flow.
 
     The prompt now includes the registered action-layer tool schemas. The LLM
     may emit either a tool-call JSON block or the legacy free-form extracted
@@ -1194,6 +1210,18 @@ async def extract_action_data(
     from ai_client import ai_draft
 
     tool_schemas = get_action_tool_schemas()
+
+    # Build the document block only when we actually have text — keeps the
+    # no-document path byte-identical to before this change.
+    doc_block = ""
+    if document_text and document_text.strip():
+        titles = ", ".join(document_titles or []) or "uploaded document"
+        doc_block = (
+            f"\n\nUPLOADED DOCUMENT TEXT ({titles}) — extract field values from this "
+            f"document when the user refers to it:\n--- DOCUMENT START ---\n"
+            f"{document_text[:DOCUMENT_TEXT_LIMIT]}\n--- DOCUMENT END ---"
+        )
+
     content = f"""{ACTION_EXTRACTOR_PROMPT}
 
 Available action tools (use the matching tool name and parameters when possible):
@@ -1201,7 +1229,7 @@ Available action tools (use the matching tool name and parameters when possible)
 
 INTENT: {intent}
 USER MESSAGE: {user_message}
-CLASSIFIED ENTITIES: {json.dumps(entities)}
+CLASSIFIED ENTITIES: {json.dumps(entities)}{doc_block}
 
 Respond with JSON only — no other text."""
 
@@ -3115,6 +3143,11 @@ async def generate_action_card(
     After streaming response completes, extract action card data if the intent
     requires a write operation. Uses the action extractor prompt.
 
+    Documents shared in this conversation are passed to the extractor
+    (2026-12-24): trust_context["conversation_documents"] already carries their
+    extracted text for the reply, and the extractor needs the same text or an
+    "approve the transfer of this deed" card arrives with every field blank.
+
     When the action layer has a registered action for the intent, a dry-run
     preview is computed and embedded in card.data.dry_run_result so the FE can
     render consequences before approval.
@@ -3129,8 +3162,18 @@ async def generate_action_card(
     if not requires_write:
         return None
 
+    # Pull document text out of the trust context so the extractor can read it.
+    _conv_docs = (trust_context or {}).get("conversation_documents") or []
+    _doc_text = "\n\n".join(
+        (d.get("extracted_text") or "") for d in _conv_docs if d.get("extracted_text")
+    ).strip()
+    _doc_titles = [d.get("title") or "Untitled" for d in _conv_docs if d.get("extracted_text")]
+
     # Use the existing action extractor to get structured data (free-form fallback).
-    extracted = await extract_action_data(user_message, intent, entities, None)
+    extracted = await extract_action_data(
+        user_message, intent, entities, None,
+        document_text=_doc_text, document_titles=_doc_titles,
+    )
 
     if not extracted or not extracted.get("extracted"):
         return None

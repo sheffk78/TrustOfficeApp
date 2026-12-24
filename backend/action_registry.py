@@ -124,6 +124,11 @@ ACTION_REGISTRY = {
             {"name": "participants", "type": "list", "required": True, "description": "List of meeting participants (trustees)"},
             {"name": "grantor_name", "type": "string", "required": False, "description": "Name of the person contributing the asset (if different from trustee)"},
             {"name": "ownership_pct", "type": "number", "required": False, "description": "Trust's ownership percentage"},
+            # 2026-12-24 (kit): real property needs its title identifiers on
+            # Schedule A. Schema carried no home for them, so a deed's APN and
+            # legal description were read off the document and then thrown away.
+            {"name": "identifier", "type": "string", "required": False, "description": "Title identifier — for real property the APN/parcel number; for accounts the account number; for vehicles the VIN"},
+            {"name": "location", "type": "string", "required": False, "description": "Physical location or full legal description — for real property the address and/or the legal description from the deed"},
         ],
     },
     "update_asset": {
