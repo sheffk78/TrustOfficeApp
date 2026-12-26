@@ -337,7 +337,36 @@ def _is_prod_url(url: str) -> bool:
 
 
 def pytest_collection_modifyitems(config, items):
-    """Block non-sanctioned suites from collecting when pointed at prod."""
+    """Block non-sanctioned suites from collecting when pointed at prod,
+    and block the golden suite from being collected alongside the mock suite.
+    """
+    # --- golden/suite-mixing guard (added 2026-12-26) -------------------------
+    # tests/golden boots the real app against a real Mongo; this conftest swaps
+    # AsyncIOMotorClient for mongomock. Collected together, golden fixtures write
+    # users into one database while the app reads another -> every login 401s ->
+    # 34 failures that look like an auth regression and are not one.
+    # Measured 2026-12-26: `pytest tests/ -k golden` = 34 failed; the same suite
+    # as its own root = 84 passed. tests/golden/conftest.py documented this in
+    # prose; prose does not fail a build, this does.
+    if os.environ.get("TO_ALLOW_MIXED_GOLDEN") != "1":
+        _is_golden = lambda i: "tests/golden/" in str(i.fspath).replace("\\", "/")
+        _golden = [i for i in items if _is_golden(i)]
+        _others = [i for i in items if not _is_golden(i)]
+        if _golden and _others:
+            pytest.exit(
+                "\n\n*** BLOCKED: tests/golden/ MIXED WITH THE MOCK-BACKED SUITE ***\n"
+                f"  golden tests: {len(_golden)}\n"
+                f"  other tests:  {len(_others)}\n\n"
+                "tests/conftest.py swaps AsyncIOMotorClient for mongomock, so the golden\n"
+                "suite's users land in one database while the app reads another. Every\n"
+                "login returns 401 and the run reports ~34 failures that are not real.\n\n"
+                "Run them separately:\n"
+                "    pytest tests/ --ignore=tests/golden\n"
+                "    cd tests/golden && pytest .\n\n"
+                "(Override deliberately with TO_ALLOW_MIXED_GOLDEN=1.)\n",
+                returncode=3,
+            )
+
     url = _target_url()
     if not _is_prod_url(url):
         return
