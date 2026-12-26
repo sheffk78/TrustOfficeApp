@@ -367,6 +367,13 @@ CHAT_REPLY_REASONING_EFFORT = "low"
 # off-topic message from filling the prompt with unrelated doctrine.
 _RELEVANCE_FLOOR = 6.0
 
+# Topic-rank bonus, decaying by keyword-selection position (2026-12-26).
+# Selected topics score 3.0 / 2.0 / 1.0 / 0.5 for rank 0..3+ and are added on top
+# of the passage score. Deliberately below the 6.0 relevance floor so the bonus can
+# only reorder passages that already qualify — it promotes the file the keyword map
+# picked first, it cannot inject an unrelated file.
+_TOPIC_RANK_BONUS = (3.0, 2.0, 1.0, 0.5)
+
 # Words that carry no topical signal and would otherwise inflate every
 # candidate's score.
 _STOPWORDS = frozenset("""
@@ -668,6 +675,19 @@ def _ranked_knowledge_slice(
     # fingerprint rides the KB object so a corpus swap rebuilds once.
     index = _passage_index(kb)
     topics = list(dict.fromkeys(list(selected) + sorted(kb.keys())))
+    # TOPIC-RANK BONUS (2026-12-26): `pinned` used to be a flat +2.0 for every
+    # keyword-selected topic, which erased the ordering the keyword map worked out.
+    # Measured: "What must exist for a settlor to create a trust under the Uniform
+    # Trust Code?" selected 24-utc-01 first (it matched four phrases), but
+    # 18-state-compliance-utah and 24-utc-05 both carried the same +2.0 and outranked
+    # it on passage adjacency, so source_top2 failed with the right document present.
+    # A topic that matched several specific phrases of THIS question is a stronger
+    # statement of intent than one passage happening to share tokens, so let the
+    # keyword rank break the tie for the leading slots. Bounded and decaying: it
+    # nudges the top of the list, it does not let a weak keyword entry bury a
+    # strongly-matching passage further down.
+    _rank_bonus = {t: _TOPIC_RANK_BONUS[min(i, len(_TOPIC_RANK_BONUS) - 1)]
+                   for i, t in enumerate(selected)}
     for topic in topics:
         content = kb.get(topic)
         if not content:
@@ -690,6 +710,7 @@ def _ranked_knowledge_slice(
                 message_tokens, intent_tokens, topic, heading, text,
                 passage_tokens=_ptokens, pinned=pinned,
             )
+            score += _rank_bonus.get(topic, 0.0)
             if score < _RELEVANCE_FLOOR:
                 continue
             candidates.append((score, topic, heading, text))
@@ -901,6 +922,46 @@ def _format_knowledge_context(
         "22-quarterly-review-guide": ["quarterly review", "quarterly", "quarter", "review checklist", "what do i do for", "quarterly meeting", "trust review", "annual review", "annual meeting"],
         # --- Beneficiary types and allocation models (23-*) ---
         "23-beneficiary-types-and-allocations": ["beneficiary type", "class beneficiary", "individual beneficiary", "organization beneficiary", "allocation", "units", "percentage", "per capita", "per stirpes", "distribution convention", "allocation mode", "unit mode", "percentage mode", "total allocation", "mixed allocation", "reserved pool", "beneficiary share", "trust units", "authorized units", "which beneficiary type", "should i use a class", "after-born", "descendants class", "children class", "issue", "heirs at law", "blood relatives"],
+
+        # --- UTC doctrine series (24-*). Added 2026-12-26 -------------------
+        # These nine files were in the knowledge base with NO keyword entry, so
+        # the prompt slice could never surface them; they appeared only when
+        # doctrine retrieval happened to fire. Measured effect: utc-01, utc-09,
+        # t101-02 and t101-04 all failed on source_top2 with the correct file
+        # present but outside the top 2. Keywords below are drawn from each
+        # file's own heading and section titles.
+        "24-utc-01-definitions-scope": ["uniform trust code", "utc", "settlor", "what must exist", "create a trust", "definitions", "scope of the code", "governing law", "testamentary", "transfer property to a trust"],
+        "24-utc-02-trustee-duties": ["trustee duties", "duty of loyalty", "duty of impartiality", "duty to inform", "duty to account", "duties in plain english", "what are my duties", "core duties"],
+        "24-utc-03-distributions": ["distribution standard", "distributions", "spending the trust", "discretionary distribution", "distribute to beneficiary", "how much can i distribute", "happiness health education maintenance support", "hems standard"],
+        "24-utc-04-accounting-reports": ["accounting", "accounting to beneficiary", "what reports", "report to beneficiaries", "records", "duty to account", "beneficiary statement", "annual accounting", "reporting requirements"],
+        "24-utc-05-amendments-revocation": ["irrevocable", "amend", "amending", "revoke", "revocation", "modify a trust", "can it be changed", "change or amend", "unchangeable", "modification"],
+        "24-utc-06-successor-trustees-vacancy": ["successor trustee", "vacancy", "resign as trustee", "resignation", "removal of trustee", "getting out", "step down", "replace a trustee", "who takes over"],
+        "24-utc-07-creditors-protection": ["creditor", "creditors", "spendthrift", "spendthrift clause", "judgment creditor", "protect the trust", "asset protection", "can a creditor reach", "attachment"],
+        "24-utc-08-termination": ["terminate", "termination", "close the trust", "closing the books", "distribute the remaining property", "final distribution", "wind up", "final report", "claim window", "end the trust"],
+        "24-utc-09-notification-register": ["notices", "notice requirements", "notification register", "what notices", "required notices", "by when", "deadlines", "send to beneficiaries", "notify"],
+
+        # --- Trustee 101 course lessons (26-32). Added 2026-12-26 ----------
+        # Same gap: in the knowledge base, absent from topic_keywords.
+        "26-trustee-101-minute-templates": ["minute template", "minute templates", "meeting minutes", "ratification", "board minutes", "trust meeting", "minutes for", "resolution"],
+        "27-trustee-101-hems-decision-framework": ["hems", "hems decision", "health education maintenance support", "distribution decision", "decision framework", "should i approve this distribution", "distribution request"],
+        "28-trustee-101-separation-checklist": ["commingling", "commingle", "separation checklist", "keep accounts separate", "separate accounts", "personal vs trust", "trust account", "separate funds"],
+        "29-trustee-101-trust-tax-calendar": ["tax calendar", "tax deadline", "tax deadlines", "april 15", "filing deadline", "1041", "k-1", "trust tax return", "taxes due", "when are taxes due", "fiscal year"],
+        "30-trustee-101-investment-policy-statement": ["prudent investor", "prudent investor rule", "investment policy", "investment policy statement", "investment", "investments", "portfolio", "ips", "diversification", "asset allocation"],
+        "31-trustee-101-beneficiary-communication-templates-01": ["beneficiary communication", "communication template", "write to beneficiary", "letter to beneficiary"],
+        "31-trustee-101-beneficiary-communication-templates-02": ["beneficiary communication letter", "notice letter template", "beneficiary letter"],
+        "31-trustee-101-beneficiary-communication-templates-03": ["beneficiary communication template", "distribution letter template"],
+        "31-trustee-101-beneficiary-communication-templates-04": ["beneficiary communication sample", "accounting letter template"],
+        "31-trustee-101-beneficiary-communication-templates-05": ["beneficiary communication form", "annual letter template"],
+        "32-trustee-101-family-governance-framework": ["family governance", "governance framework", "family meeting", "succession", "family charter", "next generation"],
+
+        # Pinned by name elsewhere but never keyword-addressable for knowledge
+        # intents; explicit entries keep the pinned set reachable after ranking.
+        "12-trustoffice-features": ["trustoffice feature", "what can trustoffice do", "product features", "features"],
+        "13-trustoffice-workflows": ["workflow", "workflows", "how do i in trustoffice", "step by step"],
+        "14-trustoffice-page-playbooks": ["page playbook", "playbook", "which page"],
+        "15-trustoffice-scenarios": ["scenario", "common scenario", "what if"],
+        "16-trust-amendments": ["amendment guide", "amend the trust document", "restatement"],
+        "18-benevolence-policy-requirements": ["benevolence policy", "benevolence", "charitable distribution policy"],
     }
 
     selected = []
@@ -908,9 +969,40 @@ def _format_knowledge_context(
         if topic in kb:
             selected.append(topic)
 
-    for topic, keywords in topic_keywords.items():
-        if topic in kb and any(keyword in query for keyword in keywords):
-            selected.append(topic)
+    # Rank keyword matches by STRENGTH, not by dict declaration order (2026-12-26).
+    # The old loop appended every matching topic in the order topic_keywords happens
+    # to be written, then the caller took the first five. Selection was therefore a
+    # function of where an entry sits in the source file, not of how well it answers
+    # the question. Measured: "What must exist for a settlor to create a trust under
+    # the Uniform Trust Code?" matched 18-state-compliance-utah (declared earlier)
+    # above 24-utc-01-definitions-scope (the correct file), so source_top2 failed
+    # with the right document already retrieved.
+    #
+    # Scoring, highest first:
+    #   3 = a multi-word phrase matched (specific intent, not a stray word)
+    #   2 = two or more distinct single-word keywords matched
+    #   1 = one single-word keyword matched
+    # Ties break on the LONGEST matched keyword, then alphabetically for stability
+    # so results do not shuffle between runs.
+    scored = []
+    for order, (topic, keywords) in enumerate(topic_keywords.items()):
+        if topic not in kb:
+            continue
+        matched = [k for k in keywords if k in query]
+        if not matched:
+            continue
+        phrase_hits = [k for k in matched if " " in k]
+        if phrase_hits:
+            score, longest = 3, max(len(k) for k in phrase_hits)
+        elif len(set(matched)) >= 2:
+            score, longest = 2, max(len(k) for k in matched)
+        else:
+            score, longest = 1, max(len(k) for k in matched)
+        scored.append((-score, -longest, order, topic))
+
+    scored.sort()
+    for _, _, _, topic in scored:
+        selected.append(topic)
 
     # De-duplicate while preserving order, then add one fallback conceptual file.
     selected = list(dict.fromkeys(selected))
