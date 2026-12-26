@@ -24,6 +24,7 @@ from models import (
     AttachMinutesRequest
 )
 from ai_service import MinutesDraftRequest, draft_minutes_from_structured_input
+from purpose_resolution import resolve_purpose
 from email_service import email_service
 
 router = APIRouter(prefix="/guided-minutes", tags=["guided-minutes"])
@@ -422,7 +423,7 @@ async def save_guided_minutes_with_records(
                     "beneficiary_name": record.recipient,
                     "amount": record.amount,
                     "date": record.date,
-                    "purpose_classification": record.purpose_classification or "hems_support",
+                    "purpose_classification": resolve_purpose(record.purpose_classification).value,
                     "authority_clause_ref": "",
                     "notes": record.description or "",
                     "solvency_confirmed": False,

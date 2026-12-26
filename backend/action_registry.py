@@ -154,7 +154,7 @@ ACTION_REGISTRY = {
         "fields": [
             {"name": "beneficiary_name", "type": "string", "required": True, "description": "Name of the beneficiary receiving the distribution"},
             {"name": "amount", "type": "number", "required": True, "description": "Distribution amount"},
-            {"name": "purpose", "type": "string", "required": True, "description": "Purpose classification (HEMS category: health, education, maintenance, support, medical_expenses, education_expenses, housing, emergency, or other)"},
+            {"name": "purpose", "type": "string", "required": True, "description": "Purpose classification. One of: distribution, compensation, expense, other. In plain words: distribution = support paid to a beneficiary under the distribution standard (housing, health, education, maintenance, support, medical expenses, emergency); compensation = payment to a trustee or professional for services; expense = a cost of administering the trust (insurance, tax, filing fees, technology); other = none of the above."},
             {"name": "date", "type": "string", "required": True, "description": "Date of the distribution"},
             {"name": "from_account", "type": "string", "required": False, "description": "Source account if known"},
         ],

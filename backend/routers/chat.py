@@ -1758,12 +1758,13 @@ async def _exec_distribution(mapped_data: dict, trust_id: str, user_id: str) -> 
     from routers.distributions import create_distribution as _create_dist
     from models import DistributionCreate, PurposeClassification
     from fastapi import BackgroundTasks
+    from purpose_resolution import resolve_purpose, PurposeResolutionError
 
-    purpose = mapped_data.pop("purpose_classification", "other")
     try:
-        purpose_enum = PurposeClassification(purpose)
-    except ValueError:
-        purpose_enum = PurposeClassification.other
+        purpose_enum = resolve_purpose(mapped_data.pop("purpose_classification", None))
+    except PurposeResolutionError as exc:
+        # No silent default. Ask the user which purpose fits.
+        return {"success": False, "error": str(exc), "needs_clarification": "purpose"}
 
     dist_create = DistributionCreate(
         trust_id=trust_id,
@@ -3391,10 +3392,13 @@ async def _exec_distribution_patch(mapped_data: dict, trust_id: str, user_id: st
     if "amount" in mapped_data:
         update_data["amount"] = float(mapped_data["amount"])
     if "purpose_classification" in mapped_data:
+        from purpose_resolution import resolve_purpose, PurposeResolutionError
         try:
-            update_data["purpose_classification"] = PurposeClassification(mapped_data["purpose_classification"])
-        except ValueError:
-            pass
+            update_data["purpose_classification"] = resolve_purpose(
+                mapped_data["purpose_classification"]
+            ).value
+        except PurposeResolutionError as exc:
+            return {"success": False, "error": str(exc), "needs_clarification": "purpose"}
     if "date" in mapped_data:
         update_data["date"] = mapped_data["date"]
     if "notes" in mapped_data:

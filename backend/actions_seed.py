@@ -444,12 +444,13 @@ async def _chat_distribution(params: dict, ctx: ActionContext) -> dict:
     from routers.distributions import create_distribution as _create_dist
     from models import DistributionCreate, PurposeClassification
     from fastapi import BackgroundTasks
+    from purpose_resolution import resolve_purpose, PurposeResolutionError
 
-    purpose = params.pop("purpose_classification", "other")
     try:
-        purpose_enum = PurposeClassification(purpose)
-    except ValueError:
-        purpose_enum = PurposeClassification.other
+        purpose_enum = resolve_purpose(params.pop("purpose_classification", None))
+    except PurposeResolutionError as exc:
+        # No silent default. Ask the user which purpose fits.
+        return {"success": False, "error": str(exc), "needs_clarification": "purpose"}
 
     dist_create = DistributionCreate(
         trust_id=ctx.trust_id,
