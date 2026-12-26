@@ -81,9 +81,11 @@ jobs:
           fi
           echo "knowledge accuracy: ${ACC}%"
 
-          # Floor: what was already shipped on 2026-12-26 is 57.5%. Fail on regression.
-          # Raise this deliberately when retrieval reranking lands (target 75%).
-          FLOOR=57.5
+          # Floor: raised to 70.0% on 2026-12-26 after retrieval work took the set
+          # from 23/40 to 28/40 (see commits 02a21c9, ef7cb09). The floor tracks
+          # what is actually shipped, so it fails on regression rather than
+          # demanding a score nobody has reached.
+          FLOOR=70.0
           if awk -v a="$ACC" -v f="$FLOOR" 'BEGIN { exit !(a < f) }'; then
             echo "::error::TA knowledge accuracy regressed: ${ACC}% < floor ${FLOOR}%"
             exit 1
