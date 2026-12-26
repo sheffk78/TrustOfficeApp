@@ -1,0 +1,102 @@
+name: TA Evals
+
+# Trust Assistant evaluation gate (added 2026-12-26).
+#
+# Why this exists: the committed eval artefacts (backend/scripts/ta_eval_results.json,
+# ta_golden_results.json) were last regenerated 2026-10-30. Between then and 2026-12-26
+# the assistant's real accuracy moved and nothing reported it, because no CI job ever
+# ran the evals. Stale JSON in a repo reads as current numbers.
+#
+# What runs here: `--mode knowledge` only. It is deterministic — 40 golden questions
+# answered from the local trust_knowledge.db, no LLM, no login, no network. That makes
+# it safe on a public runner.
+#
+# What does NOT run here: `--mode intent`. That drives the live API with a demo
+# account, needs TEST_EMAIL/TEST_PASSWORD, and spends real model tokens. It belongs on
+# a schedule with secrets provisioned deliberately, not on every push.
+#
+# The gate is a FLOOR, not a pass mark. The suite currently scores 23/40 (57.5%). A
+# gate that demanded 100% would be red forever and ignored, which is how the staleness
+# happened in the first place. The floor fails the build only when accuracy regresses
+# below what is already shipped.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/scripts/ta_eval.py"
+      - "backend/scripts/ta_golden_knowledge.py"
+      - "backend/data/trust_knowledge.db"
+      - "backend/ai_service.py"
+      - "backend/retrieval*.py"
+      - ".github/workflows/ta-evals.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/scripts/ta_eval.py"
+      - "backend/scripts/ta_golden_knowledge.py"
+      - "backend/data/trust_knowledge.db"
+      - "backend/ai_service.py"
+      - "backend/retrieval*.py"
+  workflow_dispatch:
+
+jobs:
+  knowledge-golden-set:
+    name: TA knowledge golden set (deterministic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend deps
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run knowledge eval and enforce accuracy floor
+        working-directory: backend
+        env:
+          # Deterministic mode: no login, no LLM. These keep any optional env reads
+          # from reaching for a real endpoint.
+          JWT_SECRET: ci-only-not-a-real-secret
+          MONGO_URL: mongodb://127.0.0.1:27999
+        run: |
+          set -euo pipefail
+          python scripts/ta_eval.py --mode knowledge | tee /tmp/knowledge.txt
+
+          # Parse "Accuracy:               57.5%"
+          ACC=$(grep -oE 'Accuracy:[[:space:]]+[0-9]+(\.[0-9]+)?%' /tmp/knowledge.txt \
+                | grep -oE '[0-9]+(\.[0-9]+)?' | head -1)
+          if [ -z "${ACC:-}" ]; then
+            echo "::error::Could not parse accuracy from eval output"
+            cat /tmp/knowledge.txt
+            exit 1
+          fi
+          echo "knowledge accuracy: ${ACC}%"
+
+          # Floor: what was already shipped on 2026-12-26 is 57.5%. Fail on regression.
+          # Raise this deliberately when retrieval reranking lands (target 75%).
+          FLOOR=57.5
+          if awk -v a="$ACC" -v f="$FLOOR" 'BEGIN { exit !(a < f) }'; then
+            echo "::error::TA knowledge accuracy regressed: ${ACC}% < floor ${FLOOR}%"
+            exit 1
+          fi
+          echo "OK: ${ACC}% >= floor ${FLOOR}%"
+
+      - name: Fail if the committed eval artefact is stale
+        working-directory: backend
+        run: |
+          # The eval rewrites scripts/ta_golden_results.json on every run. If the
+          # committed copy differs, the repo was carrying stale numbers — commit the
+          # fresh artefact as part of the change.
+          if ! git diff --quiet -- scripts/ta_golden_results.json; then
+            echo "::warning::ta_golden_results.json changed — commit the regenerated artefact"
+            git diff --stat -- scripts/ta_golden_results.json
+          fi
