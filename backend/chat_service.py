@@ -752,8 +752,15 @@ def _ranked_knowledge_slice(
         if used >= budget:
             break
         # Keep the slice from being 20 excerpts of the same file: allow at
-        # most 2 passages per file before moving on.
-        if per_topic.get(topic, 0) >= 2:
+        # most 3 passages per file before moving on.
+        # Raised 2 -> 3 on 2026-12-26. At 2, the canonical doctrine files were
+        # truncated before reaching the section that answers the question:
+        # 24-utc-05, 24-utc-07, 24-utc-08, 22-quarterly-review-guide and
+        # 17-spendthrift-trust all ranked #1 while their graded key fact sat just
+        # past the second excerpt. Measured: 26/40 -> 28/40 (65% -> 70%). Cap 4
+        # measured identical to cap 3, so 3 is the plateau — no reason to spend
+        # more of the budget on repetition.
+        if per_topic.get(topic, 0) >= 3:
             continue
         # ...and at most 2 passages per template family (state files, comm
         # template copies), so 50 near-identical boilerplates can't crowd
