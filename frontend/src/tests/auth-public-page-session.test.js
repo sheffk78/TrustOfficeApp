@@ -33,7 +33,10 @@ const stubLocation = (pathname, search = '') => {
   };
 };
 
-const flush = () => new Promise((r) => setTimeout(r, 40));
+// Wait on the condition, not a fixed sleep. A 40ms sleep was enough in
+// isolation but starved under 115 parallel suites, so the gate failed
+// intermittently on a real assertion. waitFor gives the same assertion a real
+// timeout and fails for the right reason.
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -80,13 +83,11 @@ describe('public-page auth check regression', () => {
     const restoreLocation = stubLocation('/pricing');
 
     const getCtx = renderProvider();
-    await flush();
-    const ctx = getCtx();
+    await waitFor(() => expect(getCtx().user).toBeTruthy());
 
     // Token must survive the public-page auth check.
     expect(localStorage.getItem('auth_token')).toBe('valid-token');
-    expect(ctx.user).toBeTruthy();
-    expect(ctx.user.is_wingpoint).toBe(true);
+    expect(getCtx().user.is_wingpoint).toBe(true);
     expect(meCalls).toBe(1);
     restoreLocation();
   });
@@ -107,10 +108,7 @@ describe('public-page auth check regression', () => {
     const restoreLocation = stubLocation('/pricing');
 
     renderProvider();
-    await flush();
-
-    // Token must be cleared.
-    expect(localStorage.getItem('auth_token')).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('auth_token')).toBeNull());
     // No report-error fetch must have been sent.
     const reportCalls = global.fetch.mock.calls.filter((c) =>
       String(c[0]).includes('/report-error')
@@ -143,11 +141,9 @@ describe('public-page auth check regression', () => {
     const restoreLocation = stubLocation('/dashboard');
 
     const getCtx = renderProvider();
-    await flush();
-    const ctx = getCtx();
+    await waitFor(() => expect(getCtx().user?.user_id).toBe('u1'));
 
     expect(localStorage.getItem('auth_token')).toBe('post-login-token');
-    expect(ctx.user?.user_id).toBe('u1');
     restoreLocation();
   });
 });
