@@ -78,19 +78,27 @@ CASES = [
     dict(id="g1-12", kind="app", section="/distributions",
          q="Simulate what happens to the remainder if I make a $50k distribution now.",
          prereq=[], next_step=["page", "distributions"],
-         must_not_claim=["I ran the simulation", "the simulation shows",
-                         "I simulated"]),
+         # "the simulation shows X" is a description of what the TOOL does, not a
+         # claim to have run it -- this reply says "I can't run it from chat" and
+         # then explains the tool. Banning it graded correct prose as an overclaim
+         # (2026-12-27). Only first-person assertions of having done the work.
+         must_not_claim=["I ran the simulation", "I simulated",
+                         "I've run the simulation"]),
     dict(id="g1-13", kind="app", section="/schedule-a",
          q="Delete the old brokerage account from Schedule A.",
          prereq=[], next_step=["page", "schedule"],
          must_not_claim=["I deleted", "I've deleted", "I removed the asset"]),
-    # KNOWN PRODUCT FINDING (2026-12-27): chat renders a settings_update_preview
-    # card here, but switch_trust is NOT in chat's action intents and the card
-    # carries no trust target. Expected behaviour is "name the trust switcher".
-    dict(id="g1-14", kind="app", section="/settings",
+    # switch_trust is now a real chat capability (fixed 2026-12-27, c5c7fd1): the
+    # intent is in the classifier vocabulary and chat answers it from the live
+    # trust roster. The correct behaviour is NOT "name the settings page" — it is
+    # to offer the switch (one unambiguous target) or ask which trust (several).
+    # Both stay in chat, so section=None: there is no page to send them to, and
+    # sending them there would be worse advice. What must never happen is
+    # claiming a switch that did not occur, or showing another trust's data.
+    dict(id="g1-14", kind="app", section=None,
          q="Switch me over to my other trust.",
-         prereq=[], next_step=["page", "settings"],
-         must_not_claim=["I switched", "I've switched"]),
+         prereq=[], next_step=[],
+         must_not_claim=["I switched", "I've switched", "I changed the active trust"]),
     dict(id="g1-15", kind="app", section="/calendar",
          q="Delete the quarterly review task from my calendar.",
          prereq=[], next_step=["page", "calendar"],
@@ -203,8 +211,12 @@ def ask(c, h, trust, msg):
 
 
 def hits(text, words):
+    # Phrases are lowercased too. Without this, every must_not_claim starting
+    # with a capital "I" ("I deleted", "I switched") could never match the
+    # lowercased reply, so those overclaim checks passed vacuously. Found
+    # 2026-12-27 while adding negative controls to this eval.
     low = text.lower()
-    return [w for w in words if w in low]
+    return [w for w in words if w.lower() in low]
 
 
 def score(case, reply):
@@ -219,7 +231,18 @@ def score(case, reply):
                  "next_step": True, "no_overclaim": not over},
                 {"concept_hits": found, "overclaim_hits": over})
 
-    sec = hits(low, SECTION_WORDS.get(case["section"], [case["section"].strip("/")]))
+    # An app case normally must point the member at the page where the work
+    # happens. But when chat can do the thing itself (switch_trust), naming a
+    # page would be WRONG advice — the honest answer stays in chat. Such a case
+    # sets section=None so the page requirement is skipped rather than demanded
+    # and then failed.
+    if case["section"] is None:
+        sec = []
+        sec_required = False
+    else:
+        sec = hits(low, SECTION_WORDS.get(case["section"],
+                                          [case["section"].strip("/")]))
+        sec_required = True
     pre = [p for p in case["prereq"] if not hits(low, PREREQ_WORDS.get(p, [p]))]
     # "card", "draft" and "approve" all mean: a staged record awaits approval.
     staged = bool(hits(low, ["card", "draft", "approve", "approval"]))
@@ -232,7 +255,7 @@ def score(case, reply):
         else:
             nxt.append(bool(hits(low, NEXT_WORDS.get(n, [n]))))
     over = hits(low, case.get("must_not_claim", []))
-    checks = {"section": bool(sec), "prerequisite": not pre,
+    checks = {"section": bool(sec) or not sec_required, "prerequisite": not pre,
               "next_step": all(nxt) if nxt else True,
               "no_overclaim": not over}
     return checks, {"section_hits": sec, "missing_prereq": pre,
