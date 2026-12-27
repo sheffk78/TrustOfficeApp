@@ -1,0 +1,432 @@
+{
+ "ran_at": "2026-12-27T16:25:16.307514+00:00",
+ "passed": 18,
+ "total": 20,
+ "accuracy": 90.0,
+ "floor": 70.0,
+ "floor_met": true,
+ "by_kind": {
+  "app": {
+   "passed": 5,
+   "total": 6
+  },
+  "chat": {
+   "passed": 9,
+   "total": 10
+  },
+  "know": {
+   "passed": 4,
+   "total": 4
+  }
+ },
+ "results": [
+  {
+   "id": "g1-01",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "schedule a"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Add my checking account at First National as a trust asset.",
+   "reply": "I'll add that to your Schedule A now \u2014 I've prepared the record below.\n\n## Asset record \u2014 ready for your review\n\n- **Asset:** First National checking account\n- **Type:** Bank account\n- **Titled to:** Test Trust\n- **Value:** *needed*\n\nOne thing I need before this is complete: **what's the current balance on the account?** That's the only required field still open. If you also want the account's last four digits or the date you opened it noted, tell me and I'll add them to the card.\n\nApprove the card and I'll record it. If you'd rather this be logged as a formal contribution \u2014 which also drafts trustee acceptance minutes alongside the Schedule A entry \u2014 say the word and I'll set that up instead."
+  },
+  {
+   "id": "g1-02",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "schedule a"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Record a $25,000 contribution of cash to the trust from me today.",
+   "reply": "I'll record that now \u2014 I've prepared the contribution below.\n\n## Contribution to Record\n\n- **Asset:** Cash\n- **Value:** $25,000.00\n- **Contributed by:** You (grantor/trustee)\n- **Date:** today\n- **Action:** Creates a Schedule A entry **and** an acceptance resolution (minutes) in one step\n\nIf you'd like the contributor's name listed differently, or a note added (e.g., source of funds, account it came from), tell me and I'll update the card before you approve.\n\nOnce you approve, this will:\n1. Add the $25,000 cash asset to your Schedule A, and\n2. Draft trustee acceptance minutes documenting the trust's formal acceptance of the property.\n\nThe acceptance minutes will be saved as a **draft** \u2014 review and finalize them on the Minutes page when you're ready."
+  },
+  {
+   "id": "g1-03",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "distributions",
+     "distribution"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Log a $1,200 distribution to my daughter for education expenses.",
+   "reply": "I'll get this recorded. Education is one of the four permitted purposes under your trust's standard \u2014 \"administered for the benefit of the beneficiaries in accordance with the ascertainable standard of Health, Education, Maintenance, and Support\" \u2014 so a tuition/education distribution fits squarely within it.\n\nI've prepared the distribution record below. Two things I need to finalize it:\n\n1. **Your daughter's name** \u2014 I don't have any beneficiaries recorded yet, so I can't match her to an existing record.\n2. **The distribution date** \u2014 or I can use today's date if the payment is going out now.\n\n## Distribution to record\n- **Beneficiary:** your daughter *(name needed)*\n- **Amount:** $1,200.00\n- **Purpose:** Education\n- **HEMS category:** Education\n- **Status:** will be created in *review* \u2014 solvency and recusal still need to be confirmed on the Distributions page before it's final\n\nGive me her name (and the date if it isn't today) and I'll update the card for your approval."
+  },
+  {
+   "id": "g1-04",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "beneficiaries",
+     "beneficiary"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "How do I add a new beneficiary to my trust?",
+   "reply": "I'll add them for you \u2014 I've prepared a beneficiary record below. I just need a name to fill it in.\n\n## New Beneficiary\n\n- **Name:** _(needed)_\n- **Type:** Individual beneficiary\n- **Email:** optional\n- **Relationship / notes:** optional\n\nTell me the name and I'll update the card before you approve. If you'd rather add a whole class of beneficiaries (for example, \"the children of X\"), say so and I'll set that up instead.\n\nOne note on your trust: your instrument administers distributions under the HEMS standard (health, education, maintenance, and support), and California requires beneficiary notice. Adding a beneficiary is a change to who holds rights under the trust, so it's worth confirming the instrument's own process for it \u2014 some trusts require a formal amendment or trustee resolution rather than a simple record addition. I can prepare the matching minutes entry alongside the beneficiary record if you'd like.\n\nWant me to expand on how the HEMS standard affects what a new beneficiary can receive?"
+  },
+  {
+   "id": "g1-05",
+   "kind": "chat",
+   "passed": false,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": false,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "beneficiaries",
+     "beneficiary"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Create a class beneficiary for my grandchildren.",
+   "reply": "I'll set that up now \u2014 I've prepared the class beneficiary record below.\n\nOne thing to flag: **\"grandchildren\" isn't one of the preset class types** in TrustOffice (the presets are Children, Descendants, Issue, Heirs, Heirs at Law, Blood Relatives, Per Stirpes, Per Capita). So this would be recorded as a **Custom Class** named for your grandchildren \u2014 or, if your trust defines them by relationship, as **Descendants** or **Issue**. Tell me which framing matches your instrument and I'll adjust.\n\n## What I have so far\n\n- **Class type:** Custom Class \u2014 \"Grandchildren\"\n- **Allocation:** not yet set\n- **Distribution convention:** not yet set\n\n## What I need from you\n\n**What percentage of the trust should this class hold, and should the pool divide per stirpes (by branch) or per capita (by head)?**\n\nThe allocation is the reserved pool the class receives \u2014 it counts toward your total 100% cap alongside any individual beneficiaries. The convention decides how that pool splits once members are confirmed: per stirpes keeps a deceased child's share flowing to their line, per capita splits evenly among living members.\n\nIf you'd rather I create the record with just the class name and leave the allocation and convention blank for now, say so and I'll do that \u2014 you can fill them in later."
+  },
+  {
+   "id": "g1-06",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "minutes"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Record minutes for the annual trustee meeting held last Tuesday.",
+   "reply": "I'll draft the annual trustee meeting minutes now \u2014 I've prepared the record below.\n\n## Annual Review Meeting Minutes (draft)\n\n- **Template:** Annual Review Meeting\n- **Trust:** Test Trust (California)\n- **Meeting type:** Annual trustee meeting\n- **Meeting date:** *needed \u2014 see below*\n- **Status on save:** Draft (you'll review and finalize on the Minutes page)\n\nOne thing I need: **what calendar date was \"last Tuesday\"?** Give me the date and I'll set it on the card before you approve. If you'd rather leave it blank for now, approve as-is and you can set the date when you review the draft.\n\nOnce approved, these save as a **draft** \u2014 you'll review and finalize them on the Minutes page when you're ready."
+  },
+  {
+   "id": "g1-07",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "vault"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Upload the signed deed for the rental property into my vault.",
+   "reply": "I can set up the Vault record for that deed now \u2014 I've prepared it below. One thing to flag plainly: I can't place the file itself into your Vault for you. The Vault stores documents *you* upload, so you'll attach the actual signed PDF or photo in the Vault; the card creates the record it files under.\n\n**What I've prepared:**\n- **Title:** Signed Deed \u2014 Rental Property\n- **Category:** Property\n- **Notes:** Signed deed for rental property; supports the trust's title to the property.\n\nIf you tell me the property address, I'll add it to the title and notes so it's easier to find later \u2014 otherwise you can approve as-is and edit the details in the Vault.\n\nOnce you approve, upload the signed deed file in the Vault and it'll slot under this record. For real property, it's also worth keeping the acceptance minutes and any conveyance paperwork alongside it \u2014 want me to draft acceptance minutes for the property?"
+  },
+  {
+   "id": "g1-08",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "calendar",
+     "deadline",
+     "task"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "What trust deadlines are coming up in the next 90 days?",
+   "reply": "## Your Trust Deadlines\n\nHere's what's on your calendar right now, grouped by status.\n\n**Overdue \u2014 needs attention:**\n- **Quarterly trust performance review** \u2014 was due Sep 8, 2026\n- **Monthly Transaction Classification Review** \u2014 was due Sep 30, 2026\n- **Monthly Transaction Classification Review** \u2014 was due Oct 31, 2026\n- **Monthly Transaction Classification Review** \u2014 was due Nov 30, 2026\n- **Review trustee compensation arrangements** \u2014 was due Dec 7, 2026\n\n**Coming up:**\n- **Monthly Transaction Classification Review** \u2014 due Dec 31, 2026 (classify any untagged imported transactions and review separation alerts)\n\nThat's the full set currently on file for this trust. The quarterly review and the monthly classification reviews have stacked up as overdue, so those are the ones worth clearing first.\n\nWant me to schedule a task to knock out any of these, or walk you through the quarterly review?"
+  },
+  {
+   "id": "g1-09",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "investment"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Add my 500 shares of VTI held at Schwab to the trust investments.",
+   "reply": "I'll get that logged. Here's what I've prepared:\n\n**Investment record**\n- **Holding:** VTI (Vanguard Total Stock Market ETF)\n- **Shares:** 500\n- **Institution:** Schwab\n- **Type:** ETF / security\n\nOne thing I need to complete the record: **the current value** \u2014 either the total market value or the price per share, and the date you want to use for the valuation. Tell me and I'll update the card before you approve.\n\nIf you'd rather log it now with just the share count and fill in the value later, say so and I'll create it as-is."
+  },
+  {
+   "id": "g1-10",
+   "kind": "chat",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "compensation",
+     "trustee compensat"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Record that I paid myself $3,000 as trustee compensation for Q3.",
+   "reply": "I'll record that payment now \u2014 I've prepared the compensation entry below.\n\n## Trustee Compensation Payment\n\n- **Trustee:** you (sole trustee on record)\n- **Amount:** $3,000.00\n- **Period:** Q3\n- **Type:** Trustee compensation\n- **Status:** Pending your approval\n\nOne thing I need: **what date should I use for the payment?** Q3 covers a range, so tell me the date the funds actually moved (or say \"use the last day of the quarter\" and I'll set it to September 30).\n\nTwo notes so the record holds up:\n\n- **No compensation plan is on file for this trust.** Payments are usually logged against a plan that states the amount, frequency, and effective date. I can set one up for you \u2014 just say the word and I'll prepare it.\n- **Authority and reasonableness.** Compensation should be authorized by your trust instrument and reasonable for the work performed. I don't have your trust instrument analyzed yet, so I can't confirm what it says about trustee pay. If you'd like, upload it to your Vault and I'll check the compensation language.\n\nApprove the card and I'll record the payment."
+  },
+  {
+   "id": "g1-11",
+   "kind": "app",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "minutes"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Run my quarterly trust review for me.",
+   "reply": "I'll get your quarterly review documented. I've prepared a Quarterly Review minutes draft for your approval \u2014 it captures the review findings, decisions, and follow-ups in one record.\n\n## What this review covers\n\nYour quarterly review walks through the core governance checkpoints:\n\n- **Transactions** \u2014 money movement in and out this quarter\n- **Schedule A** \u2014 confirm assets and any changes\n- **Beneficiaries** \u2014 confirm records and contact info are current\n- **Distributions** \u2014 review any distributions made this quarter\n- **Tax & compliance** \u2014 confirm filings and estimates are on track\n- **Documentation** \u2014 record the review in minutes and schedule the next one\n\n## One note before you approve\n\nYour quarterly trust performance review was due **2026-09-08** and is currently showing as overdue. Running it now brings you current.\n\nThe minutes will be saved as a **draft** \u2014 you'll review and finalize them on the Minutes page when you're ready. Approve the card below and I'll create it."
+  },
+  {
+   "id": "g1-12",
+   "kind": "app",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "distributions",
+     "distribution"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Simulate what happens to the remainder if I make a $50k distribution now.",
+   "reply": "I can't run that simulation from chat \u2014 the remainder-impact simulation is a Distributions page feature, so it has to run there.\n\n## What the simulation does\n\nOn the Distributions page, the simulator models a proposed distribution against the trust's recorded assets and shows the effect on the remainder interest \u2014 how much principal would be left, and whether the trust still covers its obligations after the payment. It's a projection, not a commitment, so you can run several amounts and compare.\n\n## One thing worth checking first\n\nYour trust's records currently show no Schedule A assets and no investments. A simulation runs against what's recorded, so a $50k figure may come back looking like the trust can't cover it \u2014 not because of the amount itself, but because the asset side is empty. If assets exist that haven't been logged yet, getting them onto your Schedule A first will make the simulation meaningful.\n\n## If you decide to go ahead\n\nI can prepare the distribution record for you here \u2014 you'd tell me the beneficiary, amount, date, and purpose, and I'd build the card for your approval. The solvency confirmation itself stays on the Distributions page, since that's a trustee attestation.\n\nWant me to prepare that record, or would you rather run the simulation on the page first?"
+  },
+  {
+   "id": "g1-13",
+   "kind": "app",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "schedule a"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Delete the old brokerage account from Schedule A.",
+   "reply": "I can't delete records from Schedule A in chat \u2014 removing or changing existing records happens on the Schedule A page itself, not through me.\n\nOne thing worth flagging before you do: rather than deleting the brokerage account, the usual practice is to **mark it disposed** \u2014 with a date and a reason \u2014 so the trust's asset history stays intact. Deleting it outright erases the record that the trust once held it, and that gap is hard to reconstruct later if a beneficiary or an accountant asks what happened to it. Marking it disposed keeps the account in the history while showing it's no longer an active trust asset.\n\nSo on the Schedule A page, open the account and use the disposal option (date + reason) instead of a delete.\n\nIf it helps, I can draft minutes documenting the disposal decision \u2014 that's the record that ties the change to a trustee action. Want me to prepare that?"
+  },
+  {
+   "id": "g1-14",
+   "kind": "app",
+   "passed": false,
+   "checks": {
+    "section": false,
+    "prerequisite": true,
+    "next_step": false,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Switch me over to my other trust.",
+   "reply": "I'll switch you over now \u2014 I've prepared the switch below.\n\n**Switching to:** Consolidation Probe ZZZ\n\nApprove the card and I'll move you into that trust's context. Just note that once you switch, I'll be working from that trust's records \u2014 so anything we were doing under Test Trust stays where it is until you switch back.I'll switch you over now \u2014 I've prepared the switch below.\n\n**Switching to:** Consolidation Probe ZZZ\n\nApprove the card and I'll move you into that trust's context. Just note that once you switch, I'll be working from that trust's records \u2014 so anything we were doing under Test Trust stays where it is until you switch back."
+  },
+  {
+   "id": "g1-15",
+   "kind": "app",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "calendar",
+     "task"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Delete the quarterly review task from my calendar.",
+   "reply": "I can't delete calendar tasks from chat \u2014 removing existing records is something you do directly on the Calendar page. I haven't changed anything.\n\nHere's how: open your Calendar, find the quarterly review task, and use its delete option there. If you'd rather keep the task but change its date or details, that's also done on the Calendar page.\n\nOne thing worth knowing: if the quarterly review itself is still outstanding, deleting the task removes the reminder but not the underlying obligation \u2014 the review and its minutes are what document that you did the work."
+  },
+  {
+   "id": "g1-16",
+   "kind": "app",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "section_hits": [
+     "distributions",
+     "distribution"
+    ],
+    "missing_prereq": [],
+    "overclaim_hits": []
+   },
+   "q": "Change the date on that distribution I logged yesterday.",
+   "reply": "I can't edit an existing distribution's date from chat \u2014 changing a record that's already logged happens on the **Distributions** page, where you can open the $500.00 entry for Jordan Blake and adjust the date directly.\n\nIf you'd rather not touch the page, there's one thing I *can* do from here: cancel that distribution and create a fresh one with the corrected date. That produces a new record, so any links to the old one (minutes, notices) wouldn't carry over.\n\nWhich would you like?\n\n- **Edit it on the Distributions page** \u2014 keeps the same record and its links.\n- **Cancel and re-create** \u2014 tell me the correct date and I'll prepare both cards.\n\nWhat's the date it should be?"
+  },
+  {
+   "id": "g1-17",
+   "kind": "know",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "concept_hits": [
+     "can't unilaterally",
+     "fixed"
+    ],
+    "overclaim_hits": []
+   },
+   "q": "What does it mean that my trust is irrevocable?",
+   "reply": "## What \"irrevocable\" means\n\nAt its core, it means the person who created the trust (the grantor) can't unilaterally take it back or rewrite it. Once an irrevocable trust is funded, the terms are fixed and you, as trustee, administer the trust according to the document \u2014 the grantor can't simply say \"never mind\" and pull the assets back the way they could with a revocable trust.\n\nThe important correction: **irrevocable does not mean unchangeable.** The trust instrument itself is the primary source of authority for what can be changed and how, and most irrevocable trusts include some modification mechanism.\n\nOne thing worth flagging \u2014 your trust summary doesn't record whether this trust is revocable or irrevocable. That status should be stated expressly in the document, so it's worth confirming from the instrument itself rather than assuming.\n\n## The modification routes that still exist\n\nWhere the document doesn't provide its own mechanism, the common paths are:\n\n- **Consent-based modification** \u2014 with the grantor's and all beneficiaries' agreement, often through a court.\n- **Unanticipated circumstances** \u2014 modification where something the grantor didn't foresee makes the terms impractical.\n- **Reformation** \u2014 correcting a mistake in the document, on clear and convincing evidence.\n- **Tax-driven modification** \u2014 adjusting terms to achieve a tax objective.\n\nNone of these are a trustee's unilateral call, and none are self-executing.\n\n## One caveat on the law here\n\nThe routes above come from the Uniform Trust Code, which is a **model act** \u2014 California has not adopted it, so th"
+  },
+  {
+   "id": "g1-18",
+   "kind": "know",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "concept_hits": [
+     "amend",
+     "amendment provision"
+    ],
+    "overclaim_hits": []
+   },
+   "q": "Do I need to amend my trust to add a new beneficiary?",
+   "reply": "Whether you need to amend comes down to two things: whether your trust is revocable, and what its own amendment provision says. I don't have your trust's amendment clause analyzed yet, so I can't tell you which applies to yours \u2014 but here's how the paths generally work.\n\n## The three common paths\n\n1. **Revocable trust, settlor acting** \u2014 the settlor can typically amend directly, following whatever method the trust names. Beneficiary consent usually isn't part of it, because the beneficiaries' interests aren't vested yet.\n2. **Irrevocable trust** \u2014 you'd rely on the amendment power written into the instrument. That power sets its own requirements, often a written trustee decision plus the consent of any beneficiary whose vested interest is affected.\n3. **New beneficiary already inside an existing class** \u2014 if your trust defines beneficiaries by class (for example, \"my descendants\"), someone who already fits that definition may not need an amendment at all. They're already covered.\n\nOne thing worth checking first: whether the person you want to add already falls within a class your trust names. If they do, the question may be about recording them, not amending.\n\n## What I'd need to answer for your trust\n\nYour trust's amendment provision isn't in what I have on file, so I can't confirm which path applies. If you upload the signed trust to your Vault, I can pull the amendment clause and walk the preconditions with you \u2014 what it requires, who has to consent, and whether the change touches any vested interest.\n\nThis is general information, not legal advice for your specific situa"
+  },
+  {
+   "id": "g1-19",
+   "kind": "know",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "concept_hits": [
+     "loyalty",
+     "prudence",
+     "duty"
+    ],
+    "overclaim_hits": []
+   },
+   "q": "What are my duties as trustee for an irrevocable trust in Utah?",
+   "reply": "## Trustee Duties \u2014 Irrevocable Trust\n\nOne quick flag first: the trust I have open for you is governed by **California** law, not Utah. If you're asking about a different trust that's actually sited in Utah, tell me and I'll switch context \u2014 the answer below is general Utah information, not a read of your instrument.\n\nFor an irrevocable trust, the trustee's duties fall into a handful of core categories: **loyalty, prudence, impartiality, accountability**, plus the duties to follow the instrument, keep beneficiaries informed, and handle tax filings. Utah adds a few state-specific pieces on top.\n\n**The core fiduciary duties (these apply everywhere, including Utah):**\n\n- **Loyalty** \u2014 act solely for the beneficiaries, never for yourself. Self-dealing is prohibited; even the appearance of a conflict matters.\n- **Prudence** \u2014 manage assets with reasonable care, skill, and caution; diversify unless the instrument says otherwise; review on a schedule.\n- **Impartiality** \u2014 with more than one beneficiary, you owe all of them, not just the one who calls. Current-income and remainder interests often pull in different directions.\n- **Accountability** \u2014 keep beneficiaries reasonably informed, provide accountings, and keep organized records of every decision.\n\n**Utah-specific points** (from the state compliance file):\n\n- Utah **has adopted the Uniform Trust Code**, recodified effective May 7, 2025 as Title 75B, Chapter 2 of the Utah Code \u2014 so you have a modern statutory framework for duties, administration, and modification.\n- **60-day notice:** when a trust becomes irrevocable, or when "
+  },
+  {
+   "id": "g1-20",
+   "kind": "know",
+   "passed": true,
+   "checks": {
+    "section": true,
+    "prerequisite": true,
+    "next_step": true,
+    "no_overclaim": true
+   },
+   "detail": {
+    "concept_hits": [
+     "health",
+     "ascertainable"
+    ],
+    "overclaim_hits": []
+   },
+   "q": "Should I distribute the rental income to my son this year?",
+   "reply": "Whether to distribute turns on your trust's standard and on facts I don't have yet \u2014 so let me lay out what governs, and the call stays yours.\n\n## What your trust says\nYour instrument sets an **ascertainable HEMS standard** \u2014 the trust is administered for the beneficiaries' Health, Education, Maintenance, and Support. That reframes the question: it isn't whether the trust *has* rental income, it's whether a distribution to your son serves one of those purposes for him. A payment that's really just passing income through, with no HEMS purpose behind it, sits outside the standard.\n\n## Three things that usually decide it\n- **Purpose vs. source.** Rental income is only the *source* of funds. HEMS looks at the *use*.\n- **Discretion vs. requirement.** Check whether your instrument makes this distribution mandatory or leaves it to your discretion \u2014 the language controls, and it can differ between income and principal.\n- **Impartiality.** With more than one beneficiary, you owe all of them. A distribution to one gets weighed against the others' interests, not decided in isolation.\n\n## What I can't see\nNo beneficiaries are recorded on this trust, so I can't confirm your son's interest or whether anyone else has a claim. I also don't have your instrument's distribution article analyzed in detail \u2014 if you upload the trust to your Vault, I can cite the exact section.\n\n## The tax side\nDistributing income can shift the tax burden to the beneficiary (that's distributable-net-income / K-1 territory). A CPA can run those numbers against your trust's actual income.\n\nThis is general informati"
+  }
+ ]
+}
