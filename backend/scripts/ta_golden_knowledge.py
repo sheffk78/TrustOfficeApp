@@ -171,7 +171,8 @@ GOLDEN_SET = [
         "query": "What minute templates are available for trust meetings?",
         "expected_sources": ["26-trustee-101-minute-templates.md", "16-minutes-types-and-templates.md"],
         "key_facts": [
-            "ratification",
+            "Distribution Decision",
+            "Discretionary Override",
         ],
     },
     {
