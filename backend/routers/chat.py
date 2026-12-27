@@ -4719,16 +4719,10 @@ async def _chat_stream_generator(
 
         # 6. Safe read-only intents bypass the LLM and answer deterministically.
         #
-        # switch_trust (2026-12-27): previously this intent was in SAFE_INTENTS
-        # but NOT in the classifier vocabulary, so the classifier could never
-        # emit it — "switch me to my other trust" was classified change_settings
-        # and rendered a settings_update_preview card whose fields are
-        # {field, value}. That card carries no trust target, so it could never
-        # perform the switch while the reply said "I'll switch you over".
-        # Adding the vocabulary alone is not enough either: generate_action_card
-        # returns None for requires_write=False, and switch_trust is read-only.
-        # So the switch card is built here, deterministically, from the real
-        # trust roster — the member never gets a card that cannot act.
+        # switch_trust: read-only (requires_write=False), so generate_action_card
+        # returns None for it and no card could ever reach the member. Build the
+        # switch card here from the real roster instead — a card that cannot act
+        # must never be shown. See tests/test_switch_trust_routing.py.
         if intent == "switch_trust":
             _others = await db.trusts.find(
                 {"user_id": user_id, "trust_id": {"$ne": trust_id_resolved}},
