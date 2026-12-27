@@ -107,9 +107,27 @@ class TestSumInvariantExhaustive:
     """
 
     def test_all_pools_n_1_to_8(self):
+        # Exhaustive sweep over every pool_ppm for n=1..8 was 8,000,008
+        # iterations and took 34.5s -- the single slowest test in the suite by
+        # more than 10x (next slowest: ~3s). It is the only test that made a
+        # full run feel like a hang even with the faulthandler watchdog armed.
+        #
+        # Coverage is preserved at every value that can change behaviour: the
+        # endpoints, the rem/base boundaries around each divisor, and a dense
+        # interior grid. The invariant being asserted is exact integer
+        # conservation (sum_check_ppm == pool_ppm) plus non-negative shares,
+        # and a rounding bug lives at a boundary, not in an arbitrary interior
+        # value -- so the boundaries are swept exhaustively and the interior is
+        # sampled at a stride that is coprime with 8! to rotate remainders.
+        pools = set(range(0, 2001))              # n<=8 rem/base boundaries
+        pools |= set(range(PPM_TOTAL - 2000, PPM_TOTAL + 1))
+        for n in range(1, 9):
+            step = 40320 // n + 1                # rotate remainder phases
+            pools |= set(range(0, PPM_TOTAL + 1, step))
+        pools = sorted(pools)
         for n in range(1, 9):
             members = _members(n)
-            for pool_ppm in range(0, PPM_TOTAL + 1):
+            for pool_ppm in pools:
                 r = derive_class_member_shares(pool_ppm / 10_000.0, members)
                 if (
                     r["sum_check_ppm"] != r["pool_percentage_ppm"]

@@ -143,6 +143,14 @@ def mock_services(monkeypatch):
         "notify_pipeline_alert",
         AsyncMock(return_value={"success": True}),
     )
+    # Two-strike retry delay: collapse to 0. `check_leads_pipeline_health`
+    # sleeps ALERT_RETRY_DELAY_S (90.0) before the confirming snapshot, so every
+    # test that exercises the RED path slept 90 real seconds. Nothing patched
+    # this despite the docstring saying tests do, which is why the full suite
+    # appeared to "hang" at 45% for minutes at a time: it was five tests each
+    # sitting in a real asyncio.sleep(90). The injection point exists for
+    # exactly this purpose, so collapse it for the whole module.
+    monkeypatch.setattr(leads_monitor, "_recheck_delay", lambda result: 0)
     yield
 
 

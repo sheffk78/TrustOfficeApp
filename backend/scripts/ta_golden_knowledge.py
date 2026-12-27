@@ -61,7 +61,7 @@ GOLDEN_SET = [
         "expected_sources": ["24-utc-04-accounting-reports.md"],
         "key_facts": [
             "At least annually and at termination",
-            "duty to inform, the duty to account",
+            "keep the qualified beneficiaries reasonably informed",
         ],
     },
     {

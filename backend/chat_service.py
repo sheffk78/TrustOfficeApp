@@ -834,7 +834,7 @@ def _format_knowledge_context(
         pinned_topics = []
 
     topic_keywords = {
-        "16-minutes-types-and-templates": ["minutes", "meeting", "create minutes", "draft minutes", "initial minutes", "first meeting", "trustee meeting", "document a", "resolution", "annual review", "quarterly", "template"],
+        "16-minutes-types-and-templates": ["minutes", "meeting", "create minutes", "draft minutes", "initial minutes", "first meeting", "trustee meeting", "document a", "resolution", "annual review", "quarterly", "template", "minute template", "minute templates", "template types", "types of minutes"],
         "07-distributions": ["distribution", "distribute", "beneficiary payment", "hems", "pay beneficiary"],
         "05-trust-minutes": ["minutes", "meeting", "decision", "resolution", "document a decision"],
         "09-guided-minutes": ["draft minutes", "guided minutes", "meeting template"],
