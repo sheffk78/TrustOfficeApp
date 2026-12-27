@@ -4718,6 +4718,109 @@ async def _chat_stream_generator(
             return
 
         # 6. Safe read-only intents bypass the LLM and answer deterministically.
+        #
+        # switch_trust (2026-12-27): previously this intent was in SAFE_INTENTS
+        # but NOT in the classifier vocabulary, so the classifier could never
+        # emit it — "switch me to my other trust" was classified change_settings
+        # and rendered a settings_update_preview card whose fields are
+        # {field, value}. That card carries no trust target, so it could never
+        # perform the switch while the reply said "I'll switch you over".
+        # Adding the vocabulary alone is not enough either: generate_action_card
+        # returns None for requires_write=False, and switch_trust is read-only.
+        # So the switch card is built here, deterministically, from the real
+        # trust roster — the member never gets a card that cannot act.
+        if intent == "switch_trust":
+            _others = await db.trusts.find(
+                {"user_id": user_id, "trust_id": {"$ne": trust_id_resolved}},
+                {"_id": 0, "trust_id": 1, "name": 1},
+            ).to_list(20)
+            _others = [t for t in _others
+                       if (t.get("trust_id") and (t.get("name") or "").strip())]
+            _hint = (message or "").lower().strip()
+
+            if not _others:
+                _sw_text = (
+                    "You only have one trust on this account, so there's nothing "
+                    "to switch to. If you're expecting another trust, it may be "
+                    "under a different login — or you can create one from the "
+                    "trust switcher in Settings."
+                )
+                _sw_card = None
+            else:
+                # Prefer an explicit name match ("switch to Consolidation Probe ZZZ");
+                # otherwise the only unambiguous case is a single alternative.
+                _named = [t for t in _others
+                          if (t.get("name") or "").strip().lower() in _hint]
+                if len(_named) == 1:
+                    _pick = _named[0]
+                elif len(_others) == 1:
+                    _pick = _others[0]
+                else:
+                    _pick = None
+
+                if _pick:
+                    _pid, _pname = _pick["trust_id"], _pick["name"].strip()
+                    _sw_text = (
+                        f"I can move this conversation to {_pname}. Nothing on "
+                        f"either trust changes — only which trust I'm looking at. "
+                        f"Confirm and I'll switch over."
+                    )
+                    _sw_card = {
+                        "type": "switch_trust",
+                        "data": {
+                            "target_trust_id": _pid,
+                            "target_trust_name": _pname,
+                            "endpoint": "switch_trust",
+                        },
+                        "requires_confirmation": False,
+                    }
+                else:
+                    _names = ", ".join(t["name"].strip() for t in _others)
+                    _sw_text = (
+                        f"You have more than one trust on this account: {_names}. "
+                        f"Which one do you want to work on? Nothing changes until "
+                        f"you pick — I'd rather ask than guess and show you the "
+                        f"wrong trust's data."
+                    )
+                    _sw_card = None
+
+            _sw_user = ChatMessage(role="user", content=message)
+            _sw_assist = ChatMessage(
+                role="assistant",
+                content=_sw_text,
+                action_card=_sw_card,
+                citation_note="Trust roster for this account.",
+                unknown_note=None,
+                caveat=None,
+                card_type="switch_trust",
+            )
+            _sw_now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {"messages": {"$each": [
+                        _sw_user.model_dump(), _sw_assist.model_dump()]}},
+                    "$set": {"updated_at": _sw_now},
+                },
+                upsert=True,
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for _i in range(0, len(_sw_text), 80):
+                yield await _sse_event("token", {"text": _sw_text[_i:_i + 80]})
+            yield await _sse_event("done", {
+                "action_card": _sw_card,
+                "citation_note": "Trust roster for this account.",
+                "unknown_note": None,
+                "caveat": None,
+                "intent": intent,
+            })
+            logger.info(
+                f"CHAT_STREAM_SWITCH_TRUST | user={user_id} | "
+                f"from={trust_id_resolved} | offered={bool(_sw_card)} | "
+                f"candidates={len(_others)}"
+            )
+            return
+
         if intent == "whats_needs_attention":
             findings = await scan_needs_attention(trust_id_resolved, user_id)
             summary_text = format_attention_summary(findings)

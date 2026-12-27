@@ -34,6 +34,7 @@ Given a user message in a trust administration context, classify it into exactly
 | `schedule_task` | "Schedule a quarterly review", "Remind me to file taxes", "Create a task for annual review" | Create a governance task with due date |
 | `add_transaction` | "I paid the insurance", "Record trust income", "Log a bank fee", "Add a transaction" | Log a trust income or expense transaction |
 | `change_settings` | "Change my EIN", "Update the trust name", "Change my state", "Modify formation date" | Update trust profile settings |
+| `switch_trust` | "Switch me to my other trust", "Go back to my family trust", "Open the Smith Trust instead", "Switch to the trust I made for my kids", "Work on my other trust" | Change which trust the conversation is scoped to. No data changes — this only moves the context. |
 | `create_entity` | "Add a holding LLC", "I need to set up an operating LLC", "Add an entity to my trust", "Create a new structure", "Add an LLC under my trust", "Add TRUE JOY BIRTHING LLC as an entity", "Register my LLC with EIN 12-3456789" | Create a new entity (Trust, Holding LLC, or Operating LLC) in the Structures section |
 | `general_chat` | "Hello", "Thanks", "What can you do?", "Tell me a joke" | Greeting, casual, off-topic |
 | `emergency` | "I'm worried I messed up", "I think I missed a deadline", "I need help urgently" | Distress, concern, anxiety about trust duties |
@@ -72,6 +73,7 @@ Given a user message in a trust administration context, classify it into exactly
   dated obligations (filings, tax dates, overdue task reviews), whereas the setup checklist
   is account setup with no due date. Only choose `check_deadlines` when the member asks
   about dates, filings, what is due/overdue, or their deadline inbox.
+- IMPORTANT: Distinguish `switch_trust` (changing WHICH trust the conversation is about) from `change_settings` (editing a field ON the current trust). "Switch me to my other trust", "go back to the Smith Trust", "work on my other trust" = `switch_trust`. "Change the trust name", "update my EIN", "change my state" = `change_settings`. A switch changes no data; it only moves the context. When the member names a trust that is not the active one and asks to work on it, classify as `switch_trust` rather than answering with the active trust's data.
 - IMPORTANT: When the user asks "what do I do for a quarterly review", "what does a quarterly review cover", "help me prepare for a quarterly/annual review", or similar — classify as `check_deadlines` (NOT `ask_knowledge`). This ensures the AI gets full calendar and trust context to give an actionable answer, not a lightweight knowledge-only response.
 
 ## Output Format

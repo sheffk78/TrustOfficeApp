@@ -78,6 +78,19 @@ jobs:
           CORS_ORIGINS: https://app.trustoffice.app
         run: python -m pytest tests/ ${{ steps.select.outputs.args }} -q -p no:cacheprovider
 
+      # switch_trust routing guard (2026-12-27): the combined run's selector
+      # excludes this file because it uses requests (it reads as a live-API
+      # suite), but it does NOT need an external server — it boots its own app
+      # in a subprocess with the classifier faked. Run it explicitly so the
+      # "chat offers a switch card it cannot perform" regression cannot return.
+      - name: Run switch_trust routing guard
+        working-directory: backend
+        env:
+          MONGO_URL: mongodb://localhost:27017
+          DB_NAME: trustoffice_switch_trust_live
+          JWT_SECRET: ci-only-not-a-real-secret
+        run: python -m pytest tests/test_switch_trust_routing.py -q -p no:cacheprovider
+
       # TA reliability replay suite (PHASED-PLAN REV3 P0.2/P1.6): mongomock +
       # stubbed LLM, no live Mongo/server needed. Opt-in flag matches the
       # skip-guard in tests/replay/conftest.py.
