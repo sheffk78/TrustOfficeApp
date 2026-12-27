@@ -22,7 +22,7 @@ import asyncio
 import urllib.request
 import urllib.error
 import contextvars
-from typing import Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -346,6 +346,92 @@ def _call_openrouter(
                 logger.info("Reasoning-disabled retry rejected by provider; keeping original empty-content error")
                 raise first_error
             raise
+
+
+def _call_openrouter_raw(
+    model: str,
+    messages: list,
+    max_tokens: int = 1200,
+    temperature: float = 0.3,
+    tools: Optional[list] = None,
+    tool_choice: Optional[Any] = None,
+    usage_out: Optional[dict] = None,
+) -> dict:
+    """Chat completion returning the raw assistant message.
+
+    Exists because `_call_openrouter` flattens the response to a string, which
+    throws away `tool_calls` — the whole point of native tool calling. Kept
+    deliberately narrow and separate so the string path every existing caller
+    depends on is untouched: no retries, no reasoning-parameter juggling, no
+    garbled-output heuristics. Raises the same error classes.
+
+    Returns:
+        {"content": str, "tool_calls": list, "finish_reason": str|None}
+    """
+    if not OPENROUTER_API_KEY:
+        raise OpenRouterClientError("OPENROUTER_API_KEY not configured")
+
+    payload: dict = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    if tools:
+        payload["tools"] = tools
+    if tool_choice is not None:
+        payload["tool_choice"] = tool_choice
+
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": OPENROUTER_REFERRER,
+        "X-Title": "TrustOffice",
+        "Accept": "application/json",
+    }
+
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(
+                OPENROUTER_BASE_URL,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            ),
+            timeout=60,
+        ) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+
+        if isinstance(body.get("error"), dict):
+            raise OpenRouterClientError(
+                f"OpenRouter error: {body['error'].get('message', body['error'])}"
+            )
+
+        choices = body.get("choices") or []
+        if not choices or not isinstance(choices[0], dict):
+            raise OpenRouterClientError("OpenRouter returned no choices")
+
+        message = choices[0].get("message") or {}
+        if not isinstance(message, dict):
+            raise OpenRouterClientError("OpenRouter returned malformed message")
+
+        _publish_usage(model, body, usage_out)
+        return {
+            "content": message.get("content") or "",
+            "tool_calls": message.get("tool_calls") or [],
+            "finish_reason": choices[0].get("finish_reason"),
+        }
+
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", errors="ignore")
+        logger.error(f"OpenRouter raw HTTP error {e.code}: {detail}")
+        if e.code >= 500:
+            raise OpenRouterUnavailableError(f"OpenRouter server error: {e.code}")
+        raise OpenRouterClientError(f"OpenRouter error {e.code}: {detail}")
+    except urllib.error.URLError as e:
+        raise OpenRouterUnavailableError(f"Cannot reach OpenRouter: {e.reason}")
+    except json.JSONDecodeError as e:
+        raise OpenRouterClientError(f"Invalid JSON from OpenRouter: {e}")
 
 
 def _call_openrouter_vision(

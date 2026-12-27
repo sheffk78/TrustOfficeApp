@@ -3248,6 +3248,7 @@ async def generate_response_stream(
     trust_context: dict,
     conversation_history: list,
     ai_client_module,
+    scope=None,
 ):
     """
     Streaming version of generate_response.
@@ -3264,6 +3265,27 @@ async def generate_response_stream(
         intent, user_message, trust_context, conversation_history, stream_mode=True
     )
     user_content = f"User message: {user_message}"
+
+    # Phase 3 (TA_TOOL_LOOP, default off): answer with read-only tools so facts
+    # come from the member's records instead of the model's memory. Opt-in per
+    # deploy and fail-soft: any error returns None and streaming below runs
+    # exactly as it does today. Note this turn is not token-streamed -- a tool
+    # round-trip has to finish before there is text to send -- so the reply
+    # arrives in one burst. That is the cost of grounding; flag stays off
+    # until that tradeoff is accepted for real traffic.
+    if scope is not None:
+        try:
+            import tool_loop
+
+            grounded = await tool_loop.run(
+                message=user_message, system_prompt=system_prompt, scope=scope
+            )
+            if grounded:
+                for i in range(0, len(grounded), 120):
+                    yield grounded[i:i + 120]
+                return
+        except Exception as exc:  # noqa: BLE001 - never break chat for a tool bug
+            logger.warning("tool loop unavailable, using streaming path: %s", exc)
 
     async for chunk in ai_draft_stream(
         system_prompt=system_prompt,

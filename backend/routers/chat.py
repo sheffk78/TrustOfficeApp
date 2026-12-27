@@ -4499,6 +4499,21 @@ async def get_recent_actions(
 
 # ==================== SSE STREAMING ENDPOINT ====================
 
+def _tool_scope(user_id: str, trust_id: str):
+    """Server-derived scope for the Phase 3 tool loop, or None if unavailable.
+
+    Never raises: the tool loop is optional, so any problem here degrades the
+    turn to the existing streaming path rather than failing chat.
+    """
+    try:
+        from tool_surface import Scope
+
+        return Scope(user_id=user_id, trust_id=trust_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tool scope unavailable: %s", exc)
+        return None
+
+
 async def _sse_event(event_type: str, data: dict) -> str:
     """Format a Server-Sent Event."""
     return f"event: {event_type}\ndata: {json.dumps(data)}\n\n"
@@ -4951,6 +4966,10 @@ async def _chat_stream_generator(
             trust_context=trust_context,
             conversation_history=history_for_ai,
             ai_client_module=None,
+            # Phase 3: server-derived scope so the model can never name a trust.
+            # Built defensively -- a Scope error must not take down chat, so it
+            # degrades to None and the streaming path runs as it does today.
+            scope=_tool_scope(user_id, trust_id_resolved),
         )
         try:
             stream_ait = stream_gen.__aiter__()
