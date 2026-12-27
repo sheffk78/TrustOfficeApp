@@ -688,13 +688,27 @@ def _ranked_knowledge_slice(
     # strongly-matching passage further down.
     _rank_bonus = {t: _TOPIC_RANK_BONUS[min(i, len(_TOPIC_RANK_BONUS) - 1)]
                    for i, t in enumerate(selected)}
+    # PREFIX NORMALIZATION (2026-12-27): callers pass `selected` as bare stems
+    # (from topic_keywords), but for WingPoint grants the kb keys are
+    # `wingpoint/<stem>`. The membership test below and the rank bonus both
+    # compared a bare stem against prefixed keys, so a keyword-selected
+    # WingPoint file was never treated as pinned: it lost the selection bonus
+    # AND could be skipped entirely by the body-token gate. Normalize both
+    # directions so selection means the same thing in either partition.
+    def _bare(topic: str) -> str:
+        return topic.split("/", 1)[-1] if "/" in topic else topic
+
+    _selected_bare = {_bare(t) for t in selected}
+    _rank_bonus_bare = {_bare(t): _TOPIC_RANK_BONUS[min(i, len(_TOPIC_RANK_BONUS) - 1)]
+                        for i, t in enumerate(selected)}
     for topic in topics:
         content = kb.get(topic)
         if not content:
             continue
         topic_tokens = set(_content_tokens(topic))
         _entry = index.get(topic)
-        if topic_tokens and not (message_tokens & topic_tokens) and topic not in selected:
+        _is_selected = _bare(topic) in _selected_bare
+        if topic_tokens and not (message_tokens & topic_tokens) and not _is_selected:
             # Not keyword-selected and its name says nothing about the
             # question. Still worth scanning when the BODY matches the
             # question: a file named "06-state-compliance" is the right
@@ -704,13 +718,13 @@ def _ranked_knowledge_slice(
             body_tokens = _index_body_tokens(index, topic, content)
             if not (message_tokens & body_tokens) and not (intent_tokens & body_tokens):
                 continue
-        pinned = topic in selected
+        pinned = _is_selected
         for heading, text, _ptokens in (_entry or []):
             score = _score_passage(
                 message_tokens, intent_tokens, topic, heading, text,
                 passage_tokens=_ptokens, pinned=pinned,
             )
-            score += _rank_bonus.get(topic, 0.0)
+            score += _rank_bonus_bare.get(_bare(topic), 0.0)
             if score < _RELEVANCE_FLOOR:
                 continue
             candidates.append((score, topic, heading, text))
@@ -969,6 +983,38 @@ def _format_knowledge_context(
         "15-trustoffice-scenarios": ["scenario", "common scenario", "what if"],
         "16-trust-amendments": ["amendment guide", "amend the trust document", "restatement"],
         "18-benevolence-policy-requirements": ["benevolence policy", "benevolence", "charitable distribution policy"],
+
+        # --- WingPoint course series (40-78). Added 2026-12-27 --------------
+        # Fifteen of the WingPoint lesson/outline files were in the KB with NO
+        # keyword entry, so the prompt slice could never select them: measured
+        # on the golden set, 13 of 20 failing source_top2 expectations named
+        # files absent from this map. Keywords are drawn from each file's own
+        # title, section headings, and the vocabulary members actually use.
+        "40-wingpoint-wp-tax-101-lesson-01-what-you-were-never-told": ["tax 101", "what you were never told", "tax truth", "tax questions", "start of the course"],
+        "43-wingpoint-wp-tax-101-companion-03-supplement-w4-response-kit": ["w4 response", "w-4 response", "response kit", "irs letter response", "supplement"],
+        "45-wingpoint-wp-tax-101-lesson-05-correcting-the-record": ["correcting the record", "correct the record", "amend a return", "correct a filing", "fix the record"],
+        "50-wingpoint-wp-tax-101-research-research-508c1a-why-the-door-exists": ["why the door exists", "508c1a", "research", "constitutional boundary", "government cannot"],
+        "52-wingpoint-wp-tax-101-outline-TAX-TRUTH-COURSE-OUTLINE": ["tax truth outline", "course outline", "tax 101 outline", "what does the tax course cover", "awakening course"],
+        "54-wingpoint-wp-tax-101-companion-01-Statutory-Definitions-Quick-Reference": ["statutory definitions", "quick reference", "definitions quick reference"],
+        "55-wingpoint-wp-tax-101-companion-02-W4-Decision-Guide": ["w4 decision", "w-4 decision", "which w4", "w4 guide"],
+        "56-wingpoint-wp-tax-101-companion-03-Corrected-Filing-Checklist": ["corrected filing", "corrected filing checklist", "filing checklist"],
+        "58-wingpoint-wp-tax-101-companion-05-Reading-Path-Guide": ["reading path", "reading guide", "where to start reading"],
+        "59-wingpoint-wp-defend-lesson-01-why-challenges-come": ["why challenges come", "defend lesson 1", "challenges", "why do challenges"],
+        "60-wingpoint-wp-defend-lesson-02-your-power-position": ["power position", "your power position", "defend lesson 2"],
+        "61-wingpoint-wp-defend-lesson-03-irs-notices-what-to-expect": ["irs notice", "irs notices", "what to expect", "notice from the irs", "form 4852"],
+        "62-wingpoint-wp-defend-lesson-04-when-they-push-back": ["when they push back", "push back", "pushed back"],
+        "63-wingpoint-wp-defend-lesson-05-when-the-world-pushes-back": ["when the world pushes back", "world pushes back"],
+        "64-wingpoint-wp-defend-lesson-06-tickets-courts-administrative-process": ["tickets", "traffic ticket", "courts", "administrative process", "court process"],
+        "65-wingpoint-wp-defend-lesson-07-your-records-are-your-defense": ["your records", "records are your defense", "records as defense", "keep records"],
+        "66-wingpoint-wp-defend-lesson-08-finding-the-right-counsel": ["right counsel", "finding counsel", "need an attorney", "need a lawyer", "competent counsel", "find a lawyer", "when do i need help"],
+        "67-wingpoint-wp-defend-lesson-09-court-cases-and-precedent": ["court cases", "precedent", "case law"],
+        "68-wingpoint-wp-defend-lesson-10-quiet-confidence-clean-hands": ["quiet confidence", "clean hands", "defend lesson 10"],
+        "70-wingpoint-wp-inner-work-lesson-01-the-construct-itself": ["the construct", "construct itself", "inner work lesson 1", "inner work"],
+        "72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty": ["victimhood", "sovereignty", "victim", "inner work lesson 3"],
+        "74-wingpoint-wp-inner-work-lesson-05-consent-problem-inside": ["consent", "consent problem", "inner work lesson 5"],
+        "75-wingpoint-wp-inner-work-lesson-06-releasing-the-story": ["releasing the story", "the story", "inner work lesson 6"],
+        "76-wingpoint-wp-inner-work-lesson-07-standing": ["standing", "who you are standing as", "standing in", "nothing to prove", "inner work lesson 7"],
+        "78-wingpoint-wp-inner-work-outline-outline-inner-work-enemy-construct": ["inner work outline", "enemy construct", "inner work series", "what courses are in inner work", "clean hands in equity"],
     }
 
     selected = []

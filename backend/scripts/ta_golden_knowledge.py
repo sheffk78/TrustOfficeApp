@@ -71,7 +71,7 @@ GOLDEN_SET = [
         "query": "Does irrevocable mean the trust can never be changed or amended?",
         "expected_sources": ["24-utc-05-amendments-revocation.md"],
         "key_facts": [
-            "\"irrevocable\" is not the same as \"unchangeable\"",
+            "\"irrevocable\" is not the same as \"unchangeable.\"",
             "attorney question",
         ],
     },
