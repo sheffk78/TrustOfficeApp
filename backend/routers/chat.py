@@ -1151,6 +1151,41 @@ async def chat(
             assistant_message_id=None,
         )
 
+    # 7b. Multi-turn card refinement (2026-12-28 acceptance session) — batch
+    # path mirrors the stream path. See action_card_refinement for why: a
+    # follow-up turn that answers a pending card's question must merge into
+    # that card, not append prose claiming it did.
+    _refine_note = None
+    if action_card is None:
+        try:
+            from action_card_refinement import refine_pending_card, persist_merged_card
+            _merged, _midx, _refine_note, _blocked = await refine_pending_card(
+                db=db,
+                conversation_id=conv_id,
+                user_id=user_id,
+                message=request.message,
+                intent=intent,
+                entities=entities,
+                trust_context=trust_context,
+                trust_id=trust_id,
+            )
+            if _merged and _midx is not None:
+                await persist_merged_card(
+                    db=db, conversation_id=conv_id, user_id=user_id,
+                    index=_midx, merged_card=_merged,
+                )
+            if _blocked:
+                _refine_note = (
+                    "The pending card could not be updated: "
+                    f"{_blocked.get('reason')}. Tell the member what is missing "
+                    "or wrong, and do not claim the card was updated."
+                )
+        except Exception as _refine_err:
+            logger.warning("card refinement failed (non-fatal): %s", _refine_err)
+    if _refine_note and not action_card:
+        ai_response["message"] = f"{ai_response.get('message', '')}\n\n{_refine_note}"
+
+
     # 8. Save user message
     user_msg_doc = ChatMessage(
         role="user",
@@ -4568,6 +4603,19 @@ async def _chat_stream_generator(
                     "type": card.get("type", "action"),
                     "confirmation_status": card.get("confirmation_status") or "pending",
                 }
+                # 2026-12-28: pending cards carry their fields into history.
+                # Without them the model could not see what a pending card
+                # already held, so it narrated an "update" it had no way to
+                # make. Decided cards stay metadata-only: their payload is
+                # history, not something to discuss back into existence.
+                if entry["action_card"]["confirmation_status"] == "pending":
+                    _pending_data = {
+                        k: v
+                        for k, v in (card.get("data") or {}).items()
+                        if k != "dry_run_result" and not isinstance(v, (dict, list))
+                    }
+                    if _pending_data:
+                        entry["action_card"]["data"] = _pending_data
             history_for_ai.append(entry)
 
         # 3b. Deterministic approval interception (same as the batch endpoint).
@@ -5059,6 +5107,59 @@ async def _chat_stream_generator(
                 )
             except Exception as e:
                 logger.warning(f"Action card generation failed: {e}")
+
+        # 8b. Multi-turn card refinement (2026-12-28 acceptance session).
+        # This turn produced no card, but the member may be answering the
+        # question the *previous* card asked. Without this the follow-up took
+        # general_chat, appended a new message pair, and left the pending card
+        # at its old index untouched — so the model said "I've updated the
+        # card" while approve executed a blank record. Re-extract over this
+        # message and merge into the pending card it belongs to.
+        _merged_index = None
+        _refine_note = None
+        if action_card is None:
+            try:
+                from action_card_refinement import (
+                    refine_pending_card,
+                    persist_merged_card,
+                )
+                _merged, _midx, _refine_note, _blocked = await refine_pending_card(
+                    db=db,
+                    conversation_id=conv_id,
+                    user_id=user_id,
+                    message=message,
+                    intent=intent,
+                    entities=entities,
+                    trust_context=trust_context,
+                    trust_id=trust_id_resolved,
+                )
+                if _merged and _midx is not None:
+                    if await persist_merged_card(
+                        db=db,
+                        conversation_id=conv_id,
+                        user_id=user_id,
+                        index=_midx,
+                        merged_card=_merged,
+                    ):
+                        _merged_index = _midx
+                        # The card changed under the member's feet: the reply
+                        # must describe the merged values, not the stale ones.
+                        logger.info(
+                            "card refinement merged into message %s (%s)",
+                            _midx, _merged.get("type"),
+                        )
+                if _blocked:
+                    _refine_note = (
+                        "The pending card could not be updated: "
+                        f"{_blocked.get('reason')}. Tell the member what is "
+                        "missing or wrong, and do not claim the card was updated."
+                    )
+            except Exception as _refine_err:
+                logger.warning("card refinement failed (non-fatal): %s", _refine_err)
+        if _refine_note and not action_card:
+            # Only steer the model when the card in play is the refined one.
+            full_response_text = f"{full_response_text}\n\n{_refine_note}"
+
 
         # Day-0 audit: no-fabricated-capability guard on the streamed reply.
         # Applied BEFORE the done event so the UI can replace the text live;
