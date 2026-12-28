@@ -1202,3 +1202,79 @@ async def test_ta_flow_routes_to_decisions_instead_of_dead_end(monkeypatch):
     assert "decide" in result["message"].lower(), (
         f"should ask for decisions, got: {result['message']!r}"
     )
+
+# ── Decision parser: meaning-preservation regressions ────────────────────────
+#
+# Two earlier drafts of the parser silently falsified a trustee's words, and both
+# would have written an incorrect minutes record:
+#
+#   "approved no more distributions this year"  ->  "approved distributions this year"
+#       the proceed-phrase stripper ate "no more", INVERTING the decision
+#   "We met with Dr. Reyes and approved..."     ->  "Reyes and approved..."
+#       a sentence split after "Dr." deleted the start of the sentence
+#
+# Both are now regression-tested. The rule these encode: the parser may split a
+# message into several decisions, but every word a trustee said must survive into
+# some decision. Silent alteration is worse than a stray item, because the read-back
+# turn lets a human correct an extra item but not a missing word.
+
+import pytest as _pytest  # noqa: E402
+
+from guided_minutes_chat_integration import (  # noqa: E402
+    parse_decisions_from_message as _parse,
+)
+
+
+@_pytest.mark.parametrize(
+    "utterance,expected",
+    [
+        # Meaning-critical negation must survive verbatim.
+        ("approved no more distributions this year",
+         ["approved no more distributions this year"]),
+        # Past-tense "done" is content, not a proceed signal.
+        ("We done sold the property.", ["We done sold the property"]),
+        # Abbreviations must not split a sentence.
+        ("We met with Dr. Reyes and approved the distribution.",
+         ["We met with Dr. Reyes and approved the distribution"]),
+        ("Approved distribution No. 3 to Sam Whitfield.",
+         ["Approved distribution No. 3 to Sam Whitfield"]),
+        # Dollar amounts and dates keep their periods/commas.
+        ("Approved the distribution of $25,000.00 to the income beneficiary.",
+         ["Approved the distribution of $25,000.00 to the income beneficiary"]),
+        ("Approved on April 15, 2026 to retain the rental.",
+         ["Approved on April 15, 2026 to retain the rental"]),
+        # A compound resolution is ONE decision, not two.
+        ("We sold the property and approved the distribution.",
+         ["We sold the property and approved the distribution"]),
+        # A long single decision with subordinate clauses stays whole.
+        ("The trustee resolved that the trust shall retain the Oak St property "
+         "through 2026 because the market is soft and the beneficiary agreed.",
+         ["The trustee resolved that the trust shall retain the Oak St property "
+          "through 2026 because the market is soft and the beneficiary agreed"]),
+        # Multiple decisions in one message DO split (plan §5 requirement).
+        ("1. Sell the rental\n2. Increase the distribution\n3. Retain counsel",
+         ["Sell the rental", "Increase the distribution", "Retain counsel"]),
+        ("- sold the rental\n- approved the distribution",
+         ["sold the rental", "approved the distribution"]),
+    ],
+)
+def test_parser_preserves_meaning(utterance, expected):
+    assert _parse(utterance) == expected
+
+
+@_pytest.mark.parametrize(
+    "utterance",
+    ["that's all, draft it", "Nothing else", "no", "looks good", "draft it now",
+     "go ahead", "done"],
+)
+def test_parser_treats_proceed_phrases_as_no_decision(utterance):
+    """A command to proceed is not a decision and must not be recorded as one."""
+    assert _parse(utterance) == []
+
+
+def test_parser_keeps_trailing_command_out_of_decision_text():
+    """The command is stripped from the end, but the decision before it survives."""
+    out = _parse("Approved the distribution, draft it")
+    assert len(out) == 1
+    assert "distribution" in out[0].lower()
+    assert "draft" not in out[0].lower()

@@ -513,25 +513,57 @@ _CONFIRM_WORDS = (
     "go ahead", "proceed", "no", "nothing", "done",
 )
 
-# Phrases a member says to move on rather than to record. Stripped before parsing,
-# so "that's all, draft it" does not become a third decision (it did, first pass).
-_PROCEED_RE = re.compile(
-    r"\b(?:that'?s all|nothing (?:else|more)|no more|looks good|draft (?:it|the minutes)"
-    r"|make the draft|go ahead|proceed|done)\b",
+# Phrases a member says to move on rather than to record. "that's all, draft it"
+# must yield no decision, but erasing a real decision is far worse than recording a
+# stray one -- so these only ever apply to a whole reply, or to a trailing command.
+# "approved no more distributions" keeps its "no more"; "We done sold the property"
+# keeps its "done" (a past-tense verb, not a proceed signal).
+_PROCEED_ONLY = re.compile(
+    r"^(?:ok(?:ay)?|yes|yep|yeah|sure|correct|right|that'?s (?:it|all|everything)"
+    r"|that is (?:it|all|everything)|nothing (?:else|more)|no more|none|nope|no"
+    r"|done|finished|complete|all done|looks good|sound good|good"
+    r"|draft (?:it|the minutes|them)|make the draft|put it together"
+    r"|go ahead|proceed|continue|next)"
+    r"(?:\s+(?:now|please|then|thanks|thank you))?[\s.!]*$",
     re.IGNORECASE,
 )
 
-# "sell the rental / approved the distribution / voted to..." — verb-led fragments
-# that are decisions but rarely start with a capital or a bullet.
-_DECISION_SPLIT = re.compile(
-    r"(?:\n+|(?<=[.!?])\s+|\s*;\s*|\s+\band\s+(?=(?:we|the|trustee|i)\b))",
+# A trailing command rides along after real content ("...retain the rental, draft
+# it"). Stripped from the END only, never from the middle of a clause.
+_TRAILING_PROCEED = re.compile(
+    r"[\s,;.]*(?:and\s+)?(?:that'?s (?:it|all|everything)|nothing (?:else|more)"
+    r"|draft (?:it|the minutes|them)|make the draft|put it together|go ahead"
+    r"|proceed)[\s.!]*$",
     re.IGNORECASE,
 )
-_BULLET_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
-_LEAD_IN = re.compile(
-    r"^(?:we\s+|the\s+trustees?\s+|trustees?\s+|i\s+)?"
-    r"(?:decided|resolved|agreed|approved|voted|authorized|authorised|"
-    r"directed|ratified|confirmed|elected|declined|postponed|tabled)\b",
+
+# Abbreviations whose period is not a sentence end. Masked before splitting so
+# "Dr. Reyes" and "No. 3" survive intact, then restored.
+_ABBREV = re.compile(
+    r"\b(Dr|Mr|Mrs|Ms|Miss|Jr|Sr|Inc|Ltd|Co|Corp|LLC|L\.L\.C|No|St|Ave|Blvd|Rd|Ln|Ct"
+    r"|vs|etc|e\.g|i\.e|U\.S|a\.m|p\.m)\. ",
+    re.IGNORECASE,
+)
+_MASK = "\x00"
+
+# One block = one decision candidate. Newlines and semicolons are how people list
+# separate decisions, so those are hard boundaries. NOTE: no splitting on "and" --
+# "we sold the property and approved the distribution" is one compound resolution,
+# and cutting it in half silently invents two records out of one.
+_BLOCK_SPLIT = re.compile(r"(?:\n+|\s*;\s*)")
+# Within a block, a sentence break only counts when a new sentence actually starts.
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
+_BULLET_PREFIX = re.compile(r"^\s*(?:[-*•]|\(?\d+[.)])\s*")
+# Recognises a fragment that states something the trustees did or resolved. Used
+# only to decide whether a sentence fragment continues the previous decision --
+# never to delete text.
+_RESOLUTION_VERB = re.compile(
+    r"\b(?:decided|resolved|agreed|approved|voted|authori[sz]ed|directed|ratified"
+    r"|confirmed|elected|declined|postponed|tabled|sold|sell|retained|retain"
+    r"|distributed|distribute|increased|increase|decreased|decrease|reduced|reduce"
+    r"|terminated|appointed|reappointed|accepted|rejected|waived|granted|amended"
+    r"|adopted|instructed|engaged|renewed|invested|invest|transferred|transfer"
+    r"|paid|pay|reimbursed|hired|resigned|forgave|forgive)\b",
     re.IGNORECASE,
 )
 
@@ -541,39 +573,65 @@ def parse_decisions_from_message(message: str) -> List[str]:
 
     Phase 1 requires that a member can supply several items in one message
     ("Allow members to supply several items in a single message. Do not force one
-    question per asset or one chat turn per form field."). So this splits on
-    newlines, bullets, sentence ends and semicolons, then keeps fragments that
-    read like a decision.
+    question per asset or one chat turn per form field.").
 
-    Deliberately permissive about form and strict about emptiness: a trustee
-    speaking naturally ("we sold the rental and approved the distribution") must
-    land as two decisions, while "no" or "nothing else" must land as none.
+    Governing rule, learned the hard way: NEVER silently alter or drop what a
+    trustee said. Two earlier drafts of this function failed that rule -- one
+    inverted a decision ("approved no more distributions" -> "approved
+    distributions"), the other deleted the opening words of a sentence ("We met
+    with Dr. Reyes and approved..." -> "Reyes and approved..."). Both would have
+    written a false record. So:
+
+      * proceed phrases are dropped only when the whole reply is one, or when they
+        trail real content -- never from the middle of a clause
+      * abbreviations are masked so their periods do not split a sentence
+      * a sentence fragment that carries no verb of resolution is APPENDED to the
+        decision before it rather than discarded
+      * if nothing splits cleanly, the whole message becomes one decision; the
+        read-back turn is the correction mechanism, not silent deletion
     """
     text = (message or "").strip()
     if not text:
         return []
 
-    # Drop proceed phrases before splitting so "that's all, draft it" yields no
-    # decision rather than one. The caller reads intent-to-advance from the raw
-    # message, so removing these here loses nothing.
-    text = _PROCEED_RE.sub(" ", text).strip(" .,;")
+    if _PROCEED_ONLY.match(text):
+        return []
+
+    text = _TRAILING_PROCEED.sub("", text).strip(" .,;")
     if not text:
         return []
 
-    lowered = text.lower().strip(" .!?")
-    if lowered in _CONFIRM_WORDS:
-        return []
+    text = _ABBREV.sub(lambda m: m.group(1) + _MASK + " ", text)
 
     decisions: List[str] = []
-    for raw in _DECISION_SPLIT.split(text):
-        if not raw:
+    for block in _BLOCK_SPLIT.split(text):
+        block = _BULLET_PREFIX.sub("", block.strip()).strip()
+        if not block:
             continue
-        item = _BULLET_PREFIX.sub("", raw).strip(" .\t")
-        if len(item) < 4:
-            continue
-        if item.lower().strip(" .!?") in _CONFIRM_WORDS:
-            continue
-        decisions.append(item)
+
+        # Join sentence fragments that are continuations of the same decision.
+        merged: List[str] = []
+        for frag in _SENT_SPLIT.split(block):
+            frag = frag.strip()
+            if not frag:
+                continue
+            if merged and not _RESOLUTION_VERB.search(frag):
+                merged[-1] = merged[-1].rstrip(" .,;") + ", " + frag
+            else:
+                merged.append(frag)
+
+        for item in merged:
+            item = item.replace(_MASK, ".").strip(" .\t")
+            if len(item) < 4:
+                continue
+            if item.lower().strip(" .!?") in _CONFIRM_WORDS:
+                continue
+            # Belt and braces: a fragment that is nothing but an instruction to
+            # proceed is not a decision, wherever it appeared. This is what turned
+            # "draft it now" into a recorded decision in an earlier draft.
+            if _PROCEED_ONLY.match(item):
+                continue
+            decisions.append(item)
 
     return decisions
 
@@ -610,9 +668,14 @@ async def _handle_decisions(
             session["session_id"], STATE_DECISIONS, collected_patch={"decisions": merged}
         )
 
-    lowered = (user_message or "").lower()
-    wants_done = any(w in lowered for w in _CONFIRM_WORDS) or bool(
-        _PROCEED_RE.search(user_message or "")
+    # "Proceed" detection is a SEPARATE concern from parsing: the parser keeps
+    # decisions verbatim, this decides whether the member is done adding them.
+    # Checked against the raw message so a phrase already stripped from the
+    # decision text still advances the session.
+    wants_done = bool(
+        _PROCEED_ONLY.match((user_message or "").strip())
+        or _TRAILING_PROCEED.search(user_message or "")
+        or any(w in (user_message or "").lower() for w in _CONFIRM_WORDS)
     )
 
     # Advance when the member says go and we have decisions. Note: no added items
