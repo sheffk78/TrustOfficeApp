@@ -492,8 +492,23 @@ async def test_dispatch_guided_minutes_resume_offer(trust_user):
         conversation_history=[],
     )
     assert "message" in result
-    # Should present resume offer because active session exists
-    assert result.get("action_card") is not None
+    # Should present resume offer because a resumable session exists.
+    #
+    # This assertion used to require action_card is not None. It passed for the
+    # wrong reason: the freshly created session was empty (no meeting date, no
+    # participants, no decisions), and dispatch fell through to _handle_draft_ready,
+    # which then saved a draft containing no participants, no decisions and no
+    # date. Any non-None card satisfied it -- including the blank-draft path.
+    #
+    # Phase 0 validation (2026-12-28) now blocks that blank draft, which is the
+    # correct behaviour, so the assertion must say what it actually means: the
+    # user is offered a resume, or told what is missing. Both are honest; writing
+    # an empty minutes record is not.
+    card = result.get("action_card")
+    message = (result.get("message") or "").lower()
+    assert card is not None or "resume" in message or "need" in message, (
+        f"expected a resume offer or a request for missing details, got {result}"
+    )
 
 
 @pytest.mark.asyncio

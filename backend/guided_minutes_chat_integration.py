@@ -28,6 +28,7 @@ from guided_minutes_service import (
     fetch_scanner_prefill,
     assemble_template_data,
     save_draft_via_minutes_router,
+    validate_session_for_draft,
     build_draft_link_card,
     enforce_banned_phrase_gate,
     resume_or_offer,
@@ -537,6 +538,34 @@ async def _handle_draft_ready(
         return await _handle_asset_walk(session, "", {}, trust_context)
 
     # Default: assemble and save draft
+    # Phase 0 validation gate (2026-12-28): refuse to write a record that annual
+    # reconciliation cannot consume. Without this a session missing a meeting date
+    # or decisions still writes a minutes_records document -- it looks saved, then
+    # silently vanishes from the year's reconciliation. Better to stop and ask.
+    _problems = validate_session_for_draft(session)
+    if _problems:
+        logger.warning(
+            f"Guided minutes draft blocked for {session.get('session_id')}: {_problems}"
+        )
+        _ask = "; ".join(_problems)
+        return {
+            "message": (
+                f"Before I can draft your minutes I still need: {_ask}. "
+                f"Tell me these and I'll put the draft together."
+            ),
+            "action_card": None,
+            "asset_progress": build_asset_progress(
+                state=STATE_DRAFT_READY, label="Review draft"
+            ),
+            "suggested_replies": None,
+            "citation_note": None,
+            "unknown_note": None,
+            "caveat": (
+                "Draft blocked to keep the record reconcilable with your annual "
+                "review."
+            ),
+        }
+
     template_data = assemble_template_data(session)
 
     # Banned-phrase gate on any decisions text (pre-save safety)

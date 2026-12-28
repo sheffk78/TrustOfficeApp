@@ -520,8 +520,117 @@ async def save_draft_via_minutes_router(
     return {"minutes_id": minutes_id, "status": "draft", "url": f"/minutes/{minutes_id}"}
 
 
-# ── Draft_link card emission ─────────────────────────────────────────────────
+# ── Session completeness validation (Phase 0, 2026-12-28) ─────────────────────
+#
+# Exit criterion for Phase 0: the backend can persist, resume AND VALIDATE a
+# quarterly minutes session independently of the chat conversation. Persist and
+# resume already existed; validation did not. Without it a session can reach
+# DRAFT_READY carrying a record the annual scanner cannot reconcile -- the exact
+# failure the plan calls out as non-negotiable ("Do not build a chat path that
+# saves only polished prose").
+#
+# These checks are deliberately about the ANNUAL RECONCILIATION CONTRACT, not
+# about prose quality. annual_scanner._minutes_to_item consumes four fields:
+#   minutes_id, minutes_type, meeting_date, trust_id   (plus user_id scoping)
+# A record missing any of them is silently invisible to the annual review -- the
+# minutes appear to exist but the year's reconciliation omits them.
 
+_REQUIRED_RECORD_FIELDS = (
+    "minutes_id",
+    "trust_id",
+    "user_id",
+    "minutes_type",
+    "meeting_date",
+    "participants_text",
+    "status",
+)
+
+_VALID_MINUTES_TYPES = {"quarterly", "annual", "special", "meeting", "event"}
+
+
+def validate_session_for_draft(session: Dict[str, Any]) -> List[str]:
+    """Return a list of problems preventing this session from producing a
+    reconcilable draft. Empty list == safe to draft.
+
+    Checks the minimum information a trustee meeting record needs, and the
+    fields the annual reconciliation consumes. It does not judge wording.
+    """
+    problems: List[str] = []
+    collected = session.get("collected") or {}
+
+    # Meeting must have a date -- it drives the year/quarter window. A missing or
+    # malformed date means the record never lands in any reconciliation window.
+    mdate = (collected.get("meeting_date") or "").strip()
+    if not mdate:
+        problems.append("meeting_date is required")
+    else:
+        try:
+            datetime.strptime(mdate[:10], "%Y-%m-%d")
+        except ValueError:
+            problems.append(
+                f"meeting_date must be YYYY-MM-DD, got {mdate!r}"
+            )
+
+    # At least one participant: minutes record who decided.
+    participants = collected.get("participants") or []
+    if not participants:
+        problems.append("at least one participant is required")
+
+    # At least one decision -- otherwise there is nothing to minute.
+    if not (collected.get("decisions") or []):
+        problems.append("at least one decision is required")
+
+    # Every asset update must carry a confirmed value AND its source, so the
+    # provenance survives into the written record.
+    for key, upd in (collected.get("asset_updates") or {}).items():
+        if not isinstance(upd, dict):
+            problems.append(f"asset update {key} must be an object")
+            continue
+        if upd.get("value") is None:
+            problems.append(f"asset update {key} has no value")
+        if not upd.get("value_source"):
+            problems.append(f"asset update {key} has no value_source")
+
+    if not session.get("trust_id"):
+        problems.append("trust_id is required")
+    if not session.get("user_id"):
+        problems.append("user_id is required")
+
+    return problems
+
+
+def validate_minutes_record(doc: Dict[str, Any]) -> List[str]:
+    """Return problems that would make this minutes_records document unusable by
+    annual reconciliation. Empty list == reconcilable."""
+    problems: List[str] = []
+
+    for field in _REQUIRED_RECORD_FIELDS:
+        if doc.get(field) in (None, ""):
+            problems.append(f"{field} is required")
+
+    mdate = (doc.get("meeting_date") or "")
+    if mdate:
+        try:
+            datetime.strptime(str(mdate)[:10], "%Y-%m-%d")
+        except ValueError:
+            problems.append(f"meeting_date must be YYYY-MM-DD, got {mdate!r}")
+
+    mtype = doc.get("minutes_type")
+    if mtype and mtype not in _VALID_MINUTES_TYPES:
+        problems.append(
+            f"minutes_type {mtype!r} not in {sorted(_VALID_MINUTES_TYPES)}"
+        )
+
+    # annual_scanner groups by type and reads meeting_date; a minutes_id that is
+    # not a plain string breaks _item_id() and the dedup map.
+    mid = doc.get("minutes_id")
+    if mid is not None and not isinstance(mid, str):
+        problems.append("minutes_id must be a string")
+
+    return problems
+
+
+# ── Draft_link card emission ─────────────────────────────────────────────────
 def build_draft_link_card(minutes_id: str, period_type: str) -> Dict[str, Any]:
     """
     Build the structured draft_link card per contract.
