@@ -5219,6 +5219,250 @@ async def _chat_stream_generator(
                 )
                 return
 
+        # 6d. Guided Minutes deterministic branch (Phase 1 blocker fix, 2026-12-28).
+        # Conversational minutes was wired ONLY to the non-stream /ai/chat path
+        # (branch 6e there). The stream generator had no guided_minutes branch at
+        # all, so a streaming request fell through to free generation and answered
+        # with generic prose about what minutes cover -- no session, no state.
+        # Same class of miss as value_metals: intent classified, never dispatched.
+        if intent == "guided_minutes":
+            _gm = await dispatch_guided_minutes(
+                user_message=message,
+                intent=intent,
+                entities=entities,
+                user_id=user_id,
+                trust_id=trust_id_resolved,
+                trust_context=trust_context,
+                conversation_history=history_for_ai,
+            )
+            _gm_card_data = _gm.get("action_card") or {}
+            _gm_answer = _gm.get("message", "")
+            _gm_card = (
+                ChatAction(
+                    type=_gm_card_data.get("type", "guided_minutes_preview"),
+                    data=_gm_card_data.get("data", {}),
+                    requires_confirmation=_gm_card_data.get(
+                        "requires_confirmation", False
+                    ),
+                    confirmation_status="pending",
+                    conversation_id=conv_id,
+                    assistant_message_id=None,
+                )
+                if _gm_card_data
+                else None
+            )
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=_gm_answer,
+                action_card=_gm_card,
+                citation_note=_gm.get("citation_note"),
+                unknown_note=_gm.get("unknown_note"),
+                caveat=_gm.get("caveat"),
+                suggested_replies=_gm.get("suggested_replies"),
+                asset_progress=_gm.get("asset_progress"),
+                card_type="guided_minutes",
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                },
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for _i in range(0, len(_gm_answer), 80):
+                yield await _sse_event("token", {"text": _gm_answer[_i:_i + 80]})
+            yield await _sse_event(
+                "done",
+                {
+                    "action_card": (
+                        _gm_card.model_dump() if _gm_card else None
+                    ),
+                    "citation_note": _gm.get("citation_note"),
+                    "unknown_note": _gm.get("unknown_note"),
+                    "caveat": _gm.get("caveat"),
+                    "suggested_replies": _gm.get("suggested_replies"),
+                    "asset_progress": _gm.get("asset_progress"),
+                    "intent": intent,
+                    "card_type": "guided_minutes",
+                },
+            )
+            logger.info(
+                f"CHAT_STREAM_GUIDED_MINUTES | user={user_id} | "
+                f"trust={trust_id_resolved} | conversation={conv_id} | "
+                f"card={_gm_card_data.get('type')}"
+            )
+            return
+
+        # 6d-i. Wave 4 read-only cards (change_brief / deadline_inbox /
+        # weekly_digest). These had deterministic branches ONLY on the non-stream
+        # path (branch 6d there), so a streaming request fell through to free
+        # generation. Found by tests/test_chat_dual_path_dispatch.py, which asserts
+        # branch parity between the two chat paths.
+        if intent in ("change_brief", "deadline_inbox", "weekly_digest"):
+            if intent == "change_brief":
+                _rb_answer, _rb_cite, _rb_unknown = await build_change_brief(
+                    trust_id_resolved, user_id
+                )
+                _rb_card = "change_brief"
+                _rb_suggested = None
+            elif intent == "deadline_inbox":
+                _rb_answer, _rb_cite, _rb_unknown = await build_deadline_inbox(
+                    user_id, trust_id_resolved
+                )
+                _rb_card = "deadline_inbox"
+                _rb_suggested = None
+            else:  # weekly_digest
+                (
+                    _rb_answer,
+                    _rb_cite,
+                    _rb_unknown,
+                    _rb_suggested,
+                ) = await build_weekly_digest(trust_id_resolved, user_id)
+                _rb_card = "weekly_digest"
+
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=_rb_answer,
+                action_card=None,
+                citation_note=_rb_cite,
+                unknown_note=_rb_unknown,
+                caveat="Read-only summary based on records within TrustOffice only.",
+                card_type=_rb_card,
+                suggested_replies=_rb_suggested,
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                },
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for _i in range(0, len(_rb_answer), 80):
+                yield await _sse_event("token", {"text": _rb_answer[_i:_i + 80]})
+            yield await _sse_event(
+                "done",
+                {
+                    "action_card": None,
+                    "citation_note": _rb_cite,
+                    "unknown_note": _rb_unknown,
+                    "caveat": "Read-only summary based on records within "
+                    "TrustOffice only.",
+                    "suggested_replies": _rb_suggested,
+                    "intent": intent,
+                    "card_type": _rb_card,
+                },
+            )
+            logger.info(
+                f"CHAT_STREAM_READONLY_CARD | user={user_id} | "
+                f"trust={trust_id_resolved} | conversation={conv_id} | "
+                f"card={_rb_card}"
+            )
+            return
+
+        # 6d-iii. Trust Funding Preparation (prepare_funding). Same asymmetry as
+        # above: branch 6f existed only on the non-stream path.
+        if intent == "prepare_funding":
+            from funding_flow_engine import dispatch_funding_flow
+
+            _ff = await dispatch_funding_flow(
+                user_message=message,
+                intent=intent,
+                entities=entities,
+                user_id=user_id,
+                trust_id=trust_id_resolved,
+                trust_context=trust_context,
+                conversation_history=history_for_ai,
+            )
+            _ff_card_data = _ff.get("action_card") or {}
+            _ff_answer = _ff.get("message", "")
+            _ff_card = (
+                ChatAction(
+                    type=_ff_card_data.get("type", "funding_flow"),
+                    data=_ff_card_data.get("data", {}),
+                    requires_confirmation=_ff_card_data.get(
+                        "requires_confirmation", True
+                    ),
+                    confirmation_status="pending",
+                    conversation_id=conv_id,
+                    assistant_message_id=None,
+                    warning_summary=None,
+                    doctrine_hint=None,
+                )
+                if _ff_card_data
+                else None
+            )
+            user_msg_doc = ChatMessage(role="user", content=message)
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=_ff_answer,
+                action_card=_ff_card,
+                citation_note=_ff.get("citation_note"),
+                unknown_note=_ff.get("unknown_note"),
+                caveat=_ff.get("caveat"),
+                card_type=None,
+                document_grounded=None,
+                suggested_replies=None,
+                asset_progress=None,
+            )
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                },
+            )
+            yield await _sse_event("status", {"phase": "generating"})
+            for _i in range(0, len(_ff_answer), 80):
+                yield await _sse_event("token", {"text": _ff_answer[_i:_i + 80]})
+            yield await _sse_event(
+                "done",
+                {
+                    "action_card": (_ff_card.model_dump() if _ff_card else None),
+                    "citation_note": _ff.get("citation_note"),
+                    "unknown_note": _ff.get("unknown_note"),
+                    "caveat": _ff.get("caveat"),
+                    "intent": intent,
+                    "card_type": None,
+                },
+            )
+            logger.info(
+                f"CHAT_STREAM_FUNDING_FLOW | user={user_id} | "
+                f"trust={trust_id_resolved} | conversation={conv_id} | "
+                f"card={_ff_card_data.get('type')}"
+            )
+            return
+
         # 7. Stream the response tokens
         full_response_text = ""
         # On-demand retrieval (Layer 2): fetch before streaming starts so the
