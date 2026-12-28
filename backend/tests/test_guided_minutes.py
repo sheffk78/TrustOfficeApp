@@ -1278,3 +1278,46 @@ def test_parser_keeps_trailing_command_out_of_decision_text():
     assert len(out) == 1
     assert "distribution" in out[0].lower()
     assert "draft" not in out[0].lower()
+
+
+# ── Control signals must never enter the minute book ──────────────────────────
+#
+# The UI invites replies like "Resume where I left off?" and "Confirm all?", and
+# offers chips like "same as last quarter". Those are navigation, not resolutions.
+# They WERE being written into collected["decisions"] verbatim, so the minute book
+# recorded "Confirm all?" as something the trustees decided. A minutes record is
+# evidence; a UI artifact in it is a defect regardless of whether the validator
+# accepts it.
+
+
+@_pytest.mark.parametrize(
+    "reply",
+    ["resume", "yes, resume", "Resume where I left off", "confirm", "Confirm all?",
+     "same as last quarter", "skip the walk", "looks good", "ok", "yes"],
+)
+def test_control_replies_are_not_recorded_as_decisions(reply):
+    assert _parse(reply) == []
+
+
+@_pytest.mark.parametrize(
+    "utterance",
+    ["confirm the sale of the Oak St property",
+     "continue the distribution at 4%",
+     "we resumed the rental management agreement"],
+)
+def test_resolutions_containing_control_words_still_record(utterance):
+    """Word-boundary matching, not substring: the verb being a control signal's
+    homonym must not erase a real resolution."""
+    assert _parse(utterance) == [utterance]
+
+
+def test_resume_acceptance_ignores_ordinary_content():
+    """Substring matching here hijacked a fresh request into a stale session:
+    'look at the portfolio' contains 'ok', 'the book value is 100' contains 'no'."""
+    from guided_minutes_chat_integration import _is_resume_acceptance as accepts
+
+    assert accepts("resume") is True
+    assert accepts("yes") is True
+    for content in ("look at the portfolio", "the book value is 100",
+                    "we approved the stock transfer"):
+        assert accepts(content) is False, content

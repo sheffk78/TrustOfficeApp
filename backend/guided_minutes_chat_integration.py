@@ -182,9 +182,21 @@ async def dispatch_guided_minutes(
     }
 
 
+_RESUME_ACCEPT = re.compile(
+    r"\b(?:resume|continue|carry on|pick up|where i left off|go ahead"
+    r"|yes|yeah|yep|ok(?:ay)?|sure|please do)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_resume_acceptance(msg: str) -> bool:
-    lowered = (msg or "").lower()
-    return any(w in lowered for w in ("resume", "yes", "continue", "go ahead", "ok"))
+    """True when the member is accepting the offer to resume an older session.
+
+    Word-boundary matched, deliberately. A plain substring test made this fire on
+    any message containing "ok" or "no" -- "look at the portfolio", "the book value
+    is 100" -- which silently hijacked a fresh request into a stale session.
+    """
+    return bool(_RESUME_ACCEPT.search(msg or ""))
 
 
 _SHORTCUT_VARIANTS = (
@@ -537,6 +549,20 @@ _TRAILING_PROCEED = re.compile(
     re.IGNORECASE,
 )
 
+# Replies the UI itself invites ("Resume where I left off?", "Confirm all?", suggested
+# chips like "same as last quarter"). These are CONTROL signals, not decisions. They
+# were being recorded verbatim as trustee decisions, which put words in the minute
+# book that no trustee ever resolved. Matched only against the WHOLE reply, so
+# "confirm the sale of the Oak St property" still records as a decision.
+_CONTROL_ONLY = re.compile(
+    r"^(?:(?:yes|yeah|yep|ok(?:ay)?|sure|please)[\s,]+)?"
+    r"(?:resume|continue|carry on|pick up|confirm(?: all)?|looks? (?:good|right|correct)"
+    r"|same as last quarter|skip (?:the )?(?:rest|walk)|go ahead|proceed|nothing)"
+    r"(?:\s+(?:where i left off|from where i left off|it|them|all|everything|please|now))?"
+    r"[\s.!?]*$",
+    re.IGNORECASE,
+)
+
 # Abbreviations whose period is not a sentence end. Masked before splitting so
 # "Dr. Reyes" and "No. 3" survive intact, then restored.
 _ABBREV = re.compile(
@@ -594,7 +620,7 @@ def parse_decisions_from_message(message: str) -> List[str]:
     if not text:
         return []
 
-    if _PROCEED_ONLY.match(text):
+    if _PROCEED_ONLY.match(text) or _CONTROL_ONLY.match(text):
         return []
 
     text = _TRAILING_PROCEED.sub("", text).strip(" .,;")
