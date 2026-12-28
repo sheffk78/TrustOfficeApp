@@ -21,8 +21,8 @@ _motor_aio.AsyncIOMotorClient = mongomock_motor.AsyncMongoMockClient
 
 from database import db
 from guided_minutes_service import (
-    STATE_ASSEMBLING, STATE_LOGISTICS, STATE_ASSET_WALK, STATE_DRAFT_READY,
-    STATE_DONE, STATE_ABANDONED,
+    STATE_ASSEMBLING, STATE_LOGISTICS, STATE_ASSET_WALK, STATE_DECISIONS,
+    STATE_DRAFT_READY, STATE_DONE, STATE_ABANDONED,
     create_session, get_active_session, update_session_state, abandon_session,
     categorize_assets, assemble_template_data, save_draft_via_minutes_router,
     build_draft_link_card, enforce_banned_phrase_gate, classify_banned_phrases,
@@ -1321,3 +1321,45 @@ def test_resume_acceptance_ignores_ordinary_content():
     for content in ("look at the portfolio", "the book value is 100",
                     "we approved the stock transfer"):
         assert accepts(content) is False, content
+
+
+@pytest.mark.asyncio
+async def test_draft_request_with_no_decisions_explains_instead_of_looping(monkeypatch):
+    """"draft it" with nothing recorded must not echo the same prompt back.
+
+    The member asked for the draft and received a byte-identical question, with no
+    indication that anything was missing or how to supply it -- an unbreakable loop
+    from the member's side. The reply must name the missing requirement.
+    """
+    from database import db
+
+    await _acc_clear()
+    await _acc_seed_trust()
+
+    ctx = {"trust": {"trustees": TRUSTEES}}
+    # Drive the real flow: start lands in LOGISTICS, confirming logistics advances
+    # to DECISIONS. (Forcing the state instead trips the transition guard, which is
+    # the guard doing its job.)
+    for turn in ("start quarterly review", "yes"):
+        await dispatch_guided_minutes(
+            user_message=turn, intent="guided_minutes", entities={},
+            user_id=USER, trust_id=TRUST, trust_context=ctx,
+            conversation_history=[],
+        )
+
+    session = await get_active_session(TRUST, USER)
+    assert session["state"] == STATE_DECISIONS, session.get("state")
+    assert not (session.get("collected") or {}).get("decisions"), (
+        "precondition: no decisions recorded yet"
+    )
+
+    result = await dispatch_guided_minutes(
+        user_message="draft it", intent="guided_minutes", entities={},
+        user_id=USER, trust_id=TRUST, trust_context=ctx, conversation_history=[],
+    )
+    message = (result.get("message") or "").lower()
+    assert "can't put the draft together" in message or "cannot" in message, result
+    assert "decision" in message, result
+    # And it must not have written a record on the way.
+    docs = await db.minutes_records.find({"trust_id": TRUST}).to_list(5)
+    assert not docs, f"wrote a minutes record with no decisions: {len(docs)} doc(s)"

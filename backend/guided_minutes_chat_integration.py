@@ -777,6 +777,31 @@ async def _handle_decisions(
             ),
         }
 
+    # Explicit request to draft with nothing recorded. Silently repeating the same
+    # question is a dead end: the member asked for the draft, got the identical
+    # prompt back, and has no idea why. Say what is missing and why it is required.
+    if wants_done:
+        return {
+            "message": (
+                "I can't put the draft together yet — minutes have to record at "
+                "least one decision the trustees made. Tell me what was decided "
+                "this quarter, in your own words; you can list several at once."
+            ),
+            "action_card": None,
+            "asset_progress": build_asset_progress(
+                state=STATE_DECISIONS, label="Decisions"
+            ),
+            "suggested_replies": None,
+            "citation_note": None,
+            "unknown_note": (
+                "No decisions recorded yet."
+            ),
+            "caveat": (
+                "Decisions are recorded as you describe them; TrustOffice does not "
+                "characterize their legal effect."
+            ),
+        }
+
     return {
         "message": (
             "What did the trustees decide this quarter? Tell me in your own words "
