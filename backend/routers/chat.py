@@ -5115,7 +5115,6 @@ async def _chat_stream_generator(
         # at its old index untouched — so the model said "I've updated the
         # card" while approve executed a blank record. Re-extract over this
         # message and merge into the pending card it belongs to.
-        _merged_index = None
         _refine_note = None
         if action_card is None:
             try:
@@ -5134,20 +5133,13 @@ async def _chat_stream_generator(
                     trust_id=trust_id_resolved,
                 )
                 if _merged and _midx is not None:
-                    if await persist_merged_card(
+                    await persist_merged_card(
                         db=db,
                         conversation_id=conv_id,
                         user_id=user_id,
                         index=_midx,
                         merged_card=_merged,
-                    ):
-                        _merged_index = _midx
-                        # The card changed under the member's feet: the reply
-                        # must describe the merged values, not the stale ones.
-                        logger.info(
-                            "card refinement merged into message %s (%s)",
-                            _midx, _merged.get("type"),
-                        )
+                    )
                 if _blocked:
                     _refine_note = (
                         "The pending card could not be updated: "
