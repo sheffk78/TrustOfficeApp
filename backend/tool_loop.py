@@ -137,6 +137,10 @@ DETERMINISTIC_INTENTS = frozenset({
     "report_issue", "prepare_funding",
     "ask_document", "check_compliance", "financial_overview",
     "change_brief", "deadline_inbox", "weekly_digest",
+    # Live metals valuation (2026-12-28): a price lookup must be deterministic.
+    # Letting the tool loop "decide" whether to price a holding risks it
+    # answering with a remembered figure instead of a retrieved one.
+    "value_metals",
     # Crisis turns go to the fiduciary escalation path, never to a records lookup.
     # "my trustee just died, what do I do?" contains a record marker, so without
     # this the loop would answer it as a document question.

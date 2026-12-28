@@ -117,6 +117,9 @@ _SURFACE: Dict[str, str] = {
     "asset_patch": "Schedule A",
     "asset_delete": "Schedule A",
     "prepare_funding": "Schedule A",
+    # Live metals reference price + holding estimate (2026-12-28). Read-only;
+    # recording the accepted value is `update_asset`.
+    "value_metals": "Schedule A",
     "add_transaction": "Transactions",
     "transaction_patch": "Transactions",
     "transaction_delete": "Transactions",

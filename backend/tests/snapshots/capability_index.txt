@@ -1,7 +1,7 @@
 ### What TrustOffice can do (generated from the action registry)
 
 **Doable in chat** — offer it and build the card; never say you cannot:
-- Schedule A (`/schedule-a`): add_asset, contribute_asset, prepare_funding, update_asset
+- Schedule A (`/schedule-a`): add_asset, contribute_asset, prepare_funding, update_asset, value_metals
 - Transactions (`/transactions`): add_transaction
 - Minutes (`/minutes`): guided_minutes, log_distribution_minutes, log_minutes, run_minutes_cadence
 - Vault (`/vault`): review_document, upload_document

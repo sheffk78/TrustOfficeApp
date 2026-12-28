@@ -1788,3 +1788,84 @@ async def _chat_switch_trust(params: dict, ctx: ActionContext) -> dict:
         "endpoint": "switch_trust",
     }
 
+
+
+@action(
+    name="value-metals-holding",
+    description=(
+        "Get a live reference price for gold, silver, platinum or palladium "
+        "and calculate an estimated holding value. Advisory only: quotes a "
+        "source-priced estimate the trustee must verify before recording."
+    ),
+    write=False,
+    trust_scoped=True,
+    surfaces=("chat",),
+    fields=[
+        F("metal", "string", required=True),
+        F("troy_ounces", "number", required=False),
+        F("grams", "number", required=False),
+        F("price_override", "number", required=False),
+    ],
+)
+async def _chat_value_metals(params: dict, ctx: ActionContext) -> dict:
+    """Chat intent 'value_metals': live metals reference price + estimate.
+
+    Jeff directive 2026-12-28: the assistant SHOULD help members value metals
+    holdings from live market data rather than asking them to go look it up.
+    This is a *retrieval*, not a model guess -- the number comes from an
+    external feed and is returned with its provider and timestamp attached.
+
+    Deliberately read-only. It reports an estimate; the member adopts it via
+    the existing update-schedule-a-asset action, which is a separate,
+    explicitly confirmed write. Nothing here touches Schedule A.
+    """
+    from services import metals_prices as mp
+
+    metal = str(params.get("metal") or "").strip().lower()
+    if not metal:
+        return {
+            "success": False,
+            "error": (
+                "Which metal? I can price gold, silver, platinum or palladium."
+            ),
+        }
+
+    troy = params.get("troy_ounces")
+    grams = params.get("grams")
+    override = params.get("price_override")
+
+    try:
+        est = await mp.estimate_holding(
+            metal,
+            troy_ounces=float(troy) if troy not in (None, "") else None,
+            grams=float(grams) if grams not in (None, "") else None,
+            price_override=(
+                float(override) if override not in (None, "") else None
+            ),
+        )
+    except mp.MetalsPriceError as exc:
+        # Never invent a number. Tell the member we could not reach a source
+        # and let them supply a price instead.
+        return {
+            "success": False,
+            "error": str(exc),
+            "hint": (
+                "I can still calculate from a price you supply -- tell me the "
+                "price per troy ounce you want to use and the valuation date."
+            ),
+        }
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.exception("metals valuation failed")
+        return {"success": False, "error": f"Valuation failed: {exc}"}
+
+    return {
+        "success": True,
+        "endpoint": "value_metals",
+        "estimate": est,
+        "summary": mp.market_note(est),
+        "next_step": (
+            "Confirm these figures with the member, then record them with "
+            "update-schedule-a-asset if they accept. Do not record without "
+            "explicit confirmation."
+        ),
+    }

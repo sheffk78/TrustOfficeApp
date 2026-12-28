@@ -593,6 +593,31 @@ ACTION_REGISTRY = {
         "api_endpoint": "GET /api/trusts/{trust_id}/weekly-digest",
         "fields": [],
     },
+    # 2026-12-28 (Jeff directive): members should not have to leave the trust
+    # record to find out what their metals are worth. This intent returns a
+    # LIVE reference price with its provider + timestamp, plus the arithmetic
+    # for the holding. It is advisory only -- requires_write is False because
+    # recording the value is a separate, explicitly confirmed asset_update.
+    "value_metals": {
+        "type": "value_metals",
+        "requires_write": False,
+        "confirmation_required": False,
+        "description": (
+            "Price gold, silver, platinum or palladium from a live market "
+            "source and calculate an estimated holding value. Returns the "
+            "price source and timestamp; estimate only, not an appraisal."
+        ),
+        # No api_endpoint: handled in-process by
+        # actions_seed._chat_value_metals via action_layer.call_action(), the
+        # same path the other chat intents use.
+        "api_endpoint": None,
+        "fields": [
+            {"name": "metal", "type": "string", "required": True},
+            {"name": "troy_ounces", "type": "number", "required": False},
+            {"name": "grams", "type": "number", "required": False},
+            {"name": "price_override", "type": "number", "required": False},
+        ],
+    },
 }
 
 

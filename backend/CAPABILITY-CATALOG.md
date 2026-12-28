@@ -12,10 +12,10 @@ Regenerate: `cd backend && ./venv/bin/python scripts/gen_capability_catalog.py`
 
 ## Counts
 
-- Registry actions: **51**
-- Doable in chat: **34**
+- Registry actions: **52**
+- Doable in chat: **35**
 - App only (no chat route): **14**
-- Prompt index size: **698 tokens** (budget 800)
+- Prompt index size: **702 tokens** (budget 800)
 
 ## Capabilities
 
@@ -76,7 +76,7 @@ Return upcoming deadlines and pending tasks
 Accept/contribute an asset into the trust, creating both a Schedule A entry and acceptance resolution minutes
 Endpoint: `POST /api/schedule-a + POST /api/minutes`
 Required: `asset_type`, `description`, `date_acquired`, `meeting_date`, `participants`
-Optional: `value`, `grantor_name`, `ownership_pct`
+Optional: `value`, `grantor_name`, `ownership_pct`, `identifier`, `location`
 
 ### `create_beneficiary` — **chat** (write, approval)
 Add a new beneficiary
@@ -265,6 +265,11 @@ Upload a document to the vault
 Endpoint: `POST /api/trusts/{trust_id}/vault/upload`
 Required: `title`
 Optional: `category`, `notes`
+
+### `value_metals` — **chat** (read)
+Price gold, silver, platinum or palladium from a live market source and calculate an estimated holding value. Returns the price source and timestamp; estimate only, not an appraisal.
+Required: `metal`
+Optional: `troy_ounces`, `grams`, `price_override`
 
 ### `weekly_digest` — **chat** (read)
 Generate a weekly digest of changes, upcoming deadlines, and suggested actions

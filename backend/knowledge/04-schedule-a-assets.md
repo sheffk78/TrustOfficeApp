@@ -99,3 +99,30 @@ Schedule A serves several critical purposes in trust administration:
 - **Infrequent updates:** Schedule A that's years out of date is unreliable and potentially misleading.
 
 TrustOffice helps you build and maintain an accurate Schedule A, with tools for logging assets, updating valuations, and generating reports for beneficiaries and tax professionals.
+
+## Valuing Precious Metals (gold, silver, platinum, palladium)
+
+Trustees holding bullion, coins, or bars face a chore every review cycle: finding out what the metal is worth today, then converting it correctly.
+
+**Trust Assistant can price it for you.** Ask things like:
+
+- "What's my gold worth?" / "What are 12 one-ounce gold bars worth today?"
+- "I have 200 ounces of silver — what's that worth?"
+- "Price my platinum holdings"
+- "How much would 100 grams of gold be?"
+
+The assistant pulls a **live reference price** from a market data source and calculates the holding value. The answer always includes three things:
+
+1. The **price per troy ounce**
+2. The **source and timestamp** of that price
+3. An explicit note that it is an **estimate, not an appraisal**, and that the trustee must independently verify and decide the value to record
+
+**How quantities are counted.** Precious metals are weighed in **troy ounces**, which are heavier than ordinary (avoirdupois) ounces: 1 troy ounce = 31.1035 grams. A "one-ounce" gold coin or bar refers to a troy ounce. If you give a weight in grams or kilograms, it is converted automatically (100 grams = 3.215 troy ounces).
+
+**Recording the value is a separate step.** Getting a price does not change your Schedule A. If you accept the estimate, you then confirm updating the asset value; that write records the new value along with the valuation date, and it appears in your audit log. Nothing is silently overwritten.
+
+**If the price source cannot be reached,** you'll be told plainly and asked to supply a price yourself. Trust Assistant will not guess a metals price — a fabricated number would end up in minutes and in a signed legal document.
+
+**When a member supplies their own price** (for example, a value as of a fiscal year end), that price is used and labelled as member-supplied, never blended with the live market figure.
+
+**Other asset types.** Live pricing exists for these four metals only. For real estate, business interests, vehicles, collectibles and similar, there is no live price source — estimate those yourself and record the figure you and your advisor settle on.

@@ -10,6 +10,7 @@ Only extract when the user is clearly making a request that would create, update
 - A distribution request → extract amount, beneficiary, purpose, date
 - A minutes request → extract meeting date, participants, decisions, trust name. `minutes_type` MUST be one of the canonical enum ids listed in the Minutes Type Contract below — use the lowercase enum id, not human wording.
 - An asset request → extract asset type, value, description, date acquired
+- A metals valuation request (`value_metals`) → extract `metal` (gold/silver/platinum/palladium, lowercase) and the quantity. Put the quantity in `troy_ounces` when the member says ounces, troy ounces, or a count of one-ounce bars/coins (e.g. "12 one-ounce gold bars" → troy_ounces: 12). Put it in `grams` when they say grams or kilograms (1 kg = 1000 grams). If the member states a price to use instead of the live market price, put it in `price_override`. If no quantity is given, extract only `metal` — do NOT guess a quantity.
 - A new beneficiary request → extract name, contact info
 - A class beneficiary request → extract class_type (children/descendants/issue/heirs/blood_relatives/etc.), description, percentage, notes
 - A compensation plan request → extract trustee name, annual amount, fee type, effective date

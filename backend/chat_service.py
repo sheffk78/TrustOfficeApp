@@ -323,6 +323,9 @@ ACTION_INTENTS = {
     "ask_document", "check_compliance", "financial_overview",
     # Wave 4 — Goals 3-5 (read-only cards)
     "change_brief", "deadline_inbox", "weekly_digest",
+    # Live metals valuation (2026-12-28, Jeff directive). Read-only: quotes a
+    # source-priced estimate; recording it is a separate asset_update.
+    "value_metals",
 }
 ESCALATION_INTENTS = ACTION_INTENTS | {"ask_knowledge", "emergency"}
 # SAFE read-only intents: no approval card, no confirmation.
@@ -330,7 +333,9 @@ SAFE_INTENTS = {"switch_trust", "ask_knowledge", "manage_preferences", "check_de
                 "recommend_action", "review_document", "check_amendment_preconditions",
                 "run_minutes_cadence", "whats_needs_attention",
                 "ask_document", "check_compliance", "financial_overview",
-                "change_brief", "deadline_inbox", "weekly_digest", "report_issue"}
+                "change_brief", "deadline_inbox", "weekly_digest", "report_issue",
+                # Live metals valuation: read-only price quote, no trust write.
+                "value_metals"}
 
 # --------------------------------------------------------------------------- #
 # Retrieval-ranked knowledge slice (P2a, 2026-10-23)
