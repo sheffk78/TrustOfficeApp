@@ -85,6 +85,110 @@ def _flag_on() -> bool:
     }
 
 
+# ---------------------------------------------------------------------------
+# Which turns may use the loop.
+# ---------------------------------------------------------------------------
+# The loop answers in ONE burst instead of streaming token by token, and it can
+# only see the five read-only readers. So it must never run on a turn where
+# either of those is wrong for the member:
+#
+#   * Action intents. "Add an asset", "log minutes", "schedule a task" end in an
+#     approval card built by the deterministic path. The loop has no write tool
+#     and returns prose, so letting it take those turns would swallow the
+#     approval card and tell the member their change happened when it did not.
+#     Same for anything that opens a card: compliance, deadlines, financial
+#     overview, funding prep.
+#   * Untopical turns. A greeting, a thank-you, or general conversation does not
+#     need a tool, and paying a burst-only reply for "hi" is a visible
+#     regression from the token-by-token stream the member sees today.
+#
+# What is left is exactly what grounding is FOR: questions about this member's
+# own records and documents. Those get an answer built from real rows or an
+# honest "I could not check".
+GROUNDED_INTENTS = {
+    "ask_knowledge",      # includes what-does-my-trust-say questions
+}
+
+# Intents that ALWAYS keep the deterministic path, even when the member's wording
+# happens to contain a record phrase. This set is checked first and is not
+# overridable, because "what are my deadlines this month?" classifies as
+# check_deadlines and renders a deadline card -- letting the marker list win that
+# turn would replace the card with prose.
+#
+# review_document lives here, not in GROUNDED_INTENTS, even though it reads like
+# document Q&A: action_registry maps it to a vault LOCATOR CARD ("find the trust
+# document"). Grounding it would swap that card for prose. The asymmetry decides
+# it -- an un-streamed answer costs a little polish, a swallowed card tells the
+# member something happened that did not.
+#
+# Mirrors chat_service.ACTION_INTENTS; tests/test_tool_loop_gating.py asserts it
+# stays a superset so the two cannot drift apart silently.
+DETERMINISTIC_INTENTS = frozenset({
+    "add_asset", "contribute_asset", "update_asset", "log_minutes",
+    "create_distribution", "evaluate_distribution", "create_beneficiary",
+    "create_class_beneficiary", "remove_class_beneficiary", "update_beneficiary",
+    "remove_beneficiary", "send_certificate", "cancel_distribution",
+    "upload_document", "setup_compensation", "record_compensation_payment",
+    "add_investment", "schedule_task", "add_transaction", "change_settings",
+    "create_entity", "review_document", "dismiss_alert", "recommend_action",
+    "check_deadlines", "health_check",
+    "check_amendment_preconditions", "run_minutes_cadence",
+    "log_distribution_minutes", "guided_minutes",
+    "report_issue", "prepare_funding",
+    "ask_document", "check_compliance", "financial_overview",
+    "change_brief", "deadline_inbox", "weekly_digest",
+    # Crisis turns go to the fiduciary escalation path, never to a records lookup.
+    # "my trustee just died, what do I do?" contains a record marker, so without
+    # this the loop would answer it as a document question.
+    "emergency",
+})
+
+# Wording that overrides everything else and keeps the escalation path, whatever
+# the classifier returned. A records lookup is the wrong answer to a death, a
+# fraud, or a lawsuit, and it is the one mistake here with real stakes.
+CRISIS_MARKERS = (
+    "died", "death", "passed away", "incapacity", "incapacitated",
+    "fraud", "fraudulent", "theft", "stolen", "stole", "steal", "stealing",
+    "unauthorized",
+    "lawsuit", "litigation", "subpoena", "court order",
+    "audit", "creditor claim", "exploitation", "foreclosure",
+    "emergency", "urgent", "police", "law enforcement",
+    "adult protective", "threatened", "dispute",
+)
+
+# Phrases that mean the member is asking about THEIR OWN paperwork, whatever
+# the classifier decided. Mirrors chat_service.VAULT_TRIGGER_KEYWORDS, kept
+# local so tool_loop has no import cycle into the 3.5k-line chat_service.
+RECORD_QUESTION_MARKERS = (
+    "my trust", "my document", "my declaration", "my certificate",
+    "schedule a", "my assets", "my trustees", "my beneficiary", "my beneficiaries",
+    "trust document", "trust instrument", "my vault", "my deadline",
+    "my minutes", "my distribution", "my account", "in my trust",
+    "does my trust", "what does my trust",
+)
+
+
+def should_use_tools(intent: Optional[str], message: Optional[str]) -> bool:
+    """True only when a grounded answer is the right answer for this turn.
+
+    Deliberately conservative: a False here costs one ordinary streamed reply,
+    while a wrongly-True swallows an approval card or un-streams a greeting.
+    """
+    # Deterministic intents win outright. Order matters: this check comes first
+    # so a record-ish phrase inside a write request cannot divert an action card.
+    if intent in DETERMINISTIC_INTENTS:
+        return False
+    # Crisis wording wins over the record markers below, whatever the classifier
+    # said. Checked before the marker list for the same reason: the stakes of a
+    # missed escalation are not comparable to a slower answer.
+    lowered = (message or "").lower()
+    if any(marker in lowered for marker in CRISIS_MARKERS):
+        return False
+    if intent in GROUNDED_INTENTS:
+        return True
+    return any(marker in lowered for marker in RECORD_QUESTION_MARKERS)
+
+
 def enabled() -> bool:
     """Single source of truth for the flag."""
     return _flag_on()

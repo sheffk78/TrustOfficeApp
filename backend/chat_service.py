@@ -3241,6 +3241,23 @@ def _is_garbled(text: str) -> bool:
     return False
 
 
+def tool_loop_enabled_for(intent: str, user_message: str) -> bool:
+    """True when this turn should be answered by the grounded tool loop.
+
+    Two gates, both must pass: the flag (TA_TOOL_LOOP) and the per-turn intent
+    check. Any failure -- including an import problem -- returns False so the
+    caller keeps today's streaming path. Never raises: an optional feature must
+    not be able to break chat.
+    """
+    try:
+        import tool_loop
+
+        return tool_loop.should_use_tools(intent, user_message)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tool loop gate unavailable: %s", exc)
+        return False
+
+
 async def generate_response_stream(
     intent: str,
     entities: dict,
@@ -3273,7 +3290,7 @@ async def generate_response_stream(
     # round-trip has to finish before there is text to send -- so the reply
     # arrives in one burst. That is the cost of grounding; flag stays off
     # until that tradeoff is accepted for real traffic.
-    if scope is not None:
+    if scope is not None and tool_loop_enabled_for(intent, user_message):
         try:
             import tool_loop
 
