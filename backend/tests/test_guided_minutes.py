@@ -506,8 +506,21 @@ async def test_dispatch_guided_minutes_resume_offer(trust_user):
     # an empty minutes record is not.
     card = result.get("action_card")
     message = (result.get("message") or "").lower()
-    assert card is not None or "resume" in message or "need" in message, (
-        f"expected a resume offer or a request for missing details, got {result}"
+    # Honest outcomes here are: offered a resume, told what is missing, or moved on
+    # to the next thing that IS missing. Phase 1 (2026-12-28) added the DECISIONS
+    # step, so a session that reaches the draft gate without decisions now asks for
+    # them instead of refusing -- hence "decide"/"decision" belongs in this list.
+    # The invariant that matters is enforced below: no record gets written.
+    assert (
+        card is not None
+        or "resume" in message
+        or "need" in message
+        or "decide" in message
+    ), f"expected a resume offer or a request for missing details, got {result}"
+    docs = await db.minutes_records.find({"trust_id": trust_user["trust_id"]}).to_list(5)
+    assert not docs, (
+        "dispatch wrote a minutes record from an empty session; the validation gate "
+        f"is not effective on the dispatch path ({len(docs)} doc(s))"
     )
 
 
@@ -875,3 +888,317 @@ async def test_analytics_endpoint_summary_math(trust_user):
     assert event_counts.get("draft_saved") == 1
     assert event_counts.get("session_started") == 2
 
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Phase 1 acceptance criterion (2026-12-28)
+#
+# Plan: Kit/life/brands/TrustOffice/PLAN-conversational-minutes-2026-12-28.md §5
+# "Non-negotiable Phase 1 acceptance criterion": a quarterly record created
+# through TA must be a valid input to the existing annual reconciliation
+# process -- do not build a chat path that saves only polished prose.
+#
+# Both paths write through their real production entry points, then the REAL
+# annual scanner runs over the store and the digests are compared field by field.
+#
+# WHY THIS LIVES IN THIS FILE: an earlier standalone module defined its own
+# FakeDB and its own async fixtures. That produced two failures at once -- the
+# scanner read one store while the assertions read another (so the test lied),
+# and the module's loop policy conflicted with pytest.ini's session-scoped tests,
+# breaking this suite with "attached to a different loop". One file, one store,
+# one fixture policy.
+# ═══════════════════════════════════════════════════════════════════════════
+TRUST = "trust_phase1acc"
+USER = "user_phase1acc"
+TRUSTEES = "Dana Reyes, Sam Whitfield"
+
+
+async def _acc_seed_trust():
+    from database import db
+
+    await db.trusts.insert_one(
+        {
+            "trust_id": TRUST,
+            "user_id": USER,
+            "name": "The Acceptance Test Trust",
+            "trustees": TRUSTEES,
+            "created_at": "2025-01-01T00:00:00+00:00",
+        }
+    )
+
+
+async def _acc_clear():
+    from database import db
+
+    for name in await db.list_collection_names():
+        await db[name].delete_many({})
+
+
+# ── The wizard-built record ───────────────────────────────────────────────────
+
+WIZARD_TEMPLATE = {
+    "minutes_type": "quarterly",
+    "meeting_date": "2026-04-15",
+    "participants": ["Dana Reyes", "Sam Whitfield"],
+    "decisions": [
+        "Approved the distribution of $25,000 to the income beneficiary.",
+        "Directed the trustee to retain the rental property through 2026.",
+    ],
+    "agenda": [],
+    "asset_walk": [
+        {
+            "description": "Rental property, 412 Oak St",
+            "value": 410000.0,
+            "value_source": "user_stated",
+            "value_date": "2026-04-15",
+            "user_confirmed": True,
+            "asset_id": "asset_oak",
+        },
+        {
+            "description": "Brokerage account",
+            "value": 1250000.0,
+            "value_source": "app_verified",
+            "value_date": "2026-04-01",
+            "user_confirmed": True,
+            "asset_id": "asset_brokerage",
+        },
+    ],
+    "scanner_manual_mode": False,
+    "scanner_total_items": 2,
+}
+
+
+# ── The TA-built record (real conversational turns) ──────────────────────────
+
+TA_TURNS = [
+    # 1. Start — creates the session and offers logistics.
+    ("start my quarterly trustee minutes for Q2 2026", {}),
+    # 2. Member states the meeting date and confirms -> asset walk begins.
+    #    Stating it (rather than accepting today's default) is what makes the
+    #    scanner window comparable to the wizard record.
+    ("the meeting was on 2026-04-15, confirm",
+     {"meeting_date": "2026-04-15", "confirmed_logistics": True}),
+    # 3. First asset: member supplies a new value.
+    ("410000", {}),
+    # 4. Second asset: unchanged, confirmed.
+    ("still accurate", {}),
+    # 5. Decisions — two in one message, which the plan requires.
+    ("Approved the distribution of $25,000 to the income beneficiary. "
+     "Directed the trustee to retain the rental property through 2026.", {}),
+    # 6. Done adding decisions -> draft.
+    ("that's all, draft it", {}),
+]
+
+
+async def _drive_ta(monkeypatch, turns=None):
+    """Run the real TA dispatcher through a members-side conversation.
+
+    Only the two external readers are stubbed (scanner prefill and asset
+    categorization) -- everything else, including the write, is production code.
+    """
+    import guided_minutes_chat_integration as integ
+    import guided_minutes_service as svc
+
+    async def _prefill(*a, **k):
+        return {
+            "period_type": "quarterly",
+            "year": 2026,
+            "quarter": 2,
+            "scan": {"groups": []},
+            "manual_mode": True,
+            "total_items": 2,
+        }
+
+    async def _categorize(*a, **k):
+        return (
+            [
+                {
+                    "item_id": "asset_oak",
+                    "description": "Rental property, 412 Oak St",
+                    "value": 400000.0,
+                    "last_valued_date": "2025-01-10",
+                    "stale": True,
+                },
+                {
+                    "item_id": "asset_brokerage",
+                    "description": "Brokerage account",
+                    "value": 1250000.0,
+                    "last_valued_date": "2026-04-01",
+                    "stale": False,
+                },
+            ],
+            [],
+            [],
+        )
+
+    # NOTE: guided_minutes_chat_integration imports these by value
+    # (`from guided_minutes_service import categorize_assets, fetch_scanner_prefill`),
+    # so patching the service module alone does NOT affect the dispatcher -- that
+    # mistake let the real categorizer run against an empty store, yield zero assets,
+    # and send the walk straight to the decisions step. Patch the name the caller
+    # actually holds.
+    monkeypatch.setattr(svc, "fetch_scanner_prefill", _prefill)
+    monkeypatch.setattr(integ, "fetch_scanner_prefill", _prefill)
+    monkeypatch.setattr(svc, "categorize_assets", _categorize)
+    monkeypatch.setattr(integ, "categorize_assets", _categorize)
+
+    last = None
+    for turn, ents in (turns or TA_TURNS):
+        last = await integ.dispatch_guided_minutes(
+            user_message=turn,
+            intent="guided_minutes",
+            entities=ents,
+            user_id=USER,
+            trust_id=TRUST,
+            trust_context={"trust": {"trustees": TRUSTEES}},
+            conversation_history=[],
+        )
+    return last
+
+
+async def _scan(monkeypatch):
+    """Real annual reconciliation, with only the auth dependency stubbed."""
+    import routers.annual_scanner as asc
+
+    async def _grant(trust_id, min_level=None, user=None):
+        return user
+
+    monkeypatch.setattr(asc, "require_org_grant", _grant, raising=False)
+    return await asc.get_annual_scan(
+        trust_id=TRUST, year=2026, user={"user_id": USER}
+    )
+
+
+# ── The acceptance test ───────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_ta_record_reconciles_same_as_wizard_record(monkeypatch):
+    """The four-step criterion, executed literally."""
+    import guided_minutes_service as svc
+    from database import db
+
+    await _acc_clear()
+
+    # -- 1: wizard-built record with known inputs.
+    await _acc_seed_trust()
+    await svc.save_draft_via_minutes_router(TRUST, USER, dict(WIZARD_TEMPLATE))
+    wizard_doc = await db.minutes_records.find_one({"trust_id": TRUST}, {"_id": 0})
+    assert wizard_doc is not None, "wizard path saved nothing"
+
+    # -- 3a: reconcile the wizard record.
+    wizard_scan = await _scan(monkeypatch)
+
+    # -- 2: equivalent record through the real conversational flow, fresh store.
+    await _acc_clear()
+    await _acc_seed_trust()
+    ta_last = await _drive_ta(monkeypatch)
+
+    ta_docs = await db.minutes_records.find({}).to_list(10)
+    assert ta_docs, (
+        "The conversational flow produced no minutes record. Last reply: "
+        f"{ta_last.get('message')!r}"
+    )
+    assert len(ta_docs) == 1, f"expected one TA record, got {len(ta_docs)}"
+    ta_doc = ta_docs[0]
+
+    # -- 3b: reconcile the TA record through the same scanner.
+    ta_scan = await _scan(monkeypatch)
+
+    # -- 4: equivalent inputs, totals and reconciliation outcomes.
+    def minutes_items(scan):
+        out = []
+        for group in scan.get("groups", []):
+            for item in group.get("items", []):
+                if item.get("source_collection") == "minutes_records":
+                    out.append(item)
+        return out
+
+    w_items = minutes_items(wizard_scan)
+    t_items = minutes_items(ta_scan)
+
+    assert len(w_items) == 1 and len(t_items) == 1, (
+        "both paths must contribute exactly one reconciled minutes item; "
+        f"wizard={len(w_items)} ta={len(t_items)}. A record invisible here is the "
+        "'saved only polished prose' failure."
+    )
+
+    w, t = w_items[0], t_items[0]
+    for field in ("type", "group", "material", "included_default", "amount"):
+        assert w[field] == t[field], (
+            f"scanner field {field!r} differs: wizard={w[field]!r} ta={t[field]!r}"
+        )
+    assert w["date"] == t["date"] == "2026-04-15", (
+        "meeting date must drive the reconciliation window identically: "
+        f"wizard={w['date']!r} ta={t['date']!r}"
+    )
+    assert w["provenance"] == t["provenance"] == "Event Minutes 2026-04-15"
+
+    # Totals: both records carry the same two assets at the same values.
+    w_assets = wizard_doc["template_data"]["asset_walk"]
+    t_assets = ta_doc["template_data"]["asset_walk"]
+    assert len(w_assets) == len(t_assets) == 2, (
+        f"asset counts differ: wizard={len(w_assets)} ta={len(t_assets)}"
+    )
+    assert sum(a["value"] or 0 for a in w_assets) == sum(
+        a["value"] or 0 for a in t_assets
+    ) == 1_660_000.0
+
+    # Both records satisfy the reconcilability contract.
+    assert svc.validate_minutes_record(wizard_doc) == []
+    assert svc.validate_minutes_record(ta_doc) == []
+
+
+@pytest.mark.asyncio
+async def test_ta_flow_collects_decisions_conversationally(monkeypatch):
+    """The specific gap Phase 0 exposed: nothing populated `decisions`, so the
+    validator blocked every draft. Prove a member sentence becomes decisions."""
+    from database import db
+
+    await _acc_clear()
+    await _acc_seed_trust()
+    await _drive_ta(monkeypatch)
+
+    docs = await db.minutes_records.find({}).to_list(10)
+    assert docs, "no record written"
+    decisions = docs[0]["template_data"]["decisions"]
+    assert len(decisions) == 2, (
+        f"expected two decisions from one message, got {decisions}"
+    )
+    assert "distribution" in decisions[0].lower()
+    assert "retain" in decisions[1].lower()
+    assert "distribution" in docs[0]["decisions_text"].lower()
+
+
+@pytest.mark.asyncio
+async def test_ta_flow_routes_to_decisions_instead_of_dead_end(monkeypatch):
+    """A draft attempted with no decisions must not write a record, and must not
+    dead-end: it routes into the DECISIONS step and asks."""
+    import guided_minutes_chat_integration as integ
+    import guided_minutes_service as svc
+    from database import db
+
+    await _acc_clear()
+    await _acc_seed_trust()
+    await _drive_ta(monkeypatch, turns=TA_TURNS[:4])  # stop before decisions
+
+    sess = await svc.get_active_session(TRUST, USER)
+    assert sess is not None and sess["state"] == svc.STATE_DECISIONS, (
+        f"asset walk should hand off to DECISIONS, sitting in {sess and sess['state']}"
+    )
+
+    result = await integ.dispatch_guided_minutes(
+        user_message="draft it now",
+        intent="guided_minutes",
+        entities={},
+        user_id=USER,
+        trust_id=TRUST,
+        trust_context={"trust": {"trustees": TRUSTEES}},
+        conversation_history=[],
+    )
+    assert not await db.minutes_records.find({}).to_list(5), (
+        "a session with no decisions wrote a minutes record; the Phase 0 gate is "
+        "not effective through the real flow"
+    )
+    assert "decide" in result["message"].lower(), (
+        f"should ask for decisions, got: {result['message']!r}"
+    )

@@ -9,6 +9,7 @@ Emits structured cards (action cards, draft_link) to chat response.
 """
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -17,6 +18,7 @@ from guided_minutes_service import (
     STATE_ASSEMBLING,
     STATE_LOGISTICS,
     STATE_ASSET_WALK,
+    STATE_DECISIONS,
     STATE_DRAFT_READY,
     STATE_DONE,
     STATE_ABANDONED,
@@ -162,6 +164,8 @@ async def dispatch_guided_minutes(
         return await _handle_logistics(session, user_message, entities, trust_context)
     elif state == STATE_ASSET_WALK:
         return await _handle_asset_walk(session, user_message, entities, trust_context)
+    elif state == STATE_DECISIONS:
+        return await _handle_decisions(session, user_message, entities, trust_context)
     elif state == STATE_DRAFT_READY:
         return await _handle_draft_ready(session, user_message, entities, trust_context)
     elif state == STATE_ASSEMBLING:
@@ -494,9 +498,213 @@ async def _handle_asset_walk(
             "caveat": "Confirm only if these assets are unchanged.",
         }
 
-    # No routine assets either — move to DRAFT_READY
-    session = await update_session_state(session["session_id"], STATE_DRAFT_READY)
-    return await _handle_draft_ready(session, "", {}, trust_context)
+    # Walk finished. Go to DECISIONS, not straight to the draft: the write gate
+    # requires at least one decision, and before 2026-12-28 nothing collected them,
+    # so going directly to DRAFT_READY dead-ended every session here.
+    session = await update_session_state(session["session_id"], STATE_DECISIONS)
+    return await _handle_decisions(session, "", {}, trust_context)
+
+
+# ── DECISIONS handler ────────────────────────────────────────────────────────
+
+_CONFIRM_WORDS = (
+    "that's all", "thats all", "nothing else", "no more", "nothing more",
+    "looks good", "draft it", "draft the minutes", "make the draft",
+    "go ahead", "proceed", "no", "nothing", "done",
+)
+
+# Phrases a member says to move on rather than to record. Stripped before parsing,
+# so "that's all, draft it" does not become a third decision (it did, first pass).
+_PROCEED_RE = re.compile(
+    r"\b(?:that'?s all|nothing (?:else|more)|no more|looks good|draft (?:it|the minutes)"
+    r"|make the draft|go ahead|proceed|done)\b",
+    re.IGNORECASE,
+)
+
+# "sell the rental / approved the distribution / voted to..." — verb-led fragments
+# that are decisions but rarely start with a capital or a bullet.
+_DECISION_SPLIT = re.compile(
+    r"(?:\n+|(?<=[.!?])\s+|\s*;\s*|\s+\band\s+(?=(?:we|the|trustee|i)\b))",
+    re.IGNORECASE,
+)
+_BULLET_PREFIX = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+_LEAD_IN = re.compile(
+    r"^(?:we\s+|the\s+trustees?\s+|trustees?\s+|i\s+)?"
+    r"(?:decided|resolved|agreed|approved|voted|authorized|authorised|"
+    r"directed|ratified|confirmed|elected|declined|postponed|tabled)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_decisions_from_message(message: str) -> List[str]:
+    """Split a free-text reply into discrete decisions.
+
+    Phase 1 requires that a member can supply several items in one message
+    ("Allow members to supply several items in a single message. Do not force one
+    question per asset or one chat turn per form field."). So this splits on
+    newlines, bullets, sentence ends and semicolons, then keeps fragments that
+    read like a decision.
+
+    Deliberately permissive about form and strict about emptiness: a trustee
+    speaking naturally ("we sold the rental and approved the distribution") must
+    land as two decisions, while "no" or "nothing else" must land as none.
+    """
+    text = (message or "").strip()
+    if not text:
+        return []
+
+    # Drop proceed phrases before splitting so "that's all, draft it" yields no
+    # decision rather than one. The caller reads intent-to-advance from the raw
+    # message, so removing these here loses nothing.
+    text = _PROCEED_RE.sub(" ", text).strip(" .,;")
+    if not text:
+        return []
+
+    lowered = text.lower().strip(" .!?")
+    if lowered in _CONFIRM_WORDS:
+        return []
+
+    decisions: List[str] = []
+    for raw in _DECISION_SPLIT.split(text):
+        if not raw:
+            continue
+        item = _BULLET_PREFIX.sub("", raw).strip(" .\t")
+        if len(item) < 4:
+            continue
+        if item.lower().strip(" .!?") in _CONFIRM_WORDS:
+            continue
+        decisions.append(item)
+
+    return decisions
+
+
+async def _handle_decisions(
+    session: Dict[str, Any],
+    user_message: str,
+    entities: Dict[str, Any],
+    trust_context: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Collect the quarter's decisions conversationally, then advance to draft.
+
+    This step did not exist before 2026-12-28. Without it `collected["decisions"]`
+    was never populated by any code path, so assemble_template_data produced an
+    empty decisions list and the Phase 0 validation gate correctly blocked every
+    draft -- meaning the conversational flow could not complete at all.
+    """
+    collected = session.get("collected", {})
+    existing: List[str] = list(collected.get("decisions") or [])
+
+    incoming = entities.get("decisions")
+    if isinstance(incoming, str):
+        incoming = [incoming]
+    parsed = [str(d).strip() for d in (incoming or []) if str(d).strip()]
+    if not parsed:
+        parsed = parse_decisions_from_message(user_message)
+
+    # Dedup case-insensitively so re-saying something does not double it.
+    seen = {d.lower() for d in existing}
+    added = [d for d in parsed if d.lower() not in seen]
+    merged = existing + added
+    if merged:
+        session = await update_session_state(
+            session["session_id"], STATE_DECISIONS, collected_patch={"decisions": merged}
+        )
+
+    lowered = (user_message or "").lower()
+    wants_done = any(w in lowered for w in _CONFIRM_WORDS) or bool(
+        _PROCEED_RE.search(user_message or "")
+    )
+
+    # Advance when the member says go and we have decisions. Note: no added items
+    # and a proceed phrase means "these are right, draft it" -- the exact reply the
+    # confirmation card invites. First pass had this fall through to "I have more
+    # to add" and re-ask, so the session never reached the draft.
+    if merged and wants_done:
+        await record_guided_minutes_event(
+            session["session_id"], session["trust_id"], session["user_id"],
+            event_type="decisions_collected",
+            step=STATE_DECISIONS,
+        )
+        if added:
+            # Just recorded new items: read them back and ask before writing.
+            return {
+                "message": (
+                    f"Recorded {len(merged)} decision"
+                    f"{'' if len(merged) == 1 else 's'}:\n\n"
+                    + "\n".join(f"{i}. {d}" for i, d in enumerate(merged, 1))
+                    + "\n\nI'll use these in the minutes. Anything to add or change, "
+                    "or shall I put the draft together?"
+                ),
+                "action_card": {
+                    "type": "guided_minutes_decisions",
+                    "data": {"decisions": merged},
+                    "requires_confirmation": True,
+                },
+                "asset_progress": build_asset_progress(
+                    state=STATE_DECISIONS, label="Decisions"
+                ),
+                "suggested_replies": [
+                    {"id": "draft_now", "text": "Draft the minutes"},
+                    {"id": "add_more", "text": "I have more to add"},
+                ],
+                "citation_note": "Decisions as stated by the trustees.",
+                "unknown_note": None,
+                "caveat": (
+                    "These are your words, not legal conclusions. Review before "
+                    "finalizing."
+                ),
+            }
+
+        # Nothing new and the member is ready: assemble the draft.
+        session = await update_session_state(session["session_id"], STATE_DRAFT_READY)
+        return await _handle_draft_ready(session, "", {}, trust_context)
+
+    if merged and added:
+        # New items but no "go" signal yet: accumulate and ask for more.
+        return {
+            "message": (
+                f"Recorded {len(merged)} decision"
+                f"{'' if len(merged) == 1 else 's'}:\n\n"
+                + "\n".join(f"{i}. {d}" for i, d in enumerate(merged, 1))
+                + "\n\nAnything else, or shall I put the draft together?"
+            ),
+            "action_card": {
+                "type": "guided_minutes_decisions",
+                "data": {"decisions": merged},
+                "requires_confirmation": True,
+            },
+            "asset_progress": build_asset_progress(
+                state=STATE_DECISIONS, label="Decisions"
+            ),
+            "suggested_replies": [
+                {"id": "draft_now", "text": "Draft the minutes"},
+                {"id": "add_more", "text": "I have more to add"},
+            ],
+            "citation_note": "Decisions as stated by the trustees.",
+            "unknown_note": None,
+            "caveat": (
+                "These are your words, not legal conclusions. Review before "
+                "finalizing."
+            ),
+        }
+
+    return {
+        "message": (
+            "What did the trustees decide this quarter? Tell me in your own words "
+            "— you can list several at once."
+        ),
+        "action_card": None,
+        "asset_progress": build_asset_progress(
+            state=STATE_DECISIONS, label="Decisions"
+        ),
+        "suggested_replies": None,
+        "citation_note": None,
+        "unknown_note": None,
+        "caveat": (
+            "Decisions are recorded as you describe them; TrustOffice does not "
+            "characterize their legal effect."
+        ),
+    }
 
 
 # ── DRAFT_READY handler ──────────────────────────────────────────────────────
@@ -547,6 +755,20 @@ async def _handle_draft_ready(
         logger.warning(
             f"Guided minutes draft blocked for {session.get('session_id')}: {_problems}"
         )
+
+        # Self-healing rather than a dead end: if the only thing missing is
+        # decisions, collect them conversationally. Before 2026-12-28 this branch
+        # answered "I still need: at least one decision is required" on every turn
+        # and never offered a way to supply one -- the session could not complete.
+        _only_decisions_missing = all(
+            p == "at least one decision is required" for p in _problems
+        )
+        if _only_decisions_missing:
+            session = await update_session_state(
+                session["session_id"], STATE_DECISIONS
+            )
+            return await _handle_decisions(session, user_message, {}, trust_context)
+
         _ask = "; ".join(_problems)
         return {
             "message": (

@@ -23,20 +23,25 @@ logger = logging.getLogger(__name__)
 STATE_ASSEMBLING = "ASSEMBLING"
 STATE_LOGISTICS = "LOGISTICS"
 STATE_ASSET_WALK = "ASSET_WALK"
+STATE_DECISIONS = "DECISIONS"
 STATE_DRAFT_READY = "DRAFT_READY"
 STATE_DONE = "DONE"
 STATE_ABANDONED = "ABANDONED"
 
 STATES = {
     STATE_ASSEMBLING, STATE_LOGISTICS, STATE_ASSET_WALK,
-    STATE_DRAFT_READY, STATE_DONE, STATE_ABANDONED,
+    STATE_DECISIONS, STATE_DRAFT_READY, STATE_DONE, STATE_ABANDONED,
 }
 
 VALID_TRANSITIONS = {
     STATE_ASSEMBLING: {STATE_LOGISTICS, STATE_ABANDONED},
     STATE_LOGISTICS: {STATE_ASSET_WALK, STATE_DRAFT_READY, STATE_ABANDONED},
-    STATE_ASSET_WALK: {STATE_DRAFT_READY, STATE_ABANDONED},
-    STATE_DRAFT_READY: {STATE_DONE, STATE_ASSET_WALK, STATE_LOGISTICS, STATE_ABANDONED},
+    STATE_ASSET_WALK: {STATE_DECISIONS, STATE_DRAFT_READY, STATE_ABANDONED},
+    # DECISIONS loops on itself: members supply several decisions across turns and
+    # may add more after seeing them read back. DRAFT_READY is reachable directly for
+    # resumed sessions whose state predates the DECISIONS step (2026-12-28).
+    STATE_DECISIONS: {STATE_DECISIONS, STATE_DRAFT_READY, STATE_ASSET_WALK, STATE_ABANDONED},
+    STATE_DRAFT_READY: {STATE_DONE, STATE_DECISIONS, STATE_ASSET_WALK, STATE_LOGISTICS, STATE_ABANDONED},
     STATE_DONE: set(),
     STATE_ABANDONED: set(),
 }
@@ -118,6 +123,7 @@ async def record_guided_minutes_event(
         "session_started", "logistics_confirmed", "asset_confirmed",
         "asset_updated", "asset_disposed", "asset_skipped", "batch_confirmed",
         "shortcut_used", "abandoned", "draft_saved", "draft_discarded", "finalized",
+        "decisions_collected",
     }
     if event_type not in EVENT_TYPES:
         logger.warning(f"Unknown guided_minutes event_type: {event_type}")
@@ -581,12 +587,16 @@ def validate_session_for_draft(session: Dict[str, Any]) -> List[str]:
         problems.append("at least one decision is required")
 
     # Every asset update must carry a confirmed value AND its source, so the
-    # provenance survives into the written record.
+    # provenance survives into the written record. Exception: a DISPOSED asset has
+    # no value by definition -- the walk records value=None with status="disposed".
+    # Requiring a number there would block a legitimate session forever (false
+    # positive caught while building Phase 1, 2026-12-28).
     for key, upd in (collected.get("asset_updates") or {}).items():
         if not isinstance(upd, dict):
             problems.append(f"asset update {key} must be an object")
             continue
-        if upd.get("value") is None:
+        disposed = upd.get("status") == "disposed"
+        if upd.get("value") is None and not disposed:
             problems.append(f"asset update {key} has no value")
         if not upd.get("value_source"):
             problems.append(f"asset update {key} has no value_source")
