@@ -981,6 +981,113 @@ async def chat(
             has_pending_actions=False,
         )
 
+    # 6d-ii. Live metals valuation (2026-12-28, Jeff directive).
+    # Deterministic: a price must come from the market feed, not from the model's
+    # memory. Going through the LLM here produced "I don't have a live price
+    # available" -- technically honest, useless to the member. So we call the
+    # action directly and hand the retrieved figures to the model only to
+    # narrate. If entities are missing (no metal or no quantity) we fall through
+    # to the normal conversational path, which asks for them.
+    if intent == "value_metals":
+        # Merge classifier entities with a deterministic parse of the message.
+        # The classifier is an LLM call whose entity extraction is not reliable;
+        # relying on it alone means the lookup silently never fires.
+        from services.metals_prices import parse_metals_request
+
+        _parsed = parse_metals_request(request.message)
+        _metal = str(
+            entities.get("metal") or _parsed.get("metal") or ""
+        ).strip().lower()
+        _troy = entities.get("troy_ounces")
+        _grams = entities.get("grams")
+        if _troy in (None, "") and _grams in (None, ""):
+            _troy = _parsed.get("troy_ounces")
+            _grams = _parsed.get("grams")
+        _has_qty = _troy not in (None, "") or _grams not in (None, "")
+        if _metal and _has_qty:
+            from types import SimpleNamespace
+
+            from actions_seed import _chat_value_metals
+
+            _mv = await _chat_value_metals(
+                {
+                    "metal": _metal,
+                    "troy_ounces": _troy,
+                    "grams": _grams,
+                    "price_override": entities.get("price_override"),
+                },
+                SimpleNamespace(user_id=user_id, trust_id=trust_id, user=None),
+            )
+            if _mv.get("success"):
+                _est = _mv["estimate"]
+                _answer = (
+                    f"**{_est['quantity_troy_ounces']:g} troy oz "
+                    f"{_est['metal'].title()}** at "
+                    f"**${_est['usd_per_troy_ounce']:,.2f}** per troy ounce "
+                    f"— an estimated holding value of "
+                    f"**${_est['estimated_value_usd']:,.2f}**.\n\n"
+                    f"Price basis: {'live spot' if _est['price_basis'] == 'live_spot' else 'price you supplied'}"
+                    f" from {_est['price_source']}, as of {_est['price_as_of']}.\n\n"
+                    f"_{_est['disclaimer']}_\n\n"
+                    f"If you accept this figure, I can update the asset value on "
+                    f"your Schedule A and stamp the valuation date — that's a "
+                    f"separate step and I won't change anything until you say so."
+                )
+            else:
+                _answer = (
+                    f"{_mv.get('error', 'I could not retrieve a price.')}\n\n"
+                    f"{_mv.get('hint', '')}"
+                ).strip()
+
+            assistant_msg_doc = ChatMessage(
+                role="assistant",
+                content=_answer,
+                action_card=None,
+                citation_note=(
+                    f"Reference price from {_est['price_source']} "
+                    f"as of {_est['price_as_of']}. Estimate only."
+                    if _mv.get("success") else None
+                ),
+                unknown_note=None,
+                caveat=(
+                    "Estimated value from a market reference price, not an "
+                    "appraisal. Your trustee must independently verify and "
+                    "decide the value to record."
+                ),
+                card_type="value_metals",
+            )
+            user_msg_doc = ChatMessage(role="user", content=request.message)
+            now = datetime.now(timezone.utc).isoformat()
+            await db.chat_conversations.update_one(
+                {"conversation_id": conv_id, "user_id": user_id},
+                {
+                    "$push": {
+                        "messages": {
+                            "$each": [
+                                user_msg_doc.model_dump(),
+                                assistant_msg_doc.model_dump(),
+                            ]
+                        }
+                    },
+                    "$set": {"updated_at": now},
+                    "$inc": {"message_count": 2},
+                },
+            )
+            ctx = trust_context
+            return ChatResponse(
+                message=assistant_msg_doc,
+                conversation_id=conv_id,
+                trust_context_summary={
+                    "trust_name": ctx.get("trust", {}).get("name", trust_name),
+                    "health_score": ctx.get("health_score", {}).get("total", 0),
+                    "health_color": ctx.get("health_score", {}).get("color", "red"),
+                    "upcoming_deadlines": ctx.get("upcoming_deadlines", [])[:3],
+                    "pending_items": ctx.get("pending_items", [])[:3],
+                    "beneficiary_count": len(ctx.get("beneficiaries", [])),
+                },
+                has_pending_actions=False,
+            )
+
     # 6e. Guided Minutes deterministic branch (Phase 1, 2026-12-10)
     if intent == "guided_minutes":
         gm_result = await dispatch_guided_minutes(
@@ -4988,6 +5095,129 @@ async def _chat_stream_generator(
             })
             logger.info(f"CHAT_STREAM_WAVE2 | user={user_id} | trust={trust_id_resolved} | conversation={conv_id} | intent={intent}")
             return
+
+        # 6c-ii. Live metals valuation (2026-12-28, Jeff directive).
+        # Deterministic for the same reason as the non-stream path: the price
+        # MUST come from the feed, never from the model's memory. Sent through
+        # the LLM this intent previously answered "I don't have a live price
+        # available" -- honest, but useless. Only runs when we have both a metal
+        # and a quantity; otherwise it falls through and the assistant asks.
+        if intent == "value_metals":
+            # Deterministic parse fallback -- see the non-stream branch.
+            from services.metals_prices import parse_metals_request
+
+            _parsed = parse_metals_request(message)
+            _metal = str(
+                entities.get("metal") or _parsed.get("metal") or ""
+            ).strip().lower()
+            _troy = entities.get("troy_ounces")
+            _grams = entities.get("grams")
+            if _troy in (None, "") and _grams in (None, ""):
+                _troy = _parsed.get("troy_ounces")
+                _grams = _parsed.get("grams")
+            if _metal and (_troy not in (None, "") or _grams not in (None, "")):
+                from types import SimpleNamespace
+
+                from actions_seed import _chat_value_metals
+
+                _mv = await _chat_value_metals(
+                    {
+                        "metal": _metal,
+                        "troy_ounces": _troy,
+                        "grams": _grams,
+                        "price_override": entities.get("price_override"),
+                    },
+                    SimpleNamespace(
+                        user_id=user_id, trust_id=trust_id_resolved, user=None
+                    ),
+                )
+
+                if _mv.get("success"):
+                    _e = _mv["estimate"]
+                    _basis = (
+                        "live spot"
+                        if _e["price_basis"] == "live_spot"
+                        else "the price you supplied"
+                    )
+                    _answer = (
+                        f"**{_e['quantity_troy_ounces']:g} troy oz "
+                        f"{_e['metal'].title()}** at "
+                        f"**${_e['usd_per_troy_ounce']:,.2f}** per troy ounce "
+                        f"— an estimated holding value of "
+                        f"**${_e['estimated_value_usd']:,.2f}**.\n\n"
+                        f"Price basis: {_basis}, from {_e['price_source']}, "
+                        f"as of {_e['price_as_of']}.\n\n"
+                        f"_{_e['disclaimer']}_\n\n"
+                        f"If you accept this figure, I can update the asset "
+                        f"value on your Schedule A and stamp the valuation "
+                        f"date — that's a separate step, and I won't change "
+                        f"anything until you say so."
+                    )
+                    _cite = (
+                        f"Reference price from {_e['price_source']} as of "
+                        f"{_e['price_as_of']}. Estimate only."
+                    )
+                    _caveat = (
+                        "Estimated value from a market reference price, not an "
+                        "appraisal. Your trustee must independently verify and "
+                        "decide the value to record."
+                    )
+                else:
+                    _answer = (
+                        f"{_mv.get('error', 'I could not retrieve a price.')}"
+                        f"\n\n{_mv.get('hint', '')}"
+                    ).strip()
+                    _cite = None
+                    _caveat = None
+
+                user_msg_doc = ChatMessage(role="user", content=message)
+                assistant_msg_doc = ChatMessage(
+                    role="assistant",
+                    content=_answer,
+                    action_card=None,
+                    citation_note=_cite,
+                    unknown_note=None,
+                    caveat=_caveat,
+                    card_type="value_metals",
+                )
+                now = datetime.now(timezone.utc).isoformat()
+                await db.chat_conversations.update_one(
+                    {"conversation_id": conv_id, "user_id": user_id},
+                    {
+                        "$push": {
+                            "messages": {
+                                "$each": [
+                                    user_msg_doc.model_dump(),
+                                    assistant_msg_doc.model_dump(),
+                                ]
+                            }
+                        },
+                        "$set": {"updated_at": now},
+                        "$inc": {"message_count": 2},
+                    },
+                )
+                yield await _sse_event("status", {"phase": "generating"})
+                for _i in range(0, len(_answer), 80):
+                    yield await _sse_event(
+                        "token", {"text": _answer[_i:_i + 80]}
+                    )
+                yield await _sse_event(
+                    "done",
+                    {
+                        "action_card": None,
+                        "citation_note": _cite,
+                        "unknown_note": None,
+                        "caveat": _caveat,
+                        "intent": intent,
+                        "card_type": "value_metals",
+                    },
+                )
+                logger.info(
+                    f"CHAT_STREAM_METALS | user={user_id} | "
+                    f"trust={trust_id_resolved} | conversation={conv_id} | "
+                    f"metal={_metal} | ok={_mv.get('success')}"
+                )
+                return
 
         # 7. Stream the response tokens
         full_response_text = ""

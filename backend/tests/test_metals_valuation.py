@@ -184,3 +184,47 @@ def test_intent_is_read_only_in_chat_service_sets():
     import chat_service as cs
     assert "value_metals" in cs.ACTION_INTENTS
     assert "value_metals" in cs.SAFE_INTENTS
+
+
+# ------------------------------------------------- message parsing (fallback)
+
+@pytest.mark.parametrize(
+    "message,metal,oz,grams",
+    [
+        ("What is my gold worth right now?", "gold", None, None),
+        ("I have 12 one-ounce gold bars, what are they worth?", "gold", 12, None),
+        ("How much are 200 ounces of silver worth?", "silver", 200, None),
+        ("How much would 100 grams of gold be worth?", "gold", None, 100),
+        ("1 kilo of silver", "silver", None, 1000),
+        ("gold 2 kg", "gold", None, 2000),
+        ("I own five troy ounces of palladium", "palladium", 5, None),
+        ("silver 40 oz", "silver", 40, None),
+        ("Price my platinum", "platinum", None, None),
+    ],
+)
+def test_parse_extracts_metal_and_quantity(message, metal, oz, grams):
+    got = mp.parse_metals_request(message)
+    assert got.get("metal") == metal
+    assert got.get("troy_ounces") == (float(oz) if oz is not None else None)
+    assert got.get("grams") == (float(grams) if grams is not None else None)
+
+
+def test_parse_never_invents_a_quantity():
+    """"a dozen gold eagles" states a count but no weight or fineness. Guessing
+    12 troy oz would be a fabricated valuation input."""
+    got = mp.parse_metals_request("a dozen gold eagles")
+    assert got.get("metal") == "gold"
+    assert "troy_ounces" not in got
+    assert "grams" not in got
+
+
+def test_parse_ignores_non_metals_questions():
+    assert mp.parse_metals_request("What is my rental property worth?") == {}
+
+
+def test_parse_does_not_read_a_stated_valuation_as_a_quantity():
+    """'gold is worth 45000' is a value to RECORD, not 45000 oz. Treating it as
+    a quantity would produce an absurd billion-dollar estimate."""
+    got = mp.parse_metals_request("My gold is worth 45000, update my Schedule A")
+    assert "troy_ounces" not in got
+    assert "grams" not in got

@@ -34,6 +34,7 @@ Hard rules encoded here (do not relax these):
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -226,3 +227,109 @@ def market_note(estimate: Dict[str, Any]) -> str:
         f"= ${estimate['estimated_value_usd']:,.2f}. Estimate only, not an "
         f"appraisal; trustee must verify and decide."
     )
+
+
+# --------------------------------------------------------------- message parsing
+#
+# The intent classifier is an LLM call and its entity extraction is not
+# guaranteed. A price lookup that silently fails to fire because the model
+# omitted "troy_ounces" is indistinguishable to the member from the feature
+# not existing. So the branch parses the message itself as a fallback:
+# deterministic, unit-testable, and independent of any model.
+#
+# Word-number forms matter here. Members say "a dozen gold eagles", not
+# "12 troy ounces".
+
+_WORD_NUMBERS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
+    "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "hundred": 100, "dozen": 12,
+}
+
+_NUM = r"(\d+(?:\.\d+)?|" + "|".join(_WORD_NUMBERS) + r")"
+
+# "12 one-ounce gold bars", "200 oz of silver", "5 troy ounces of platinum"
+_OZ_PATTERNS = [
+    re.compile(
+        _NUM + r"\s*(?:x\s*)?(?:one[\s-]ounce|1[\s-]oz|troy[\s-]ounce|oz|ounce)"
+        r"s?\s*(?:of\s+)?(gold|silver|platinum|palladium)",
+        re.I,
+    ),
+    re.compile(
+        r"(gold|silver|platinum|palladium)\s*[:,]?\s*" + _NUM + r"\s*"
+        r"(?:troy\s*)?(?:oz|ounces?)\b",
+        re.I,
+    ),
+]
+
+# "100 grams of gold", "1 kilo of silver", "a kilo of gold"
+_GRAM_PATTERNS = [
+    re.compile(
+        _NUM + r"\s*(grams?|g|kilograms?|kg|kilos?)\s*(?:of\s+)?"
+        r"(gold|silver|platinum|palladium)",
+        re.I,
+    ),
+    re.compile(
+        r"(gold|silver|platinum|palladium)\s*[:,]?\s*" + _NUM + r"\s*"
+        r"(grams?|g|kilograms?|kg|kilos?)\b",
+        re.I,
+    ),
+]
+
+_METAL_RE = re.compile(r"\b(gold|silver|platinum|palladium)\b", re.I)
+
+
+def _to_number(tok: str) -> Optional[float]:
+    tok = tok.strip().lower()
+    if tok in _WORD_NUMBERS:
+        return float(_WORD_NUMBERS[tok])
+    try:
+        return float(tok)
+    except ValueError:
+        return None
+
+
+def parse_metals_request(message: str) -> Dict[str, Any]:
+    """Best-effort extraction of {metal, troy_ounces, grams} from free text.
+
+    Returns only the keys it is confident about. The caller merges this with
+    whatever the intent classifier produced, preferring the classifier and
+    falling back to this. Never guesses a quantity that is not stated.
+    """
+    text = message or ""
+    out: Dict[str, Any] = {}
+
+    m = _METAL_RE.search(text)
+    if m:
+        out["metal"] = m.group(1).lower()
+
+    for pats, unit in ((_GRAM_PATTERNS, "grams"), (_OZ_PATTERNS, "ounces")):
+        for pat in pats:
+            hit = pat.search(text)
+            if not hit:
+                continue
+            groups = [g for g in hit.groups() if g is not None]
+            metal = next(
+                (g.lower() for g in groups if g.lower() in SYMBOLS), None
+            )
+            numtok = next(
+                (g for g in groups if _to_number(g) is not None), None
+            )
+            if not numtok:
+                continue
+            qty = _to_number(numtok)
+            if qty is None or qty <= 0:
+                continue
+            if unit == "grams":
+                # kilo forms arrive in kg; convert
+                if re.search(r"\b(kg|kilo)", hit.group(0), re.I):
+                    qty *= 1000.0
+                out["grams"] = qty
+            else:
+                out["troy_ounces"] = qty
+            if metal:
+                out["metal"] = metal
+            return out  # first confident match wins
+
+    return out

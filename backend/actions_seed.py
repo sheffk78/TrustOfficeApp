@@ -413,6 +413,10 @@ ENDPOINT_TO_ACTION = {
     "class_beneficiary": "add-class-beneficiary",
     "class_beneficiary_removal": "remove-class-beneficiary",
     "switch_trust": "switch-trust",
+    # Live metals valuation (2026-12-28). Without this line the intent is
+    # classified correctly but never dispatched -- the assistant then tells the
+    # member it has no price source, which is exactly what shipped in 0484f099.
+    "value_metals": "value-metals-holding",
 }
 
 CHAT_INTENT_ACTIONS = ENDPOINT_TO_ACTION
