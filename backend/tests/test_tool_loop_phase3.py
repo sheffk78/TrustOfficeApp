@@ -198,9 +198,13 @@ async def test_one_tool_round_trip_then_answer(monkeypatch):
                 "finish_reason": "tool_calls",
             }
         # second round must be forbidden from calling tools again
-        assert kw.get("tool_choice") == "none"
+        assert "tools" not in kw, "final round must omit tool schemas entirely"
         tool_msg = next(m for m in messages if m["role"] == "tool")
         assert "Beach House Trust" in tool_msg["content"]
+        assert any(
+            m["role"] == "user" and m["content"] == tool_loop.FINAL_ROUND_RULE
+            for m in messages
+        ), "final round must carry the prose-only rule"
         return {"content": "You have 2 trusts.", "tool_calls": [], "finish_reason": "stop"}
 
     monkeypatch.setattr(tool_loop, "_post", fake_post)
@@ -216,7 +220,7 @@ async def test_second_round_bans_tool_calls(monkeypatch):
     seen = []
 
     def fake_post(model, messages, **kw):
-        seen.append(kw.get("tool_choice"))
+        seen.append(kw.get("tools"))
         return {
             "content": "",
             "tool_calls": [{"id": "c", "function": {"name": "get_trust_overview",
@@ -227,10 +231,43 @@ async def test_second_round_bans_tool_calls(monkeypatch):
     monkeypatch.setattr(tool_loop, "_post", fake_post)
     out = await tool_loop.run("loop forever", "sys", _scope())
 
-    assert seen[0] is None, "first round may call tools"
-    assert seen[-1] == "none", "final round must forbid tools"
+    assert seen[0] is not None, "first round must offer tool schemas"
+    assert seen[-1] is None, "final round must not offer tool schemas"
     assert len(seen) <= tool_loop.MAX_STEPS, "must not exceed MAX_STEPS"
     assert out is None, "no prose available -> fall back"
+
+
+@pytest.mark.asyncio
+async def test_leaked_tool_markup_never_reaches_the_member(monkeypatch):
+    """A final answer that is a tool-call template must be discarded.
+
+    Confirmed against prod 2026-12-28: with the schemas still present and
+    tool_choice="none", deepseek-v4.1-flash returned its raw <invoke> block as
+    plain content, and the loop shipped it to the UI verbatim.
+    """
+    monkeypatch.setenv("TA_TOOL_LOOP", "1")
+    leaked = (
+        '<invoke name="search_trust_document">'
+        '<parameter name="query" string="true">trustees</parameter>'
+        "</invoke>"
+    )
+    n = {"i": 0}
+
+    def fake_post(model, messages, **kw):
+        n["i"] += 1
+        if n["i"] == 1:
+            return {"content": "", "tool_calls": [{
+                "id": "c", "function": {"name": "get_trust_overview", "arguments": "{}"}
+            }], "finish_reason": "tool_calls"}
+        return {"content": leaked, "tool_calls": [], "finish_reason": "stop"}
+
+    async def fake_tool(scope, **kw):
+        return {"ok": True}
+
+    monkeypatch.setitem(tool_surface._HANDLERS, "get_trust_overview", fake_tool)
+    monkeypatch.setattr(tool_loop, "_post", fake_post)
+
+    assert await tool_loop.run("who are the trustees?", "sys", _scope()) is None
 
 
 @pytest.mark.asyncio

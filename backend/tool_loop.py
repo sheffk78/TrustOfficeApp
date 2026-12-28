@@ -53,6 +53,32 @@ Be brief. Answer the question, then stop. No preamble, no offers of further
 help, no restating what you did."""
 
 
+FINAL_ROUND_RULE = (
+    "Answer the member now, in plain prose, using the tool results above. "
+    "Do not call a tool again. Do not output any XML, tags, or tool-call "
+    "syntax of any kind — no <invoke>, no <parameter>, no function call "
+    "blocks. If the results do not answer the question, say what you could "
+    "not check and stop."
+)
+
+# Anything matching these in a final-round answer is a leaked tool-call
+# template, not prose. Shipping one to the member is a defect.
+_TOOL_MARKUP = (
+    "<invoke",
+    "</invoke",
+    "<parameter",
+    "</parameter",
+    "<function_calls",
+    "<antml:",
+    "<tool_call",
+)
+
+
+def _looks_like_tool_markup(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in _TOOL_MARKUP)
+
+
 def _flag_on() -> bool:
     return str(os.environ.get("TA_TOOL_LOOP", "")).strip().lower() in {
         "1", "true", "yes", "on",
@@ -91,13 +117,20 @@ async def run(
     ]
 
     for step in range(MAX_STEPS):
-        payload: Dict[str, Any] = {
-            "temperature": temperature,
-            "tools": tool_surface.TOOL_SCHEMAS,
-        }
-        # Only the first round may call tools; the second must answer.
-        if step == MAX_STEPS - 1:
-            payload["tool_choice"] = "none"
+        last = step == MAX_STEPS - 1
+        payload: Dict[str, Any] = {"temperature": temperature}
+
+        if last:
+            # Final round answers in prose. `tools` is OMITTED, not disabled
+            # with tool_choice="none" — with the schemas still present and
+            # tool_choice="none", deepseek-v4.1-flash emits its raw tool-call
+            # template as plain text (<invoke>/<parameter> blocks), which the
+            # loop then returned verbatim and the UI rendered to the member.
+            # Reproduced 3/3 against prod on 2026-12-28. Removing the schemas
+            # and stating the rule in prose was clean 6/6 in the same probe.
+            messages.append({"role": "user", "content": FINAL_ROUND_RULE})
+        else:
+            payload["tools"] = tool_surface.TOOL_SCHEMAS
 
         try:
             resp = _post(model, messages, **payload)
@@ -118,15 +151,16 @@ async def run(
             return None
 
         calls = msg.get("tool_calls") or []
-        if not calls:
+        if not calls or last:
             text = (msg.get("content") or "").strip()
-            return text or None
-
-        if step == MAX_STEPS - 1:
-            # Told not to call tools, still called them: take whatever prose we
-            # got rather than looping again.
-            text = (msg.get("content") or "").strip()
-            return text or None
+            if not text:
+                return None
+            if _looks_like_tool_markup(text):
+                # Never ship a tool-call template as an answer; fall back to
+                # the plain streaming path instead.
+                logger.warning("tool loop: final answer contained tool markup, discarded")
+                return None
+            return text
 
         messages.append({
             "role": "assistant",
