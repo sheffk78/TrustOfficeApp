@@ -1,7 +1,8 @@
 # Trust Assistant — Phase 3: grounded answers via a read-only tool loop
 
-Status: **built, tested, NOT deployed, flag off by default.**
-Date: 2026-12-27 · Commits: see `git log --grep="phase 3"`
+Status: **LIVE in production, flag on.** `TA_TOOL_LOOP=1`, commit `fa962d2`,
+deploy `fb8d05a8` (SUCCESS 2026-12-28).
+Date: 2026-12-27, updated 2026-12-28 · Commits: see `git log --grep="phase 3"`
 
 ## What Phase 3 was meant to fix
 
@@ -73,23 +74,50 @@ A passing test proves nothing until it has been seen to fail.
 3. **Round-2 `tool_choice`** → sequence observed `[None, "none"]`, so unbounded
    looping is impossible.
 
+## Which turns take the loop (added 2026-12-28, `fa962d2`)
+
+The loop answers in ONE burst and can only read five sources. Both are wrong for
+some turns, so `tool_loop.should_use_tools(intent, message)` gates it. Order of
+checks is load-bearing:
+
+1. **`DETERMINISTIC_INTENTS` first.** Write intents (`add_asset`, `log_minutes`,
+   …) and card intents (`check_deadlines`, `check_compliance`,
+   `financial_overview`, `review_document`, …) return False. Before this gate
+   the loop intercepted these and answered in prose from a reader with no write
+   tool: the approval card never rendered and the member was told the change
+   happened. `review_document` belongs here, not in the grounded set —
+   `action_registry` maps it to a vault locator card.
+2. **`CRISIS_MARKERS` second.** "My trustee just passed away, what do I do?"
+   contains a record marker but belongs on the fiduciary escalation path. Checked
+   before the markers for the same reason.
+3. **`GROUNDED_INTENTS`** (`ask_knowledge`) **or a record phrase** in the message
+   ("my trust", "my trustees", …) → True. This is what grounding is for.
+
+A test asserts `DETERMINISTIC_INTENTS` is a superset of
+`chat_service.ACTION_INTENTS`, so a new action intent cannot silently fall into
+the loop. Anything unexplained defaults to False: an un-streamed answer costs
+polish, a swallowed card misinforms the member.
+
+Verified live on `fa962d2`: record question grounded in one burst and cited no
+trustees rather than inventing one; greeting streamed 28 token frames with no
+lookup language; write request rendered a real `asset_preview` card;
+crisis message streamed 145 frames into the escalation answer.
+
 ## Known gaps
 
-- **No live end-to-end run.** Local Mongo has 25 users and 0 trusts; prod
-  secrets are not readable from here (correctly). Handler *shape* is proven
-  against a real Mongo with the real schema, and model capability is proven from
-  the catalogue, but nobody has yet seen a prod chat turn answered by a tool.
-- **Not deployed.** Deploying needs Jeff's explicit yes.
+
+- ~~**No live end-to-end run.**~~ **Closed 2026-12-28.** Live prod turns now
+  answered by the loop; record questions cite real rows or refuse honestly.
+- ~~**Not deployed.**~~ **Deployed** 2026-12-28, commit `fa962d2`.
+
 - **`search_trust_document` untested against a real analysed document** — it
   delegates to `retrieve_document_passages`, which is pre-existing, but the
   wrapper's `None` case has no fixture.
 
-## To turn it on (when approved)
+## Rolling it back
 
-1. Deploy the backend.
-2. Set `TA_TOOL_LOOP=1` on the Railway service.
-3. Ask a question whose answer is only in Schedule A. Confirm the reply cites
-   the asset and does not invent one.
-4. Ask something the trust does not address. Confirm it says it could not find
-   it rather than supplying a clause.
-5. Unset the flag if either check fails. Cost of failure is one env change.
+Set `TA_TOOL_LOOP=0` and redeploy. With the flag off, `tool_loop.run()` returns
+`None` and every turn falls through to the streaming path exactly as before the
+feature existed — verified locally. The gate is ANDed with the flag, so it cannot
+block the stream on its own.
+
