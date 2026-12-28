@@ -163,8 +163,14 @@ def test_success_redirects_to_app_vault_and_saves_connection():
 
     ciphertext = conn.get(ENCRYPTED_FIELDS["access_token"])
     assert isinstance(ciphertext, str) and ciphertext
+    # Do NOT assert `"at" not in ciphertext`. The token is the 2-char string "at"
+    # and the ciphertext is base64, whose alphabet includes both 'a' and 't'.
+    # Fernet uses a fresh random IV on every encrypt, so that assertion failed by
+    # chance roughly 2% of runs (it fired on 2026-12-28 after passing three
+    # consecutive full gates). The property we care about is that the stored value
+    # is not the plaintext -- assert that directly:
     assert ciphertext != "at"
-    assert "at" not in ciphertext
+    assert not ciphertext.startswith("at")
     assert "access_token" not in conn
     assert conn.get("oauth_credentials_version") == 1
     assert decrypt_oauth_credential(conn, "access_token") == "at"
