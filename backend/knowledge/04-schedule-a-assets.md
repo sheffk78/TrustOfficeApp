@@ -6,6 +6,18 @@ Schedule A is a detailed inventory of all assets held by a trust. Think of it as
 
 When you take over as trustee, creating or reviewing Schedule A should be one of your very first tasks. It's the foundation for everything else you'll do: investing, distributing, accounting, and reporting.
 
+## Where Schedule A Lives in TrustOffice
+
+Schedule A is the page titled **Trust Assets**, reached from **Money → Trust Assets**. Members often look for a menu item called "Add Property" — there isn't one. Real estate is simply a category on this page.
+
+Two separate controls sit on that page, and they do different jobs:
+
+- **Add Asset** — records the asset on Schedule A: category (real estate uses **Real Property**), description, value, date acquired, ownership percentage, notes. This is the inventory entry.
+- **Create Resolution** — drafts the trustee's minutes for the accompanying decision (for a new contribution, the **Accept Property into Trust** resolution). This records the decision; it does not create the Schedule A entry.
+
+Schedule A entry and acceptance resolution answer different questions: the entry says *what the trust owns*, the resolution says *when and why the trustee accepted it*. A well-documented contribution has both. Trust Assistant can create them together in one step (`contribute_asset`) instead of making the member do two manual passes.
+
+
 ## What Assets Go on Schedule A
 
 Schedule A should include every asset the trust holds. Common categories include:

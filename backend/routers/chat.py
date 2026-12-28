@@ -41,6 +41,8 @@ from attention import doctrine_hint_for_action, scan_needs_attention, format_att
 from capability_guard import (
     apply_capability_guard,
     capability_claim_detected,
+    phantom_card_detected,
+    strip_phantom_card_claims,
     verify_claim_against_ledger,
 )
 from action_execution_ledger import (
@@ -5170,6 +5172,30 @@ async def _chat_stream_generator(
                     execution_result_for_guard = {"success": True, "ledger_receipt": True}
             except Exception as _ledger_err:
                 logger.warning(f"Ledger claim pre-verify failed (stream): {_ledger_err}")
+        # --- Phantom action-card guard (2026-12-28) ---
+        # Client report: "I've prepared the card below" with action_card=None.
+        # The artifact-word exclusion inside _CAPABILITY_CLAIMS is right when a
+        # card exists and wrong when it does not, so this check keys on the
+        # actual card presence for THIS turn, not on wording.
+        if phantom_card_detected(full_response_text,
+                                 card_present=bool(action_card)):
+            stripped = strip_phantom_card_claims(
+                full_response_text,
+                action_card.get("type") if action_card else None,
+            )
+            _phantom_note = (
+                "To be clear: no action card has been created yet — if you'd "
+                "like me to prepare one, say so and I'll build it for your "
+                "review."
+            )
+            full_response_text = (
+                f"{stripped}\n\n{_phantom_note}" if stripped else _phantom_note
+            )
+            _phantom_rewritten = True
+            logger.info(f"Phantom card claim rewritten for conv={conv_id}")
+        else:
+            _phantom_rewritten = False
+
         guarded_response_text, capability_flagged = apply_capability_guard(
             full_response_text,
             execution_result=execution_result_for_guard,
@@ -5177,6 +5203,7 @@ async def _chat_stream_generator(
             action_type=action_card.get("type") if action_card else None,
             action_data=action_card.get("data") if action_card else None,
         )
+        capability_flagged = capability_flagged or _phantom_rewritten
 
         # --- Runtime grounding gates (LANE-2, 2026-12-04) ---
         # Applied after capability_guard but before done-event / persistence.

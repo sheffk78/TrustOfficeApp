@@ -374,3 +374,92 @@ async def verify_claim_against_ledger(
     from action_execution_ledger import find_execution_for_claim
     row = await find_execution_for_claim(conversation_id, action_type, action_data or {})
     return bool(row)
+
+
+# ---------------------------------------------------------------------------
+# Phantom action-card claims (2026-12-28).
+#
+# Root cause this fixes (client report, 2026-12-28): a member asked where to
+# add a property and the assistant answered with "I've prepared the card
+# below" / "I've prepared the asset record below" -- while the turn emitted
+# NO action_card at all (done payload action_card=null, nothing persisted).
+# Reproduced 2 of 3 runs. The member then hunted for a card that did not
+# exist, on a question they had already found confusing. Same failure class as
+# the Jerel vault claim: telling a member a thing exists when it does not.
+#
+# Why the existing guard misses it: `_CAPABILITY_CLAIMS` deliberately EXCLUDES
+# artefact words (record/card/preview/draft) so that honest pending-approval
+# replies ("I created the beneficiary record, ready for your approval") are not
+# rewritten. That exclusion is correct when a card really was emitted -- and
+# wrong when none was. So this check is deliberately separate and only fires
+# on evidence, not on wording alone.
+# ---------------------------------------------------------------------------
+_CARD_PROMISED = [
+    # "I've prepared the card below", "I have prepared an asset record below"
+    re.compile(
+        r"\b(?:i(?:'ve|\s+have)?\s+)?prepared\s+(?:the|an?|your)\s+"
+        r"[^.!?\n]{0,40}?\b(?:card|record|preview)\b",
+        re.IGNORECASE,
+    ),
+    # "the card below", "the action card underneath", "see the card"
+    re.compile(
+        r"\b(?:the|this|that|my)\s+(?:action\s+)?card\s+"
+        r"(?:below|underneath|beneath|here)\b",
+        re.IGNORECASE,
+    ),
+    # "approve as-is" / "approve it as it stands" -- only meaningful if a card
+    # is on screen. Excluded when framed as a question ("want me to...?") by
+    # the caller, which passes card_present=True for genuine offers.
+    re.compile(
+        r"\bapprove\s+(?:it\s+)?as[- ]is\b",
+        re.IGNORECASE,
+    ),
+]
+
+# A sentence that ASKS rather than asserts does not promise a card.
+_ASK_FRAMING = re.compile(
+    r"(?:\?\s*$)|\b(?:want me to|shall i|should i|would you like me to|"
+    r"can i|may i|do you want me to)\b",
+    re.IGNORECASE,
+)
+
+
+def _card_claim_sentences(text: str) -> list[str]:
+    """Sentences that assert a card/record already exists on screen."""
+    if not text:
+        return []
+    hits = []
+    for chunk in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if not chunk.strip():
+            continue
+        if _ASK_FRAMING.search(chunk):
+            continue  # an offer, not a claim
+        for pat in _CARD_PROMISED:
+            if pat.search(chunk):
+                hits.append(chunk)
+                break
+    return hits
+
+
+def phantom_card_detected(text: str, *, card_present: bool) -> bool:
+    """True when the reply asserts a card is on screen but none was emitted."""
+    if card_present:
+        return False
+    return bool(_card_claim_sentences(text))
+
+
+def strip_phantom_card_claims(text: str, action_type: str | None = None) -> str:
+    """Remove sentences claiming a card exists when none was emitted.
+
+    Keeps the rest of the answer intact -- the same surgical principle as
+    _strip_claim_sentences: a wrong sentence must not erase seven right ones.
+    Returns "" when nothing substantive remains.
+    """
+    if not text:
+        return ""
+    bad = set(_card_claim_sentences(text))
+    if not bad:
+        return text
+    kept = [c for c in re.split(r"(?<=[.!?])\s+|\n+", text) if c not in bad]
+    out = " ".join(c.strip() for c in kept if c.strip())
+    return out.strip()

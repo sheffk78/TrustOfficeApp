@@ -216,6 +216,28 @@ Primary actions:
 - Dispose of assets with date and reason rather than losing history.
 - Export Schedule A PDF.
 
+On-screen controls (use these exact names when guiding a member):
+- Page is titled **Trust Assets**. It is reached from **Money → Trust Assets**
+  (route `/schedule-a`). There is NO menu item called "Add Property".
+- **Add Asset** button — opens the asset form. Real estate uses the category
+  **Real Property** ("Land, buildings, residences").
+- **Create Resolution** button — jumps to Minutes to draft the trustee
+  resolution that accompanies the asset (e.g. "Accept Property into Trust").
+  It records the DECISION; it does not add the asset itself.
+
+Which one does the member need? Answer this explicitly when asked — it is a
+common point of confusion:
+- The asset belongs on Schedule A / Trust Assets (**Add Asset**). That is the
+  trust's inventory of what it owns.
+- The resolution (**Create Resolution** → Accept Property into Trust) is the
+  trustee's formal decision accepting the asset. It belongs in Minutes.
+- A cleanly funded asset usually ends up in BOTH: the inventory entry plus the
+  resolution. Doing only one leaves a gap — inventory with no recorded
+  decision, or a decision with no asset on the list.
+- Trust Assistant can do both in one step with `contribute_asset`, which
+  creates the Schedule A entry and the matching acceptance resolution together.
+  Prefer that over making the member do two manual steps.
+
 Common mistakes:
 - Adding an asset without supporting documents.
 - Deleting/discarding history instead of marking disposed.
