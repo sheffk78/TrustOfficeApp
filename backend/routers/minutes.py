@@ -4501,7 +4501,7 @@ def generate_loan_authorization_content(data: dict) -> str:
     if loan_direction == "making":
         content = f"""Resolution 1: Authorization of Loan from Trust
 
-WHEREAS, {borrower_name} has requested a loan from this Trust in the principal amount of {_money_or_absent(data.get("loan_amount"), "principal amount")};
+WHEREAS, {borrower_name} has requested a loan from this Trust in the principal amount of {_money_or_absent(data.get('loan_amount'), 'principal amount')};
 
 WHEREAS, the Board of Trustees has evaluated this loan request and determined that:
     • The loan serves a legitimate purpose consistent with Trust administration
@@ -4516,7 +4516,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • The Trust is hereby authorized to make a loan to {borrower_name} under the following terms:
 
 LOAN TERMS:
-    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
+    Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {purpose if purpose else 'As described in loan application'}
@@ -4543,7 +4543,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • The Trust is hereby authorized to obtain a loan from {lender_name} under the following terms:
 
 LOAN TERMS:
-    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
+    Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {purpose if purpose else 'Trust administration and investment purposes'}
@@ -4607,8 +4607,8 @@ NOW, THEREFORE, BE IT RESOLVED that:
 INSURANCE DETAILS:
     Insurance Type: {insurance_type.replace('_', ' ').title()}
     Insurer: {insurer_name}
-    Coverage Amount: {_money_or_absent(data.get("coverage_amount"), "coverage amount")}
-    Annual Premium: {_money_or_absent(data.get("premium_amount"), "annual premium")}
+    Coverage Amount: {_money_or_absent(data.get('coverage_amount'), 'coverage amount')}
+    Annual Premium: {_money_or_absent(data.get('premium_amount'), 'annual premium')}
     {f'Policy Number: {policy_number}' if policy_number else ''}
     Coverage Description: {coverage_description if coverage_description else 'Standard coverage for Trust assets and operations'}
 
@@ -4679,10 +4679,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 ANNUAL RECORD OF NO ACTIVITY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
-    Total Income Received:         {_money_or_absent(data.get("total_income"), "total income")}
-    Total Expenses Paid:           {_money_or_absent(data.get("total_expenses"), "total expenses")}
-    Total Distributions Made:      {_money_or_absent(data.get("total_distributions"), "total distributions")}
+    Total Trust Assets (Year End): {_money_or_absent(data.get('total_assets'), 'total assets')}
+    Total Income Received:         {_money_or_absent(data.get('total_income'), 'total income')}
+    Total Expenses Paid:           {_money_or_absent(data.get('total_expenses'), 'total expenses')}
+    Total Distributions Made:      {_money_or_absent(data.get('total_distributions'), 'total distributions')}
     Investment Return:             {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4724,10 +4724,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
-    Total Income Received:         {_money_or_absent(data.get("total_income"), "total income")}
-    Total Expenses Paid:           {_money_or_absent(data.get("total_expenses"), "total expenses")}
-    Total Distributions Made:      {_money_or_absent(data.get("total_distributions"), "total distributions")}
+    Total Trust Assets (Year End): {_money_or_absent(data.get('total_assets'), 'total assets')}
+    Total Income Received:         {_money_or_absent(data.get('total_income'), 'total income')}
+    Total Expenses Paid:           {_money_or_absent(data.get('total_expenses'), 'total expenses')}
+    Total Distributions Made:      {_money_or_absent(data.get('total_distributions'), 'total distributions')}
     Investment Return:             {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4872,10 +4872,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
-    Total Income Received: {_money_or_absent(data.get("total_income"), "total income")}
-    Total Expenses Paid: {_money_or_absent(data.get("total_expenses"), "total expenses")}
-    Total Distributions Made: {_money_or_absent(data.get("total_distributions"), "total distributions")}
+    Total Trust Assets (Year End): {_money_or_absent(data.get('total_assets'), 'total assets')}
+    Total Income Received: {_money_or_absent(data.get('total_income'), 'total income')}
+    Total Expenses Paid: {_money_or_absent(data.get('total_expenses'), 'total expenses')}
+    Total Distributions Made: {_money_or_absent(data.get('total_distributions'), 'total distributions')}
     Investment Return: {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4989,11 +4989,11 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 QUARTERLY RECORD OF NO ACTIVITY – {quarter} {year}
 
-    Beginning Balance: {_money_or_absent(data.get("beginning_balance"), "beginning balance")}
-    Income Received:   {_money_or_absent(data.get("income_received"), "income received")}
-    Expenses Paid:     {_money_or_absent(data.get("expenses_paid"), "expenses paid")}
-    Distributions Made: {_money_or_absent(data.get("distributions_made"), "distributions made")}
-    Ending Balance:    {_money_or_absent(data.get("ending_balance"), "ending balance")}
+    Beginning Balance: {_money_or_absent(data.get('beginning_balance'), 'beginning balance')}
+    Income Received:   {_money_or_absent(data.get('income_received'), 'income received')}
+    Expenses Paid:     {_money_or_absent(data.get('expenses_paid'), 'expenses paid')}
+    Distributions Made: {_money_or_absent(data.get('distributions_made'), 'distributions made')}
+    Ending Balance:    {_money_or_absent(data.get('ending_balance'), 'ending balance')}
     Net Change:        ${ending_balance - beginning_balance:,.2f}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5033,11 +5033,11 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 QUARTERLY FINANCIAL SUMMARY – {quarter} {year}
 
-    Beginning Balance:  {_money_or_absent(data.get("beginning_balance"), "beginning balance")}
-    Income Received:    {_money_or_absent(data.get("income_received"), "income received")}
-    Expenses Paid:      {_money_or_absent(data.get("expenses_paid"), "expenses paid")}
-    Distributions Made: {_money_or_absent(data.get("distributions_made"), "distributions made")}
-    Ending Balance:     {_money_or_absent(data.get("ending_balance"), "ending balance")}
+    Beginning Balance:  {_money_or_absent(data.get('beginning_balance'), 'beginning balance')}
+    Income Received:    {_money_or_absent(data.get('income_received'), 'income received')}
+    Expenses Paid:      {_money_or_absent(data.get('expenses_paid'), 'expenses paid')}
+    Distributions Made: {_money_or_absent(data.get('distributions_made'), 'distributions made')}
+    Ending Balance:     {_money_or_absent(data.get('ending_balance'), 'ending balance')}
     Net Change:         ${ending_balance - beginning_balance:,.2f}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5169,11 +5169,11 @@ def generate_trustee_compensation_content(data: dict) -> str:
     all_trustees = data.get("all_trustees", False)
     
     type_text = {
-        "annual": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per year",
-        "hourly": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per hour",
-        "per_meeting": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per meeting attended",
+        "annual": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per year",
+        "hourly": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per hour",
+        "per_meeting": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per meeting attended",
         "percentage": f"{compensation_amount}% of Trust assets annually"
-    }.get(compensation_type, f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")}")
+    }.get(compensation_type, f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')}")
     
     trustee_text = "all serving Trustees" if all_trustees else trustee_name
     
@@ -5865,7 +5865,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 DISTRIBUTION DETAILS:
     Beneficiary: {beneficiary_name}
     HEMS Category: {hems_category.title()}
-    Amount: {_money_or_absent(data.get("distribution_amount"), "distribution amount")}{f' {recurring_frequency}' if recurring else ''}
+    Amount: {_money_or_absent(data.get('distribution_amount'), 'distribution amount')}{f' {recurring_frequency}' if recurring else ''}
     Purpose: {specific_purpose if specific_purpose else category_text}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5944,7 +5944,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 LOAN TERMS AND CONDITIONS
 
     Borrower: {beneficiary_name}
-    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
+    Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {loan_purpose if loan_purpose else 'Personal use'}
