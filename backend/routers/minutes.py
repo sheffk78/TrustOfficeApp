@@ -2371,7 +2371,9 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # complete standalone record, so return it untouched.
     # Spec: Kit/life/brands/TrustOffice/TRUSTEE-DEPARTURE-SPEC-2026-12-28.md
     if template_type == "trustee_resignation":
-        return generate_trustee_resignation_content(template_data)
+        return _enforced(
+            generate_trustee_resignation_content(template_data), template_type, template_data
+        )
 
     # ── A denial is a resolution, not minutes of a meeting ───────────────────
     # Wrapping it in the meeting shell added an OPENING STATEMENT convening a
@@ -2380,7 +2382,9 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # also hardcoded. The denial generator emits a complete standalone record.
     # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_request_denial.json
     if template_type == "beneficiary_request_denial":
-        return generate_beneficiary_denial_content(template_data)
+        return _enforced(
+            generate_beneficiary_denial_content(template_data), template_type, template_data
+        )
 
     # Get data from template_data with defaults
     # Truth rule: a date nobody recorded is never stamped as the date of action
@@ -2577,7 +2581,7 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
                 "not be generated. Please contact support — do not execute or "
                 "notarize this document.]\n"
             )
-        return body
+        return _enforced(body, template_type, template_data)
 
     # Generate template-specific content via dispatch table
     doc += _dispatch_template_content(template_type, trust, template_data)
@@ -2679,7 +2683,21 @@ END OF TRUST MINUTES
 {trust_name} – Private Trust Minutes – Confidential
 """
     
-    return doc
+    return _enforced(doc, template_type, template_data)
+
+def _enforced(text: str, template_type: str | None, template_data: dict | None) -> str:
+    """Run the banned-assertion chokepoint over a finished document.
+
+    Every exit from generate_template_document goes through here, so a template
+    cannot opt out by returning early. The spec's authored bans are passed in as
+    well as the universal rules — a ban declared in the spec is never silently
+    unenforced.
+    """
+    from .banned_assertions import enforce_banned_assertions, spec_bans_for
+
+    return enforce_banned_assertions(
+        text, template_type, template_data, extra_banned=spec_bans_for(template_type)
+    )
 
 def _initial_meeting_compensation_section(compensation_type: str, compensation_amount: str) -> str:
     """Build Resolution 8 (Trustee Compensation) for the initial meeting."""
@@ -3305,18 +3323,15 @@ def generate_general_meeting_content(data: dict) -> str:
     content = ""
     
     if not resolutions:
-        # Default placeholder resolution
-        content += """Resolution 1: [Title/Subject]
-
-WHEREAS, [state the background, circumstances, or reason for the resolution];
-
-NOW, THEREFORE, BE IT RESOLVED that the Board of Trustees hereby:
-• [State the specific action, decision, or authorization clearly and completely.]
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
-"""
+        # No resolutions were recorded. The old version emitted a fill-in-the-blank
+        # scaffold — "[Title/Subject]", "[state the background...]" — which reads as
+        # a resolution the trustees never passed. State the absence instead.
+        content += (
+            "No resolutions were recorded at this meeting.\n\n"
+            "Resolutions are recorded individually as they are adopted. A meeting\n"
+            "at which none were recorded is recorded as such; this document does not\n"
+            "supply a subject, background, or action that the trustees did not adopt.\n\n"
+        )
     else:
         for i, res in enumerate(resolutions, 1):
             content += f"""Resolution {i}: {res.get('title', '[Title]')}
@@ -3373,6 +3388,21 @@ def _money_str(val: float | None) -> str:
     if val is None:
         return ""
     return f"${val:,.2f}"
+
+
+def _money_or_absent(raw, label: str = "figure") -> str:
+    """Render a money field, stating absence rather than asserting $0.00.
+
+    A financial statement that prints `$0.00` for a figure nobody entered is
+    asserting a fact: that the balance is zero. `total_assets = float(x or 0)`
+    made every unreviewed annual review claim zero assets, and every unreviewed
+    quarterly review claim a zero beginning balance. A genuine zero still renders
+    as $0.00 — only an absent value becomes a stated absence.
+    """
+    parsed = _parse_money(raw)
+    if parsed is None:
+        return f"not recorded ({label.lower()})"
+    return f"${parsed:,.2f}"
 
 
 def generate_distribution_content(data: dict) -> str:
@@ -4471,7 +4501,7 @@ def generate_loan_authorization_content(data: dict) -> str:
     if loan_direction == "making":
         content = f"""Resolution 1: Authorization of Loan from Trust
 
-WHEREAS, {borrower_name} has requested a loan from this Trust in the principal amount of ${float(loan_amount or 0):,.2f};
+WHEREAS, {borrower_name} has requested a loan from this Trust in the principal amount of {_money_or_absent(data.get("loan_amount"), "principal amount")};
 
 WHEREAS, the Board of Trustees has evaluated this loan request and determined that:
     • The loan serves a legitimate purpose consistent with Trust administration
@@ -4486,7 +4516,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • The Trust is hereby authorized to make a loan to {borrower_name} under the following terms:
 
 LOAN TERMS:
-    Principal Amount: ${float(loan_amount or 0):,.2f}
+    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {purpose if purpose else 'As described in loan application'}
@@ -4513,7 +4543,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • The Trust is hereby authorized to obtain a loan from {lender_name} under the following terms:
 
 LOAN TERMS:
-    Principal Amount: ${float(loan_amount or 0):,.2f}
+    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {purpose if purpose else 'Trust administration and investment purposes'}
@@ -4577,8 +4607,8 @@ NOW, THEREFORE, BE IT RESOLVED that:
 INSURANCE DETAILS:
     Insurance Type: {insurance_type.replace('_', ' ').title()}
     Insurer: {insurer_name}
-    Coverage Amount: ${float(coverage_amount or 0):,.2f}
-    Annual Premium: ${float(premium_amount or 0):,.2f}
+    Coverage Amount: {_money_or_absent(data.get("coverage_amount"), "coverage amount")}
+    Annual Premium: {_money_or_absent(data.get("premium_amount"), "annual premium")}
     {f'Policy Number: {policy_number}' if policy_number else ''}
     Coverage Description: {coverage_description if coverage_description else 'Standard coverage for Trust assets and operations'}
 
@@ -4649,10 +4679,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 ANNUAL RECORD OF NO ACTIVITY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): ${float(total_assets or 0):,.2f}
-    Total Income Received:         ${float(total_income or 0):,.2f}
-    Total Expenses Paid:           ${float(total_expenses or 0):,.2f}
-    Total Distributions Made:      ${float(total_distributions or 0):,.2f}
+    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
+    Total Income Received:         {_money_or_absent(data.get("total_income"), "total income")}
+    Total Expenses Paid:           {_money_or_absent(data.get("total_expenses"), "total expenses")}
+    Total Distributions Made:      {_money_or_absent(data.get("total_distributions"), "total distributions")}
     Investment Return:             {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4694,10 +4724,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): ${float(total_assets or 0):,.2f}
-    Total Income Received:         ${float(total_income or 0):,.2f}
-    Total Expenses Paid:           ${float(total_expenses or 0):,.2f}
-    Total Distributions Made:      ${float(total_distributions or 0):,.2f}
+    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
+    Total Income Received:         {_money_or_absent(data.get("total_income"), "total income")}
+    Total Expenses Paid:           {_money_or_absent(data.get("total_expenses"), "total expenses")}
+    Total Distributions Made:      {_money_or_absent(data.get("total_distributions"), "total distributions")}
     Investment Return:             {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4842,10 +4872,10 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
 
-    Total Trust Assets (Year End): ${float(total_assets or 0):,.2f}
-    Total Income Received: ${float(total_income or 0):,.2f}
-    Total Expenses Paid: ${float(total_expenses or 0):,.2f}
-    Total Distributions Made: ${float(total_distributions or 0):,.2f}
+    Total Trust Assets (Year End): {_money_or_absent(data.get("total_assets"), "total assets")}
+    Total Income Received: {_money_or_absent(data.get("total_income"), "total income")}
+    Total Expenses Paid: {_money_or_absent(data.get("total_expenses"), "total expenses")}
+    Total Distributions Made: {_money_or_absent(data.get("total_distributions"), "total distributions")}
     Investment Return: {investment_return}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -4959,11 +4989,11 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 QUARTERLY RECORD OF NO ACTIVITY – {quarter} {year}
 
-    Beginning Balance: ${float(beginning_balance or 0):,.2f}
-    Income Received:   ${float(income_received or 0):,.2f}
-    Expenses Paid:     ${float(expenses_paid or 0):,.2f}
-    Distributions Made: ${float(distributions_made or 0):,.2f}
-    Ending Balance:    ${float(ending_balance or 0):,.2f}
+    Beginning Balance: {_money_or_absent(data.get("beginning_balance"), "beginning balance")}
+    Income Received:   {_money_or_absent(data.get("income_received"), "income received")}
+    Expenses Paid:     {_money_or_absent(data.get("expenses_paid"), "expenses paid")}
+    Distributions Made: {_money_or_absent(data.get("distributions_made"), "distributions made")}
+    Ending Balance:    {_money_or_absent(data.get("ending_balance"), "ending balance")}
     Net Change:        ${ending_balance - beginning_balance:,.2f}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5003,11 +5033,11 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 QUARTERLY FINANCIAL SUMMARY – {quarter} {year}
 
-    Beginning Balance:  ${float(beginning_balance or 0):,.2f}
-    Income Received:    ${float(income_received or 0):,.2f}
-    Expenses Paid:      ${float(expenses_paid or 0):,.2f}
-    Distributions Made: ${float(distributions_made or 0):,.2f}
-    Ending Balance:     ${float(ending_balance or 0):,.2f}
+    Beginning Balance:  {_money_or_absent(data.get("beginning_balance"), "beginning balance")}
+    Income Received:    {_money_or_absent(data.get("income_received"), "income received")}
+    Expenses Paid:      {_money_or_absent(data.get("expenses_paid"), "expenses paid")}
+    Distributions Made: {_money_or_absent(data.get("distributions_made"), "distributions made")}
+    Ending Balance:     {_money_or_absent(data.get("ending_balance"), "ending balance")}
     Net Change:         ${ending_balance - beginning_balance:,.2f}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5139,11 +5169,11 @@ def generate_trustee_compensation_content(data: dict) -> str:
     all_trustees = data.get("all_trustees", False)
     
     type_text = {
-        "annual": f"${float(compensation_amount or 0):,.2f} per year",
-        "hourly": f"${float(compensation_amount or 0):,.2f} per hour",
-        "per_meeting": f"${float(compensation_amount or 0):,.2f} per meeting attended",
+        "annual": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per year",
+        "hourly": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per hour",
+        "per_meeting": f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")} per meeting attended",
         "percentage": f"{compensation_amount}% of Trust assets annually"
-    }.get(compensation_type, f"${float(compensation_amount or 0):,.2f}")
+    }.get(compensation_type, f"{_money_or_absent(data.get("compensation_amount"), "compensation amount")}")
     
     trustee_text = "all serving Trustees" if all_trustees else trustee_name
     
@@ -5835,7 +5865,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 DISTRIBUTION DETAILS:
     Beneficiary: {beneficiary_name}
     HEMS Category: {hems_category.title()}
-    Amount: ${float(distribution_amount or 0):,.2f}{f' {recurring_frequency}' if recurring else ''}
+    Amount: {_money_or_absent(data.get("distribution_amount"), "distribution amount")}{f' {recurring_frequency}' if recurring else ''}
     Purpose: {specific_purpose if specific_purpose else category_text}
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -5914,7 +5944,7 @@ NOW, THEREFORE, BE IT RESOLVED that:
 LOAN TERMS AND CONDITIONS
 
     Borrower: {beneficiary_name}
-    Principal Amount: ${float(loan_amount or 0):,.2f}
+    Principal Amount: {_money_or_absent(data.get("loan_amount"), "principal amount")}
     Interest Rate: {interest_rate}
     Term: {term_months} months
     Purpose: {loan_purpose if loan_purpose else 'Personal use'}

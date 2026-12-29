@@ -168,6 +168,9 @@ ENDPOINTS = [(mod, m, p, c) for mod, eps in ROUTE_MAP for (m, p, c) in eps]
 # Non-data routers excluded from the coverage gate (utility/meta surfaces).
 NON_DATA_ROUTERS = {
     "__init__", "admin", "admin_api", "auth", "ai", "alerts", "analytics",
+    # Pure text transform, no routes and no DB: strips assertions a record must
+    # not make from generated minutes. Not tenant data by construction.
+    "banned_assertions",
     "background_jobs", "chat", "contact", "contact_memory", "dashboard",
     "demo", "email", "email_admin", "email_archive", "email_minutes", "error_log",
     "error_reports", "feedback", "governance", "health", "knowledge",
