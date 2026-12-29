@@ -76,6 +76,8 @@ SPEC_TO_TEMPLATE = {
     "annual_review": "annual_review",
     "trustee_compensation": "trustee_compensation",
     "initial_trustee_meeting": "initial_trustee_meeting",
+    "bill_of_sale": "bill_of_sale",
+    "general_assignment": "general_assignment",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

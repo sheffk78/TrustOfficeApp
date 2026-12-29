@@ -244,6 +244,20 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("property_description", "Property Description"),
         ("conveyance_date", "Date of Assignment"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/bill_of_sale.json
+    # The registry marks grantor, description and date required; without a gate
+    # here a bill of sale with none of them generated a fluent, signable page.
+    "bill_of_sale": [
+        ("grantor_name", "Grantor/Seller Name"),
+        ("property_description", "Property Description"),
+        ("conveyance_date", "Date of Sale/Transfer"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/general_assignment.json
+    "general_assignment": [
+        ("grantor_name", "Grantor/Assignor Name"),
+        ("property_description", "Asset Description"),
+        ("conveyance_date", "Date of Assignment"),
+    ],
     "beneficiary_request_denial": [
         ("beneficiary_name", "Who made the request"),
         ("request_as_stated", "The request in the beneficiary's own words"),
@@ -3979,69 +3993,100 @@ Effective Date: Immediately upon adoption
     return "\n".join(blocks)
 
 def generate_bill_of_sale_content(data: dict) -> str:
-    """Generate bill of sale content for tangible personal property transfer."""
-    grantor = data.get("grantor_name", "[Grantor]")
-    trust_name = data.get("trust_name", "[Trust Name]")
-    trustee = data.get("trustee_name", "[Trustee]")
-    description = data.get("property_description", "[Description]")
-    identifier = data.get("property_identifier", "N/A")
-    location = data.get("property_location", "N/A")
-    value = data.get("property_value")
-    conveyance_date = data.get("conveyance_date", "[Date]")
-    ein = data.get("ein", "[EIN]")
-    state_code = data.get("state_code", "[State]")
+    """Generate a bill of sale for a conveyance of tangible personal property.
 
-    value_text = f"${float(value or 0):,.2f}" if value else "$1.00 (One Dollar) and other good and valuable consideration"
-    ein_text = f" (EIN: {ein})" if ein and ein != "[EIN]" else ""
+    Built from specs/bill_of_sale.json.
 
-    content = f"""BILL OF SALE
+    Truth rules (defect register 2026-12-29):
+      * No bracket fallbacks and no "N/A". An absent grantor, description, date,
+        identifier or location is stated as not recorded — never a blank-fill
+        slot, and never "N/A" (which claims the property has no identifier
+        rather than that nobody entered one).
+      * `float(value or 0)` erased an absent sale price into "$1.00 (One Dollar)
+        and other good and valuable consideration", and the same string was
+        recited again as consideration whose "receipt and sufficiency is hereby
+        acknowledged" — asserting a payment and a receipt nobody recorded. The
+        recorded value is rendered as recorded; an absent one is a stated
+        absence; a deliberate zero stays a zero.
+      * The value is not called consideration and no payment is asserted.
+      * No "TRUSTEE ACKNOWLEDGMENT OF RECEIPT". Whether the trustee received the
+        property is a separate recorded act; a bill of sale is the seller's
+        instrument and carries the seller's signature.
+      * No "executed in conjunction with the trust's acceptance resolution dated
+        {date}" — that resolution is a separate record and is not dated by this
+        conveyance.
+      * The one recorded date is the date of sale. It is not lent to a second
+        signature block.
+    """
+    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (grantor)"
+    # Identity: an unnamed trust is described generically by the wrapper; it must
+    # never reach the page as a "[Trust Name]" slot.
+    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
+    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
+    description = str(data.get("property_description") or "").strip() or "not recorded (property description)"
+    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
+    location = str(data.get("property_location") or "").strip() or "not recorded (location)"
+    value = _money_or_absent(data.get("property_value"), "sale price / approximate value")
+    sale_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date of sale)"
+    state_code = str(data.get("state_code") or "").strip()
 
-WHEREAS, {grantor} ("Grantor") is the lawful owner of the following described personal property:
+    gov_line = "Governing law: " + state_code + "\n" if state_code else ""
+    # A notary completes the venue; an unrecorded jurisdiction is a blank line on
+    # the notary's form, never the bracket "[State]".
+    venue = state_code or "______________________"
+
+    return f"""BILL OF SALE
+
+Grantor: {grantor}
+Trust: {trust_name}
+Trustee: {trustee}
+{gov_line}
+The Grantor does hereby BARGAIN, SELL, GRANT, ASSIGN, TRANSFER, and CONVEY unto
+{trust_name}, and its successors and assigns, the following described personal
+property:
 
     Description: {description}
     Identifier: {identifier}
     Location: {location}
+    Sale price / approximate value: {value}
 
-NOW, THEREFORE, for and in consideration of {value_text}, the receipt and sufficiency of which is hereby acknowledged, Grantor does hereby BARGAIN, SELL, GRANT, ASSIGN, TRANSFER, and CONVEY unto {trust_name}{ein_text} ("Trust"), the following described personal property:
+TO HAVE AND TO HOLD the property unto the Trust, its successors and assigns,
+forever.
 
-    {description}
-    Identifier: {identifier}
+The value above is recorded for identification and valuation only. It is not a
+statement of consideration, and this instrument does not assert that any payment
+was made or received.
 
-TO HAVE AND TO HOLD said property unto the Trust, its successors and assigns, forever.
+GRANTOR'S REPRESENTATION
 
-Grantor warrants that Grantor is the lawful owner of said property, that the same is free from all encumbrances and liens, and that Grantor has full right and authority to convey the same.
-
-This Bill of Sale is executed in conjunction with the trust's acceptance resolution dated {conveyance_date}.
-
-AS-IS: Said property is conveyed "as-is" and "where-is" without any warranty, express or implied, except as expressly stated herein.
+The Grantor represents, by signing this instrument, that the Grantor holds title
+to the property described above and conveys it to the Trust. This record does not
+verify title, and no lien search or encumbrance check is recorded in it.
 
 GRANTOR:
 
 ___________________________________________
 {grantor}, Grantor
 
-Date: {conveyance_date}
+Date: {sale_date}
 
-TRUSTEE ACKNOWLEDGMENT OF RECEIPT:
+NOTARY ACKNOWLEDGMENT
 
-___________________________________________
-{trustee}, Trustee of {trust_name}
+State of {venue}
+County of ______________________
 
-Date: {conveyance_date}
-
-NOTARY ACKNOWLEDGMENT:
-
-State of {state_code}
-County of _________________
-
-On this _____ day of ____________, 20___, before me personally appeared {grantor}, known to me to be the person whose name is subscribed to the foregoing instrument, and acknowledged that he/she executed the same for the purposes therein contained.
+On this _____ day of ____________, 20___, before me personally appeared
+{grantor}, known to me to be the person whose name is subscribed to the foregoing
+instrument, and acknowledged that he/she executed the same for the purposes
+therein contained.
 
 ___________________________________________
 Notary Public
-My Commission Expires: _________________
+My Commission Expires: ______________________
 
+{_vote_or_absent(data)}
 """
-    return content
+
 
 def generate_assignment_of_personal_property_content(data: dict) -> str:
     """Generate an assignment of identified personal property to the trust.
@@ -4111,65 +4156,86 @@ Date: {assign_date}
 """
 
 def generate_general_assignment_content(data: dict) -> str:
-    """Generate general assignment content for intangible assets."""
-    grantor = data.get("grantor_name", "[Grantor]")
-    trust_name = data.get("trust_name", "[Trust Name]")
-    trustee = data.get("trustee_name", "[Trustee]")
-    description = data.get("property_description", "[Description]")
-    identifier = data.get("property_identifier", "N/A")
-    value = data.get("property_value")
-    conveyance_date = data.get("conveyance_date", "[Date]")
-    ein = data.get("ein", "[EIN]")
-    state_code = data.get("state_code", "[State]")
+    """Generate a general assignment of intangible assets to the trust.
 
-    value_text = f"${float(value or 0):,.2f}" if value else "$1.00 (One Dollar) and other good and valuable consideration"
-    ein_text = f" (EIN: {ein})" if ein and ein != "[EIN]" else ""
+    Built from specs/general_assignment.json.
 
-    content = f"""GENERAL ASSIGNMENT OF ASSETS
+    Truth rules (defect register 2026-12-29):
+      * No bracket fallbacks and no "N/A" for an identifier nobody recorded.
+      * `float(value or 0)` erased an absent value into "$1.00 (One Dollar) and
+        other good and valuable consideration", then recited it again as the
+        consideration whose "receipt and sufficiency is hereby acknowledged".
+        The recorded value renders as recorded; an absent one is a stated
+        absence; a deliberate zero stays a zero.
+      * The value is not called consideration and no payment is asserted.
+      * No "TRUSTEE ACKNOWLEDGMENT OF RECEIPT" — whether the trustee received the
+        assets is a separate recorded act.
+      * No presumed acceptance resolution dated by this assignment.
+      * The one recorded date is the date of assignment.
+    """
+    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (assignor)"
+    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
+    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
+    description = str(data.get("property_description") or "").strip() or "not recorded (asset description)"
+    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
+    value = _money_or_absent(data.get("property_value"), "approximate value")
+    assign_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date of assignment)"
+    state_code = str(data.get("state_code") or "").strip()
 
-WHEREAS, {grantor} ("Assignor") is the lawful owner of the following described assets:
+    gov_line = "Governing law: " + state_code + "\n" if state_code else ""
+    venue = state_code or "______________________"
+
+    return f"""GENERAL ASSIGNMENT OF ASSETS
+
+Assignor: {grantor}
+Trust: {trust_name}
+Trustee: {trustee}
+{gov_line}
+The Assignor does hereby ASSIGN, TRANSFER, and CONVEY unto {trust_name}, and its
+successors and assigns, all of the Assignor's right, title, and interest in and to
+the following described assets:
 
     Description: {description}
     Identifier: {identifier}
+    Approximate value: {value}
 
-NOW, THEREFORE, for and in consideration of {value_text}, the receipt and sufficiency of which is hereby acknowledged, Assignor does hereby ASSIGN, TRANSFER, and CONVEY unto {trust_name}{ein_text} ("Trust"), all of Assignor's right, title, and interest in and to the following described assets:
+TO HAVE AND TO HOLD the assets unto the Trust, its successors and assigns,
+forever.
 
-    {description}
-    Identifier: {identifier}
+The value above is recorded for identification and valuation only. It is not a
+statement of consideration, and this instrument does not assert that any payment
+was made or received.
 
-TO HAVE AND TO HOLD said assets unto the Trust, its successors and assigns, forever.
+ASSIGNOR'S REPRESENTATION
 
-Assignor warrants that Assignor is the lawful owner of said assets, that the same is free from all encumbrances and liens, and that Assignor has full right and authority to assign and convey the same.
-
-This General Assignment is executed in conjunction with the trust's acceptance resolution dated {conveyance_date}.
+The Assignor represents, by signing this instrument, that the Assignor holds
+title to the assets described above and assigns them to the Trust. This record
+does not verify title, and no lien search or encumbrance check is recorded in it.
 
 ASSIGNOR:
 
 ___________________________________________
 {grantor}, Assignor
 
-Date: {conveyance_date}
+Date: {assign_date}
 
-TRUSTEE ACKNOWLEDGMENT OF RECEIPT:
+NOTARY ACKNOWLEDGMENT
 
-___________________________________________
-{trustee}, Trustee of {trust_name}
+State of {venue}
+County of ______________________
 
-Date: {conveyance_date}
-
-NOTARY ACKNOWLEDGMENT:
-
-State of {state_code}
-County of _________________
-
-On this _____ day of ____________, 20___, before me personally appeared {grantor}, known to me to be the person whose name is subscribed to the foregoing instrument, and acknowledged that he/she executed the same for the purposes therein contained.
+On this _____ day of ____________, 20___, before me personally appeared
+{grantor}, known to me to be the person whose name is subscribed to the foregoing
+instrument, and acknowledged that he/she executed the same for the purposes
+therein contained.
 
 ___________________________________________
 Notary Public
-My Commission Expires: _________________
+My Commission Expires: ______________________
 
+{_vote_or_absent(data)}
 """
-    return content
+
 
 def generate_disposition_content(data: dict) -> str:
     """Generate content for disposition/sale of an asset"""

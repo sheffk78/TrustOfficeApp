@@ -214,10 +214,15 @@ class TestConveyanceGateWidened:
 
     def test_bill_of_sale_consideration_allowed_when_not_schedule_a(self, fake_db, user_ctx, monkeypatch):
         # $1-consideration conveyance excluded from Schedule A: no value is legit
+        # The other facts are supplied because bill_of_sale now has a completeness
+        # gate (specs/bill_of_sale.json); this test is about the VALUE rule only.
         self._patches(monkeypatch)
         result = _call_create("bill_of_sale", {
             "meeting_date": "2025-01-01",
+            "grantor_name": "Marisol Vane",
+            "trustees_present": ["Alan Chen"],
             "property_description": "Antique writing desk",
+            "conveyance_date": "2025-01-01",
             "property_value": "",
             "add_to_schedule_a": False,
         }, user_ctx)
@@ -229,7 +234,10 @@ class TestConveyanceGateWidened:
         with pytest.raises(HTTPException) as ei:
             _call_create("bill_of_sale", {
                 "meeting_date": "2025-01-01",
+                "grantor_name": "Marisol Vane",
+                "trustees_present": ["Alan Chen"],
                 "property_description": "Antique writing desk",
+                "conveyance_date": "2025-01-01",
                 "property_value": "",
                 "add_to_schedule_a": True,
             }, user_ctx)
@@ -263,10 +271,15 @@ class TestConveyanceGateWidened:
         assert ei.value.status_code == 422
 
     def test_general_assignment_desc_only_required_without_schedule_a(self, fake_db, user_ctx, monkeypatch):
+        # Completeness gate supplies the mandatory facts; the assertion is that a
+        # blank VALUE alone does not block a draft outside Schedule A.
         self._patches(monkeypatch)
         result = _call_create("general_assignment", {
             "meeting_date": "2025-01-01",
+            "grantor_name": "Marisol Vane",
+            "trustees_present": ["Alan Chen"],
             "property_description": "Assorted collectibles",
+            "conveyance_date": "2025-01-01",
             "add_to_schedule_a": False,
         }, user_ctx)
         assert result["status"] == "draft"

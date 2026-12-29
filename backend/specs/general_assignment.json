@@ -1,0 +1,163 @@
+{
+  "template": "general_assignment",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "General Assignment of Assets (Intangibles)",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authored by Kit 2026-12-29 under the standing doctrine that a record states only what a trustee recorded. The generator (minutes.py generate_general_assignment_content) was found to print '[Grantor]', '[Description]' and '[Date]' into a complete signable instrument for an assignment where no assignor, no description and no date were entered; to mark an unrecorded identifier 'N/A'; to render an absent value as '$1.00 (One Dollar) and other good and valuable consideration' and then recite that same string as the consideration whose 'receipt and sufficiency is hereby acknowledged', asserting a payment and a receipt nobody recorded; to erase a value deliberately recorded as zero into the same recital; to raise ValueError on a value typed as '18,500'; to caption the trustee's signature 'TRUSTEE ACKNOWLEDGMENT OF RECEIPT' and date it by copying the assignment date; and to state that the instrument was 'executed in conjunction with the trust's acceptance resolution dated {date}', presuming a resolution and stamping it with the assignment date.",
+
+  "required_facts": [
+    {
+      "field": "grantor_name",
+      "label": "Grantor/Assignor Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent assignor rendered '[Grantor]' three times — in the ownership recital, at the assignor's signature block, and in the notary acknowledgment ('personally appeared [Grantor]') — naming a party to an assignment whose identity nobody entered.",
+      "note": "The assignor is the party that conveys. Without a name there is no one to sign; the record refuses rather than printing a bracket."
+    },
+    {
+      "field": "property_description",
+      "label": "Asset Description",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent description rendered '[Description]' twice — in the facts block and again as the object of the assigning clause — so the record purported to assign assets nobody described.",
+      "note": "The description is what identifies the assets in the assignment itself. An identifier is optional; the description is not."
+    },
+    {
+      "field": "conveyance_date",
+      "label": "Date of Assignment",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent date rendered '[Date]' three times — in the acceptance-resolution sentence and beneath two signature blocks — and the recorded date was copied onto an acceptance resolution and a Trustee's receipt that were never recorded as bearing it.",
+      "note": "This is the date of assignment, the one date in the record. The registry field is conveyance_date ('Date of Assignment'); the record prints it as the assignor's execution date only."
+    },
+    {
+      "field": "property_value",
+      "label": "Approximate Value",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "An absent value rendered '$1.00 (One Dollar) and other good and valuable consideration' and the same string was recited again as consideration whose 'receipt and sufficiency is hereby acknowledged'. A value deliberately recorded as 0 was erased to the same recital; `float(value or 0)` remains in the expression; a value typed '18,500' or '$18,500' raised ValueError instead of rendering.",
+      "note": "Optional on purpose: the registry labels it 'Approximate Value' and assets may be assigned with no value on record. When blank the record states that no value was recorded — never $0.00, never a nominal dollar. A recorded value renders as recorded; a deliberate zero is kept. The value is never stated as consideration."
+    },
+    {
+      "field": "property_identifier",
+      "label": "Identifier (Account #, Patent #, etc.)",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent identifier rendered 'N/A' — stating as a fact that the asset bears no identifier, where the truth is that none was recorded.",
+      "note": "When blank the record states no identifier was recorded; it never invents an account number or a patent number."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "consideration",
+      "why_deferred": "The generator recites consideration as the recorded value ('for and in consideration of {value}') and acknowledges its receipt and sufficiency. What the Trust paid, if anything, is a fact of the payment record and is not the asset's value; no field collects it. Until it is recorded the record assigns without stating a consideration and never asserts that any was received."
+    },
+    {
+      "field": "title_warranty",
+      "why_deferred": "The generator recites 'Assignor warrants that Assignor is the lawful owner of said assets, that the same is free from all encumbrances and liens, and that Assignor has full right and authority to assign and convey the same' as a finding of the record. Whether title is clear is the assignor's representation on signing and is not a fact any trustee entered. The record carries it as the assignor's representation, states that no lien search is recorded in it, and never presents it as verified."
+    },
+    {
+      "field": "acceptance_resolution",
+      "why_deferred": "The generator states 'This General Assignment is executed in conjunction with the trust's acceptance resolution dated {conveyance_date}'. The trustees' acceptance of the assets is a separate recorded act; its existence and date must be cited from that record, not presumed and not dated by copying the assignment date."
+    },
+    {
+      "field": "trustee_receipt",
+      "why_deferred": "The generator captions the trustee's signature 'TRUSTEE ACKNOWLEDGMENT OF RECEIPT' and dates it with the assignment date. Whether a trustee has received the assets is a recorded event. The record does not state that the Trust or a trustee has received or accepted the assets unless that receipt was recorded; a general assignment is the assignor's instrument."
+    },
+    {
+      "field": "notary_acknowledgment",
+      "why_deferred": "The generator prints a notary acknowledgment whose venue was the bracket '[State]'. Whether a general assignment must be acknowledged in the relevant jurisdiction is a legal question; the form is the notary's to complete. The venue is a blank line when no jurisdiction is on the trust record — never a bracket."
+    },
+    {
+      "field": "asset_enumeration",
+      "why_deferred": "The instrument is a GENERAL assignment: it conveys 'all of the Assignor's right, title, and interest in and to the following described assets' against a single description field rather than an itemized schedule. Whether a general assignment of intangibles ought to enumerate each asset, or to attach a schedule, is a drafting question. Until a schedule is recorded the record does not claim that the described assets are a complete list of the Assignor's intangibles."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "assignor_identity",
+      "source": "grantor_name",
+      "status": "gap — was a bracket placeholder ('[Grantor]'), printed three times: in the ownership recital, the assignor signature block and the notary acknowledgment"
+    },
+    {
+      "element": "asset_description",
+      "source": "property_description",
+      "status": "gap — was a bracket placeholder ('[Description]'), printed twice"
+    },
+    {
+      "element": "asset_identifier",
+      "source": "property_identifier",
+      "status": "gap — an unrecorded identifier rendered 'N/A'"
+    },
+    {
+      "element": "value_or_absence",
+      "source": "property_value",
+      "status": "fix — an absent value rendered '$1.00 (One Dollar) and other good and valuable consideration'; a recorded integer 0 was erased to the same recital; `float(value or 0)` raised ValueError on '18,500'"
+    },
+    {
+      "element": "consideration",
+      "source": "computed in code",
+      "status": "gap — asserted, never recorded: 'for and in consideration of {value}, the receipt and sufficiency of which is hereby acknowledged'"
+    },
+    {
+      "element": "assignment_date",
+      "source": "conveyance_date",
+      "status": "gap — an absent date rendered '[Date]' three times, and the recorded date was copied onto an acceptance resolution and the Trustee's acknowledgment"
+    },
+    {
+      "element": "present_assignment",
+      "source": "generated statement, no field",
+      "status": "have — 'does hereby ASSIGN, TRANSFER, and CONVEY' reads as the assignor's present assignment; the record never states that the assignment is complete or that title has passed"
+    },
+    {
+      "element": "acceptance_resolution_link",
+      "source": "computed in code",
+      "status": "gap — asserted, never recorded: 'executed in conjunction with the trust's acceptance resolution dated {conveyance_date}'"
+    },
+    {
+      "element": "trust_identity",
+      "source": "trust record",
+      "status": "gap when the trust record carries no name — '[Trust Name]' was printed in the assigning clause and the signature block; the wrapper now supplies 'the Trust'"
+    },
+    {
+      "element": "notary_venue",
+      "source": "trust record",
+      "status": "gap when the trust record carries no jurisdiction — 'State of [State]' was printed in the notary block; an absent venue is now a blank line for the notary"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — minutes._SPEC_GATES had no entry for this template, so a record with no assignor, no description and no date passed the completeness gate although the registry marks each required"
+    }
+  ],
+
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Grantor], [Description], [Date], [Trust Name], [Trustee], [State], [EIN].",
+    "'N/A' printed as an asset identifier — 'not applicable' is a statement about the asset; an identifier nobody recorded is 'not recorded'.",
+    "An approximate value or a consideration of '$1.00 (One Dollar) and other good and valuable consideration', or of $1.00, where no value was recorded.",
+    "An approximate value of $0.00, or of any dollar figure, where no value was recorded — `float(value or 0)` must never reach the page.",
+    "The replacement of a value deliberately recorded as zero with a nominal recital; a recorded zero renders as recorded.",
+    "The consideration recital 'the receipt and sufficiency of which is hereby acknowledged', or any assertion that consideration was received or is sufficient, where no consideration was recorded.",
+    "The use of the recorded value as the consideration ('for and in consideration of' the value), asserting that the Trust paid the assignor that amount.",
+    "The assertion that this instrument is 'executed in conjunction with the trust's acceptance resolution', or that an acceptance resolution exists or is dated on the assignment date, where no such resolution was recorded.",
+    "The caption 'TRUSTEE ACKNOWLEDGMENT OF RECEIPT', or any assertion that the Trust or a trustee has received, taken possession of or accepted delivery of the assets, where that receipt was not recorded.",
+    "Any assertion that the assignment has been completed or that title has passed to, vested in or been transferred to the Trust — the record reads as the assignor's present assignment, which the assignor effects by signing.",
+    "The recital that the assignor 'is the lawful owner', that the assets 'are free from all encumbrances and liens', or that the assignor 'has full right and authority to assign and convey the same', stated as a verified finding rather than as the assignor's own signed representation.",
+    "An invented identifier, account number or patent number for the assets, including any default applied because the field was left blank.",
+    "An invented date of assignment, including a stamp of the date the record was generated.",
+    "A recorded value rejected, reformatted or replaced rather than rendered as recorded ('18,500', '$18,500' and '18,500.00' must not raise or silently change the figure)."
+  ],
+
+  "generation_guidance": "Record the assignor's present assignment of described intangible assets to the Trust. The record names the assignor and describes the assets from what was entered; an absent name or description is a refusal, never a bracket. An identifier is stated when recorded and stated as not recorded when not — never 'N/A', never invented. A recorded value is rendered in the form recorded; an absent value is a stated absence, never a dollar figure, and a recorded zero is kept. The value is not the consideration and the record never acknowledges receiving anything. The instrument carries its one recorded date, the date of assignment, and lends it to nothing else. Do not assert that the assignment is complete, that title has passed, that the Trust has received the assets, or that an acceptance resolution exists or is dated on a particular day. Silence in a record is honest; a fluent replacement is fabrication."
+}
