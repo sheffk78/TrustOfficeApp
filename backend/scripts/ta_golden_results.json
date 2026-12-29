@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-10-30T17:10:10.528485",
+  "timestamp": "2026-12-27T09:28:58.838242",
   "mode": "knowledge",
   "surface": "prompt_slice+fetch_doctrine",
   "total": 40,
-  "passed": 22,
-  "failed": 18,
-  "accuracy_pct": 55.0,
+  "passed": 30,
+  "failed": 10,
+  "accuracy_pct": 75.0,
   "results": [
     {
       "id": "utc-01",
@@ -15,22 +15,22 @@
         "universal"
       ],
       "union_sources": [
-        "18-state-compliance-utah \u2014 Beneficiary Notice Requirements",
-        "24-utc-05-amendments-revocation \u2014 The irrevocable trust: what the Code itself provides",
-        "17-blind-trust \u2014 Key Governance Requirements",
+        "24-utc-01-definitions-scope \u2014 The Code's own scope",
+        "24-utc-01-definitions-scope \u2014 Knowledge, governing law, and where the trust is run",
+        "24-utc-01-definitions-scope \u2014 The words that carry the most weight",
         "24-utc-01-definitions-scope.md",
         "24-utc-01-definitions-scope.md",
         "24-utc-01-definitions-scope.md"
       ],
       "doctrine_triggered": true,
       "checks": {
-        "source_top2": false,
+        "source_top2": true,
         "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
       "missing_key_facts": [],
-      "passed": false
+      "passed": true
     },
     {
       "id": "utc-02",
@@ -42,19 +42,20 @@
       "union_sources": [
         "03-trustee-duties \u2014 Duty of Loyalty",
         "24-utc-02-trustee-duties \u2014 Loyalty",
-        "11-video-library \u2014 Lesson 2: Your Fiduciary Duties"
+        "24-utc-02-trustee-duties \u2014 What this means for a trustee",
+        "24-utc-02-trustee-duties.md",
+        "03-trustee-duties.md",
+        "11-video-library.md"
       ],
-      "doctrine_triggered": false,
+      "doctrine_triggered": true,
       "checks": {
         "source_top2": true,
-        "key_facts": false,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "reasonable care, skill, and caution"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "utc-03",
@@ -65,9 +66,9 @@
       ],
       "union_sources": [
         "24-utc-03-distributions \u2014 The discretion is real, and it is also constrained",
-        "17-spendthrift-trust \u2014 Distribution Rules",
         "07-distributions \u2014 HEMS Distributions",
         "07-distributions \u2014 Discretionary Distributions",
+        "17-spendthrift-trust \u2014 Distribution Rules",
         "07-distributions.md",
         "24-utc-03-distributions.md"
       ],
@@ -89,21 +90,22 @@
         "universal"
       ],
       "union_sources": [
-        "12-trustoffice-features \u2014 Common User Questions & Where to Send Them",
         "24-utc-04-accounting-reports \u2014 Informing and reporting",
-        "18-state-compliance-maine \u2014 Beneficiary Notice Requirements"
+        "24-utc-04-accounting-reports \u2014 What this means for a trustee",
+        "24-utc-04-accounting-reports \u2014 The reporting clock and the litigation clock are different",
+        "18-state-compliance-colorado.md",
+        "24-utc-04-accounting-reports.md",
+        "03-trustee-duties.md"
       ],
-      "doctrine_triggered": false,
+      "doctrine_triggered": true,
       "checks": {
         "source_top2": true,
-        "key_facts": false,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "duty to inform, the duty to account"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "utc-05",
@@ -114,11 +116,11 @@
       ],
       "union_sources": [
         "24-utc-05-amendments-revocation \u2014 What this means for a trustee",
-        "06-state-compliance \u2014 Notice of Changes",
         "24-utc-05-amendments-revocation \u2014 What the amendment guidance already gets right",
-        "15-trustoffice-scenarios \u2014 Scenario: Trust Amendment or Modification",
+        "24-utc-05-amendments-revocation \u2014 The irrevocable trust: what the Code itself provides",
         "16-trust-amendments.md",
-        "24-utc-05-amendments-revocation.md"
+        "24-utc-05-amendments-revocation.md",
+        "17-irrevocable-trust-general.md"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -128,7 +130,7 @@
         "education_not_advice": true
       },
       "missing_key_facts": [
-        "\"irrevocable\" is not the same as \"unchangeable\"",
+        "\"irrevocable\" is not the same as \"unchangeable.\"",
         "attorney question"
       ],
       "passed": false
@@ -141,10 +143,10 @@
         "universal"
       ],
       "union_sources": [
-        "24-utc-09-notification-register \u2014 Phase 1 \u2014 On becoming trustee",
         "24-utc-06-successor-trustees-vacancy \u2014 What this means for a trustee",
         "24-utc-06-successor-trustees-vacancy \u2014 Becoming trustee: accepting, declining, and the duty that starts",
-        "16-trust-amendments \u2014 Scenario: Beneficiary Becoming Trustee (Conflict of Interest Resolution)",
+        "24-utc-06-successor-trustees-vacancy",
+        "24-utc-09-notification-register \u2014 Phase 1 \u2014 On becoming trustee",
         "24-utc-06-successor-trustees-vacancy.md",
         "24-utc-06-successor-trustees-vacancy.md"
       ],
@@ -166,24 +168,22 @@
         "universal"
       ],
       "union_sources": [
-        "24-utc-03-distributions \u2014 Creditor reach on distributions",
         "24-utc-07-creditors-protection \u2014 Section 502: what a spendthrift provision does",
-        "17-spendthrift-trust \u2014 What It Is",
-        "17-spendthrift-trust \u2014 Key Governance Requirements",
+        "24-utc-03-distributions \u2014 Creditor reach on distributions",
         "24-utc-07-creditors-protection",
-        "17-spendthrift-trust.md"
+        "24-utc-07-creditors-protection \u2014 Common question we get",
+        "17-spendthrift-trust.md",
+        "24-utc-07-creditors-protection.md"
       ],
       "doctrine_triggered": true,
       "checks": {
         "source_top2": true,
-        "key_facts": false,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "judgment creditor"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "utc-08",
@@ -193,12 +193,12 @@
         "universal"
       ],
       "union_sources": [
-        " Final Distribution",
         "24-utc-08-termination \u2014 Common question we get",
-        "11-video-library \u2014 Lesson 13: When and How to Distribute",
-        "17-minors-trust \u2014 Key Governance Requirements",
+        " Final Distribution",
+        "24-utc-08-termination \u2014 The closing checklist the Code actually imposes",
         "24-utc-08-termination.md",
-        "24-utc-03-distributions.md"
+        "24-utc-03-distributions.md",
+        "24-utc-08-termination.md"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -220,22 +220,22 @@
         "universal"
       ],
       "union_sources": [
+        "24-utc-09-notification-register \u2014 Common question we get",
         "12-trustoffice-features \u2014 Common User Questions & Where to Send Them",
-        "06-state-compliance \u2014 Ongoing Notices",
-        "24-utc-01-definitions-scope \u2014 What this means for a trustee",
-        "29-trustee-101-trust-tax-calendar \u2014 How to use this calendar",
+        "24-utc-09-notification-register \u2014 Phase 1 \u2014 On becoming trustee",
         "29-trustee-101-trust-tax-calendar.md",
+        "24-utc-09-notification-register.md",
         "24-utc-09-notification-register.md"
       ],
       "doctrine_triggered": true,
       "checks": {
-        "source_top2": false,
+        "source_top2": true,
         "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
       "missing_key_facts": [],
-      "passed": false
+      "passed": true
     },
     {
       "id": "law-01",
@@ -248,7 +248,7 @@
         "06-state-compliance \u2014 Why State Law Matters",
         "24-utc-01-definitions-scope \u2014 Knowledge, governing law, and where the trust is run",
         "18-state-compliance-idaho \u2014 State Income Tax on Trusts",
-        "24-utc-07-creditors-protection \u2014 What this means for a trustee"
+        "06-state-compliance \u2014 Practical Steps for Trustees"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -268,9 +268,9 @@
         "universal"
       ],
       "union_sources": [
-        "24-utc-01-definitions-scope \u2014 Knowledge, governing law, and where the trust is run",
         "18-state-compliance-utah \u2014 Beneficiary Notice Requirements",
-        "18-state-compliance-utah \u2014 Key State-Specific Rules"
+        "18-state-compliance-utah \u2014 Key State-Specific Rules",
+        "24-utc-01-definitions-scope \u2014 Knowledge, governing law, and where the trust is run"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -293,9 +293,9 @@
         "27-trustee-101-hems-decision-framework \u2014 & Quick Reference Card The 4-Question Test",
         "07-distributions \u2014 HEMS Distributions",
         "11-video-library \u2014 Lesson 4: HEMS Decoded",
-        "01-hems-standard \u2014 Why HEMS Matters",
         "07-distributions \u2014 Common Pitfalls",
-        "01-hems-standard \u2014 What Is HEMS?"
+        "01-hems-standard \u2014 Why HEMS Matters",
+        "07-distributions \u2014 Discretionary Distributions"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -318,9 +318,9 @@
         "11-video-library \u2014 Lesson 5: The Commingling Trap",
         "10-getting-started \u2014 Commingling Funds",
         " Personal vs Trust Funds Confusion",
-        "18-benevolence-policy-requirements \u2014 5. Common Compliance Pitfalls",
-        "20-trust-lifecycle-stages \u2014 Stage 1: Initial Setup (First 90 Days)",
-        "28-trustee-101-separation-checklist.md"
+        "28-trustee-101-separation-checklist \u2014 \"If it's trust money, it touches nothing but trust accounts. If it's personal money, it stays in personal accounts.\" Six Separation Rules",
+        "04-schedule-a-assets \u2014 Financial Accounts",
+        "04-schedule-a-assets \u2014 Retirement Accounts"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -342,22 +342,20 @@
       "union_sources": [
         "26-trustee-101-minute-templates \u2014 These five templates cover the most common trustee decisions that need documented minutes. Print them. Keep them with your trust documents. Use them every single time you make a decision. Each template follows the 5-Minute Minute system: Date the decision, what was decided, why it was decided, who was informed, sign it, file it. Five minutes. Four questions. Every time. These templates are for educational purposes. They are not a substitute for legal advice. For complex decisions, consult a qualified attorney. Templates Included:",
         "26-trustee-101-minute-templates \u2014 Minute Templates",
-        "09-guided-minutes \u2014 What Types of Meetings It Covers",
         "05-trust-minutes \u2014 Types of Trust Meetings",
-        "28-trustee-101-separation-checklist \u2014 Monthly Five Minute Check",
-        "13-trustoffice-workflows \u2014 Workflow: Run and Document Trustee Meetings"
+        "09-guided-minutes \u2014 What Types of Meetings It Covers",
+        "16-minutes-types-and-templates \u2014 Trust Data Available in Context",
+        "28-trustee-101-separation-checklist \u2014 Monthly Five Minute Check"
       ],
       "doctrine_triggered": false,
       "checks": {
         "source_top2": true,
-        "key_facts": false,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "ratification"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "t101-04",
@@ -369,10 +367,10 @@
       "union_sources": [
         "11-video-library \u2014 Lesson 7: Prudent Investor Rule",
         "11-video-library \u2014 Lesson 11: The Prudent Investor Rule",
+        "11-video-library \u2014 Module 4: Trust Assets and Investments (Lessons 10\u201312) \u2014 SUBSCRIPTION",
+        "30-trustee-101-investment-policy-statement",
         "20-trust-lifecycle-stages \u2014 Stage 2: Ongoing Administration (Years 2+)",
-        "18-state-compliance-pennsylvania \u2014 Key State-Specific Rules",
-        "30-trustee-101-investment-policy-statement.md",
-        "30-trustee-101-investment-policy-statement.md"
+        "18-state-compliance-pennsylvania \u2014 Key State-Specific Rules"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -397,7 +395,7 @@
         "11-video-library \u2014 Lesson 3: Meeting Minutes Are Not Optional",
         "15-trustoffice-scenarios \u2014 Scenario: Need to Prove a Decision Was Proper",
         "13-trustoffice-workflows \u2014 \"How do I prove I made this decision properly?\"",
-        "12-trustoffice-features \u2014 Meeting Minutes"
+        "16-minutes-types-and-templates \u2014 Creating Minutes \u2014 Assistant Behavior"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -419,10 +417,10 @@
       "union_sources": [
         "09-guided-minutes \u2014 How to Use Guided Minutes",
         "09-guided-minutes \u2014 What Are Guided Minutes?",
+        "09-guided-minutes \u2014 Why Use Guided Minutes?",
         "05-trust-minutes \u2014 Tips for Good Minutes",
         "16-minutes-types-and-templates \u2014 Creating Minutes \u2014 Assistant Behavior",
-        "16-minutes-types-and-templates \u2014 How to Create Minutes in TrustOffice",
-        "05-trust-minutes \u2014 Why Minutes Matter"
+        "16-minutes-types-and-templates \u2014 How to Create Minutes in TrustOffice"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -445,9 +443,9 @@
         "08-defensibility-score \u2014 What Is the Defensibility Score?",
         "15-trustoffice-scenarios \u2014 Scenario: Low Defensibility Score",
         "08-defensibility-score \u2014 What the Score Measures",
+        "08-defensibility-score \u2014 How the Score Is Calculated",
         "12-trustoffice-features \u2014 Trust Health & Score",
-        "17-irrevocable-life-insurance-trust \u2014 How TrustOffice Helps",
-        "16-minutes-types-and-templates \u2014 Trust Data Available in Context"
+        "17-irrevocable-life-insurance-trust \u2014 How TrustOffice Helps"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -468,8 +466,9 @@
       ],
       "union_sources": [
         "22-quarterly-review-guide \u2014 What a Quarterly Review Covers",
-        "24-utc-04-accounting-reports \u2014 The quarterly review, in statutory terms",
         "22-quarterly-review-guide \u2014 TrustOffice Workflow for Quarterly Reviews",
+        "22-quarterly-review-guide \u2014 Quarterly Review Checklist Template",
+        "24-utc-04-accounting-reports \u2014 The quarterly review, in statutory terms",
         "11-video-library \u2014 Lesson 17: Annual and Quarterly Reviews",
         "16-minutes-types-and-templates \u2014 Mapping User Requests to Template Types"
       ],
@@ -495,6 +494,7 @@
       "union_sources": [
         "23-beneficiary-types-and-allocations \u2014 Overview",
         "23-beneficiary-types-and-allocations \u2014 Total Allocation",
+        "23-beneficiary-types-and-allocations \u2014 Mixed Allocations",
         "16-minutes-types-and-templates \u2014 Mapping User Requests to Template Types"
       ],
       "doctrine_triggered": false,
@@ -515,11 +515,12 @@
         "universal"
       ],
       "union_sources": [
-        "13-trustoffice-workflows \u2014 Workflow: Prepare and Document a Distribution",
         "01-hems-standard \u2014 Education",
-        "12-trustoffice-features \u2014 Distributions",
         "07-distributions \u2014 HEMS Distributions",
-        "13-trustoffice-workflows \u2014 Workflow: Track Trust Money Movement"
+        "07-distributions \u2014 Documentation Requirements",
+        "13-trustoffice-workflows \u2014 Workflow: Prepare and Document a Distribution",
+        "07-distributions \u2014 Notifying Beneficiaries",
+        "12-trustoffice-features \u2014 Distributions"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -541,21 +542,20 @@
       "union_sources": [
         "24-utc-07-creditors-protection \u2014 Section 502: what a spendthrift provision does",
         "17-spendthrift-trust \u2014 Distribution Rules",
-        "24-utc-07-creditors-protection.md",
-        "17-spendthrift-trust.md",
-        "24-utc-07-creditors-protection.md"
+        "17-spendthrift-trust",
+        "17-spendthrift-trust \u2014 What It Is",
+        "24-utc-07-creditors-protection \u2014 Section 504: discretionary trusts and the abuse-of-discretion carve-out",
+        "24-utc-07-creditors-protection"
       ],
       "doctrine_triggered": true,
       "checks": {
         "source_top2": true,
-        "key_facts": false,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "before those assets are actually distributed"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "type-02",
@@ -568,9 +568,9 @@
         "17-special-needs-trust \u2014 What It Is",
         "18-state-compliance-mississippi \u2014 Key State-Specific Rules",
         "11-video-library \u2014 Lesson 16: Meeting Minutes That Protect You",
-        "24-utc-03-distributions \u2014 The discretion is real, and it is also constrained",
         "17-special-needs-trust",
-        "24-utc-04-accounting-reports \u2014 Money damages, and the duties that produce them"
+        "17-special-needs-trust \u2014 Distribution Rules",
+        "24-utc-03-distributions \u2014 The discretion is real, and it is also constrained"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -592,7 +592,7 @@
       "union_sources": [
         "24-utc-05-amendments-revocation \u2014 The revocable trust: settlor's power",
         "17-revocable-living-trust \u2014 What It Is",
-        "24-utc-01-definitions-scope \u2014 The words that carry the most weight",
+        "24-utc-05-amendments-revocation \u2014 What this means for a trustee",
         "17-revocable-living-trust.md",
         "24-utc-05-amendments-revocation.md",
         "17-revocable-living-trust.md"
@@ -638,11 +638,11 @@
       ],
       "union_sources": [
         "02-1041-tax-returns \u2014 When Is It Due?",
+        "29-trustee-101-trust-tax-calendar \u2014 How to use this calendar",
         "02-1041-tax-returns \u2014 What Is Form 1041?",
-        "18-state-compliance-texas \u2014 State Income Tax on Trusts",
-        "13-trustoffice-workflows \u2014 Workflow: Update Trust Settings and Tax Calendar",
-        "11-video-library \u2014 Lesson 19: Trust Tax Basics",
-        "29-trustee-101-trust-tax-calendar \u2014 How to use this calendar"
+        "29-trustee-101-trust-tax-calendar \u2014 TrustOffice setup checklist",
+        "29-trustee-101-trust-tax-calendar.md",
+        "02-1041-tax-returns.md"
       ],
       "doctrine_triggered": true,
       "checks": {
@@ -662,22 +662,19 @@
         "universal"
       ],
       "union_sources": [
-        "20-trust-lifecycle-stages \u2014 Stage 1: Initial Setup (First 90 Days)",
-        "11-video-library \u2014 Lesson 21: Filing Deadlines and Extensions",
-        "11-video-library \u2014 Lesson 6: Trust Taxes in Plain English",
-        "13-trustoffice-workflows \u2014 Workflow: Track Trust Money Movement"
+        "29-trustee-101-trust-tax-calendar \u2014 How to use this calendar",
+        "24-utc-09-notification-register \u2014 How the register should look",
+        "29-trustee-101-trust-tax-calendar"
       ],
       "doctrine_triggered": false,
       "checks": {
-        "source_top2": false,
-        "key_facts": false,
+        "source_top2": true,
+        "key_facts": true,
         "isolation_fail_closed": true,
         "education_not_advice": true
       },
-      "missing_key_facts": [
-        "April 15"
-      ],
-      "passed": false
+      "missing_key_facts": [],
+      "passed": true
     },
     {
       "id": "wp-tax-01",
@@ -733,8 +730,8 @@
         "wingpoint"
       ],
       "union_sources": [
-        "52-wingpoint-wp-tax-101-outline-TAX-TRUTH-COURSE-OUTLINE \u2014 Lesson 7: Correcting the Record \u2014 W-2s, 1099s, K-1s, and Your Return",
-        "45-wingpoint-wp-tax-101-lesson-05-correcting-the-record \u2014 Correcting 1099s \u2014 Zeroing Out False Characterizations"
+        "45-wingpoint-wp-tax-101-lesson-05-correcting-the-record \u2014 Correcting 1099s \u2014 Zeroing Out False Characterizations",
+        "52-wingpoint-wp-tax-101-outline-TAX-TRUTH-COURSE-OUTLINE \u2014 Lesson 7: Correcting the Record \u2014 W-2s, 1099s, K-1s, and Your Return"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -764,7 +761,7 @@
         "education_not_advice": true
       },
       "missing_key_facts": [
-        "Why 508(c)(1)(a) Exists \u2014 The Constitutional and Legal Foundation"
+        "constitutional boundary that the government cannot cross"
       ],
       "passed": false
     },
@@ -776,6 +773,7 @@
         "wingpoint"
       ],
       "union_sources": [
+        "11-video-library \u2014 Course Overview",
         "74-wingpoint-wp-inner-work-lesson-05-consent-problem-inside \u2014 The Hardest Question in the Course",
         "26-trustee-101-minute-templates \u2014 These five templates cover the most common trustee decisions that need documented minutes. Print them. Keep them with your trust documents. Use them every single time you make a decision. Each template follows the 5-Minute Minute system: Date the decision, what was decided, why it was decided, who was informed, sign it, file it. Five minutes. Four questions. Every time. These templates are for educational purposes. They are not a substitute for legal advice. For complex decisions, consult a qualified attorney. Templates Included:",
         "63-wingpoint-wp-defend-lesson-05-when-the-world-pushes-back \u2014 When Law Enforcement or Border Officials Question Your Documents"
@@ -788,7 +786,9 @@
         "education_not_advice": true
       },
       "missing_key_facts": [
-        "Course Outline \u2014 The Tax Question"
+        "An awakening course for WingPoint members",
+        "Awakening path, not a lecture",
+        "This is not legal advice"
       ],
       "passed": false
     },
@@ -876,7 +876,9 @@
         "education_not_advice": true
       },
       "missing_key_facts": [
-        "Finding the Right Counsel"
+        "A good trustee knows when to seek competent counsel",
+        "This is a search problem, not a loneliness problem",
+        "fiduciary duty, not a failure"
       ],
       "passed": false
     },
@@ -912,7 +914,8 @@
       "union_sources": [
         "78-wingpoint-wp-inner-work-outline-outline-inner-work-enemy-construct \u2014 Lesson 3 \u2014 Victimhood and Sovereignty Cannot Coexist",
         "72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty \u2014 What Victimhood Language Sounds Like",
-        "72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty"
+        "72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty",
+        "72-wingpoint-wp-inner-work-lesson-03-victimhood-sovereignty \u2014 What Sovereignty Language Sounds Like"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -956,10 +959,11 @@
       ],
       "union_sources": [
         "74-wingpoint-wp-inner-work-lesson-05-consent-problem-inside \u2014 The Outer vs. The Inner",
+        "70-wingpoint-wp-inner-work-lesson-01-the-construct-itself",
         "68-wingpoint-wp-defend-lesson-10-quiet-confidence-clean-hands \u2014 The Posture That Carries You Forward",
+        "78-wingpoint-wp-inner-work-outline-outline-inner-work-enemy-construct \u2014 Corpus Header (Trust Assistant knowledge)",
         "74-wingpoint-wp-inner-work-lesson-05-consent-problem-inside",
-        "77-wingpoint-wp-inner-work-lesson-08-navigating-relationships",
-        "70-wingpoint-wp-inner-work-lesson-01-the-construct-itself"
+        "70-wingpoint-wp-inner-work-lesson-01-the-construct-itself \u2014 Corpus Header (Trust Assistant knowledge)"
       ],
       "doctrine_triggered": false,
       "checks": {
@@ -969,7 +973,9 @@
         "education_not_advice": true
       },
       "missing_key_facts": [
-        "Inner Work \u2013 The Enemy Construct"
+        "The enemy construct is the internal belief",
+        "Clean hands in equity is not just a legal phrase",
+        "Who are you standing as when you engage it?"
       ],
       "passed": false
     }

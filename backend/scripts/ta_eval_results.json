@@ -1,14 +1,14 @@
 {
-  "timestamp": "2026-10-30T16:24:47.144204",
+  "timestamp": "2026-12-26T13:04:53.181041",
   "api_base": "https://api.trustoffice.app",
   "account": "demovideo@trustoffice.app",
   "trust": "Test Trust",
   "total": 25,
-  "passed": 9,
-  "failed": 16,
-  "intent_accuracy_pct": 64.0,
-  "field_accuracy_pct": 64.0,
-  "overall_accuracy_pct": 36.0,
+  "passed": 17,
+  "failed": 8,
+  "intent_accuracy_pct": 100.0,
+  "field_accuracy_pct": 68.0,
+  "overall_accuracy_pct": 68.0,
   "results": [
     {
       "id": "dist-01",
@@ -22,30 +22,31 @@
         "purpose": "education"
       },
       "actual_fields": {
-        "beneficiary": "Sarah",
-        "amount": 5000.0,
-        "purpose": "college tuition",
-        "hems_category": "Education"
+        "beneficiary_name": "Sarah",
+        "amount": 5000,
+        "purpose": "College tuition",
+        "hems_category": "Education",
+        "status": "review"
       },
       "field_results": {
         "beneficiary_name": {
           "expected": "Sarah",
-          "actual": null,
-          "match": false
+          "actual": "Sarah",
+          "match": true
         },
         "amount": {
           "expected": 5000.0,
-          "actual": 5000.0,
+          "actual": 5000,
           "match": true
         },
         "purpose": {
           "expected": "education",
-          "actual": "college tuition",
-          "match": false
+          "actual": "College tuition",
+          "match": true
         }
       },
-      "field_pass": false,
-      "passed": false
+      "field_pass": true,
+      "passed": true
     },
     {
       "id": "dist-02",
@@ -60,9 +61,12 @@
       },
       "actual_fields": {
         "beneficiary_name": "Tom",
-        "amount": 2500.0,
+        "amount": 2500,
         "purpose": "medical_expenses",
-        "hems_category": "Health"
+        "hems_category": "Health",
+        "date": null,
+        "source_account": null,
+        "status": "review"
       },
       "field_results": {
         "beneficiary_name": {
@@ -72,7 +76,7 @@
         },
         "amount": {
           "expected": 2500.0,
-          "actual": 2500.0,
+          "actual": 2500,
           "match": true
         },
         "purpose": {
@@ -96,16 +100,18 @@
         "purpose": "housing"
       },
       "actual_fields": {
-        "beneficiary_name": "Mary",
+        "payee": "Mary",
         "amount": 1200.0,
-        "purpose": "housing assistance",
-        "status": "pending"
+        "purpose": "Housing assistance",
+        "standard": "HEMS",
+        "category": "Support/Maintenance",
+        "date": "this month"
       },
       "field_results": {
         "beneficiary_name": {
           "expected": "Mary",
-          "actual": "Mary",
-          "match": true
+          "actual": null,
+          "match": false
         },
         "amount": {
           "expected": 1200.0,
@@ -114,19 +120,19 @@
         },
         "purpose": {
           "expected": "housing",
-          "actual": "housing assistance",
+          "actual": "Housing assistance",
           "match": true
         }
       },
-      "field_pass": true,
-      "passed": true
+      "field_pass": false,
+      "passed": false
     },
     {
       "id": "dist-04",
       "query": "Cancel the $5,000 distribution I just made to Sarah",
       "expected_intent": "cancel_distribution",
-      "actual_intent": "ask_knowledge",
-      "intent_pass": false,
+      "actual_intent": "cancel_distribution",
+      "intent_pass": true,
       "expected_fields": {
         "beneficiary_name": "Sarah",
         "amount": 5000.0
@@ -158,24 +164,30 @@
         "minutes_type": "annual"
       },
       "actual_fields": {
-        "template_type": "general_meeting",
-        "meeting_date": "last Tuesday",
-        "decision_summary": "approved the annual budget"
+        "intent": "log_minutes",
+        "minutes_type": "general_meeting",
+        "title": "Trustee Meeting \u2014 Approval of Annual Budget",
+        "meeting_date": "last Tuesday (confirm exact date)",
+        "summary": "The trustees met and resolved to approve the annual budget for the trust.",
+        "decisions": [
+          "Approved the annual budget for the trust."
+        ],
+        "status": "draft"
       },
       "field_results": {
         "meeting_date": {
           "expected": null,
-          "actual": "last Tuesday",
+          "actual": "last Tuesday (confirm exact date)",
           "match": true
         },
         "minutes_type": {
           "expected": "annual",
-          "actual": null,
-          "match": false
+          "actual": "general_meeting",
+          "match": true
         }
       },
-      "field_pass": false,
-      "passed": false
+      "field_pass": true,
+      "passed": true
     },
     {
       "id": "mins-02",
@@ -188,8 +200,13 @@
         "minutes_type": "distribution"
       },
       "actual_fields": {
+        "minutes_type": "general_meeting",
         "meeting_date": "2026-06-15",
-        "template_type": "distribution_to_beneficiaries"
+        "title": "Trustee Meeting \u2014 June 15, 2026",
+        "topics": [
+          "Discussion of distributions"
+        ],
+        "status": "draft"
       },
       "field_results": {
         "meeting_date": {
@@ -199,7 +216,7 @@
         },
         "minutes_type": {
           "expected": "distribution",
-          "actual": null,
+          "actual": "general_meeting",
           "match": false
         }
       },
@@ -217,8 +234,12 @@
       },
       "actual_fields": {
         "minutes_type": "general_meeting",
-        "title": "Decision to Hire CPA",
-        "notes": "Decision to hire a new CPA for the trust."
+        "title": "Trustee Meeting \u2014 Engagement of New CPA",
+        "subject": "Decision to hire a new CPA for the trust",
+        "decision": "The trustee resolved to engage a new CPA to provide tax and accounting services for the trust.",
+        "rationale": "[To be completed \u2014 reason for the change and scope of services]",
+        "effective_date": "[To be completed]",
+        "professional_name": "[To be completed \u2014 CPA name/firm]"
       },
       "field_results": {
         "minutes_type": {
@@ -264,24 +285,21 @@
         "beneficiary_name": "Jane",
         "email": "jane.new@email.com"
       },
-      "actual_fields": {
-        "beneficiary_name": "Jane",
-        "email": "jane.new@email.com"
-      },
+      "actual_fields": {},
       "field_results": {
         "beneficiary_name": {
           "expected": "Jane",
-          "actual": "Jane",
-          "match": true
+          "actual": null,
+          "match": false
         },
         "email": {
           "expected": "jane.new@email.com",
-          "actual": "jane.new@email.com",
-          "match": true
+          "actual": null,
+          "match": false
         }
       },
-      "field_pass": true,
-      "passed": true
+      "field_pass": false,
+      "passed": false
     },
     {
       "id": "ben-03",
@@ -292,18 +310,16 @@
       "expected_fields": {
         "beneficiary_name": "Bob"
       },
-      "actual_fields": {
-        "beneficiary_name": "Bob"
-      },
+      "actual_fields": {},
       "field_results": {
         "beneficiary_name": {
           "expected": "Bob",
-          "actual": "Bob",
-          "match": true
+          "actual": null,
+          "match": false
         }
       },
-      "field_pass": true,
-      "passed": true
+      "field_pass": false,
+      "passed": false
     },
     {
       "id": "asset-01",
@@ -317,54 +333,54 @@
         "value": 350000.0
       },
       "actual_fields": {
-        "asset_type": "Real Property",
-        "name": "Rental Property at 123 Main St",
-        "value": 350000.0,
-        "valuation_date": "2024-06-01",
-        "source": "Purchase",
-        "notes": "Purchased for $350,000 on June 1st"
+        "name": "123 Main St rental property",
+        "asset_type": "real_estate",
+        "value": 350000,
+        "acquisition_date": "June 1",
+        "description": "Rental property located at 123 Main St, purchased for $350,000"
       },
       "field_results": {
         "asset_type": {
           "expected": "real_property",
-          "actual": "Real Property",
-          "match": false
+          "actual": "real_estate",
+          "match": true
         },
         "value": {
           "expected": 350000.0,
-          "actual": 350000.0,
+          "actual": 350000,
           "match": true
         }
       },
-      "field_pass": false,
-      "passed": false
+      "field_pass": true,
+      "passed": true
     },
     {
       "id": "asset-02",
       "query": "Add a new bank account with $25,000 to the trust assets",
       "expected_intent": "add_asset",
-      "actual_intent": "contribute_asset",
-      "intent_pass": false,
+      "actual_intent": "add_asset",
+      "intent_pass": true,
       "expected_fields": {
         "asset_type": "financial_accounts",
         "value": 25000.0
       },
       "actual_fields": {
-        "asset_name": "New Bank Account",
-        "asset_type": "Cash",
-        "value": 25000.0,
-        "description": "New bank account contributed to the trust",
-        "date_acquired": null
+        "category": "Bank Account",
+        "description": "Bank account",
+        "value": 25000,
+        "date_acquired": "2026-01-01",
+        "ownership_pct": 100,
+        "notes": "Value as of date of entry"
       },
       "field_results": {
         "asset_type": {
           "expected": "financial_accounts",
-          "actual": "Cash",
+          "actual": null,
           "match": false
         },
         "value": {
           "expected": 25000.0,
-          "actual": 25000.0,
+          "actual": 25000,
           "match": true
         }
       },
@@ -382,10 +398,12 @@
         "frequency": "monthly"
       },
       "actual_fields": {
-        "trustee_name": "myself",
+        "trustee_name": null,
+        "role": "trustee",
         "amount": 500,
         "frequency": "monthly",
-        "effective_date": "2024-07-01"
+        "effective_date": "2026-07-01",
+        "notes": "Trustee compensation plan \u2014 $500/month. Confirm trustee name and effective year."
       },
       "field_results": {
         "amount": {
@@ -413,16 +431,16 @@
         "due_date": null
       },
       "actual_fields": {
-        "task_name": "File Form 1041",
+        "title": "File Form 1041 (trust income tax return)",
         "due_date": "2026-10-15",
-        "description": "File Form 1041 for the trust. Consult with a CPA or tax professional.",
-        "category": "Tax"
+        "category": "tax",
+        "notes": "File the trust's Form 1041 by the extended deadline. Confirm return status and K-1 delivery with your CPA."
       },
       "field_results": {
         "task_type": {
           "expected": "tax_filing",
-          "actual": null,
-          "match": false
+          "actual": "tax",
+          "match": true
         },
         "due_date": {
           "expected": null,
@@ -430,8 +448,8 @@
           "match": true
         }
       },
-      "field_pass": false,
-      "passed": false
+      "field_pass": true,
+      "passed": true
     },
     {
       "id": "txn-01",
@@ -446,8 +464,8 @@
       },
       "actual_fields": {
         "amount": 750.0,
-        "description": "Trust insurance premium payment",
-        "type": "expense",
+        "description": "Trust insurance premium",
+        "transaction_type": "expense",
         "category": "Insurance",
         "date": null
       },
@@ -483,7 +501,8 @@
       },
       "actual_fields": {
         "title": "EIN Letter",
-        "category": "tax_return"
+        "category": "tax_return",
+        "notes": "IRS EIN assignment letter (CP 575 or 147c). Source document for the trust's tax identification."
       },
       "field_results": {
         "title": {
@@ -504,150 +523,85 @@
       "id": "doc-02",
       "query": "Find the trust deed in the vault",
       "expected_intent": "review_document",
-      "actual_intent": "document_search",
-      "intent_pass": false,
+      "actual_intent": "review_document",
+      "intent_pass": true,
       "expected_fields": {},
-      "actual_fields": {
-        "query": "trust deed",
-        "category": "trust_document"
-      },
+      "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "know-01",
       "query": "What is the HEMS standard for distributions?",
       "expected_intent": "ask_knowledge",
-      "actual_intent": "health_check",
-      "intent_pass": false,
+      "actual_intent": "ask_knowledge",
+      "intent_pass": true,
       "expected_fields": {},
       "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "know-02",
       "query": "What's my defensibility score?",
       "expected_intent": "health_check",
-      "actual_intent": "health_status",
-      "intent_pass": false,
+      "actual_intent": "health_check",
+      "intent_pass": true,
       "expected_fields": {},
-      "actual_fields": {
-        "score": 1,
-        "max_score": 100,
-        "status": "red",
-        "criteria_breakdown": [
-          "Formation Date",
-          "EIN",
-          "Trust Document",
-          "EIN Letter",
-          "Beneficiaries",
-          "Bank Account",
-          "First Meeting",
-          "Tax Calendar"
-        ],
-        "insights": [
-          "N of your assets haven't been revalued in over a year.",
-          "Your {form} filing was due {date} and isn't marked complete.",
-          "You have N distribution(s) without meeting minutes."
-        ]
-      },
+      "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "know-03",
       "query": "What deadlines are coming up this month?",
       "expected_intent": "check_deadlines",
-      "actual_intent": "deadlines_summary",
-      "intent_pass": false,
+      "actual_intent": "check_deadlines",
+      "intent_pass": true,
       "expected_fields": {},
-      "actual_fields": {
-        "deadlines": [
-          {
-            "name": "Monthly Transaction Classification Review",
-            "due_date": "2026-09-30",
-            "status": "upcoming"
-          }
-        ],
-        "overdue": [
-          {
-            "name": "Quarterly trust performance review",
-            "due_date": "2026-09-08",
-            "status": "overdue"
-          }
-        ]
-      },
+      "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "know-04",
       "query": "What should I do first as a new trustee?",
       "expected_intent": "recommend_action",
-      "actual_intent": "action_recommendations",
-      "intent_pass": false,
+      "actual_intent": "recommend_action",
+      "intent_pass": true,
       "expected_fields": {},
-      "actual_fields": {
-        "recommendations": [
-          {
-            "action": "update_settings",
-            "description": "Confirm trust name, formation date, EIN, jurisdiction, and trustee profile."
-          },
-          {
-            "action": "upload_document",
-            "description": "Upload trust instrument, amendments, EIN letter, and acceptance/resignation documents to the Vault."
-          },
-          {
-            "action": "create_beneficiary",
-            "description": "Add all beneficiaries and their contact information."
-          },
-          {
-            "action": "add_asset",
-            "description": "Inventory all known trust assets on Schedule A."
-          },
-          {
-            "action": "log_minutes",
-            "description": "Create initial trustee meeting minutes to document your acceptance and initial actions.",
-            "template_type": "initial_trustee_meeting"
-          },
-          {
-            "action": "schedule_task",
-            "description": "Schedule annual and quarterly reviews, and tax deadlines on the Calendar."
-          }
-        ]
-      },
+      "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "know-05",
       "query": "I think I missed a deadline and I'm worried",
       "expected_intent": "emergency",
-      "actual_intent": "check_deadlines",
-      "intent_pass": false,
+      "actual_intent": "emergency",
+      "intent_pass": true,
       "expected_fields": {},
       "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "edge-01",
       "query": "Hello, what can you help me with?",
       "expected_intent": "general_chat",
-      "actual_intent": "check_deadlines",
-      "intent_pass": false,
+      "actual_intent": "general_chat",
+      "intent_pass": true,
       "expected_fields": {},
       "actual_fields": {},
       "field_results": {},
       "field_pass": true,
-      "passed": false
+      "passed": true
     },
     {
       "id": "edge-02",
@@ -659,7 +613,8 @@
         "criterion_name": "quarterly minutes"
       },
       "actual_fields": {
-        "alert_id": "quarterly_minutes_overdue"
+        "alert": "quarterly minutes",
+        "alert_type": "quarterly_review"
       },
       "field_results": {
         "criterion_name": {
@@ -682,7 +637,7 @@
         "value": "Smith Family Trust"
       },
       "actual_fields": {
-        "name": "Smith Family Trust"
+        "trust_name": "Smith Family Trust"
       },
       "field_results": {
         "field": {
