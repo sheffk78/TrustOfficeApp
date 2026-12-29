@@ -170,17 +170,19 @@ async def ensure_minute_number(trust_id: str, template_data: dict) -> dict:
     """Fill template_data.minute_number if missing, HEALING the legacy duplicate-001
     default: a provided number ending in '-001' counts as unset when the trust
     already has any prior minutes doc (a 2nd minutes doc is never legitimately
-    001; the only way '-001' arrives twice is the old hardcoded default)."""
+    001; the only way '-001' arrives twice is the old hardcoded default).
+
+    A blank value must always be filled. The form promises "Auto-numbered if left
+    blank", and the old code only assigned a number when the trust already had
+    prior minutes — so the FIRST minutes of every trust shipped with an empty
+    "Minute Number:" line, in the one record where numbering matters most.
+    """
     td = template_data if isinstance(template_data, dict) else {}
     existing = td.get("minute_number")
     m = _MINUTE_NUM_RE.search(str(existing or ""))
     looks_default = existing and m and int(m.group(2)) == 1
-    if not existing or looks_default:
-        prior = 0
-        for coll in ("minutes_templates", "minutes_records", "meeting_minutes"):
-            prior += await db[coll].count_documents({"trust_id": trust_id})
-        if looks_default or prior > 0:
-            td["minute_number"] = await next_minute_number(trust_id)
+    if not str(existing or "").strip() or looks_default:
+        td["minute_number"] = await next_minute_number(trust_id)
     return td
 
 
@@ -2283,10 +2285,24 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     }.get(meeting_type, "")
 
     # Build the document
+    # The trust's own form of words — never an invented one. The header used to
+    # hardcode "Private Irrevocable Trust" on every record, so a revocable trust
+    # produced a document describing itself as irrevocable: a fact about the
+    # instrument that the form never asked for and that is materially wrong in a
+    # record a court may read. Derived from the trust, absent when unknown.
+    _trust_type = str(trust.get("trust_type") or "").strip().lower()
+    _trust_descriptor = {
+        "irrevocable": "Private Irrevocable Trust",
+        "revocable": "Private Revocable Trust",
+        "revocable_living": "Private Revocable Living Trust",
+        "testamentary": "Private Testamentary Trust",
+        "charitable": "Private Charitable Trust",
+    }.get(_trust_type, "")
+    _descriptor_line = f"{_trust_descriptor}\n" if _trust_descriptor else ""
+
     if is_written_consent:
         doc = f"""TRUST MINUTES
-Private Irrevocable Trust
-
+{_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
 Date of Action: {meeting_date}
@@ -2298,8 +2314,7 @@ TRUSTEES ACTING
 """
     else:
         doc = f"""TRUST MINUTES
-Private Irrevocable Trust
-
+{_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
 Date of Meeting: {meeting_date}
@@ -3221,22 +3236,24 @@ def generate_distribution_content(data: dict) -> str:
                      f"reconciles to the authorized total of {_money(total_f)}.")
 
     # ── Payment terms ───────────────────────────────────────────────────────
+    # Dates in the prose are human-readable. An ISO string in a record the
+    # trustee prints and signs reads as a data field, not an instrument.
     terms = ""
     if dist_date:
-        terms = f"   Payment is due on or before {dist_date}."
+        terms = f"   Payment is due on or before {_fmt_iso_date(dist_date)}."
 
     # ── Solvency certification ───────────────────────────────────────────────
     solvency = ""
     if solvent is True:
         src_txt = f" from {funding_source}" if funding_source else ""
-        bal_txt = (f", with an available balance confirmed as of {balance_at}"
+        bal_txt = (f", with an available balance confirmed as of {_fmt_iso_date(balance_at)}"
                    if balance_at else "")
         solvency = (f"\n   The Trustees have confirmed that the Trust holds sufficient "
                     f"liquid funds{src_txt}{bal_txt} to make this distribution and to "
                     "meet the Trust's remaining obligations as they come due.")
     elif funding_source or balance_at:
         src_txt = f" from {funding_source}" if funding_source else ""
-        bal_txt = (f", with an available balance confirmed as of {balance_at}"
+        bal_txt = (f", with an available balance confirmed as of {_fmt_iso_date(balance_at)}"
                    if balance_at else "")
         solvency = f"\n   Funds for this distribution are to be drawn{src_txt}{bal_txt}."
 

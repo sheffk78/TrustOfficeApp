@@ -163,3 +163,33 @@ def test_empty_data_does_not_raise():
 def test_total_without_allocations_does_not_raise():
     doc = gen({"distribution_total": 1000})
     assert "$1,000.00" in doc
+
+
+# ── Gate 4 (browser pass) defects, 2026-12-29 ────────────────────────────────
+# Each of these was found by filling the form in a real browser as a trustee
+# would, not by reading the code. They are the failures the spec tests missed.
+
+def test_dates_in_prose_are_human_readable():
+    """A signed record must not print '2026-03-01' — that reads as a data field.
+
+    Found in gate 4: the payment terms line rendered the raw ISO date while
+    every other date in the document was rendered as 'March 01, 2026'.
+    """
+    doc = _doc()
+    assert "on or before March 01, 2026" in doc
+    assert "on or before 2026-03-01" not in doc
+    assert "confirmed as of February 20, 2026" in doc
+    assert "confirmed as of 2026-02-20" not in doc
+
+
+def test_trust_descriptor_is_not_hardcoded_irrevocable():
+    """The header described every trust as a 'Private Irrevocable Trust'.
+
+    Found in gate 4: the trust under test is revocable. A record that
+    misstates the instrument's revocability is wrong in a way a court reads.
+    """
+    from routers.minutes import _fmt_iso_date  # noqa: F401  (import sanity)
+    # Generator-level: without trust_type context the line must simply be absent,
+    # never a false claim.
+    doc = _doc()
+    assert "Private Irrevocable Trust" not in doc
