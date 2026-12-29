@@ -2377,6 +2377,33 @@ async def _build_minutes_prefill(
     if minutes_type in ("annual", "annual_review"):
         template_data.setdefault("fiscal_year", str(datetime.now(timezone.utc).year - 1))
 
+    # --- distribution: state what the record still needs --------------------
+    # A distribution record carries facts only the trustee can supply (funding
+    # source, solvency confirmation, payee authority, tax status). Prefilling
+    # them with guesses would be the exact silent-defect failure the spec exists
+    # to prevent, and the create endpoint's completeness gate would reject the
+    # draft anyway. So the draft is rendered from what is known and then names
+    # the gaps explicitly, which is what the member needs to see.
+    _DIST_GAP_LABELS = [
+        ("distribution_total", "Total amount to distribute"),
+        ("distribution_items", "Who receives what (allocation schedule)"),
+        ("distribution_purpose", "Why this distribution, in this amount"),
+        ("funding_source", "Source of funds"),
+        ("available_balance_at", "Date the available balance was confirmed"),
+        ("post_distribution_solvent", "Confirmation the trust can meet remaining obligations"),
+        ("recipient_is_payee", "Whether the beneficiary receives funds directly"),
+        ("distribution_characterization", "Charged to income or principal"),
+        ("tax_status", "Tax treatment status"),
+        ("conflict_determination", "Any trustee with a personal interest"),
+    ]
+    distribution_gaps: list[str] = []
+    if template_type == "distribution_to_beneficiaries":
+        template_data.setdefault("decision_method", "unanimous_written_consent")
+        for _f, _lbl in _DIST_GAP_LABELS:
+            _val = template_data.get(_f)
+            if _val is None or (isinstance(_val, str) and not _val.strip()) or _val is False or _val == []:
+                distribution_gaps.append(_lbl)
+
     # --- render the document through the existing template engine ---
     content = ""
     try:
@@ -2394,6 +2421,15 @@ async def _build_minutes_prefill(
             meeting_date=resolved_date,
             minutes_type=minutes_type,
             decisions_text=decisions_text,
+        )
+
+    if distribution_gaps:
+        content = content.rstrip() + (
+            "\n\nWHAT THIS DRAFT STILL NEEDS\n\n"
+            "A distribution record authorizes money to move. These facts must be "
+            "supplied by the trustee before it can be generated:\n\n"
+            + "".join(f"  • {g}\n" for g in distribution_gaps)
+            + "\nAsk the member for these, then regenerate."
         )
 
     definition = None

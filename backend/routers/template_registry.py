@@ -599,25 +599,48 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
     # ─── Distributions ───────────────────────────────────────
     "distribution_to_beneficiaries": {
         "display_name": "Distribution to Beneficiaries",
-        "description": "Document a distribution of trust proceeds to beneficiaries",
+        "description": "Authorize a distribution of trust funds to beneficiaries",
         "icon": "dollar-sign",
         "category": "distributions",
+        # Spec: Kit/life/brands/TrustOffice/specs/distribution_to_beneficiaries.json
         "fields": [
-            {"name": "distribution_total", "label": "Total Amount", "type": "currency", "required": True},
-            {"name": "distribution_recipient", "label": "Recipient", "type": "text", "required": True},
-            {"name": "distribution_date", "label": "Distribution Date", "type": "date", "required": True},
-            {"name": "distribution_characterization", "label": "Characterization", "type": "select", "required": True,
-             "options": ["income", "principal", "both"]},
-            {"name": "distribution_purpose", "label": "Purpose/Notes", "type": "textarea", "required": False},
+            {"name": "distribution_total", "label": "Total Distribution Amount", "type": "currency", "required": True},
+            {"name": "distribution_items", "label": "Allocation Schedule", "type": "allocation_list", "required": True},
+            {"name": "distribution_date", "label": "Payment Due By", "type": "date", "required": True},
+            {"name": "distribution_purpose", "label": "Why This Distribution, In This Amount", "type": "textarea", "required": True,
+             "help": "Reciting the trust's distribution standard shows the standard exists. This records that you applied it."},
+            {"name": "funding_source", "label": "Source of Funds", "type": "text", "required": True,
+             "placeholder": "e.g., Trust checking account at First National Bank"},
+            {"name": "available_balance_at", "label": "Available Balance Confirmed On", "type": "date", "required": True},
+            {"name": "post_distribution_solvent", "label": "Trust Can Meet Remaining Obligations After This Distribution", "type": "boolean", "required": True},
+            {"name": "recipient_is_payee", "label": "Is The Beneficiary Receiving The Funds Directly", "type": "select", "required": True,
+             "options": ["yes — paid directly to the beneficiary", "no — paid to an authorized representative"]},
+            {"name": "payee_name", "label": "Who Receives The Funds", "type": "text", "required": False,
+             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'"},
+            {"name": "payee_authority", "label": "Basis Of That Authority", "type": "text", "required": False,
+             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'"},
+            {"name": "distribution_characterization", "label": "Charged To (Fiduciary Accounting)", "type": "select", "required": True,
+             "options": ["income", "principal", "both", "return_of_corpus"]},
+            {"name": "tax_status", "label": "Tax Treatment Status", "type": "select", "required": True,
+             "options": ["provisional — to be determined at tax closeout", "final — determined for the tax year"]},
+            {"name": "conflict_determination", "label": "Any Trustee With A Personal Interest", "type": "select", "required": True,
+             "options": ["none declared", "declared — see notes"]},
         ],
         "ai_prompt_template": (
-            "Generate minutes for a distribution to beneficiaries from {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
-            "Distribution total: {distribution_total}. Recipient: {distribution_recipient}. "
-            "Distribution date: {distribution_date}. Characterization: {distribution_characterization}. "
-            "Purpose: {distribution_purpose}. "
-            "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for distribution with solvency confirmation."
+            "Generate the record of a distribution of trust funds to beneficiaries of {trust_name}. "
+            "Decision date: {meeting_date}. Decision method: {decision_method}. Trustees acting: {participants}. "
+            "Total amount: {distribution_total}. Allocation schedule: {distribution_items}. "
+            "Payment due by: {distribution_date}. "
+            "Findings supporting this distribution: {distribution_purpose}. "
+            "Source of funds: {funding_source}. Available balance confirmed as of: {available_balance_at}. "
+            "Trustee confirms the trust can meet remaining obligations: {post_distribution_solvent}. "
+            "Paid directly to beneficiary: {recipient_is_payee}. Authorized payee: {payee_name}, authority: {payee_authority}. "
+            "Fiduciary accounting charge: {distribution_characterization}. Tax treatment: {tax_status}. "
+            "Conflict declaration: {conflict_determination}. Additional context: {additional_context}. "
+            "Record the facts given. Do not state a vote or an effective date that was not recorded. "
+            "Do not assert that payment was made or received. Keep fiduciary accounting treatment separate "
+            "from tax treatment and state that the accounting character does not by itself establish tax treatment. "
+            "Reconcile the allocation amounts to the authorized total and state any difference explicitly."
         ),
     },
 

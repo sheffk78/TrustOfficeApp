@@ -55,7 +55,7 @@ const buildDistributionToBeneficiaries = (ctx) => {
   return {
     ...base,
     distribution_total: parseFloat(distributionData.distribution_total) || 0,
-    distribution_items: distributionData.distribution_items
+    distribution_items: (distributionData.distribution_items || [])
       .filter((item) => item.beneficiary_name)
       .map((item) => ({
         beneficiary_name: item.beneficiary_name,
@@ -63,7 +63,19 @@ const buildDistributionToBeneficiaries = (ctx) => {
         percentage: parseFloat(item.percentage) || 0,
       })),
     distribution_date: distributionData.distribution_date,
-    distribution_characterization: distributionData.distribution_characterization,
+    // Spec fields — carried through so the record can state funding, payee and
+    // tax treatment. Absent values stay absent; the generator makes no claim
+    // it was not given.
+    distribution_characterization: distributionData.distribution_characterization || "",
+    distribution_purpose: distributionData.distribution_purpose || "",
+    funding_source: distributionData.funding_source || "",
+    available_balance_at: distributionData.available_balance_at || "",
+    post_distribution_solvent: distributionData.post_distribution_solvent === true,
+    recipient_is_payee: distributionData.recipient_is_payee || "",
+    payee_name: distributionData.payee_name || "",
+    payee_authority: distributionData.payee_authority || "",
+    tax_status: distributionData.tax_status || "",
+    conflict_determination: distributionData.conflict_determination || "",
   };
 };
 

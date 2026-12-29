@@ -117,11 +117,24 @@ export default function MinutesTemplateFormPage() {
   });
 
   // Distribution fields
+  // Spec: Kit/life/brands/TrustOffice/specs/distribution_to_beneficiaries.json
+  // Empty-by-default on purpose: characterization, tax status and conflict
+  // determination are facts the trustee must assert, not defaults the form
+  // can assume on their behalf.
   const [distributionData, setDistributionData] = useState({
     distribution_total: '',
     distribution_items: [{ beneficiary_name: '', amount: '', percentage: '' }],
     distribution_date: format(new Date(), 'yyyy-MM-dd'),
-    distribution_characterization: 'income'
+    distribution_characterization: '',
+    distribution_purpose: '',
+    funding_source: '',
+    available_balance_at: '',
+    post_distribution_solvent: false,
+    recipient_is_payee: '',
+    payee_name: '',
+    payee_authority: '',
+    tax_status: '',
+    conflict_determination: ''
   });
 
   // Property acceptance fields

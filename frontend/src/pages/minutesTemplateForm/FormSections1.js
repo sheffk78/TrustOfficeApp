@@ -28,97 +28,243 @@ const removeIconBtn = 'h-10 w-10 shrink-0 text-muted-foreground hover:text-red-6
 
 /* ── Distribution to Beneficiaries ────────────────────────── */
 export const DistributionFields = ({ data, setData, onAddItem, onRemoveItem, onItemChange }) => {
-  const { distribution_total, distribution_date, distribution_characterization, distribution_items } = data;
+  const {
+    distribution_total, distribution_date, distribution_characterization,
+    distribution_items, distribution_purpose, funding_source, available_balance_at,
+    post_distribution_solvent, recipient_is_payee, payee_name, payee_authority,
+    tax_status, conflict_determination,
+  } = data;
   const canRemoveItem = distribution_items.length > 1;
 
+  // Allocations vs. authorized total. The record states the difference and refuses
+  // to read as balanced, so the form must show the same thing before the trustee
+  // generates anything.
+  const allocated = distribution_items.reduce(
+    (sum, i) => sum + (parseFloat(i.amount) || 0), 0);
+  const totalNum = parseFloat(distribution_total) || 0;
+  const delta = Math.round((allocated - totalNum) * 100) / 100;
+  const hasAllocations = distribution_items.some((i) => i.beneficiary_name);
+
   return (
-    <div className="card-trust corner-mark p-6">
-      <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Distribution Details</h2>
-      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mb-6">
-        <div>
-          <Label className="label-trust">Total Distribution Amount ($)</Label>
-          <Input
-            type="text"
-            inputMode="numeric"
-            value={formatCurrency(distribution_total)}
-            onChange={(e) => setData({ ...data, distribution_total: parseCurrencyInput(e.target.value) })}
-            className="mt-1 input-trust"
-            placeholder="$50,000"
-          />
+    <div className="space-y-6">
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Distribution Details</h2>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
+          <div>
+            <Label className="label-trust">Total Distribution Amount ($)</Label>
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={formatCurrency(distribution_total)}
+              onChange={(e) => setData({ ...data, distribution_total: parseCurrencyInput(e.target.value) })}
+              className="mt-1 input-trust"
+              placeholder="$50,000"
+            />
+          </div>
+          <div>
+            <Label className="label-trust">Payment Due By</Label>
+            <Input
+              type="date"
+              value={distribution_date}
+              onChange={(e) => setData({ ...data, distribution_date: e.target.value })}
+              className="mt-1 input-trust"
+            />
+          </div>
         </div>
-        <div>
-          <Label className="label-trust">Distribution Date</Label>
-          <Input
-            value={distribution_date}
-            onChange={(e) => setData({ ...data, distribution_date: e.target.value })}
-            className="mt-1 input-trust"
-            placeholder="March 1, 2024"
-          />
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <div className="flex items-center justify-between mb-2 pb-2 border-b border-navy/20">
+          <h2 className="font-serif text-xl text-navy">Beneficiaries</h2>
+          <Button type="button" variant="ghost" size="sm" onClick={onAddItem}>
+            <Plus className="w-4 h-4 mr-1" /> Add Beneficiary
+          </Button>
         </div>
-        <div className="md:col-span-2">
-          <Label className="label-trust">Characterization</Label>
-          <Select value={distribution_characterization} onValueChange={(v) => setData({ ...data, distribution_characterization: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+        <div className="flex gap-2 mb-1 px-1">
+          <span className="flex-1 min-w-0 label-trust">Name</span>
+          <span className="w-40 label-trust">Amount</span>
+          <span className="w-20 label-trust">%</span>
+          <span className="w-10" />
+        </div>
+        <div className="space-y-3">
+          {distribution_items.map((item, index) => (
+            <div key={index} className="flex gap-2 items-center">
+              <div className="flex-1 min-w-0">
+                <Input
+                  value={item.beneficiary_name}
+                  onChange={(e) => onItemChange(index, 'beneficiary_name', e.target.value)}
+                  placeholder="Beneficiary name"
+                  className="input-trust"
+                />
+              </div>
+              <div className="w-40">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatCurrency(item.amount)}
+                  onChange={(e) => onItemChange(index, 'amount', parseCurrencyInput(e.target.value))}
+                  placeholder="$0"
+                  className="input-trust"
+                />
+              </div>
+              <div className="w-20">
+                <Input
+                  type="number"
+                  value={item.percentage}
+                  onChange={(e) => onItemChange(index, 'percentage', e.target.value)}
+                  placeholder="%"
+                  className="input-trust"
+                />
+              </div>
+              {canRemoveItem ? (
+                <Button type="button" variant="ghost" size="icon" className={removeIconBtn} onClick={() => onRemoveItem(index)}>
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              ) : (
+                <span className="w-10" />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {hasAllocations && totalNum > 0 && (
+          <div className={`mt-4 text-sm rounded p-3 ${delta === 0
+            ? 'bg-green-50 text-green-800'
+            : 'bg-amber-50 text-amber-900'}`}>
+            {delta === 0
+              ? `Allocations total ${formatCurrency(allocated)} — reconciles to the authorized total.`
+              : `Allocations total ${formatCurrency(allocated)}, which ${delta > 0 ? 'exceeds' : 'falls short of'} the authorized total by ${formatCurrency(Math.abs(delta))}. The generated record will state this difference and must be resolved before it is executed.`}
+          </div>
+        )}
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Findings</h2>
+        <Label className="label-trust">Why this distribution, in this amount</Label>
+        <Textarea
+          value={distribution_purpose}
+          onChange={(e) => setData({ ...data, distribution_purpose: e.target.value })}
+          className="mt-1"
+          rows={3}
+          placeholder="e.g., Fall 2026 tuition and housing for each child, per the education standard in Article 5.2"
+        />
+        <p className="text-xs text-muted-foreground mt-1">
+          Reciting the trust's distribution standard shows the standard exists. This records that you applied it.
+        </p>
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Funding &amp; Solvency</h2>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
+          <div>
+            <Label className="label-trust">Source of Funds</Label>
+            <Input
+              value={funding_source}
+              onChange={(e) => setData({ ...data, funding_source: e.target.value })}
+              className="mt-1 input-trust"
+              placeholder="e.g., Trust checking account at First National Bank"
+            />
+          </div>
+          <div>
+            <Label className="label-trust">Available Balance Confirmed On</Label>
+            <Input
+              type="date"
+              value={available_balance_at}
+              onChange={(e) => setData({ ...data, available_balance_at: e.target.value })}
+              className="mt-1 input-trust"
+            />
+          </div>
+        </div>
+        <label className="flex items-start gap-3 mt-4 cursor-pointer">
+          <Checkbox
+            checked={post_distribution_solvent === true}
+            onCheckedChange={(v) => setData({ ...data, post_distribution_solvent: v === true })}
+            className="mt-1"
+          />
+          <span className="text-sm">
+            I confirm the trust can make this distribution and still meet its remaining obligations.
+            <span className="block text-xs text-muted-foreground mt-0.5">
+              Only checked if true. Left unchecked, the record makes no solvency claim at all.
+            </span>
+          </span>
+        </label>
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Who Receives the Funds</h2>
+        <div>
+          <Label className="label-trust">Is the beneficiary receiving the funds directly?</Label>
+          <Select value={recipient_is_payee} onValueChange={(v) => setData({ ...data, recipient_is_payee: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="income">Income</SelectItem>
-              <SelectItem value="principal">Principal</SelectItem>
-              <SelectItem value="return_of_corpus">Return of Corpus</SelectItem>
+              <SelectItem value="yes — paid directly to the beneficiary">Yes — paid directly to the beneficiary</SelectItem>
+              <SelectItem value="no — paid to an authorized representative">No — paid to an authorized representative</SelectItem>
             </SelectContent>
           </Select>
         </div>
+        {recipient_is_payee === 'no — paid to an authorized representative' && (
+          <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+            <div>
+              <Label className="label-trust">Who Receives the Funds</Label>
+              <Input
+                value={payee_name}
+                onChange={(e) => setData({ ...data, payee_name: e.target.value })}
+                className="mt-1 input-trust"
+                placeholder="e.g., Linda Chen, as custodian for Sarah Chen"
+              />
+            </div>
+            <div>
+              <Label className="label-trust">Basis of That Authority</Label>
+              <Input
+                value={payee_authority}
+                onChange={(e) => setData({ ...data, payee_authority: e.target.value })}
+                className="mt-1 input-trust"
+                placeholder="e.g., UTMA custodial account; court-appointed conservator"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between mb-2">
-        <Label className="label-trust">Beneficiaries</Label>
-        <Button type="button" variant="ghost" size="sm" onClick={onAddItem}>
-          <Plus className="w-4 h-4 mr-1" /> Add Beneficiary
-        </Button>
-      </div>
-      <div className="flex gap-2 mb-1 px-1">
-        <span className="flex-1 min-w-0 label-trust">Name</span>
-        <span className="w-40 label-trust">Amount</span>
-        <span className="w-20 label-trust">%</span>
-        <span className="w-10" />
-      </div>
-      <div className="space-y-3">
-        {distribution_items.map((item, index) => (
-          <div key={index} className="flex gap-2 items-center">
-            <div className="flex-1 min-w-0">
-              <Input
-                value={item.beneficiary_name}
-                onChange={(e) => onItemChange(index, 'beneficiary_name', e.target.value)}
-                placeholder="Beneficiary name"
-                className="input-trust"
-              />
-            </div>
-            <div className="w-40">
-              <Input
-                type="text"
-                inputMode="numeric"
-                value={formatCurrency(item.amount)}
-                onChange={(e) => onItemChange(index, 'amount', parseCurrencyInput(e.target.value))}
-                placeholder="$0"
-                className="input-trust"
-              />
-            </div>
-            <div className="w-20">
-              <Input
-                type="number"
-                value={item.percentage}
-                onChange={(e) => onItemChange(index, 'percentage', e.target.value)}
-                placeholder="%"
-                className="input-trust"
-              />
-            </div>
-            {canRemoveItem ? (
-              <Button type="button" variant="ghost" size="icon" className={removeIconBtn} onClick={() => onRemoveItem(index)}>
-                <Trash2 className="w-4 h-4" />
-              </Button>
-            ) : (
-              <span className="w-10" />
-            )}
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Accounting &amp; Tax</h2>
+        <p className="text-xs text-muted-foreground mb-4">
+          These are two different questions. A distribution charged to principal is not automatically tax-free.
+        </p>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
+          <div>
+            <Label className="label-trust">Charged To (fiduciary accounting)</Label>
+            <Select value={distribution_characterization} onValueChange={(v) => setData({ ...data, distribution_characterization: v })}>
+              <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="income">Income</SelectItem>
+                <SelectItem value="principal">Principal</SelectItem>
+                <SelectItem value="both">Both</SelectItem>
+                <SelectItem value="return_of_corpus">Return of Corpus</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        ))}
+          <div>
+            <Label className="label-trust">Tax Treatment Status</Label>
+            <Select value={tax_status} onValueChange={(v) => setData({ ...data, tax_status: v })}>
+              <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="provisional — to be determined at tax closeout">Provisional — to be determined at tax closeout</SelectItem>
+                <SelectItem value="final — determined for the tax year">Final — determined for the tax year</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div className="mt-4">
+          <Label className="label-trust">Any trustee with a personal interest in this distribution?</Label>
+          <Select value={conflict_determination} onValueChange={(v) => setData({ ...data, conflict_determination: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none declared">None declared</SelectItem>
+              <SelectItem value="declared — see notes">Declared — see notes</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     </div>
   );

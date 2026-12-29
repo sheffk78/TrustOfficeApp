@@ -2260,14 +2260,35 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
 
     meeting_time = _fmt_time_12h(meeting_time)
     
+    # Written consent is not a meeting: it has no location, no opening statement,
+    # and no quorum — a quorum is the minimum attendance for a meeting to act, and
+    # no meeting occurred. The previous version stamped "Location: By unanimous
+    # written consent without meeting" and "Quorum: YES" regardless of the decision
+    # method, which asserted two things that could not both be true.
+    is_written_consent = (meeting_type == "unanimous_written_consent")
+
     meeting_type_text = {
         "in_person": f"In person at {template_data.get('meeting_location', '[Location]')}",
         "video_conference": "By telephone/video conference",
-        "unanimous_written_consent": "By unanimous written consent without meeting"
-    }.get(meeting_type, "By unanimous written consent without meeting")
-    
+        "unanimous_written_consent": "By unanimous written consent without meeting",
+    }.get(meeting_type, "")
+
     # Build the document
-    doc = f"""TRUST MINUTES
+    if is_written_consent:
+        doc = f"""TRUST MINUTES
+Private Irrevocable Trust
+
+Trust Name: {trust_name}
+Minute Number: {minute_number}
+Date of Action: {meeting_date}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTEES ACTING
+
+"""
+    else:
+        doc = f"""TRUST MINUTES
 Private Irrevocable Trust
 
 Trust Name: {trust_name}
@@ -2281,11 +2302,22 @@ Location: {meeting_type_text}
 TRUSTEES PRESENT
 
 """
-    
+
     for trustee in trustees_present:
         doc += f"• {trustee}, Trustee\n"
-    
-    doc += f"""
+
+    if is_written_consent:
+        doc += f"""
+The Trustees signed a unanimous written consent, which is the action of the
+Trustees taken without a meeting.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
+
+"""
+    else:
+        doc += f"""
 Quorum: YES
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -2352,8 +2384,28 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
 
 """
 
-    # Add adjournment and certification
-    doc += f"""
+    # Add adjournment and certification — adjournment only where a meeting occurred.
+    if is_written_consent:
+        doc += f"""
+═══════════════════════════════════════════════════════════════════════════════
+
+CERTIFICATION
+
+The undersigned Trustees certify that the foregoing is a true and complete record
+of the action taken by unanimous written consent, and that the consent was signed
+by all Trustees entitled to act.
+
+These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
+
+All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by the Board of Trustees.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTEE SIGNATURES
+
+"""
+    else:
+        doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
 
 ADJOURNMENT
@@ -2383,6 +2435,14 @@ Signature: _____________________________________
 Date: _________________
 
 """
+
+    if not trustees_present:
+        # Defensive: the API gate rejects this, but a document must never render
+        # a signature block with nobody to sign it — it reads as executable.
+        doc += (
+            "[NO TRUSTEE NAMED — do not execute this document. "
+            "Name the trustee(s) acting and regenerate.]\n\n"
+        )
     
     doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
@@ -3050,49 +3110,204 @@ Effective Date: {res.get('effective_date', 'Immediately upon adoption')}
     return content
 
 def generate_distribution_content(data: dict) -> str:
-    """Generate content for distribution to beneficiaries"""
+    """Generate the record of a distribution to beneficiaries.
+
+    Built from specs/distribution_to_beneficiaries.json (element council 2026-12-28).
+
+    The record AUTHORIZES a distribution; it does not prove one happened. Three
+    defects in the previous version are closed here:
+      1. "Vote: Unanimous approval" and "Effective Date: Immediately upon adoption"
+         were hardcoded. Both are asserted facts no trustee recorded. The decision
+         method now comes only from what the trustee selected, and nothing is stated
+         when nothing was chosen.
+      2. Solvency was never mentioned. The single most consequential omission in a
+         money-moving record — the trustee now affirms it or the line is absent.
+      3. Fiduciary accounting character was presented as if it settled tax treatment.
+         The two are now separate, labelled statements, and tax is explicitly
+         'provisional' unless the trustee says otherwise.
+
+    Facts the product cannot genuinely collect (identity verification, class
+    ascertainment, DNI computation, payment receipt) are deliberately NOT asserted.
+    Claiming them without a real workflow would manufacture false assurance.
+    """
+    def _money(v) -> str:
+        try:
+            return f"${float(v or 0):,.2f}"
+        except (TypeError, ValueError):
+            return "$0.00"
+
     total = data.get("distribution_total") or 0
-    items = data.get("distribution_items", [])
-    dist_date = data.get("distribution_date", "[Date]")
-    characterization = data.get("distribution_characterization", "income")
-    article_ref = data.get("article_ref_distribution", "")
-    beneficiary_standard = data.get("beneficiary_standard", "")
-    
-    article_text = f", pursuant to {article_ref}" if article_ref else ""
-    standard_text = f" The distribution standard is: {beneficiary_standard}." if beneficiary_standard else ""
-    
-    content = f"""Resolution 1: Distribution of Trust Proceeds
+    items = data.get("distribution_items") or []
+    dist_date = (data.get("distribution_date") or "").strip()
+    characterization = (data.get("distribution_characterization") or "").strip()
+    article_ref = (data.get("article_ref_distribution") or "").strip()
+    beneficiary_standard = (data.get("beneficiary_standard") or "").strip()
+    decision_method = (data.get("decision_method") or "").strip()
+    purpose = (data.get("distribution_purpose") or "").strip()
+    funding_source = (data.get("funding_source") or "").strip()
+    balance_at = (data.get("available_balance_at") or "").strip()
+    solvent = data.get("post_distribution_solvent")
+    payee_is_recipient = (data.get("recipient_is_payee") or "").strip()
+    payee_name = (data.get("payee_name") or "").strip()
+    payee_authority = (data.get("payee_authority") or "").strip()
+    tax_status = (data.get("tax_status") or "").strip()
+    conflict = (data.get("conflict_determination") or "").strip()
 
-WHEREAS, the Trustees, in the exercise of their discretion{article_text}, deem it appropriate to make a distribution to the Beneficiaries;{standard_text}
+    # ── Authority ───────────────────────────────────────────────────────────
+    authority = ""
+    if article_ref and beneficiary_standard:
+        authority = (f"WHEREAS, under {article_ref}, the distribution standard "
+                     f"applicable to this Trust is: {beneficiary_standard};")
+    elif article_ref:
+        authority = f"WHEREAS, the Trustees act under {article_ref};"
+    elif beneficiary_standard:
+        authority = (f"WHEREAS, the distribution standard applicable to this Trust "
+                     f"is: {beneficiary_standard};")
 
-NOW, THEREFORE, BE IT RESOLVED that:
+    # ── Findings ────────────────────────────────────────────────────────────
+    findings = ""
+    if purpose:
+        _p = purpose.rstrip().rstrip(".")
+        findings = ("WHEREAS, the Trustees have considered the beneficiaries' "
+                    "circumstances and record the following findings in support of "
+                    f"this distribution: {_p};")
 
-• A distribution in the total amount of ${float(total or 0):,.2f} shall be made from the Trust to the Beneficiaries as follows:
+    # ── Allocation schedule + reconciliation ─────────────────────────────────
+    lines = []
+    allocated = 0.0
+    for item in items:
+        name = (item.get("beneficiary_name") or "").strip()
+        if not name:
+            continue
+        try:
+            amt = float(item.get("amount") or 0)
+        except (TypeError, ValueError):
+            amt = 0.0
+        allocated += amt
+        pct = item.get("percentage")
+        pct_txt = ""
+        if pct not in (None, ""):
+            try:
+                pct_txt = f" ({float(pct):g}% beneficial interest)"
+            except (TypeError, ValueError):
+                pct_txt = ""
+        lines.append(f"      • {name}: {_money(amt)}{pct_txt}")
 
-"""
-    
-    if items:
-        for item in items:
-            name = item.get("beneficiary_name", "[Beneficiary Name]")
-            amount = item.get("amount") or 0
-            percentage = item.get("percentage") or 0
-            content += f"    • {name}: ${float(amount or 0):,.2f} (representing {percentage}% beneficial interest)\n"
+    schedule = "\n".join(lines) if lines else "      • [Beneficiary name]: $__________"
+
+    # Reconciliation is computed, not left to the reader.
+    reconcile = ""
+    try:
+        total_f = float(total or 0)
+    except (TypeError, ValueError):
+        total_f = 0.0
+    if items and abs(allocated - total_f) > 0.005:
+        reconcile = (f"\n   The individual allocations total {_money(allocated)}, which "
+                     f"{'exceeds' if allocated > total_f else 'falls short of'} the "
+                     f"authorized total of {_money(total_f)} by "
+                     f"{_money(abs(allocated - total_f))}. This difference must be "
+                     "resolved before the record is executed.")
+    elif items:
+        reconcile = (f"\n   The individual allocations total {_money(allocated)}, which "
+                     f"reconciles to the authorized total of {_money(total_f)}.")
+
+    # ── Payment terms ───────────────────────────────────────────────────────
+    terms = ""
+    if dist_date:
+        terms = f"   Payment is due on or before {dist_date}."
+
+    # ── Solvency certification ───────────────────────────────────────────────
+    solvency = ""
+    if solvent is True:
+        src_txt = f" from {funding_source}" if funding_source else ""
+        bal_txt = (f", with an available balance confirmed as of {balance_at}"
+                   if balance_at else "")
+        solvency = (f"\n   The Trustees have confirmed that the Trust holds sufficient "
+                    f"liquid funds{src_txt}{bal_txt} to make this distribution and to "
+                    "meet the Trust's remaining obligations as they come due.")
+    elif funding_source or balance_at:
+        src_txt = f" from {funding_source}" if funding_source else ""
+        bal_txt = (f", with an available balance confirmed as of {balance_at}"
+                   if balance_at else "")
+        solvency = f"\n   Funds for this distribution are to be drawn{src_txt}{bal_txt}."
+
+    # ── Authorized payee ─────────────────────────────────────────────────────
+    payee = ""
+    if payee_is_recipient.startswith("no"):
+        who = payee_name or "[authorized representative]"
+        basis = f" acting under {payee_authority}" if payee_authority else ""
+        payee = (f"\n   Payment is to be made to {who}{basis}, who is authorized to "
+                 "receive these funds on the beneficiary's behalf.")
+    elif payee_is_recipient.startswith("yes"):
+        payee = "\n   Payment is to be made directly to each beneficiary named above."
+
+    # ── Accounting vs tax, kept separate ─────────────────────────────────────
+    acct_txt = {
+        "income": "charged to trust income",
+        "principal": "charged to trust principal",
+        "both": "allocated between trust income and trust principal",
+        "return_of_corpus": "treated as a return of corpus",
+    }.get(characterization, "")
+
+    accounting = ""
+    if acct_txt:
+        accounting = (f"\n   For purposes of the Trust's fiduciary accounting, this "
+                      f"distribution is {acct_txt}.")
+
+    tax = ""
+    if tax_status.startswith("final"):
+        tax = ("\n   Tax treatment has been determined for the applicable tax year.")
+    elif tax_status.startswith("provisional"):
+        tax = ("\n   Tax treatment of this distribution is provisional and will be "
+               "determined at the Trust's tax closeout. Fiduciary accounting treatment "
+               "stated above does not by itself establish tax treatment.")
     else:
-        content += "    • [Beneficiary Name]: $__________ (representing ____% beneficial interest)\n"
-    
-    char_text = {"income": "income", "principal": "principal", "return_of_corpus": "return of corpus"}.get(characterization, "income")
-    
-    content += f"""
-• Such distribution shall be made on or before {dist_date}.
+        tax = ("\n   Tax treatment of this distribution has not been determined. "
+               "Fiduciary accounting treatment stated above does not by itself "
+               "establish tax treatment.")
 
-• The distribution is characterized as {char_text} for purposes of the Trust's internal accounting.
+    # ── Conflict declaration ─────────────────────────────────────────────────
+    conflict_txt = ""
+    if conflict.startswith("declared"):
+        conflict_txt = ("\n   A Trustee has declared a personal interest in this "
+                        "distribution. See the Trustees' notes.")
+    elif conflict.startswith("none"):
+        conflict_txt = "\n   No Trustee has declared a personal interest in this distribution."
 
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
+    # ── Vote: stated only as recorded, never invented ────────────────────────
+    vote = ""
+    dm = decision_method.lower()
+    if dm:
+        vote = f"\nDecision method: {decision_method.replace('_', ' ')}"
 
+    body = f"""Resolution: Distribution of Trust Proceeds
+
+{authority}
+{findings}
+
+NOW, THEREFORE, BE IT RESOLVED, that a distribution in the total amount of {_money(total)} shall be made from the Trust to the beneficiaries named below:
+
+{schedule}
+{reconcile}
+{payee}
+{terms}
+{solvency}
+{accounting}{tax}{conflict_txt}{vote}
+
+STATUS
+
+   This record authorizes a distribution. It does not evidence that payment has been
+   made or received. Payment and receipt are to be confirmed separately when the
+   distribution is completed.
 """
-    
-    return content
+    # Collapse the blank lines left by absent optional blocks.
+    out = []
+    for line in body.split("\n"):
+        if line.strip() == "" and out and out[-1].strip() == "":
+            continue
+        out.append(line)
+    return "\n".join(out).strip() + "\n"
+
 
 def generate_property_acceptance_content(data: dict) -> str:
     """Generate content for acceptance of additional property into trust.
@@ -6084,6 +6299,46 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
                     detail=f"quarter_totals entries must match the annual fiscal year {_fy_int} (found year(s): {_bad_years}).",
                 )
     # ── end annual input validation ──────────────────────────────────────
+
+    # ── Completeness gate ────────────────────────────────────────────────────
+    # Structural, not a legal review: a record cannot be generated while a fact
+    # the record must state is absent. Specs live in
+    # Kit/life/brands/TrustOffice/specs/<template>.json and are mirrored in the
+    # registry 'required' flags. Without this, the generator emits a fluent record
+    # with silent holes — the exact failure mode that looks finished.
+    _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
+        "distribution_to_beneficiaries": [
+            ("distribution_total", "Total distribution amount"),
+            ("distribution_date", "Payment due date"),
+            ("distribution_purpose", "Findings supporting this distribution"),
+            ("funding_source", "Source of funds"),
+            ("available_balance_at", "Date the available balance was confirmed"),
+            ("post_distribution_solvent", "Confirmation that the trust can meet its remaining obligations"),
+            ("distribution_characterization", "Fiduciary accounting charge"),
+            ("tax_status", "Tax treatment status"),
+            ("conflict_determination", "Conflict of interest determination"),
+            ("recipient_is_payee", "Whether the beneficiary receives the funds directly"),
+        ],
+    }
+    for _field, _label in _SPEC_GATES.get(template.template_type.value, []):
+        _v = template.template_data.get(_field)
+        if _v is None or (isinstance(_v, str) and not _v.strip()) or _v is False:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{_label} is required before this record can be generated.",
+            )
+
+    # The roster of trustees acting is mandatory for every template, not just this
+    # one: a record that cannot name who acted is not a record, and it would
+    # otherwise render a blank signature block that still looks executable.
+    if template.template_type.value in _SPEC_GATES:
+        _acting = template.template_data.get("trustees_present") or []
+        _acting = [t for t in _acting if isinstance(t, str) and t.strip()] if isinstance(_acting, list) else []
+        if not _acting:
+            raise HTTPException(
+                status_code=422,
+                detail="At least one trustee acting must be named before this record can be generated.",
+            )
 
     # Generate the document
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,
