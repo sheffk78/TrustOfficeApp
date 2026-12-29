@@ -1,0 +1,184 @@
+{
+  "template": "spending_authorization",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Spending Authorization",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 template inventory: spending_authorization is listed in Tier 2 (money-moving) and carried no spec. TEMPLATE-LEDGER row 19 records it as RICH with no spec and NOT STARTED.",
+  "review": "Authored by Kit 2026-12-29 from the generator as it stands in routers/minutes.py. The generator substitutes a bracket placeholder for every absent field, hardcodes a unanimous vote and an effective date, and asserts findings, a ledger entry and a review that no trustee recorded. No field in the registry is enforced by the completeness gate, so a record can be generated with every fact absent.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An authorization with no date of action cannot establish when the trustees authorized the expenditure, or that the authorization preceded the payment it authorizes."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who held authority to approve the expenditure. The registry collects no trustee for this template and the generator reads none."
+    },
+    {
+      "field": "expenditure_amount",
+      "label": "Amount of the expenditure",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent amount rendered '$[Amount]' twice — in the fact block and in the resolution — and the completeness gate did not stop it, so a signable document authorized spending of an unnamed sum. A null value rendered '$None'. A recorded zero rendered '$0' with no cents, and was never rendered as $0.00.",
+      "note": "Mandatory because an authorization of an unstated sum authorizes nothing. Deliberately text, not a number: trustees record amounts as '$12,500', 'not to exceed $15,000' or '12,500 plus tax', and coercing to a float would destroy the recorded form and is the coercion that produced $0.00 in the other money generators. An absent amount is a stated absence ('not recorded') or a refusal naming the fact — never a placeholder, never $0.00, never an estimate. A deliberate zero entered by a trustee is a recorded fact and still renders as $0.00. Absence and zero are different states and must never collapse into one another."
+    },
+    {
+      "field": "expenditure_date",
+      "label": "Date of the expenditure",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent expenditure date rendered '[Date]' in the fact block and again in 'shall be paid from ... on or about [Date]'. The generator stamps no default date, but the payment date on a signable record was an empty slot.",
+      "note": "The date the trustees recorded for the expenditure. When absent the record states that no date was recorded; it never renders a placeholder and never stamps the meeting date or the generation date in its place."
+    },
+    {
+      "field": "expenditure_purpose",
+      "label": "Purpose of the expenditure",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent purpose rendered '[Purpose]', and the resolution then referred to 'the purpose described above' — pointing at a blank slot as though it stated a purpose."
+    },
+    {
+      "field": "expenditure_vendor",
+      "label": "Vendor/Payee",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "An absent vendor rendered '[Vendor/Payee]' twice — in the fact block and in 'authorizes the expenditure of $... to [Vendor/Payee]'. The payee of a payment instruction was a placeholder.",
+      "note": "A record may authorize an amount without naming a payee (for example a not-to-exceed authorization). When blank the record states that no payee was recorded; it never prints a placeholder and never invents a payee."
+    },
+    {
+      "field": "expenditure_source_account",
+      "label": "Source Account",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "An absent source account rendered '[Source Account]' twice — in the fact block and in 'The expenditure shall be paid from [Source Account]'. The generator asserted a payment from an unnamed account rather than stating that none was recorded.",
+      "note": "When blank the record states that no source account was recorded. It does not print a placeholder and does not assert that the expenditure 'shall be paid from' an account nobody named."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "spending_threshold",
+      "why_deferred": "The generator asserts that 'this expenditure exceeds the Trust's spending threshold' and that the governance policy requires approval above it. No field records the threshold, its amount, or where it is set. Whether this expenditure crosses it cannot be inferred from the fact that the template is named spending authorization; the threshold belongs to the trust's governance record and must be cited, not assumed."
+    },
+    {
+      "field": "payment_status",
+      "why_deferred": "The generator states that the expenditure 'shall be paid' on or about a date and that the trustees will later confirm 'that the funds were used'. Whether and when the funds were paid is a fact of the disbursement record, not of the authorization. This record authorizes; it does not prove payment."
+    },
+    {
+      "field": "transaction_ledger_entry",
+      "why_deferred": "The generator asserts that the authorization 'shall be documented in the Trust's records and entered into the Transaction Ledger'. That is a standing undertaking about a bookkeeping step the record does not perform and cannot verify."
+    },
+    {
+      "field": "follow_up_review",
+      "why_deferred": "The generator asserts that 'The Trustees shall review the expenditure at the next regular meeting'. A commitment to review at a future meeting was never recorded and commits the trustees to a future act."
+    },
+    {
+      "field": "governance_policy_compliance",
+      "why_deferred": "The generator asserts the expenditure 'has been duly considered and approved in accordance with the Trust's governance policy'. Compliance with a governance policy is a conclusion that depends on the policy's actual terms, which the record does not cite."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "The generator hardcodes 'Effective Date: Immediately upon adoption'. The record states when the trustees acted; it does not assert a separate effective date nobody recorded."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "gap — the generator reads neither the meeting date nor the trustees acting; both are supplied by the shared meeting shell outside this template's fields"
+    },
+    {
+      "element": "amount",
+      "source": "expenditure_amount",
+      "status": "gap — was a bracket placeholder ('$[Amount]'), rendered twice, and not enforced by the completeness gate"
+    },
+    {
+      "element": "expenditure_date",
+      "source": "expenditure_date",
+      "status": "gap — was a bracket placeholder ('[Date]'), rendered twice"
+    },
+    {
+      "element": "purpose",
+      "source": "expenditure_purpose",
+      "status": "gap — was a bracket placeholder ('[Purpose]')"
+    },
+    {
+      "element": "vendor",
+      "source": "expenditure_vendor",
+      "status": "gap — was a bracket placeholder ('[Vendor/Payee]') when blank, rendered twice"
+    },
+    {
+      "element": "source_account",
+      "source": "expenditure_source_account",
+      "status": "gap — was a bracket placeholder ('[Source Account]') when blank, rendered twice"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption' on every record. The generator reads no vote and no effective date; the shared chokepoint replaces the hardcoded vote line with a stated absence only when no vote or decision method was recorded, and drops the hardcoded effective date"
+    },
+    {
+      "element": "spending_threshold_recital",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'this expenditure exceeds the Trust's spending threshold' and 'the Trust's governance policy requires formal Trustee approval for expenditures that exceed the established spending threshold'. No threshold is collected or cited."
+    },
+    {
+      "element": "necessity_findings",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: the expenditure 'has been reviewed and determined to be necessary and in the best interest of the Trust and its beneficiaries' and 'is necessary, reasonable, and in the best interest of the Trust and its beneficiaries'. Whether the trustees made these findings is not collected."
+    },
+    {
+      "element": "payment_instruction",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'The expenditure shall be paid from {source_account} on or about {date}'. The record does not establish that payment was authorized on those terms, and it printed a placeholder for an absent account or date."
+    },
+    {
+      "element": "records_undertaking",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'shall be documented in the Trust's records and entered into the Transaction Ledger' and 'The Trustees shall review the expenditure at the next regular meeting'"
+    },
+    {
+      "element": "effective_date",
+      "source": "computed in code",
+      "status": "gap — was hardcoded 'Effective Date: Immediately upon adoption'"
+    }
+  ],
+
+  "banned_in_output": [
+    "Bracket placeholders for any amount, date, purpose, payee, account or blank-fill slot: [Amount], [Date], [Purpose], [Vendor/Payee], [Source Account].",
+    "An amount of $0.00, or $0, where no amount was recorded — an absent amount is a stated absence, never a zero.",
+    "A null or blank value rendered as text in a money or date position, including '$None' and '$   '.",
+    "Vote: Unanimous approval (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Any assertion that the expenditure exceeds the Trust's spending threshold, or that the Trust's governance policy requires Trustee approval for it, unless the threshold is recorded and cited in this document.",
+    "Any assertion that the expenditure is necessary, reasonable, or in the best interest of the Trust or its beneficiaries, unless that finding is recorded in this document.",
+    "Any assertion that the expenditure has been reviewed and determined to be necessary, or has been duly considered and approved, unless that review is recorded in this document.",
+    "Any assertion that the expenditure complies with, or was approved in accordance with, the Trust's governance policy.",
+    "Any assertion that the expenditure has been paid, that it shall be paid on or about a date, or that it shall be paid from a named account, unless those payment terms were recorded.",
+    "Any assertion that the authorization has been or shall be entered into the Transaction Ledger or documented in the Trust's records.",
+    "Any commitment that the Trustees shall review the expenditure at the next regular meeting, or shall confirm that the funds were used for the stated purpose.",
+    "An invented effective date, including 'Effective Date: Immediately upon adoption' and a stamp of the date the record was generated.",
+    "A purpose referred to as 'the purpose described above' where no purpose was recorded.",
+    "An invented payee, vendor, account, or amount."
+  ],
+
+  "generation_guidance": "Record the trustees' authorization of an expenditure. State the amount, the expenditure date, the purpose and, when recorded, the payee and the source account, each exactly as the trustees recorded it. An absent amount is a stated absence ('not recorded') or a refusal naming the fact, never a bracket placeholder, never $0.00 and never an estimate; a deliberate zero entered by a trustee is a recorded fact and renders as $0.00. Absence and zero are different states and must never collapse into one another. The three required facts are collected by the registry but nothing enforces them: the gate must refuse a record that lacks the amount, the expenditure date or the purpose rather than render a placeholder into a document a trustee could sign. When the payee or source account is blank, state that none was recorded; do not print a placeholder and do not assert that the expenditure shall be paid from an unnamed account. State the vote only when one was recorded. Omit every finding and undertaking the trustees did not record rather than supplying a plausible one: do not assert that the expenditure exceeds a spending threshold or complies with a governance policy unless the threshold and the policy are cited, that the expenditure is necessary, reasonable or in the best interest of the beneficiaries, that it has been or shall be paid, that it has been entered into the Transaction Ledger, that the trustees will review it at the next meeting, or an effective date. Silence in a record is honest; a fluent replacement is fabrication."
+}

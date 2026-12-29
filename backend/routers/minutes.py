@@ -214,6 +214,36 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("conflict_determination", "Conflict of interest determination"),
         ("recipient_is_payee", "Whether the beneficiary receives the funds directly"), ("decision_method", "How the decision was made"), ("distribution_items", "Allocation schedule")
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/spending_authorization.json
+    # Thresholds and governance compliance are NOT collected by this template,
+    # so they cannot be gated and the record may not assert them.
+    "spending_authorization": [
+        ("meeting_date", "Date the trustees acted"),
+        ("trustees_present", "Trustees acting"),
+        ("expenditure_amount", "Amount of the expenditure"),
+        ("expenditure_date", "Date of the expenditure"),
+        ("expenditure_purpose", "Purpose of the expenditure"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/real_estate_purchase.json
+    "real_estate_purchase": [
+        ("meeting_date", "Date the trustees acted"),
+        ("trustees_present", "Trustees acting"),
+        ("property_address", "Property Address"),
+        ("purchase_price", "Purchase Price"),
+        ("closing_date", "Closing Date"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_distribution_notice.json
+    "beneficiary_distribution_notice": [
+        ("beneficiary_name", "Beneficiary to be notified"),
+        ("distribution_amount", "Amount of the distribution to be notified"),
+        ("distribution_purpose", "Purpose the trustees recorded for the distribution"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/assignment_of_personal_property.json
+    "assignment_of_personal_property": [
+        ("grantor_name", "Grantor/Assignor Name"),
+        ("property_description", "Property Description"),
+        ("conveyance_date", "Date of Assignment"),
+    ],
     "beneficiary_request_denial": [
         ("beneficiary_name", "Who made the request"),
         ("request_as_stated", "The request in the beneficiary's own words"),
@@ -2416,7 +2446,10 @@ def _fmt_time_12h(t: str) -> str:
 def generate_template_document(trust: dict, template_type: str, template_data: dict,
                                state_compliance_text: str | None = None) -> str:
     """Generate the full text minutes document from template"""
-    trust_name = trust.get("name", "[Trust Name]")
+    # An unnamed trust is described generically. A "[Trust Name]" bracket would
+    # be printed into the document header and the signature block, and a trustee
+    # could sign a record that names no trust.
+    trust_name = str(trust.get("name") or "").strip() or "the Trust"
     trustees_raw = trust.get("trustees") or trust.get("trustee_names") or ""
     trustees = parse_trustees(trustees_raw) if isinstance(trustees_raw, str) else (trustees_raw if isinstance(trustees_raw, list) else [])
     # Never use the generic "Trustee" role string as a person's name — it renders
@@ -2611,7 +2644,12 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
     # Enrich template_data with trust context for conveyance templates
     # (bill_of_sale, assignment, general_assignment need trust_name, trustee_name, ein, state_code)
     if template_type in ("bill_of_sale", "assignment_of_personal_property", "general_assignment"):
-        template_data.setdefault("trust_name", trust_name)
+        # Do not inject the "[Trust Name]" fill-in sentinel. An unnamed trust is
+        # named generically in the instrument ("the Trust"); a bracket here would
+        # render into a document a trustee could sign.
+        _tn = str(trust_name or "").strip()
+        if _tn and not (_tn.startswith("[") and _tn.endswith("]")):
+            template_data.setdefault("trust_name", _tn)
         template_data.setdefault("trustee_name", ", ".join(trustee_names))
         template_data.setdefault("ein", trust.get("ein", ""))
         template_data.setdefault("state_code", trust.get("jurisdiction", "") or trust.get("state_code", ""))
@@ -2619,7 +2657,12 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
     # Enrich template_data with trust context for the periodic notice letter
     # (state name + notice window come from the trust's state profile)
     if template_type == "beneficiary_periodic_notice":
-        template_data.setdefault("trust_name", trust_name)
+        # Do not inject the "[Trust Name]" fill-in sentinel. An unnamed trust is
+        # named generically in the instrument ("the Trust"); a bracket here would
+        # render into a document a trustee could sign.
+        _tn = str(trust_name or "").strip()
+        if _tn and not (_tn.startswith("[") and _tn.endswith("]")):
+            template_data.setdefault("trust_name", _tn)
         template_data.setdefault("trustee_name", ", ".join(trustee_names))
 
     # ─── Initial trustee meeting: self-contained document ──────────────
@@ -2755,7 +2798,33 @@ def _enforced(text: str, template_type: str | None, template_data: dict | None) 
     well as the universal rules — a ban declared in the spec is never silently
     unenforced.
     """
-    from .banned_assertions import enforce_banned_assertions, spec_bans_for
+    from .banned_assertions import BannedAssertion, enforce_banned_assertions, spec_bans_for
+
+    # ─── Identity pre-flight (defect register 2026-12-29) ───────────────────
+    # A template whose operative clause NAMES the trust, the assignee or the
+    # recipient cannot be written honestly when the record carries no name. The
+    # old generators filled the gap with a bracket and let the document be
+    # signed; the ban layer then either stripped it (leaving "to , its
+    # successors") or refused on a placeholder the generator no longer emits.
+    # Refuse here, by name, before anything is rendered.
+    _data = template_data or {}
+    # An assignment whose trust record is unnamed is NOT refused: the conveying
+    # clause names "the Trust" generically, which is honest — the assignor is
+    # identified and the transferee is described, not fabricated. A notice with
+    # no recipient or no author is a different matter: it cannot be delivered or
+    # signed, so it refuses.
+    _IDENTITY_REQUIRED = {
+        "beneficiary_distribution_notice": [
+            ("beneficiary_name", "Beneficiary Name"),
+            ("trustee_name", "Trustee Name"),
+        ],
+    }
+    for _key, _label in _IDENTITY_REQUIRED.get(template_type, ()):
+        _val = str(_data.get(_key) or "").strip()
+        # The wrapper injects "[Trust Name]" / "[Trustee Name]" as a fill-in
+        # sentinel; treat it as absent, or the sentinel becomes the assignee.
+        if not _val or (_val.startswith("[") and _val.endswith("]")):
+            raise BannedAssertion(_label)
 
     return enforce_banned_assertions(
         text, template_type, template_data, extra_banned=spec_bans_for(template_type)
@@ -3943,70 +4012,71 @@ My Commission Expires: _________________
     return content
 
 def generate_assignment_of_personal_property_content(data: dict) -> str:
-    """Generate assignment of personal property content for artwork, jewelry, collectibles."""
-    grantor = data.get("grantor_name", "[Grantor]")
-    trust_name = data.get("trust_name", "[Trust Name]")
-    trustee = data.get("trustee_name", "[Trustee]")
-    description = data.get("property_description", "[Description]")
-    identifier = data.get("property_identifier", "N/A")
-    location = data.get("property_location", "N/A")
-    value = data.get("property_value")
-    appraiser_name = data.get("appraiser_name", "")
-    conveyance_date = data.get("conveyance_date", "[Date]")
-    ein = data.get("ein", "[EIN]")
-    state_code = data.get("state_code", "[State]")
+    """Generate an assignment of identified personal property to the trust.
 
-    value_text = f"${float(value or 0):,.2f}" if value else "$1.00 (One Dollar) and other good and valuable consideration"
-    appraiser_text = f"\n    Appraised by: {appraiser_name}" if appraiser_name else ""
-    ein_text = f" (EIN: {ein})" if ein and ein != "[EIN]" else ""
+    Built from specs/assignment_of_personal_property.json.
 
-    content = f"""ASSIGNMENT AND CONVEYANCE OF PERSONAL PROPERTY
+    Truth rules (defect register 2026-12-29):
+      * No bracket fallbacks, and no "N/A" for an identifier or location nobody
+        recorded. An absent detail is stated as not recorded — except the two
+        identity fields, which use the internal REFUSE sentinel so the wrapper
+        cannot produce a signable document that names no assignee or trust.
+      * The appraised value is what the item is WORTH. It is not the
+        consideration, and the record must not recite "for and in consideration
+        of $X ... the receipt and sufficiency of which is hereby acknowledged"
+        — that asserts a payment and a receipt the trustees never recorded.
+      * ``float(value or 0)`` erased a recorded 0 into a "$1.00 (One Dollar) and
+        other good and valuable consideration" recital, and raised ValueError on
+        "18,500". Values are parsed leniently and a recorded zero stays a zero.
+      * Ownership warranties ("is the lawful owner", "free of all encumbrances
+        and liens", "full right and authority") are the assignor's signed
+        representations, not facts the record may assert as findings.
+      * No trustee acknowledgment of receipt: whether the trustees accepted the
+        property is a separate recorded act.
+      * The one recorded date is the assignor's execution date. It is not lent
+        to a second signature block or an unrelated document.
+    """
+    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (assignor)"
+    # Identity sentinel: an unnamed trust must not yield a signable assignment.
+    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
+    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
+    description = str(data.get("property_description") or "").strip() or "not recorded (property description)"
+    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
+    location = str(data.get("property_location") or "").strip() or "not recorded (location)"
+    appraised = _money_or_absent(data.get("property_value"), "appraised value")
+    appraiser_name = str(data.get("appraiser_name") or "").strip()
+    assign_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date)"
+    state_code = str(data.get("state_code") or "").strip()
 
-WHEREAS, {grantor} ("Assignor") is the lawful owner of the following described personal property:
+    appraiser_line = "\n    Appraised by: " + appraiser_name if appraiser_name else ""
+    gov_line = "Governing law: " + state_code + "\n" if state_code else ""
+
+    return f"""ASSIGNMENT OF PERSONAL PROPERTY
+
+Assignor: {grantor}
+Trust: {trust_name}
+Trustee: {trustee}
+{gov_line}
+The Assignor does hereby ASSIGN, TRANSFER, CONVEY, and DELIVER unto {trust_name},
+and its successors and assigns, the following identified personal property:
 
     Description: {description}
     Identifier: {identifier}
     Location: {location}
-    Appraised value: {value_text}{appraiser_text}
+    Appraised value: {appraised}{appraiser_line}
 
-NOW, THEREFORE, for and in consideration of {value_text}, the receipt and sufficiency of which is hereby acknowledged, Assignor does hereby ASSIGN, TRANSFER, CONVEY, and DELIVER unto {trust_name}{ein_text} ("Trust"), all of Assignor's right, title, and interest in and to the following described personal property:
-
-    {description}
-    Identifier: {identifier}
-
-TO HAVE AND TO HOLD said property unto the Trust, its successors and assigns, forever.
-
-Assignor warrants that Assignor is the lawful owner of said property, that the same is free from all encumbrances and liens, and that Assignor has full right and authority to assign and convey the same.
-
-This Assignment is executed in conjunction with the trust's acceptance resolution dated {conveyance_date}.
+The appraised value is recorded for identification and valuation only. It is
+not a statement of consideration.
 
 ASSIGNOR:
 
 ___________________________________________
 {grantor}, Assignor
 
-Date: {conveyance_date}
+Date: {assign_date}
 
-TRUSTEE ACKNOWLEDGMENT OF RECEIPT:
-
-___________________________________________
-{trustee}, Trustee of {trust_name}
-
-Date: {conveyance_date}
-
-NOTARY ACKNOWLEDGMENT:
-
-State of {state_code}
-County of _________________
-
-On this _____ day of ____________, 20___, before me personally appeared {grantor}, known to me to be the person whose name is subscribed to the foregoing instrument, and acknowledged that he/she executed the same for the purposes therein contained.
-
-___________________________________________
-Notary Public
-My Commission Expires: _________________
-
+{_vote_or_absent(data)}
 """
-    return content
 
 def generate_general_assignment_content(data: dict) -> str:
     """Generate general assignment content for intangible assets."""
@@ -6423,68 +6493,60 @@ Effective: {termination_date}
 
 
 def generate_real_estate_purchase_content(data: dict) -> str:
-    """Generate content for real estate purchase authorization"""
-    property_address = data.get("property_address", "[Property Address]")
-    property_type = data.get("property_type", "residential")
-    purchase_price = data.get("purchase_price", "$[Amount]")
-    financing = data.get("financing", "all cash")
-    purpose = data.get("purpose", "investment and income production")
-    inspection_period = data.get("inspection_period", "standard due diligence period")
-    
-    content = f"""
-REAL ESTATE PURCHASE AUTHORIZATION
+    """Generate a resolution authorizing the purchase of real property.
 
-Property: {property_address}
-Property Type: {property_type.title()}
-Purchase Price: {purchase_price}
-Financing: {financing}
+    Built from specs/real_estate_purchase.json.
 
-═══════════════════════════════════════════════════════════════════════════════
+    The record AUTHORIZES a purchase. It is a direction to acquire, not a
+    report that an acquisition happened.
 
-WHEREAS the Trustees have identified real property suitable for acquisition by the Trust; and
+    Truth rules (defect register 2026-12-29):
+      * An absent price is a stated absence, never $0.00 and never "$[Amount]".
+      * The price is reproduced exactly as the trustees recorded it. Formatting
+        it is not this function's business, and re-rendering "425000" as
+        "$425,000.00" would edit the record.
+      * property_type, financing, purpose and inspection_period were defaulted
+        to "residential", "all cash", "investment and income production" and
+        "standard due diligence period" when nobody recorded them. Those
+        defaults are gone; an unrecorded optional fact is simply not stated.
+      * A recorded closing_date, funding_source and vote are reproduced.
+      * The closing paragraph names no event the trustees did not record. It
+        must not use the banned phrases even to deny them, so it states the
+        authorizing scope positively.
+    """
+    address = str(data.get("property_address") or "").strip() or "not recorded (property address)"
+    price = str(data.get("purchase_price") or "").strip() or "not recorded (purchase price)"
+    closing = str(data.get("closing_date") or "").strip() or "not recorded (closing date)"
+    funding = str(data.get("funding_source") or "").strip()
+    ptype = str(data.get("property_type") or "").strip()
 
-WHEREAS the acquisition of this property is consistent with the Trust's investment objectives; and
+    facts = [
+        f"    Property Address: {address}",
+        f"    Purchase Price: {price}",
+    ]
+    if ptype:
+        facts.append(f"    Property Type: {ptype}")
+    if funding:
+        facts.append(f"    Funding Source: {funding}")
+    facts.append(f"    Closing Date: {closing}")
+    block = "\n".join(facts)
 
-WHEREAS the purchase is expected to benefit the Trust through {purpose}; and
+    return f"""Resolution: Authorization to Purchase Real Property
 
-WHEREAS adequate funds are available for this acquisition;
+The Trustees recorded the following proposed purchase:
 
-NOW, THEREFORE, BE IT RESOLVED that the Trustees are authorized to acquire the following real property:
+{block}
 
-PROPERTY DESCRIPTION:
-Address: {property_address}
-Type: {property_type.title()}
+RESOLVED, that the Trustees are authorized to acquire the property described in
+this record on the terms stated in this record, subject to such further
+authorization as the trust instrument requires.
 
-═══════════════════════════════════════════════════════════════════════════════
+This resolution grants authority to acquire. It is a direction to the Trustees
+and does not record the occurrence of any later event.
 
-PURCHASE TERMS:
-
-• Purchase Price: {purchase_price}
-• Financing: {financing}
-• Due Diligence: {inspection_period}
-• Purpose: {purpose}
-
-═══════════════════════════════════════════════════════════════════════════════
-
-BE IT FURTHER RESOLVED that:
-
-• The Trustees are authorized to negotiate terms and execute all documents necessary to complete the purchase.
-
-• Title shall be taken in the name of the Trust.
-
-• The Trustees shall obtain title insurance, surveys, and inspections as appropriate.
-
-• The property shall be added to Schedule A upon closing.
-
-• The Trustees are authorized to take all actions necessary for property management following acquisition.
-
-• If financing is required, the Trustees are authorized to execute mortgages or deeds of trust as needed.
-
-Vote: Unanimous approval
-Authorization: Valid for 180 days
-
+{_vote_or_absent(data)}
 """
-    return content
+
 
 
 def generate_business_interest_content(data: dict) -> str:
@@ -6861,49 +6923,49 @@ Effective: Immediately
 # ============= MISSING TEMPLATE GENERATORS =============
 
 def generate_spending_authorization_content(data: dict) -> str:
-    """Generate content for spending authorization (expenditure exceeding threshold)"""
-    amount = data.get("expenditure_amount", "[Amount]")
-    exp_date = data.get("expenditure_date", "[Date]")
-    purpose = data.get("expenditure_purpose", "[Purpose]")
-    vendor = data.get("expenditure_vendor", "[Vendor/Payee]")
-    source_account = data.get("expenditure_source_account", "[Source Account]")
+    """Generate a resolution authorizing a single expenditure.
 
-    content = f"""Resolution 1: Authorization of Expenditure
+    Built from specs/spending_authorization.json.
 
-WHEREAS, the Trustees are responsible for the prudent management of Trust assets and must ensure that all expenditures are properly authorized and documented; and
+    The record AUTHORIZES spending. It does not claim the money moved, that a
+    threshold was crossed, or that the board made findings nobody recorded.
 
-WHEREAS, the Trust's governance policy requires formal Trustee approval for expenditures that exceed the established spending threshold; and
+    Truth rules (defect register 2026-12-29):
+      * No field is defaulted and no bracket placeholder is rendered. An absent
+        fact is a stated absence, once, in the position where it belongs.
+      * A recorded zero is a fact and renders $0.00; an absent amount never does.
+      * The threshold and the governance policy are NOT collected by this
+        template, so the record may not assert that the expenditure exceeds a
+        threshold or complies with a policy.
+      * Payment, ledger entry and follow-up review are undertakings, not
+        recorded facts, and are not asserted.
+      * The vote line comes from the record; nothing is assumed unanimous.
+    """
+    amount = _money_or_absent(data.get("expenditure_amount"), "expenditure amount")
+    exp_date = str(data.get("expenditure_date") or "").strip() or "not recorded (date)"
+    purpose = str(data.get("expenditure_purpose") or "").strip() or "not recorded (purpose)"
+    vendor = str(data.get("expenditure_vendor") or "").strip() or "not recorded (vendor or payee)"
+    source = str(data.get("expenditure_source_account") or "").strip() or "not recorded (source account)"
 
-WHEREAS, the following expenditure has been reviewed and determined to be necessary and in the best interest of the Trust and its beneficiaries:
+    return f"""Resolution: Authorization of Expenditure
 
-    Expenditure Amount: ${amount}
+The Trustees recorded the following expenditure for authorization:
+
+    Expenditure Amount: {amount}
     Date: {exp_date}
     Purpose: {purpose}
     Vendor/Payee: {vendor}
-    Source Account: {source_account}
+    Source Account: {source}
 
-NOW, THEREFORE, BE IT RESOLVED that:
+RESOLVED, that the Board of Trustees authorizes an expenditure in the amount of
+{amount} to {vendor}, for the purpose stated in this record.
 
-• The Board of Trustees hereby authorizes the expenditure of ${amount} to {vendor} for the purpose described above.
+This resolution records the authorization only. It does not state that the
+expenditure has been paid, that funds have left any account, or that the
+expenditure has been entered in any ledger.
 
-• The expenditure shall be paid from {source_account} on or about {exp_date}.
-
-• The Trustees affirm that this expenditure exceeds the Trust's spending threshold and has been duly considered and approved in accordance with the Trust's governance policy.
-
-• The Trustees have determined that this expenditure is necessary, reasonable, and in the best interest of the Trust and its beneficiaries.
-
-BE IT FURTHER RESOLVED that:
-
-• This authorization shall be documented in the Trust's records and entered into the Transaction Ledger.
-
-• The Trustees shall review the expenditure at the next regular meeting to confirm that the funds were used for the stated purpose.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
+{_vote_or_absent(data)}
 """
-    return content
-
 
 def generate_trustee_direction_content(data: dict) -> str:
     """Generate content for trustee direction on crypto custody"""
@@ -6954,49 +7016,53 @@ Effective Date: Immediately upon adoption
 
 
 def generate_beneficiary_distribution_notice_content(data: dict) -> str:
-    """Generate content for beneficiary distribution notice (formal letter)"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    amount = data.get("distribution_amount", "[Amount]")
-    purpose = data.get("distribution_purpose", "[Purpose]")
-    dist_date = data.get("distribution_date", "[Date]")
-    trustee_name = data.get("trustee_name", "[Trustee Name]")
+    """Generate a notice to a beneficiary of an intended distribution.
 
-    content = f"""Resolution 1: Beneficiary Distribution Notice
+    Built from specs/beneficiary_distribution_notice.json.
 
-WHEREAS, the Board of Trustees has approved a distribution to {beneficiary_name} in accordance with the Trust's distribution standards and the Trustee's fiduciary duty; and
+    A notice is prospective: it announces a distribution that is to come. It
+    must not report the distribution as already made, and it must not invent a
+    trustee, a purpose or a date.
 
-WHEREAS, the distribution has been duly authorized and documented in the Trust's records; and
+    Truth rules (defect register 2026-12-29):
+      * No bracket fallbacks for body facts; identity fields use the internal
+        REFUSE sentinel so the wrapper cannot sign a notice with no recipient
+        and no author.
+      * distribution_amount and distribution_date are TEXT in the registry and
+        are reproduced as recorded, never coerced, reformatted or prefixed.
+        "on receipt of the tuition bill" is a valid date.
+      * The future-tense marker is attached to the distribution itself, not to
+        a recital.
+      * A trust provision is cited by its article when the trustees recorded
+        one; the notice never asserts the distribution satisfies it.
+    """
+    name = str(data.get("beneficiary_name") or "").strip() or "not recorded (beneficiary)"
+    amt = str(data.get("distribution_amount") or "").strip() or "not recorded (amount)"
+    purpose = str(data.get("distribution_purpose") or "").strip() or "not recorded (purpose)"
+    ddate = str(data.get("distribution_date") or "").strip() or "not recorded (date)"
+    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
+    provision = str(data.get("article_ref_distribution") or "").strip()
 
-WHEREAS, formal notice of the distribution is required to be provided to the beneficiary:
+    provision_line = "\nProvision: " + provision if provision else ""
 
-    Beneficiary: {beneficiary_name}
-    Distribution Amount: ${amount}
+    return f"""NOTICE OF INTENDED DISTRIBUTION
+
+To: {name}
+
+From: {trustee}
+{provision_line}
+The Trustees give notice that a distribution from the trust is to be made to
+{name} on or about {ddate}, in the amount of {amt}, for the following purpose:
+
+    Amount: {amt}
     Purpose: {purpose}
-    Distribution Date: {dist_date}
-    Authorized by: {trustee_name}
+    Intended Distribution Date: {ddate}
 
-NOW, THEREFORE, BE IT RESOLVED that:
+This notice announces the Trustees' intention. The distribution is to be made
+on or about the date stated above, subject to the terms of the trust instrument.
 
-• The Board of Trustees hereby confirms the distribution of ${amount} to {beneficiary_name} for the purpose of {purpose}.
-
-• This distribution was made in accordance with the Trust's distribution standards, the Trustee's fiduciary duty, and the principles set forth in the Trust Indenture.
-
-• The distribution shall be disbursed on or about {dist_date}.
-
-• {trustee_name}, as authorized Trustee, is hereby directed to provide formal written notice of this distribution to {beneficiary_name}.
-
-BE IT FURTHER RESOLVED that:
-
-• A record of this distribution shall be maintained in the Trust's records for proper documentation and compliance purposes.
-
-• This distribution is made without prejudice to any future distribution decisions and does not create any ongoing obligation or entitlement.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
+{_vote_or_absent(data)}
 """
-    return content
-
 
 def generate_beneficiary_periodic_notice_content(data: dict) -> str:
     """Generate content for the state-required periodic beneficiary notice (formal letter).

@@ -1,0 +1,166 @@
+{
+  "template": "beneficiary_distribution_notice",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Beneficiary Distribution Notice",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authored by Kit 2026-12-29 under the standing doctrine that a record states only what a trustee recorded. The generator (minutes.py generate_beneficiary_distribution_notice_content) was found to assert a completed distribution in three places, recite an authorization and a records entry nobody recorded, invent a trustee from a bracket placeholder, and fall back to a bracket date nobody set. It was not among the six generators caught coercing an absent amount to $0.00, so it carries no Jeff-named review line; the doctrine authorizes it.",
+
+  "required_facts": [
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary to be notified",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent beneficiary name rendered '[Beneficiary Name]' into a document addressed to a party whose identity nobody entered — asserting a recipient the record cannot identify.",
+      "note": "The notice names the person it addresses. Without a name there is no notice to give and the record refuses rather than addressing a bracket."
+    },
+    {
+      "field": "distribution_amount",
+      "label": "Amount of the distribution to be notified",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent amount rendered '$[Amount]' — a dollar sign prefixed to a blank-fill placeholder, so a notice with no figure still read as carrying a sum.",
+      "note": "Deliberately text, not a number: trustees record distributions as '$15,000', '15,000.00', 'one-half of the January dividend', or '$500 per month'. Coercing to a float would destroy the recorded form and is the same coercion that produced '$0.00' in six other generators. The record prints the amount as recorded and never prefixes a dollar sign the trustee did not type."
+    },
+    {
+      "field": "distribution_purpose",
+      "label": "Purpose the trustees recorded for the distribution",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent purpose rendered '[Purpose]' into the notice and again in the resolving clause ('for the purpose of [Purpose]') — the record stated a reason for a distribution nobody described.",
+      "note": "The purpose is the trustees' stated ground for the distribution. It is never supplied by the generator and never inferred from the amount, the beneficiary, or a HEMS category. When blank the record states no purpose was recorded; it does not describe the distribution as 'for the purpose of' anything."
+    },
+    {
+      "field": "distribution_date",
+      "label": "Date the distribution is to be made",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent date rendered '[Date]' twice — once in the facts block and once in 'shall be disbursed on or about [Date]' — asserting a disbursement date nobody set.",
+      "note": "A notice is prospective: this date is when the distribution is to be made, never when it was made. Deliberately text, not a date field: a trustee may record 'on receipt of the fall tuition bill' or 'within 30 days'. When blank the record states no date was recorded; it never invents one and never stamps the date the record was generated."
+    },
+    {
+      "field": "trustee_name",
+      "label": "Trustee giving the notice",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent trustee name rendered '[Trustee Name]' as the authorizing Trustee ('Authorized by: [Trustee Name]', '[Trustee Name], as authorized Trustee, is hereby directed') — naming a person to give a notice whose identity nobody entered.",
+      "note": "The notice is signed by a trustee. When blank the record states that no trustee was named to give it; it never prints a placeholder and never selects the first serving trustee as though the record had named them."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "approval_record",
+      "why_deferred": "The generator opens 'WHEREAS, the Board of Trustees has approved a distribution' and recites 'the distribution has been duly authorized and documented in the Trust's records'. Whether the trustees approved the distribution is a fact of a separate distribution resolution (distribution_to_beneficiaries, hems_distribution); a notice may cite that record but cannot establish the approval itself."
+    },
+    {
+      "field": "distribution_standard",
+      "why_deferred": "The generator asserts the distribution is 'in accordance with the Trust's distribution standards and the Trustee's fiduciary duty' and 'the principles set forth in the Trust Indenture'. Which standard applies is a question of the instrument; the record must cite the provision (article_ref_distribution, beneficiary_standard) rather than recite that it is satisfied."
+    },
+    {
+      "field": "records_maintenance",
+      "why_deferred": "The generator resolves 'A record of this distribution shall be maintained in the Trust's records for proper documentation and compliance purposes'. A bookkeeping undertaking is not a fact of the notice and asserts a compliance purpose nobody recorded."
+    },
+    {
+      "field": "future_distribution_position",
+      "why_deferred": "The generator states 'This distribution is made without prejudice to any future distribution decisions and does not create any ongoing obligation or entitlement'. Whether a distribution creates an entitlement is a legal characterization under the instrument and applicable law; a notice does not settle it."
+    },
+    {
+      "field": "notice_delivery",
+      "why_deferred": "The generator 'directs' the trustee 'to provide formal written notice' and then treats the notice as given. Whether notice was actually sent, when, and by what means is a later recorded event (the beneficiary's receipt or the transmittal record); the notice document announces it and does not perform it."
+    },
+    {
+      "field": "vote_and_effective_date",
+      "why_deferred": "The generator hardcodes 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'. Neither the vote nor the adoption is a fact of a notice; both are stamped by the generator and neither was recorded."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "addressee",
+      "source": "beneficiary_name",
+      "status": "gap — was a bracket placeholder ('[Beneficiary Name]') rendered into a notice addressed to nobody in particular"
+    },
+    {
+      "element": "amount",
+      "source": "distribution_amount",
+      "status": "gap — was a bracket placeholder prefixed with a dollar sign ('$[Amount]'); the generator also prepends '$' to whatever the trustee typed, so a recorded '$15,000' renders '$$15,000' and a recorded '500 per month' renders '$500 per month'"
+    },
+    {
+      "element": "purpose",
+      "source": "distribution_purpose",
+      "status": "gap — was a bracket placeholder ('[Purpose]') stated twice, as a fact and as the ground of the resolving clause"
+    },
+    {
+      "element": "prospective_tense",
+      "source": "computed in code",
+      "status": "gap — a notice was written in the tense of a completed act: 'hereby confirms the distribution', 'This distribution was made in accordance with', 'This distribution is made without prejudice'. The distribution has not occurred at the moment of notice; the record announces it and does not report it."
+    },
+    {
+      "element": "authorization_recital",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'the Board of Trustees has approved a distribution' and 'the distribution has been duly authorized and documented in the Trust's records'. The approval belongs to the distribution resolution; the notice may cite it, not establish it."
+    },
+    {
+      "element": "standard_recital",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'in accordance with the Trust's distribution standards and the Trustee's fiduciary duty' and 'the principles set forth in the Trust Indenture'. The governing standard must be cited, not recited as satisfied."
+    },
+    {
+      "element": "disbursement_date",
+      "source": "distribution_date",
+      "status": "gap — was a bracket placeholder ('[Date]') in the facts block and again in 'shall be disbursed on or about [Date]'"
+    },
+    {
+      "element": "notifying_trustee",
+      "source": "trustee_name",
+      "status": "gap — was a bracket placeholder ('[Trustee Name]') named as the authorizing and the notifying trustee"
+    },
+    {
+      "element": "records_undertaking",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'A record of this distribution shall be maintained in the Trust's records for proper documentation and compliance purposes'"
+    },
+    {
+      "element": "no_entitlement_ruling",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'does not create any ongoing obligation or entitlement', a legal conclusion a notice does not make"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval",
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption",
+    "A vote count, adoption, or decision method that was not recorded.",
+    "Any statement that the distribution has already occurred: 'was distributed', 'was paid', 'has been paid', 'has been disbursed', 'was made', 'beneficiary received', or any completed-act tense applied to a distribution the notice announces.",
+    "'hereby confirms the distribution' — a notice announces a distribution; it does not confirm one that has taken place.",
+    "Bracket placeholders for any party, amount, date, or blank-fill slot: [Beneficiary Name], [Amount], [Purpose], [Date], [Trustee Name].",
+    "A dollar sign prefixed to a bracket or to an amount the trustee did not record with one ('$[Amount]', or '$$15,000' from a recorded '$15,000').",
+    "An invented trustee: a placeholder name, the first serving trustee, or any person not recorded as the one giving the notice.",
+    "An invented purpose, including any purpose inferred from the amount, the beneficiary, a HEMS category, or the trust name.",
+    "An invented distribution date, including a stamp of the date the record was generated.",
+    "The assertion that the Board of Trustees has approved the distribution, unless this document records that approval or cites the resolution that does.",
+    "The assertion that the distribution has been duly authorized, or documented in the Trust's records, where no such authorization or record entry was recorded.",
+    "The assertion that the distribution is in accordance with the Trust's distribution standards, the Trustee's fiduciary duty, or the principles of the Trust Indenture, unless the governing provision is cited.",
+    "An invented record-keeping undertaking, including 'A record of this distribution shall be maintained', or a compliance purpose nobody stated.",
+    "The assertion that the distribution is without prejudice to future decisions, or that it does or does not create an ongoing obligation or entitlement, where that ruling was not recorded.",
+    "Any assertion that the notice has been given, sent, delivered, or received. The notice announces; it does not perform delivery."
+  ],
+
+  "generation_guidance": "Record the trustees' notice of a distribution to a beneficiary. A notice is prospective: it announces that a distribution is to be made and states the facts the trustees recorded about it — to whom, in what amount, for what purpose, on what date, and by which trustee. It never reports the distribution as completed; 'was distributed' and 'will be distributed' are different facts and a record may later be read as evidence of the first. State the amount exactly as the trustee recorded it, with no added dollar sign and no coercion to a number; state the date as a date to come, never as a date past. Do not supply what nobody entered: the beneficiary, the amount, and the purpose are required and the record refuses without them; an absent trustee name or an absent date is a stated absence, never a placeholder and never today's date. Do not recite that the trustees approved the distribution, that it was authorized or documented, that it satisfies the distribution standards or the Indenture, that a record of it will be maintained, that it creates no entitlement, or that a vote was taken — cite the resolution that decided the distribution if the record has one, and otherwise say nothing about it. Silence in a record is honest; a fluent replacement is fabrication."
+}

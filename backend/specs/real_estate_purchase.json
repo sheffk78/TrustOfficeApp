@@ -1,0 +1,181 @@
+{
+  "template": "real_estate_purchase",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Real Estate Purchase",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified real_estate_purchase as a generator that rendered a purchase record from an empty payload — a placeholder address, a bracket price, and four fiduciary recitals nobody recorded.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A purchase authorization with no authority date cannot establish when the trustees authorized the acquisition."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority to authorize the purchase."
+    },
+    {
+      "field": "property_address",
+      "label": "Property Address",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent address rendered '[Property Address]' into a signable resolution, twice — once in the header and once under PROPERTY DESCRIPTION — asserting a parcel nobody identified. The production chokepoint does not refuse this placeholder: its refuse rule names '[Amount]' and the party-name slots, not '[Property Address]', so the bracket reaches the page whenever a price is present.",
+      "note": "The address is the thing being bought. A resolution to acquire 'the following real property' whose address is a bracket authorizes nothing and reads as everything."
+    },
+    {
+      "field": "purchase_price",
+      "label": "Purchase Price",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent price rendered '$[Amount]' into the header and again under PURCHASE TERMS. For a real property transaction a bracket price is worse than a blank: it is a resolution to pay an amount that will be filled in later, by someone, after the trustees have signed.",
+      "note": "A recorded price is reproduced in the form the trustee entered. An absent price is a stated absence or a refusal naming the fact — never '$[Amount]', never '$0.00', never a figure inferred from the financing method. The field is mandatory: a purchase authorization without a price is not a purchase authorization. A deliberate 0 entered by a trustee is a recorded answer and is reproduced as entered; only absence is refused."
+    },
+    {
+      "field": "funding_source",
+      "label": "Funding Source",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "The registry collects this field and the generator never reads it. In its place the generator printed 'Financing: all cash' — a defaulted payment method the trustees did not choose — and recited that 'adequate funds are available for this acquisition', a solvency finding nobody recorded. The recorded funding source was silently discarded.",
+      "note": "Optional only in the sense that a record may state no funding source. When blank the record states that none was recorded; it never substitutes a financing method, never asserts that funds are available or adequate, and never states that funds were tendered."
+    },
+    {
+      "field": "closing_date",
+      "label": "Closing Date",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The registry collects this field and the generator never reads it. The record instead printed 'The property shall be added to Schedule A upon closing' and 'Authorization: Valid *** 180 days' — an invented validity window in place of the one date the registry asks for.",
+      "note": "The closing date is the trustees' stated expectation for the transaction. The record states it as the expected closing date; it never asserts that closing occurred, that the date arrived, or that title passed on it."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "property_type",
+      "why_deferred": "The generator defaults an absent property type to 'residential' and prints it twice ('Property Type: Residential', 'Type: Residential'). The classification of a parcel is a fact about the property; the registry does not collect it, and a default of 'residential' would misdescribe a commercial purchase as a house. Until the field is collected the record states the address without a type rather than asserting one."
+    },
+    {
+      "field": "financing_method",
+      "why_deferred": "The generator defaults an absent financing method to 'all cash' and prints it twice, and then resolves that 'If financing is required, the Trustees are authorized to execute mortgages or deeds of trust'. 'All cash' and 'mortgage financing' are different transactions with different instruments, different liens, and different trustee authority; the registry's funding_source is not a financing method and must not be rendered as one. Whether a mortgage will be executed belongs to the loan record that authorizes it."
+    },
+    {
+      "field": "inspection_period",
+      "why_deferred": "The generator defaults an absent inspection period to 'standard due diligence period' and prints it as a purchase term. A due-diligence period is a negotiated contract term with a number of days; 'standard' is not a term, and inventing one states that the trustees agreed to a contingency they may never have discussed."
+    },
+    {
+      "field": "acquisition_purpose",
+      "why_deferred": "The generator defaults an absent purpose to 'investment and income production' and prints it as a term and as the basis of a WHEREAS ('the purchase is expected to benefit the Trust through ...'). The investment purpose of a specific parcel is the trustees' stated rationale; supplying a default one writes the fiduciary justification for them."
+    },
+    {
+      "field": "investment_objectives_finding",
+      "why_deferred": "The generator asserts 'WHEREAS the acquisition of this property is consistent with the Trust's investment objectives'. Whether a purchase conforms to the trustees' investment policy is a finding that turns on the policy document; the vote to buy does not establish it. It may be recorded once a trustee makes it, citing the policy."
+    },
+    {
+      "field": "suitability_finding",
+      "why_deferred": "The generator asserts 'WHEREAS the Trustees have identified real property suitable for acquisition by the Trust'. Suitability is a judgment the trustees make about a specific parcel; the generator states it for every parcel, including one whose address is still a bracket."
+    },
+    {
+      "field": "funds_available_finding",
+      "why_deferred": "The generator asserts 'WHEREAS adequate funds are available for this acquisition'. Available-funds is a solvency finding about the trust's balance at the meeting date; it is not implied by a decision to buy and it is not established by a funding source being named."
+    },
+    {
+      "field": "title_and_lien_status",
+      "why_deferred": "Whether title is marketable, whether the property is free of liens, encumbrances, or judgments, and whether title insurance or a survey has been obtained are facts about a specific parcel and a specific closing. The record must never state or imply any of them; the generator's 'shall obtain title insurance, surveys, and inspections as appropriate' is an authorization to do so, not a statement that it was done."
+    },
+    {
+      "field": "closing_and_conveyance",
+      "why_deferred": "Whether closing occurred, funds were tendered, the deed was delivered and recorded, or title was conveyed in the Trust's name are completed events. An authorization record predates them all; it states what the trustees authorized, never what happened afterward. Conveyance belongs to the deed and the Schedule A entry that records the asset once held."
+    },
+    {
+      "field": "authorization_window",
+      "why_deferred": "The generator hardcodes 'Authorization: Valid *** 180 days'. A validity window is a term the trustees would have to adopt; nothing records one, and an authorization that silently expires is a different act from one that does not."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "property_identification",
+      "source": "property_address",
+      "status": "gap — was a bracket placeholder ('[Property Address]'), printed twice, and not refused by the chokepoint"
+    },
+    {
+      "element": "price",
+      "source": "purchase_price",
+      "status": "gap — was a bracket placeholder ('$[Amount]'), printed twice; absent price must be a stated absence or a refusal, never a bracket, never $0.00"
+    },
+    {
+      "element": "funding_source",
+      "source": "funding_source",
+      "status": "gap — registry field collected and never read by the generator; replaced by a defaulted 'all cash' and an 'adequate funds are available' recital"
+    },
+    {
+      "element": "expected_closing_date",
+      "source": "closing_date",
+      "status": "gap — registry field collected and never read by the generator; replaced by an invented 'Authorization: Valid *** 180 days'"
+    },
+    {
+      "element": "suitability_and_objectives_findings",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'the Trustees have identified real property suitable for acquisition by the Trust', 'consistent with the Trust's investment objectives', and 'adequate funds are available for this acquisition' — three fiduciary recitals stated for every parcel including an unidentified one"
+    },
+    {
+      "element": "purchase_terms",
+      "source": "computed in code",
+      "status": "gap — was fabricated when empty: property type 'residential', financing 'all cash', due diligence 'standard due diligence period', purpose 'investment and income production' — four terms nobody recorded, each printed twice"
+    },
+    {
+      "element": "authorization_scope",
+      "source": "computed in code",
+      "status": "have (shared wrapper) — 'the Trustees are authorized to negotiate terms and execute all documents necessary to complete the purchase' is authorization language and reads as such; it must never be rewritten into a statement that the purchase was completed"
+    },
+    {
+      "element": "vote",
+      "source": "generated statement, no field",
+      "status": "fix — the shared chokepoint replaces the hardcoded 'Vote: Unanimous approval' with a stated absence when no vote was recorded, but only at the document exit; the generator body still hardcodes the line and a direct call still emits it"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval",
+    "Vote: Unanimous approval (hardcoded)",
+    "A vote count, recusal, or decision method that was not recorded.",
+    "A purchase price of $0.00, or a price of 0, where no price was recorded — an absent price is a stated absence or a refusal, never a zero figure for a real property transaction.",
+    "Bracket placeholders for the property, the price, or any blank-fill slot: [Property Address], $[Amount], [Amount].",
+    "The assertion that the Trustees have identified real property suitable for acquisition, unless a trustee recorded that finding about this parcel.",
+    "The assertion that the acquisition is consistent with the Trust's investment objectives, unless that finding is recorded in this document.",
+    "The assertion that adequate funds are available for the acquisition, or that funds are available, unless that finding is recorded in this document.",
+    "The assertion that funds were tendered, paid, wired, or delivered at or before closing.",
+    "The assertion that closing occurred, that the closing date arrived, or that the purchase was completed.",
+    "The assertion that title was conveyed, transferred, vested, or taken in the name of the Trust, as a completed fact — the authorization may direct how title shall be taken; it may not state that it was.",
+    "The assertion that the property is free of liens, encumbrances, judgments, or defects, or that title is marketable, clear, or good.",
+    "The assertion that an inspection, appraisal, survey, title search, or title insurance was performed, obtained, or reviewed — the record may authorize obtaining them.",
+    "An invented property type, including the default 'residential', where no type was recorded.",
+    "An invented financing method, including the default 'all cash', where none was recorded; a recorded funding source is not a financing method.",
+    "An invented inspection or due-diligence period, including 'standard due diligence period', where none was recorded.",
+    "An invented purpose for the acquisition, including 'investment and income production', where none was recorded.",
+    "An invented validity window or expiry for the authorization, including 'Valid *** 180 days'.",
+    "The assertion that the property has been added to Schedule A, or that it appears on any schedule of trust assets, as a completed fact — the record may state that it shall be added upon closing."
+  ],
+
+  "generation_guidance": "Record the trustees' authorization to acquire a specific parcel at a recorded price. This is an authorization, not a conveyance: it states what the trustees authorized and what they expected, and it states nothing about what happened afterward. Identify the property by its recorded address and state the recorded price in the form entered; an absent price is a stated absence or a refusal naming the fact — never a bracket, never $0.00, never a figure inferred from how the purchase is funded. Reproduce the recorded funding source as recorded; never substitute a financing method for it and never assert that funds are or were available. State the recorded closing date as the expected closing date and never assert that closing occurred, that funds were tendered, that title was conveyed or vested, that the property was added to Schedule A, or that an inspection, appraisal, survey, or title search was performed. Omit every finding the trustees did not record rather than supplying a plausible one: do not assert that the trustees identified suitable property, that the acquisition is consistent with the investment objectives, or that adequate funds are available. Do not invent a property type, a financing method, a due-diligence period, a purpose, or a validity window. A trustee signs an authorization to buy a parcel at a price; the record must let them see that parcel and that price on the page. Silence in a record is honest; a fluent replacement is fabrication."
+}
