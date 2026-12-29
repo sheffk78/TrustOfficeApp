@@ -1,0 +1,347 @@
+{
+  "template": "initial_trustee_meeting",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Initial Trustee Meeting",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified initial_trustee_meeting as the foundational governance record with no spec, no required_facts, and no completeness gate.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees met",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Header, attestation and every signature rendered '[Date]' when no meeting date was recorded — a signable first-meeting record with no date of action.",
+      "note": "Supplied by the shared meeting shell. Must be the date the trustees actually met; never the generation date."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "With no trustees recorded the document rendered '[Trustee Name]' in the roster, the signature block and the Record Keeper resolution — naming a fiduciary nobody entered.",
+      "note": "Supplied by the shared attendee selector. This is the trustee roster the record confirms; it is also the source for the quorum statement, which must count exactly these trustees."
+    },
+    {
+      "field": "accept_trusteeship",
+      "label": "Whether the trustees accepted trusteeship and adopted the Declaration of Trust",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaulted this to True, so an empty record asserted that each named trustee 'hereby accepts the appointment as Trustee' — an acceptance nobody recorded.",
+      "note": "A deliberate False is a recorded answer: trusteeship was not accepted at this meeting. Only absence is a gap. Never default either way."
+    },
+    {
+      "field": "acknowledge_fiduciary_duties",
+      "label": "Whether the trustees acknowledged their fiduciary duties",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaulted this to True, so an empty record asserted that the trustees 'acknowledge and accept the following fiduciary duties as binding upon them' — an undertaking no trustee gave."
+    },
+    {
+      "field": "authorize_ein",
+      "label": "Whether the trustees addressed the EIN",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True, so an empty record authorised the trustees 'to apply for and obtain an EIN' — an instruction nobody gave. When the EIN is already on the trust record it is confirmed instead; when neither is recorded the record must say the EIN was not addressed.",
+      "note": "Whether the EIN itself is stated depends on the trust record (see deferred_facts.ein). This fact is only whether the trustees acted on it."
+    },
+    {
+      "field": "accept_initial_property",
+      "label": "Whether the trustees accepted initial trust property",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True, so an empty record recited that 'the Settlor has conveyed or will convey property' and that the trustees accepted it — asserting a conveyance that may not have happened."
+    },
+    {
+      "field": "authorize_insurance",
+      "label": "Whether the trustees authorised insurance",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True, so an empty record asserted that obtaining trustee liability and property insurance was 'prudent and in the best interest of the Trust' and authorised it — a finding and an authority nobody recorded."
+    },
+    {
+      "field": "designate_record_keeper",
+      "label": "Whether a record keeper was designated",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True and named the first trustee in the list as Record Keeper — assigning a fiduciary office by list position, a role no trustee was recorded as accepting."
+    },
+    {
+      "field": "adopt_governance_standards",
+      "label": "Whether the trustees adopted governance standards",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True, so an empty record bound the trustees to meet 'not less than two (2) times per year' and to conduct an annual review — standing obligations nobody adopted."
+    },
+    {
+      "field": "authorize_professional_services",
+      "label": "Whether the trustees authorised retaining professionals",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Generator defaulted this to True, so an empty record authorised the trustees to 'retain and compensate qualified professionals' and pay fees from trust assets — a spending authority nobody granted."
+    },
+    {
+      "field": "ratify_prior_actions",
+      "label": "Whether prior formation actions were ratified",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaulted this to True, so an empty record declared that 'all such actions are hereby ratified, confirmed, and approved as valid and binding acts of the Trust' — ratifying an unknown, unenumerated set of acts nobody moved to ratify. A blanket ratification is the single most fabricable act in a first meeting.",
+      "note": "A trustee who did ratify should be able to say so; a trustee who did not must not have the record say it for them. Only the recorded answer may appear."
+    },
+    {
+      "field": "fiscal_year_end",
+      "label": "Fiscal year end adopted",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["December 31", "March 31", "June 30", "September 30"],
+      "closes_defect": "Form pre-selected 'December 31' and the generator defaulted to it, so a trust that never chose a fiscal year rendered a resolution establishing the calendar year — a tax-significant election nobody made.",
+      "note": "Required only as a decision: if the trustees did not adopt a fiscal year at this meeting the record must state that, not elect one. The form must start empty."
+    },
+    {
+      "field": "compensation_type",
+      "label": "Trustee compensation arrangement recorded",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["none", "fixed", "percentage"],
+      "closes_defect": "Form pre-selected 'none' and the generator defaulted to it, so an empty record resolved that the trustees 'shall serve without compensation' — a waiver of compensation no trustee made.",
+      "note": "Required only as a decision. If compensation was not addressed at this meeting the record must say so; it must not elect 'none' on the trustees' behalf."
+    },
+    {
+      "field": "compensation_amount",
+      "label": "Compensation amount or percentage",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "compensation_type == 'fixed' or compensation_type == 'percentage'",
+      "closes_defect": "With 'fixed' or 'percentage' recorded and the amount blank, the generator rendered '[Amount]' or '[Percentage]' into a compensation resolution — a blank-fill slot in a signable record.",
+      "note": "Text, not a number: trustees record '$5,000 annually' or '0.5%'. When compensation_type is none, this field must not be read at all."
+    },
+    {
+      "field": "bank_name",
+      "label": "Financial institution named, if any",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent bank rendered '[Bank Name]'; the fallback 'at such financial institution(s) as the Trustees may deem appropriate' replaced the gap with an open-ended authority that reads as though the trustees granted it.",
+      "note": "Optional on purpose: a first meeting may authorise accounts without naming a bank. When blank, the record must state that no institution was named, and must not convert the blank into a general authority."
+    },
+    {
+      "field": "initial_deposit",
+      "label": "Initial deposit recorded",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "The form states the trust 'will open its bank account and accept the initial deposit at this meeting'; an absent deposit must not become an asserted funding of the trust.",
+      "note": "Optional: many first meetings fund nothing. When blank, no deposit sentence may appear — neither a figure nor a statement that a deposit was made."
+    },
+    {
+      "field": "meeting_location",
+      "label": "Where the meeting was held",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent location rendered '[City, State]' in the header — a placeholder in a signable record; with a blank string the header rendered a dangling 'Location: '.",
+      "note": "When blank, the Location line must be omitted or stated as not recorded — never a placeholder."
+    },
+    {
+      "field": "principal_place",
+      "label": "Principal place of administration confirmed",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Generator fell back to the meeting location, so a trust whose situs was never discussed rendered a resolution 'confirming' the principal place of administration — a situs confirmation nobody made.",
+      "note": "Must not inherit meeting_location. If the trustees did not confirm a principal place, the record must say so."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "trust_formation_date",
+      "why_deferred": "The date the Declaration of Trust was executed is a fact of the trust record (entity start_date, injected by the shell), not a decision of this meeting. The minutes recite it; they do not establish it. When it is absent the header must say the formation date is not on record, never render '[Date of Trust Formation]'."
+    },
+    {
+      "field": "ein",
+      "why_deferred": "The EIN is a fact of the trust record (injected by the shell), and whether the trustees confirmed or merely authorised obtaining one is decided by authorize_ein. When no EIN is on record and the trustees did not act, the record must state that the EIN was not addressed; it must never assert an EIN was obtained or adopted."
+    },
+    {
+      "field": "jurisdiction",
+      "why_deferred": "Governing law is a fact of the trust record (entity jurisdiction). The header may recite it when present; when absent the Governing Law line is omitted rather than rendered as '[State]'."
+    },
+    {
+      "field": "presiding_trustee",
+      "why_deferred": "Who called the meeting to order is not collected. The generator asserts the first-listed trustee 'acting as presiding Trustee' by list order. Until a field records the presiding trustee, the record must not name one — the chair of a first meeting is a fact the trustees choose."
+    },
+    {
+      "field": "quorum_determination",
+      "why_deferred": "The generator asserts 'all appointed Trustees are present, and a quorum exists' from the attendee list alone. A quorum finding requires the trust instrument's quorum rule and the full roster of appointed trustees, neither of which is collected. Until then the record may list who attended and must not find that a quorum existed."
+    },
+    {
+      "field": "vote_and_decision_method",
+      "why_deferred": "No vote count or decision method is collected for any resolution. The generator hardcoded 'VOTE: Unanimous approval.' on all fourteen. Until a field exists, every resolution carries the stated absence 'VOTE: Not recorded.' — never an inferred vote, however obvious unanimity may seem at a first meeting."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "No effective date is collected. A first-meeting resolution is effective when adopted, but 'adopted' is itself unrecorded (see vote). The record must state no effective date rather than assert 'Immediately upon adoption'."
+    },
+    {
+      "field": "account_number",
+      "why_deferred": "The form collects the last four digits and the account type (account_type), but neither reaches the document; they feed the Banking record, not the minutes. The minutes must not state an account number or type that was not rendered from a recorded value."
+    },
+    {
+      "field": "prior_actions_enumerated",
+      "why_deferred": "Ratification is only honest when the acts ratified are identified. No field enumerates the prior acts, so a ratified resolution must state that the specific acts were not enumerated in this record — never assert that 'all such actions' are valid and binding."
+    },
+    {
+      "field": "bank_account_opened",
+      "why_deferred": "Whether an account was actually opened, funded, or numbered postdates the meeting. These minutes authorise; they do not record completion."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "trustee_roster",
+      "source": "trustees_present",
+      "status": "gap — was a bracket placeholder ('[Trustee Name]') in roster, signatures and Record Keeper resolution"
+    },
+    {
+      "element": "trusteeship_acceptance",
+      "source": "accept_trusteeship",
+      "status": "gap — was fabricated when empty (defaulted True; asserted each trustee accepts appointment)"
+    },
+    {
+      "element": "fiduciary_duties_acknowledgment",
+      "source": "acknowledge_fiduciary_duties",
+      "status": "gap — was fabricated when empty (defaulted True; asserted duties accepted as binding)"
+    },
+    {
+      "element": "ein_resolution",
+      "source": "authorize_ein",
+      "status": "gap — was fabricated when empty (defaulted True; authorised applying for an EIN)"
+    },
+    {
+      "element": "initial_property_acceptance",
+      "source": "accept_initial_property",
+      "status": "gap — was fabricated when empty (defaulted True; asserted the Settlor conveyed property and trustees accepted it)"
+    },
+    {
+      "element": "insurance_authorization",
+      "source": "authorize_insurance",
+      "status": "gap — was fabricated when empty (defaulted True; asserted insurance prudent and authorised it)"
+    },
+    {
+      "element": "record_keeper_designation",
+      "source": "designate_record_keeper",
+      "status": "gap — was fabricated when empty (defaulted True; named first-listed trustee Record Keeper)"
+    },
+    {
+      "element": "governance_standards",
+      "source": "adopt_governance_standards",
+      "status": "gap — was fabricated when empty (defaulted True; bound trustees to meeting frequency and annual review)"
+    },
+    {
+      "element": "professional_services_authorization",
+      "source": "authorize_professional_services",
+      "status": "gap — was fabricated when empty (defaulted True; authorised retaining and paying professionals)"
+    },
+    {
+      "element": "ratification_of_prior_actions",
+      "source": "ratify_prior_actions",
+      "status": "gap — was fabricated when empty (defaulted True; declared all prior actions valid and binding)"
+    },
+    {
+      "element": "fiscal_year",
+      "source": "fiscal_year_end",
+      "status": "gap — was fabricated when empty (form and generator defaulted 'December 31')"
+    },
+    {
+      "element": "trustee_compensation",
+      "source": "compensation_type + compensation_amount",
+      "status": "gap — was fabricated when empty (defaulted 'none'; amount blank rendered '[Amount]' / '[Percentage]')"
+    },
+    {
+      "element": "bank_authorization",
+      "source": "bank_name + initial_deposit",
+      "status": "gap — was a bracket placeholder ('[Bank Name]') or an open-ended authority substituted for the blank; deposit asserted from a form promise"
+    },
+    {
+      "element": "meeting_place",
+      "source": "meeting_location + principal_place",
+      "status": "gap — was a bracket placeholder ('[City, State]'); principal place silently inherited the meeting location"
+    },
+    {
+      "element": "formation_date_recital",
+      "source": "trust record",
+      "status": "gap — was a bracket placeholder ('[Date of Trust Formation]'); recited from the trust entity start_date when present, stated as not on record when absent"
+    },
+    {
+      "element": "governing_law_recital",
+      "source": "trust record",
+      "status": "have — recited from the trust entity jurisdiction, omitted when absent (no '[State]' placeholder)"
+    },
+    {
+      "element": "call_to_order_and_presiding_trustee",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: the first-listed trustee 'acting as presiding Trustee' called the meeting to order"
+    },
+    {
+      "element": "quorum_finding",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'all appointed Trustees are present, and a quorum exists'"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'VOTE: Unanimous approval.' on every resolution; no effective date collected"
+    },
+    {
+      "element": "adjournment_and_attestation",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: the meeting 'was adjourned' and the minutes are 'a true and accurate record' of a meeting whose proceedings are otherwise unrecorded"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Bracket placeholders for any party or fact: [Trustee Name], [Trust Name], [Bank Name], [Date], [City, State], [State], [Amount], [Percentage], [Date of Trust Formation], or any blank-fill slot.",
+    "An asserted acceptance of trusteeship, acknowledgment of fiduciary duties, EIN authorisation, property acceptance, insurance authorisation, record-keeper designation, governance standards, professional-services authorisation, or ratification of prior actions, where the trustees did not record that act.",
+    "The assertion that any prior action is 'ratified, confirmed, and approved as valid and binding' unless the trustees recorded that ratification, and never as a blanket ratification of unenumerated acts.",
+    "An invented fiscal year end, including 'December 31' or 'the calendar year', where no fiscal year was recorded.",
+    "An invented compensation arrangement, including 'shall serve without compensation', where compensation was not addressed.",
+    "A compensation resolution stating an amount or percentage that was not recorded, including the placeholders '[Amount]' and '[Percentage]'.",
+    "An open-ended authority substituted for a named financial institution, including 'at such financial institution(s) as the Trustees may deem appropriate', where no institution was named and no such authority was recorded.",
+    "Any assertion that an initial deposit was made, that a bank account was opened, funded, or numbered, or that funds were transferred.",
+    "A principal place of administration 'confirmed' where none was recorded, including one inherited from the meeting location.",
+    "A presiding trustee named by list order, or any statement that a particular trustee called the meeting to order, where no presiding trustee was recorded.",
+    "A quorum finding, including 'all appointed Trustees are present' and 'a quorum exists', where no quorum determination was recorded.",
+    "An assertion that a meeting was called to order, held, or adjourned, or that the minutes are a 'true and accurate record' of proceedings, where those proceedings are not otherwise recorded in this document.",
+    "An assertion that an EIN was obtained, adopted, or assigned, where no EIN is on record.",
+    "An assertion that the Settlor 'has conveyed' property to the trust, where no conveyance was recorded.",
+    "Any finding that an act was 'prudent', 'necessary', 'in the best interest of the Trust', or 'duly' done, where the trustees did not record that finding."
+  ],
+
+  "generation_guidance": "Record what the trustees did at their first meeting — and only that. A first meeting is where the record is most likely to be filled in on the trustees' behalf, because so much is usually done; this document must never assert an act because it is customary. Each organisational act is its own recorded decision: where the trustees recorded that they accepted trusteeship, acknowledged their duties, addressed the EIN, accepted property, authorised insurance or professional services, designated a record keeper, adopted governance standards, or ratified prior actions, record that act and only that act. Where an act was not adopted or not addressed, say so plainly ('not adopted at this meeting' / 'not recorded at this meeting') rather than omitting it silently or substituting a plausible one; a resolution header must never appear over an empty body. Never default a decision: the form must not pre-select a fiscal year end, a compensation arrangement, or any act. The trustee roster, the meeting date and the meeting place come from the recorded facts; the formation date, governing law and EIN are recited from the trust record only when present. Do not name a presiding trustee, find a quorum, or assert that the meeting was called to order or adjourned unless those facts were recorded. Every resolution carries the recorded vote, or the stated absence of one; never assert an effective date that was not recorded. Do not assert that an account was opened, a deposit made, property conveyed, or an EIN obtained. Silence in a record is honest; a fluent replacement is fabrication."
+}

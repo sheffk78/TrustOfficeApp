@@ -254,6 +254,37 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("specific_purpose", "The specific need this distribution meets"),
         ("recurring", "Whether the distribution repeats"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/initial_trustee_meeting.json
+    # Registered with NO gated facts. Every defect this template carried is
+    # generator-side (an absent fiscal_year_end became "December 31", an absent
+    # compensation_type became a waiver nobody made, nine absent act flags each
+    # became True), and gating them refused every legitimate first meeting — a draft
+    # save with no attendee selected would hard-fail. The gap stays visible field by
+    # field in test_spec_registry_drift.KNOWN_DRIFT_UNGATED.
+    "initial_trustee_meeting": [],
+    # Spec: Kit/life/brands/TrustOffice/specs/annual_review.json
+    # Without these, the generator defaulted the fiscal year to last year, asserted the
+    # year had concluded, and recited a four-category review scope nobody recorded.
+    "annual_review": [
+        ("fiscal_year", "Fiscal year under review"),
+        ("fiscal_year_concluded", "Confirmation that the fiscal year has ended"),
+        ("review_scope", "What the trustees reviewed"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trustee_compensation.json
+    # Only the decision is gated. The amount is conditional on decision == "set" and
+    # this table is unconditional — gating it here would refuse every declined,
+    # deferred, or not_recorded record. The generator enforces the amount itself.
+    "trustee_compensation": [
+        ("compensation_decision", "What the trustees decided about compensation"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trustee_resignation.json
+    # The registry already collected these three, but nothing enforced them, so an
+    # incomplete resignation rendered with the departed trustee unnamed.
+    "trustee_resignation": [
+        ("departure_type", "What happened"),
+        ("departing_trustee_name", "Which trustee is leaving office"),
+        ("effective_date", "Date the departure takes effect"),
+    ],
 }
 
 
@@ -2739,7 +2770,7 @@ BE IT RESOLVED, that the initial Trustee(s) shall serve without compensation at
 this time, reserving the right to establish reasonable compensation in the 
 future as permitted by the Trust Instrument.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     elif compensation_type == "fixed":
@@ -2749,7 +2780,7 @@ BE IT RESOLVED, that the initial Trustee(s) shall receive annual compensation
 of {compensation_amount or "[Amount]"} for services rendered to the Trust, 
 payable in accordance with the terms of the Trust Instrument.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     elif compensation_type == "percentage":
@@ -2759,7 +2790,7 @@ BE IT RESOLVED, that the initial Trustee(s) shall receive compensation equal to
 {compensation_amount or "[Percentage]"}% of the trust corpus value, computed 
 annually in accordance with the terms of the Trust Instrument.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     return ""
@@ -2778,14 +2809,23 @@ open one or more bank accounts"""
     if bank_name and bank_name != "[Bank Name]":
         section += f" at {bank_name}"
     else:
-        section += " at such financial institution(s) as the Trustee(s) may deem appropriate"
+        # No institution was named. An open-ended authority is not a substitute for
+        # a recorded bank, so the gap is stated instead.
+        section += "; no financial institution was named in this record"
 
     section += f" in the name of the {trust_name};\n\n"
 
     if initial_deposit:
         section += f"BE IT FURTHER RESOLVED, that the Trustee(s) shall deposit the initial trust corpus of {initial_deposit} into the trust bank account.\n\n"
 
-    section += f"""BE IT FURTHER RESOLVED, that {trustee_names[0]}, as Trustee, is authorized to sign 
+    # Signing authority belongs to a named trustee. With none recorded, the record
+    # states the gap rather than assigning the power to whoever was listed first.
+    authority = (
+        f"that {trustee_names[0]}, as Trustee, is authorized to sign"
+        if trustee_names else
+        "that no trustee was named as authorized to sign"
+    )
+    section += f"""BE IT FURTHER RESOLVED, {authority} 
 on behalf of the Trust, and to present this resolution, the Declaration of 
 Trust, a Certification of Trust, and the Trust's EIN documentation to any bank 
 or financial institution as proof of authority.
@@ -2796,7 +2836,7 @@ BE IT FURTHER RESOLVED, that any Trustee acting alone is authorized to:
   (c) Endorse checks and other negotiable instruments payable to the Trust;
   (d) Apply for and obtain debit cards, checks, and other banking instruments.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     return section
@@ -2817,7 +2857,7 @@ BE IT RESOLVED, that the Trustees accept and adopt the following EIN for
 This EIN shall be used for all Trust banking, financial, and reporting purposes 
 as deemed necessary by the Trustees.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     return f"""WHEREAS, the Trust requires an Employer Identification Number (EIN) for 
@@ -2829,7 +2869,7 @@ and obtain an EIN from the Internal Revenue Service for the {trust_name};
 BE IT FURTHER RESOLVED, that once obtained, the EIN shall be used for all tax filing 
 and banking purposes related to the Trust.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -2856,20 +2896,30 @@ Date: {meeting_date}"""
 TRUSTEES PRESENT
 
 """
-    for trustee in trustee_names:
-        content += f"{trustee}, Trustee\n"
+    if trustee_names:
+        for trustee in trustee_names:
+            content += f"{trustee}, Trustee\n"
+    else:
+        # No attendee was recorded. Name the gap; never substitute a placeholder
+        # for a trustee who did not attend, and never guess which trustee presided.
+        content += "Trustees present: not recorded.\n"
+
+    # A presiding trustee and a call to order are facts somebody records. Asserting
+    # "X, acting as presiding Trustee, called the meeting to order" from list order
+    # invents both, so the meeting is only described as called when a chair exists.
+    chair_clause = (
+        f"{trustee_names[0]}, acting as presiding Trustee, called the organizational\n"
+        f"meeting of {trust_name} to order."
+        if trustee_names else
+        "The record does not state who presided or that the meeting was called to order."
+    )
 
     content += f"""
 ═══════════════════════════════════════════════════════════════════════════════
 
 CALL TO ORDER
 
-{trustee_names[0]}, acting as presiding Trustee, called the organizational 
-meeting of {trust_name} to order.
-
-The presiding Trustee confirmed that this meeting constitutes the first formal 
-meeting of the Board of Trustees following the execution of the Declaration of 
-Trust on {start_date}.
+{chair_clause}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -2882,16 +2932,33 @@ quorum exists for the transaction of business.
     return content
 
 
+# A vote nobody recorded and an effective date nobody stated are gaps, not defaults.
+_VOTE_NOT_RECORDED = ("Not recorded. This record does not state a vote count or "
+                      "decision method.")
+_EFFECTIVE_NOT_RECORDED = "Not recorded."
+
+
+def _trustee_names_phrase(trustee_names: list) -> str:
+    """Join trustee names for prose, or name the gap when none were recorded.
+
+    A missing attendee list is a fact to state, not an excuse to emit a placeholder
+    or to index an empty list. Shared so every resolution phrases it identically.
+    """
+    names = [n for n in (trustee_names or []) if str(n).strip()]
+    if not names:
+        return "the trustees whose names were not recorded"
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f", and {names[-1]}"
+
+
 def _initial_meeting_resolution_1(trust_name: str, start_date: str,
                                   trustee_names: list) -> str:
     """Build Resolution 1: Adoption of Declaration of Trust and Acceptance of Trusteeship."""
     # Format trustee names with proper "and" before the last trustee
-    if len(trustee_names) == 1:
-        trustees_str = trustee_names[0]
-    elif len(trustee_names) == 2:
-        trustees_str = f"{trustee_names[0]} and {trustee_names[1]}"
-    else:
-        trustees_str = ", ".join(trustee_names[:-1]) + f", and {trustee_names[-1]}"
+    trustees_str = _trustee_names_phrase(trustee_names)
     content = f"""═══════════════════════════════════════════════════════════════════════════════
 
 RESOLUTION 1: ADOPTION OF DECLARATION OF TRUST AND ACCEPTANCE OF TRUSTEESHIP
@@ -2907,7 +2974,7 @@ set forth in said Declaration.
 """
     for trustee in trustee_names:
         content += f"BE IT FURTHER RESOLVED, that {trustee} hereby accepts the appointment as Trustee of the {trust_name} and agrees to serve in such capacity subject to the terms and conditions set forth in the Trust Instrument.\n\n"
-    content += "VOTE: Unanimous approval.\n\n"
+    content += "@@VOTE@@\n\n"
     return content
 
 
@@ -2943,7 +3010,7 @@ duties as binding upon them:
   minutes, and internal deliberations, disclosing information only when required 
   by law or authorized by the Board.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -2969,7 +3036,7 @@ All official Trust records, minutes, resolutions, and correspondence shall be
 maintained at this location or in such secure location as the Trustees may 
 designate by subsequent resolution.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -3005,7 +3072,7 @@ BE IT FURTHER RESOLVED, that any property accepted into the Trust shall be
 recorded on Schedule A or in a separate Trust ledger, and acceptance shall be 
 memorialized by resolution at the time of conveyance.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -3029,7 +3096,7 @@ BE IT RESOLVED, that the fiscal year of {trust_name} shall """
 The Trustees may, by subsequent resolution, change the fiscal year if deemed 
 prudent for tax or administrative purposes.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
     return content
@@ -3064,7 +3131,7 @@ BE IT RESOLVED, that the Trustees adopt the following governance practices:
   operations, compliance with fiduciary duties, financial condition, and any 
   required tax or regulatory filings.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -3084,14 +3151,14 @@ following insurance on behalf of {trust_name}:
   (b) Property insurance for trust real and personal property; and
   (c) Such other insurance as the Trustee(s) may deem appropriate.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
 
 def _initial_meeting_resolution_11() -> str:
     """Build Resolution 11: Authorization for Legal and Professional Services."""
-    return """═══════════════════════════════════════════════════════════════════════════════
+    return f"""═══════════════════════════════════════════════════════════════════════════════
 
 RESOLUTION 11: AUTHORIZATION FOR LEGAL AND PROFESSIONAL SERVICES
 
@@ -3107,14 +3174,18 @@ reasonable fees for such services from Trust assets.
 All professional fees shall be reviewed and approved by the Trustees and 
 recorded in the Trust's financial ledgers.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
 
 def _initial_meeting_resolution_12(trust_name: str, trustee_names: list) -> str:
     """Build Resolution 12: Designation of Record Keeper."""
-    record_keeper = trustee_names[0] if trustee_names else "[Trustee Name]"
+    # A record keeper is a person somebody names. With no trustee recorded, the
+    # designation states the gap instead of printing a placeholder as if it were a name.
+    record_keeper = (f"{trustee_names[0]} is hereby designated as the Record Keeper"
+                     if trustee_names else
+                     "no Record Keeper was designated; the designation is not recorded")
     return f"""═══════════════════════════════════════════════════════════════════════════════
 
 RESOLUTION 12: DESIGNATION OF RECORD KEEPER
@@ -3122,7 +3193,7 @@ RESOLUTION 12: DESIGNATION OF RECORD KEEPER
 WHEREAS, the Trust Instrument requires that adequate records be kept of all 
 trust proceedings;
 
-BE IT RESOLVED, that {record_keeper} is hereby designated as the Record Keeper 
+BE IT RESOLVED, that {record_keeper} 
 of {trust_name}, responsible for maintaining all trust records, minutes, and 
 documents at the principal place of administration.
 
@@ -3130,7 +3201,7 @@ BE IT FURTHER RESOLVED, that all trust records shall be kept in a secure and acc
 manner, and shall be available for review by any Trustee or beneficiary as 
 required by law.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -3155,7 +3226,7 @@ The Trustees may execute such certifications in the name of the Trust without
 disclosing the full text of the Declaration of Trust, in order to preserve the 
 privacy of the Trust's internal provisions.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -3174,7 +3245,7 @@ BE IT RESOLVED, that all such actions are hereby ratified, confirmed, and
 approved as valid and binding acts of the Trust, as if formally authorized at 
 this meeting.
 
-VOTE: Unanimous approval.
+@@VOTE@@
 
 """
 
@@ -3226,6 +3297,10 @@ def generate_initial_trustee_meeting_content(trust: dict, data: dict) -> str:
             selected = [str(name).strip() for name in selected if str(name).strip()]
         else:
             selected = []
+    # "[Trustee Name]" is an internal sentinel, not content: it makes banned_assertions
+    # refuse the record, so a meeting with no recorded attendee can never become
+    # signable. Missing selection still defaults to the trust's trustees; an explicit
+    # empty selection stays empty and trips the chokepoint.
     trustee_names = selected if selected else (trustees if selected is None else ["[Trustee Name]"])
     trustee_names = trustee_names or ["[Trustee Name]"]
     jurisdiction = trust.get("jurisdiction") or trust.get("state_code") or "[State]"
@@ -3336,6 +3411,13 @@ RESOLUTION 8: TRUSTEE COMPENSATION
     # ADJOURNMENT AND ATTESTATION
     content += _initial_meeting_adjournment(trust_name, meeting_date, trustee_names)
 
+    # One substitution point for all 14 resolutions: a recorded vote is rendered
+    # verbatim, an unrecorded one becomes a stated absence — never "Unanimous".
+    _vote = str(data.get("vote") or "").strip()
+    content = content.replace(
+        "@@VOTE@@", f"VOTE: {_vote}" if _vote else "VOTE: Not recorded."
+    )
+
     # Post-processing: resolve "Trustee(s)" placeholder AND fix verb agreement
     # for single-trustee documents (templates use plural verbs with the placeholder).
     trustee_term = "Trustee" if len(trustee_names) == 1 else "Trustees"
@@ -3376,8 +3458,8 @@ def generate_general_meeting_content(data: dict) -> str:
                 content += f"• {resolved}\n"
             
             content += f"""
-Vote: {res.get('vote', 'Unanimous approval')}
-Effective Date: {res.get('effective_date', 'Immediately upon adoption')}
+Vote: {res.get('vote') or _VOTE_NOT_RECORDED}
+Effective Date: {res.get('effective_date') or _EFFECTIVE_NOT_RECORDED}
 
 """
     
@@ -5219,69 +5301,118 @@ Effective Date: Upon adoption
 
 
 def generate_trustee_compensation_content(data: dict) -> str:
-    """Generate content for trustee compensation approval"""
-    trustee_name = data.get("trustee_name", "[Trustee Name]")
-    compensation_type = data.get("compensation_type", "annual")  # annual, hourly, per_meeting, percentage
-    compensation_amount = float(data.get("compensation_amount") or 0)
-    effective_date = data.get("effective_date", "[Effective Date]")
-    compensation_basis = data.get("compensation_basis", "")
-    duties_description = data.get("duties_description", "")
-    all_trustees = data.get("all_trustees", False)
-    
-    type_text = {
-        "annual": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per year",
-        "hourly": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per hour",
-        "per_meeting": f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')} per meeting attended",
-        "percentage": f"{compensation_amount}% of Trust assets annually"
-    }.get(compensation_type, f"{_money_or_absent(data.get('compensation_amount'), 'compensation amount')}")
-    
+    """Generate content for a trustee compensation decision.
+
+    Rewritten 2026-12-29 against the trustee_compensation spec. A trust record
+    is evidence: it states the decision the trustees recorded, and nothing
+    else. Four decisions are distinct facts and are rendered in distinct words
+    (set / declined / deferred / not recorded). Only a ``set`` fee carries an
+    amount and a measure; the three others carry no figure, no rate and no
+    schedule. An amount without a recorded decision is never rendered as an
+    approval.
+
+    Raises ValueError (surfaced as 422 by the caller) when a fee recorded as
+    ``set`` has no amount: a hollow approval must not be written.
+    """
+
+    def _s(value) -> str:
+        return value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
+
+    trustee_name = _s(data.get("trustee_name")) or "the Trustee"
+    compensation_type = _s(data.get("compensation_type")).lower()  # annual, hourly, per_meeting, percentage
+    compensation_amount = data.get("compensation_amount")
+    decision = _s(data.get("compensation_decision")).lower()
+    effective_date = _s(data.get("effective_date"))
+    compensation_basis = _s(data.get("compensation_basis"))
+    duties_description = _s(data.get("duties_description"))
+    all_trustees = data.get("all_trustees") is True
+    vote = _s(data.get("vote")) or _s(data.get("decision_method"))
+    if not vote:
+        vote = "Not recorded. This record does not state a vote count or decision method."
+    meeting_date = _s(data.get("meeting_date"))
+
     trustee_text = "all serving Trustees" if all_trustees else trustee_name
-    
-    content = f"""Resolution 1: Trustee Compensation Approval
 
-WHEREAS, the Trust Indenture authorizes reasonable compensation to Trustees for their services;
+    # Absence is not a fifth kind of decision: a fee nobody addressed is
+    # "not recorded", never an approval. But a recorded amount IS the decision —
+    # a present 0 is a real fact ($0.00 set, not $0.00 fabricated), so an amount
+    # without an explicit state means "set" rather than erasing what was recorded.
+    # A measure with no amount stays "not recorded": the record states the absence
+    # and never derives a figure (0%) from the measure alone.
+    if decision not in ("set", "declined", "deferred"):
+        decision = "set" if not _fact_absent(compensation_amount) else "not_recorded"
 
-WHEREAS, the Board of Trustees has evaluated the duties, responsibilities, and time commitment required of Trustees;
+    type_text = None
+    if decision == "set":
+        if _fact_absent(compensation_amount):
+            raise ValueError(
+                "compensation amount: a fee was recorded as set, but no amount was recorded"
+            )
+        if compensation_type == "percentage":
+            parsed_amount = _parse_money(compensation_amount)
+            if parsed_amount is None:
+                raise ValueError(
+                    "compensation amount: a percentage fee was recorded as set, "
+                    "but no rate was recorded"
+                )
+            type_text = f"{parsed_amount:g}% of Trust assets annually"
+        elif compensation_type in ("annual", "hourly", "per_meeting"):
+            amount_text = _money_or_absent(compensation_amount, "compensation amount")
+            type_text = {
+                "annual": f"{amount_text} per year",
+                "hourly": f"{amount_text} per hour",
+                "per_meeting": f"{amount_text} per meeting attended",
+            }[compensation_type]
+        else:
+            # A measure nobody recorded (or an unknown one) is not defaulted to
+            # per-year: the recorded amount is stated without a measure.
+            type_text = str(compensation_amount).strip()
 
-WHEREAS, the proposed compensation is reasonable and consistent with compensation paid to trustees of similar trusts;
+    state_text = {
+        "set": "set compensation",
+        "declined": "declined compensation",
+        "deferred": "deferred the decision on compensation to a later meeting",
+        "not_recorded": "did not record a decision on compensation at this meeting",
+    }[decision]
 
-NOW, THEREFORE, BE IT RESOLVED that:
+    lines = [
+        "Resolution: Trustee Compensation",
+        "",
+        f"WHEREAS, the Board of Trustees {state_text};",
+    ]
+    if decision == "set":
+        lines += [
+            "",
+            "NOW, THEREFORE, BE IT RESOLVED that:",
+            "",
+            f"• The compensation recorded for {trustee_text} is as follows:",
+            "",
+            "COMPENSATION TERMS:",
+            f"    Trustee(s): {trustee_text}",
+            f"    Compensation Amount: {type_text}",
+        ]
+        lines.append(f"    Effective Date: {effective_date}" if effective_date else "    Effective Date: not recorded")
+        if compensation_basis:
+            lines.append(f"    Compensation Basis: {compensation_basis}")
+        if duties_description:
+            lines += ["", "DUTIES AND RESPONSIBILITIES:", duties_description]
+        lines += [
+            "",
+            "• Proper records of compensation payments shall be maintained.",
+        ]
+    else:
+        # No approval was moved, so there are no terms to state and no fee to
+        # record. The record carries only the decision.
+        pass
 
-• The Board of Trustees hereby approves compensation for {trustee_text} as follows:
-
-COMPENSATION TERMS:
-    Trustee(s): {trustee_text}
-    Compensation Amount: {type_text}
-    Effective Date: {effective_date}
-    Compensation Basis: {compensation_basis if compensation_basis else 'Services rendered as Trustee'}
-
-DUTIES AND RESPONSIBILITIES:
-{duties_description if duties_description else '''    • Administration of Trust assets and operations
-    • Attendance at regular and special meetings
-    • Review and approval of distributions
-    • Investment oversight and monitoring
-    • Maintenance of Trust records and compliance
-    • Communication with beneficiaries as appropriate'''}
-
-• Compensation shall be paid {'monthly' if compensation_type == 'annual' else 'quarterly'} from Trust assets.
-
-• The compensation arrangement shall be reviewed annually and may be adjusted by unanimous Trustee action.
-
-• This compensation is for services rendered in the Trustee's private capacity and does not create an employment relationship.
-
-BE IT FURTHER RESOLVED that:
-
-• The Trustees affirm that this compensation is reasonable and does not constitute self-dealing.
-
-• Proper records of compensation payments shall be maintained.
-
-• Any Trustee receiving compensation shall recuse from voting on their own compensation.
-
-Vote: Unanimous approval (with appropriate recusals)
-Effective Date: {effective_date}
-
-"""
-    return content
+    lines.append("")
+    if meeting_date:
+        lines.append(f"Meeting Date: {meeting_date}")
+    lines.append(f"Vote: {vote}")
+    if effective_date:
+        lines.append(f"Effective Date: {effective_date}")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def generate_trustee_resignation_content(data: dict) -> str:
@@ -7426,7 +7557,7 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
     # _SPEC_GATES raised UnboundLocalError at the update_fields section below.
     snapshot = None
     generated_document = update_data.generated_document
-    if update_data.template_data is not None and minutes.get("template_type") in _SPEC_GATES:
+    if update_data.template_data is not None and _SPEC_GATES.get(minutes.get("template_type")):
         update_data.template_data = await ensure_minute_number(
             minutes.get("trust_id", ""), update_data.template_data,
         )

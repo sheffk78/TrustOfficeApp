@@ -34,7 +34,31 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "category": "first_meeting",
         "priority": True,
         "special_form": True,  # Has its own dedicated form, not generic fields
-        "fields": [],
+        "fields": [
+            # Spec: Kit/life/brands/TrustOffice/specs/initial_trustee_meeting.json
+            # Declared even though this template also has a dedicated form: the drift
+            # gate compares the spec against this list, and an empty list let the
+            # generator default every organisational act to True. A boolean here is the
+            # trustees' recorded decision — false is an answer, absence is a gap.
+            {"name": "accept_trusteeship", "label": "Whether the trustees accepted trusteeship and adopted the Declaration of Trust", "type": "boolean", "required": True},
+            {"name": "acknowledge_fiduciary_duties", "label": "Whether the trustees acknowledged their fiduciary duties", "type": "boolean", "required": True},
+            {"name": "authorize_ein", "label": "Whether the trustees addressed the EIN", "type": "boolean", "required": True},
+            {"name": "accept_initial_property", "label": "Whether the trustees accepted initial trust property", "type": "boolean", "required": True},
+            {"name": "authorize_insurance", "label": "Whether the trustees authorised insurance", "type": "boolean", "required": True},
+            {"name": "designate_record_keeper", "label": "Whether a record keeper was designated", "type": "boolean", "required": True},
+            {"name": "adopt_governance_standards", "label": "Whether the trustees adopted governance standards", "type": "boolean", "required": True},
+            {"name": "authorize_professional_services", "label": "Whether the trustees authorised retaining professionals", "type": "boolean", "required": True},
+            {"name": "ratify_prior_actions", "label": "Whether prior formation actions were ratified", "type": "boolean", "required": True},
+            {"name": "fiscal_year_end", "label": "Fiscal year end adopted", "type": "select", "required": True,
+             "options": ["December 31", "March 31", "June 30", "September 30"]},
+            {"name": "compensation_type", "label": "Trustee compensation arrangement recorded", "type": "select", "required": True,
+             "options": ["none", "fixed", "percentage"]},
+            {"name": "compensation_amount", "label": "Compensation amount or percentage", "type": "text", "required": False},
+            {"name": "bank_name", "label": "Financial institution named, if any", "type": "text", "required": False},
+            {"name": "initial_deposit", "label": "Initial deposit recorded", "type": "currency", "required": False},
+            {"name": "meeting_location", "label": "Where the meeting was held", "type": "text", "required": False},
+            {"name": "principal_place", "label": "Principal place of administration confirmed", "type": "text", "required": False},
+        ],
         "ai_prompt_template": (
             "Generate first organizational meeting minutes for {trust_name}. "
             "The meeting was held on {meeting_date}. Trustees present: {participants}. "
@@ -54,12 +78,28 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "icon": "calendar-check",
         "category": "quick_minutes",
         "fields": [
-            {"name": "agenda_items", "label": "Agenda Items", "type": "textarea", "required": False,
-             "placeholder": "• Financial review\n• Asset performance\n• Trustee compensation review"},
-            {"name": "key_decisions", "label": "Key Decisions", "type": "textarea", "required": False,
-             "placeholder": "• Approved annual budget\n• Renewed insurance policies"},
-            {"name": "additional_notes", "label": "Additional Notes", "type": "textarea", "required": False,
-             "placeholder": "Any additional context for the AI…"},
+            # Spec: Kit/life/brands/TrustOffice/specs/annual_review.json
+            # Three facts are mandatory because each was previously defaulted: the fiscal
+            # year (to last year), the conclusion that the year had ended, and a recited
+            # four-category review scope nobody recorded. The money facts are optional on
+            # purpose — gating them would force a trustee to type a figure, which is
+            # exactly how a fabricated $0.00 gets entered.
+            {"name": "fiscal_year", "label": "Fiscal year under review", "type": "text", "required": True,
+             "placeholder": "2025"},
+            {"name": "fiscal_year_concluded", "label": "Has the fiscal year ended?", "type": "select", "required": True,
+             "options": ["yes", "no"]},
+            {"name": "review_scope", "label": "What the trustees reviewed", "type": "textarea", "required": True,
+             "placeholder": "Financial statements, Schedule A asset walk, distributions…"},
+            {"name": "total_assets", "label": "Total Trust Assets (Year End)", "type": "currency", "required": False},
+            {"name": "total_income", "label": "Total Income", "type": "currency", "required": False},
+            {"name": "total_expenses", "label": "Total Expenses", "type": "currency", "required": False},
+            {"name": "total_distributions", "label": "Total Distributions", "type": "currency", "required": False},
+            {"name": "investment_return", "label": "Investment Return", "type": "text", "required": False},
+            {"name": "quarter_totals", "label": "Quarterly figures", "type": "list", "required": False},
+            {"name": "annual_review_items", "label": "Asset walk", "type": "list", "required": False},
+            {"name": "quiet_year", "label": "No recorded activity this year?", "type": "boolean", "required": False},
+            {"name": "valuation_as_of_date", "label": "Valuations stated as of", "type": "date", "required": False},
+            {"name": "trustees_affirm_compliance", "label": "Trustees affirm the year's actions complied with the trust instrument?", "type": "boolean", "required": False},
         ],
         "ai_prompt_template": (
             "Generate annual review meeting minutes for {trust_name} held on {meeting_date}. "
@@ -326,7 +366,25 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Approve trustee fee arrangements and compensation",
         "icon": "wallet",
         "category": "trustee_changes",
-        "fields": [],
+        "fields": [
+            # Spec: Kit/life/brands/TrustOffice/specs/trustee_compensation.json
+            # The four states are not interchangeable. "We decided zero" and "we never
+            # decided" are different facts, and a trust record may later be read as
+            # evidence of the former — so the decision is its own recorded field and is
+            # never inferred from an amount. The amount is text on purpose: numeric
+            # coercion to 0 is the defect this spec exists to close.
+            {"name": "compensation_decision", "label": "What the trustees decided about compensation", "type": "select", "required": True,
+             "options": ["set", "declined", "deferred", "not_recorded"]},
+            {"name": "compensation_amount", "label": "Amount of compensation", "type": "text", "required": False,
+             "placeholder": "Required only when the decision is set — as recorded, e.g. $5,000 or 1%"},
+            {"name": "compensation_type", "label": "How the fee is measured", "type": "select", "required": False,
+             "options": ["annual", "hourly", "per_meeting", "percentage"]},
+            {"name": "trustee_name", "label": "Trustee whose compensation is addressed", "type": "text", "required": False},
+            {"name": "all_trustees", "label": "Whether the decision applies to every serving trustee", "type": "boolean", "required": False},
+            {"name": "effective_date", "label": "Date the compensation takes effect", "type": "text", "required": False},
+            {"name": "compensation_basis", "label": "Basis the trustees recorded for the compensation", "type": "textarea", "required": False},
+            {"name": "duties_description", "label": "Duties the compensation pays for", "type": "textarea", "required": False},
+        ],
         "ai_prompt_template": (
             "Generate minutes for trustee compensation approval for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "

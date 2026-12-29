@@ -1,0 +1,343 @@
+{
+  "template": "trustee_resignation",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trustee Departure",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-28 council completeness spec (TRUSTEE-DEPARTURE-SPEC-2026-12-28.md); 2026-12-29 fabrication audit: the only registry template with no spec, no required_facts, no _SPEC_GATES entry, and a generator that raises instead of rendering",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the fabrication audit found trustee_resignation to be the only registry template that ERRORS rather than rendering or cleanly refusing: the generator demands the departing trustee's name, but no completeness gate collects it first, and no spec states what a departure record must contain. One template id covers four materially different events; this spec models each one through conditional_on rather than flattening them into one generic shape.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A departure record with no authority date cannot establish when the trustees made or recorded the change."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who was holding office and authority when the departure was recorded."
+    },
+    {
+      "field": "departure_type",
+      "label": "What happened",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "resignation",
+        "removal",
+        "death",
+        "incapacity"
+      ],
+      "closes_defect": "The form pre-selected 'resignation', so a removal, a death, or an incapacity reached the generator labelled as a voluntary act of the trustee — the opposite event, with the wrong actor and the wrong record.",
+      "note": "The event is the first fact; everything else in this spec is conditional on it. The form must start empty and never default it."
+    },
+    {
+      "field": "departing_trustee_name",
+      "label": "Trustee leaving office",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator raised ValueError('A trustee departure record requires the departing trustee's name.') — an unhandled 500 on create and an empty draft on the chat prefill path — because no spec gate collected the name before generation and nothing in the registry explained the fact.",
+      "note": "If the trustee did not record who left, the record must refuse with 422 naming this fact; it must never render a placeholder like [Trustee Name]."
+    },
+    {
+      "field": "effective_date",
+      "label": "Date the change took effect",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator raised ValueError('A trustee departure record requires the effective date of the departure.') instead of a 422 naming the fact; and a record with no effective date cannot establish the boundary of the departing trustee's authority."
+    },
+    {
+      "field": "departure_reason",
+      "label": "Stated reason",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "conditional_on": "departure_type == 'resignation'",
+      "closes_defect": "A reason given for a different event could follow the record once the event changed, or a resignation could be recorded with a manufactured reason; the record must only recite a reason the trustee actually stated.",
+      "note": "Optional on purpose: a resignation needs no reason. When blank, the record says nothing about a reason — it must not invent one."
+    },
+    {
+      "field": "removal_basis",
+      "label": "Basis for removal",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "departure_type == 'removal'",
+      "closes_defect": "The registry marks removal_basis required=False while the generator raises ValueError('A removal record requires the basis for removal.') — so the form offers a removal with no basis, the generator then rejects it as an error rather than a 422, and a basis recorded for a different event could persist.",
+      "note": "Optional in the unconditional list only because the registry cannot express a condition. A removal with a blank basis must be refused with 422 naming this fact; the basis must never be invented."
+    },
+    {
+      "field": "removal_authority",
+      "label": "Authority relied on",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "conditional_on": "departure_type == 'removal'",
+      "closes_defect": "The form and builder send 'removal_authority' while the generator also reads a legacy 'authority_reference' — and when both are blank the removal recital silently names no authority, so the record reads as an unanchored removal."
+    },
+    {
+      "field": "decision_method",
+      "label": "How the removal was decided",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "conditional_on": "departure_type == 'removal'",
+      "options": [
+        "unanimous",
+        "majority",
+        "written_consent",
+        "court_order",
+        "trustee_power"
+      ],
+      "closes_defect": "An unrecorded decision method rendered as a unanimous or written-consent decision, so a court-ordered removal could present as a trustees' vote.",
+      "note": "Optional because a removal may be made by a court or by an external power holder. When blank, the record must state that the method is not recorded — never default to a vote."
+    },
+    {
+      "field": "decision_date",
+      "label": "Date the decision was made",
+      "type": "date",
+      "mandatory": false,
+      "tier": "B",
+      "conditional_on": "departure_type == 'removal'",
+      "closes_defect": "A removal could state that a decision was made on no identifiable date, leaving the chronology of the removal unverifiable."
+    },
+    {
+      "field": "event_evidence",
+      "label": "Evidence of the event",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "conditional_on": "departure_type in ('death', 'incapacity')",
+      "closes_defect": "A death or incapacity record could state the event with no evidence on record at all, leaving the central account unverifiable."
+    },
+    {
+      "field": "incapacity_nature",
+      "label": "Nature of the incapacity",
+      "type": "select",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "departure_type == 'incapacity'",
+      "options": [
+        "temporary",
+        "permanent",
+        "undetermined"
+      ],
+      "closes_defect": "The form pre-selected 'undetermined' and the generator raises ValueError when it is blank — so an unrecorded nature silently became a stated 'not yet determined' while the gate never collected it, and a temporary incapacity could be rendered as a permanent end of office.",
+      "note": "Optional in the unconditional list only because the registry cannot express a condition. An incapacity with no recorded nature must be refused with 422 naming this fact; the record must never assert a nature the trustees did not record."
+    },
+    {
+      "field": "remaining_trustees",
+      "label": "Trustees continuing in office",
+      "type": "list",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "The form auto-fills remaining_trustees from the attendees list with no confirmation, so a sole trustee's departure could render 'X continued in office' for a person who was never checked — false continuity, the council's #4 critical defect.",
+      "note": "Not gated: an empty list is a legitimate recorded answer (a sole trustee's departure — 'Leave empty if no trustee remains', per the registry help). The defect is the form auto-filling this list from attendees with no confirmation; the record must state the absence rather than inherit a default."
+    },
+    {
+      "field": "successor_status",
+      "label": "Successor trustee",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "none",
+        "identified",
+        "appointed",
+        "accepted"
+      ],
+      "closes_defect": "The form pre-selected 'none', the builder defaults it to 'none' when unset, and the generator maps a legacy boolean onto 'identified' or 'appointed' — so an unrecorded succession state silently became one of four very different statements, each a claim about the trust's next trustee.",
+      "note": "Not gated: the form pre-selects 'none' and the builder defaults to 'none', so a gate cannot tell an answer from a default. The defect is closed where the value originates (the form must start empty); when the status is genuinely unrecorded the record states that it is not recorded."
+    },
+    {
+      "field": "successor_name",
+      "label": "Successor trustee name",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "successor_status in ('identified', 'appointed', 'accepted')",
+      "closes_defect": "A successor status of appointed or accepted rendered with no name (or a name that was silently dropped when status was 'none'), so the record could assert that an unnamed person holds office."
+    },
+    {
+      "field": "custody_status",
+      "label": "Trust property / records custody",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "transferred",
+        "pending",
+        "not_applicable"
+      ],
+      "closes_defect": "The form pre-selected 'unknown' — a value the registry does not even offer — and the generator then rendered 'has not been recorded' as though the trustee had considered and failed to answer, when in fact the form answered for them.",
+      "note": "Not gated: the form pre-selects 'unknown', a value the registry does not offer. A gate would pass the default as an answer. The record states an unrecorded custody status as not recorded; it never inherits the form's value."
+    },
+    {
+      "field": "accounting_status",
+      "label": "Final accounting",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "provided",
+        "waived",
+        "pending",
+        "not_required"
+      ],
+      "closes_defect": "The form pre-selected 'outstanding' — a value the registry does not offer — and an untouched form then recorded an outstanding accounting as unfinished business nobody had assessed.",
+      "note": "Not gated: the form pre-selects 'outstanding', a value the registry does not offer, which records unfinished business nobody assessed. The record states an unrecorded accounting status as not recorded."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "resignation_acceptance",
+      "why_deferred": "Whether the resignation was accepted is a decision of the remaining trustees (or of whoever holds that power), not a property of the resignation. The generator infers it today from the presence of a decision method; it may be stated only when a recorded acceptance exists. Until then the record states that acceptance is not recorded."
+    },
+    {
+      "field": "resignation_notice",
+      "why_deferred": "Notice given to co-trustees or beneficiaries and any waiting period are conditions on effectiveness that the trust instrument may impose. The minutes record that a resignation was tendered; they do not establish that notice was given or that a waiting period ran."
+    },
+    {
+      "field": "removal_power_holder",
+      "why_deferred": "Who holds the power to remove — the settlor, the beneficiaries, a protector, a court, or the co-trustees — is a question under the governing instrument. The record cites the authority the trustees relied on; it does not determine who else could have removed the trustee."
+    },
+    {
+      "field": "removal_validity",
+      "why_deferred": "Whether a removal was valid and legally effective is a legal conclusion the record must not reach. The record states the authority relied on, the basis, the decision, and the effective treatment; it does not adjudicate the removal."
+    },
+    {
+      "field": "release_of_departing_trustee",
+      "why_deferred": "A departure does not discharge the departing trustee from accountability for their period of service. A release, if any, is a separate instrument (see trustee_indemnification_release); it is never implied by this record."
+    },
+    {
+      "field": "institutional_access_changes",
+      "why_deferred": "Banks and custodians confirm signature-authority changes on their own records. This record states the change in trustee authority; it does not itself cancel account access, and whether each institution has been notified is a separate administrative fact."
+    },
+    {
+      "field": "certificate_of_trust_update",
+      "why_deferred": "Whether a new Certification of Trust will be prepared is a decision the trustees have not necessarily made. Promising it in the minutes would represent an unmade decision as a commitment."
+    },
+    {
+      "field": "successor_acceptance_record",
+      "why_deferred": "Whether and when a successor accepted office is established by the successor's own acceptance (see successor_trustee_acceptance), not by this record. This record states only the succession status the trustees recorded."
+    },
+    {
+      "field": "remaining_trustees_confirmed",
+      "why_deferred": "The form does not collect this yet, so a gate would block every departure record until it does. Blank-list-means-confirmed: a departure could claim continuing trustees from an unreviewed default, or claim no trustee remains from an empty field, and neither reading could be distinguished from a deliberate answer. Until the form collects it, the record states the absence rather than inheriting a default, and the ban list forbids the assertion it would guard."
+    },
+    {
+      "field": "custody_items",
+      "why_deferred": "The form does not collect this yet, so a gate would block every departure record until it does. The record could state that property was 'transferred' without naming a single item, so a later reader cannot tell what was supposed to move or whether anything is missing. Until the form collects it, the record states the absence rather than inheriting a default, and the ban list forbids the assertion it would guard."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "gap — this template returns before the shared meeting shell (minutes.generate_template_document returns the departure record untouched), so meeting_date and trustees_present are collected by the shell form but never rendered; the record states no date of recording and no author"
+    },
+    {
+      "element": "event_identity",
+      "source": "departure_type + departing_trustee_name + effective_date",
+      "status": "fix — the form pre-selected 'resignation'; an unrecorded event reached the generator as a voluntary resignation"
+    },
+    {
+      "element": "resignation_terms",
+      "source": "departure_reason",
+      "status": "have — stated only when recorded; the record never invents a reason"
+    },
+    {
+      "element": "removal_basis_recital",
+      "source": "removal_basis",
+      "status": "gap — was blocked by a raw ValueError, not a 422, and the registry marks the field optional while the generator demands it"
+    },
+    {
+      "element": "removal_authority_recital",
+      "source": "removal_authority",
+      "status": "gap — the form sends removal_authority and the generator reads a legacy authority_reference; when both are blank the recital names no authority"
+    },
+    {
+      "element": "decision_basis",
+      "source": "decision_method + decision_date",
+      "status": "gap — when blank the record is silent, so an unrecorded method is indistinguishable from a deliberate one"
+    },
+    {
+      "element": "event_evidence_recital",
+      "source": "event_evidence",
+      "status": "gap — when blank the record is silent, so a death or incapacity could be stated with no evidence on record and no stated absence"
+    },
+    {
+      "element": "incapacity_effect",
+      "source": "incapacity_nature + effective_date",
+      "status": "gap — was asserted from an unrecorded nature (form pre-selected 'undetermined'); a temporary or undetermined incapacity must suspend, not end, the office"
+    },
+    {
+      "element": "continuing_trustees",
+      "source": "remaining_trustees",
+      "status": "gap — the form auto-fills remaining_trustees from the attendees list with no confirmation (confirmation flag deferred until the form collects it); an unreviewed default read as continuing administration and an empty field read as a vacancy"
+    },
+    {
+      "element": "successor_status_recital",
+      "source": "successor_status + successor_name",
+      "status": "gap — unrecorded status defaulted to 'none' (form pre-select, builder default, generator legacy mapping); appointed/accepted rendered without a name as a ValueError, not a 422"
+    },
+    {
+      "element": "custody_and_access",
+      "source": "custody_status",
+      "status": "gap — form pre-selected 'unknown' (not a registry option); 'transferred' stated without naming any item (item list deferred until the form collects it); signature-authority change asserted for every event"
+    },
+    {
+      "element": "final_accounting",
+      "source": "accounting_status",
+      "status": "gap — form pre-selected 'outstanding' (not a registry option), recording unfinished business nobody assessed"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "fix — no 'Vote: Unanimous approval' line survives in the current generator (banned and enforced); an effective date renders only from the recorded effective_date"
+    },
+    {
+      "element": "release_or_discharge",
+      "source": "computed in code",
+      "status": "have — the generator assigns the departing trustee delivery and accounting duties for resignation/removal, and never asserts a release or discharge"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count or decision method that was not recorded.",
+    "The statement that a resignation was accepted unless acceptance is recorded in this document.",
+    "The statement that the Board accepts a removal, a death, or an incapacity.",
+    "Bracket placeholders for any party name: [Trustee Name], [Successor Name], or any blank-fill slot.",
+    "A departing trustee's name that was not recorded, or a record rendered without one.",
+    "An effective date that was not recorded, or one defaulted to today's date.",
+    "A departure recorded as a resignation when the event was removal, death, or incapacity — or any record generated without an event recorded.",
+    "A reason for resigning that the trustee did not state.",
+    "A removal with no recorded basis, or with an invented basis.",
+    "An invented authority for a removal, or a removal recital naming no authority as though none were relied on.",
+    "A unanimous, majority, written-consent, or court decision that was not recorded.",
+    "A death or an incapacity stated with no evidence on record and no stated absence.",
+    "Permanent incapacity, or an ended office, asserted where only a temporary or undetermined incapacity was recorded.",
+    "Continuing trustees named from an unreviewed default, or a vacancy claimed from an empty field.",
+    "The statement that the remaining trustees shall continue to administer the trust.",
+    "A successor appointed, identified, or accepted when none was recorded; a successor named when the status is 'none'; or an appointed or accepted successor rendered without a name.",
+    "The statement that the successor now has full authority, or that a successor will be appointed.",
+    "The statement that the departing trustee is released from all ongoing duties or discharged from liability for prior administration.",
+    "The statement that all property and records have been delivered, or that all banks and providers have been notified.",
+    "The statement that the departing trustee's signature authority is hereby revoked, or that all account access has been terminated.",
+    "The statement that all applicable requirements have been satisfied, or that the trust's administration will continue without interruption.",
+    "The statement that the departing trustee committed misconduct, or that the departing trustee is thanked for faithful service.",
+    "The statement that a new Certification of Trust shall be prepared.",
+    "Any assertion that the removal was valid and legally effective."
+  ],
+  "generation_guidance": "Record the event that ended or suspended a trustee's office, and only the facts the trustees recorded. The event comes first and decides which facts the record needs: a resignation is the trustee's own act and may carry a stated reason, never an invented one; a removal needs a recorded basis and names the authority relied on; a death is a fact the trustees did not decide, so no vote or acceptance may be attached to it; an incapacity is a determination whose recorded nature decides whether authority is suspended or the office has ended. Never default the event, the successor status, the custody status, or the accounting status: an untouched form is an unanswered question, not an answer, and where the trustees did not record a fact the record states the absence plainly or refuses with 422 naming the fact. It must never render a placeholder and never substitute a plausible value. Do not assert acceptance of a resignation, unanimity, a release or discharge, delivery of property, notice to institutions, or the validity of a removal unless each is recorded in this document."
+}

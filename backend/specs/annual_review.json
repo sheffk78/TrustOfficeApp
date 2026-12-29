@@ -1,0 +1,264 @@
+{
+  "template": "annual_review",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Annual Review Meeting",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 defect register, 'Still open': annual_review is one of six generators that still coerce absent amounts to $0.00, and has no spec, no required_facts list, and no completeness gate.",
+  "review": "Authored under Jeff Kohler's 2026-12-29 standing instruction to fix the money-default class by spec rather than by patch. An annual review is a governance document: what the trustees reviewed, what they found, what they decided. Money is one part of it, not the whole.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A review record with no meeting date cannot establish when the trustees conducted the annual review."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish which trustees conducted the review."
+    },
+    {
+      "field": "fiscal_year",
+      "label": "Fiscal year under review",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "new_field": true,
+      "closes_defect": "Generator defaulted the fiscal year to the current year minus one, so a review generated in January 2027 for fiscal year 2025 would silently render as a review of fiscal year 2026 — a review of a year nobody examined.",
+      "note": "Text, not a number: a trustee may record 'FY 2025' or '2025'. The annual page already sends String(year); the generic form collects nothing and the generator supplies the default."
+    },
+    {
+      "field": "fiscal_year_concluded",
+      "label": "Confirmation that the fiscal year has ended",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "new_field": true,
+      "closes_defect": "Generator asserted unconditionally 'WHEREAS, the fiscal year has concluded' — a review drafted before year-end would state that the year had ended when it had not.",
+      "note": "A deliberate false is a recorded answer: it means the trustees reviewed an open year, and the record must say so rather than claim closure."
+    },
+    {
+      "field": "review_scope",
+      "label": "What the trustees reviewed",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "new_field": true,
+      "closes_defect": "Generator asserted unconditionally 'the Trustees have examined the financial statements, investment performance, distributions, and administrative matters' — four categories of review no trustee recorded performing.",
+      "note": "This is the sentence that makes the document an annual review rather than a financial summary. It must state what was actually examined, in the trustees' words."
+    },
+    {
+      "field": "total_assets",
+      "label": "Total trust assets at year end",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "An unrecorded year-end asset figure rendered as $0.00, asserting the trust held nothing — reached from the form, where a blank total was sent as 0 before the generator ever saw it.",
+      "note": "Optional: a review may be conducted before valuations are final. When blank, the record states that no year-end asset figure was recorded — never $0.00."
+    },
+    {
+      "field": "total_income",
+      "label": "Total income for the year",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "An unrecorded income figure rendered as $0.00 and, through the reconciliation panel's variance line, as a $0.00 variance against an equally absent quarterly total — two fabricated figures cancelling to a third."
+    },
+    {
+      "field": "total_expenses",
+      "label": "Total expenses for the year",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "An unrecorded expense figure rendered as $0.00, asserting the trust spent nothing during the year."
+    },
+    {
+      "field": "total_distributions",
+      "label": "Total distributions for the year",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "An unrecorded distribution figure rendered as $0.00, asserting no beneficiary received anything — the most consequential zero in a trust record."
+    },
+    {
+      "field": "investment_return",
+      "label": "Investment return for the year",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "An unrecorded return defaulted to '0%' in the generator and was sent as 0 by the form, asserting a zero-percent return nobody calculated.",
+      "note": "Text, deliberately: trustees record returns as '7.2%', 'negative', or 'not measured'. A number field with a 0 default is exactly how the fabrication entered."
+    },
+    {
+      "field": "quarter_totals",
+      "label": "Quarterly figures reconciled against",
+      "type": "list",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "Reconciliation panel coerced each quarter's absent income, expenses and distributions to $0.00 and printed them as quarterly figures, then summed them into 'Annual totals' of $0.00 against annual figures nobody entered.",
+      "note": "Supplied by the annual scanner from recorded transactions, not typed by the trustee. A computed 0.0 for a quarter with no recorded activity is a TRUE zero and renders as $0.00; a quarter dict missing the key is absent and must not. An empty list omits the whole panel — an empty panel asserting $0.00 annual totals is a fabricated reconciliation."
+    },
+    {
+      "field": "annual_review_items",
+      "label": "Asset walk: items reviewed and their disposition",
+      "type": "list",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "Asset walk rendered a prior value of '—' for an item with no recorded value and an affirmation date stamped as today, asserting the trustees affirmed a value today that no one recorded.",
+      "note": "Supplied by the annual page from the asset walk. Each item's valuation_date must be the recorded date; absent → the affirmation omits the date rather than stamping today."
+    },
+    {
+      "field": "quiet_year",
+      "label": "Whether the year had no recorded activity",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "Quiet-year path asserted 'No trust activity was recorded in TrustOffice' from a flag the trustee never confirmed, and in the same document affirmed that the trustees 'find it to be accurate and complete'.",
+      "note": "A deliberate false is a recorded answer. When absent, the record does not claim a quiet year."
+    },
+    {
+      "field": "valuation_as_of_date",
+      "label": "Date asset valuations are stated as of",
+      "type": "date",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "Attestation defaulted the valuation date to today's date, so a review of a prior year stated that valuations reflected the trustee's knowledge 'as of' the day the document was generated — a date nobody recorded."
+    },
+    {
+      "field": "trustees_affirm_compliance",
+      "label": "Whether the trustees affirm the year's actions complied with the trust instrument",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "new_field": true,
+      "closes_defect": "Generator asserted unconditionally that all actions were in accordance with the Trust Indenture, that the financial records accurately reflect the trust's position, and that the trust remains in good standing — three findings of the board no trustee recorded, emitted even for a review that found problems.",
+      "note": "Optional: a review that identified deficiencies must be able to omit the affirmation without being unable to record the review. When absent, the three affirmation lines are omitted. The trustees' findings belong in key_decisions / review findings."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "independent_accountant_review",
+      "why_deferred": "Whether an accountant or CPA reviewed the records is a professional engagement fact. The minutes may reference a completed review once recorded; they cannot assert one."
+    },
+    {
+      "field": "tax_return_filing_status",
+      "why_deferred": "Form 1041 filing is tracked by the tax_filing_authorization template and the filing calendar. Stating it here would duplicate a fact owned elsewhere and risk the two records disagreeing."
+    },
+    {
+      "field": "asset_appraisal",
+      "why_deferred": "A qualified appraisal is a separate professional artifact. The annual record states estimated fair market values as the trustee's good-faith estimate and does not assert an appraised value."
+    },
+    {
+      "field": "beneficiary_notice_given",
+      "why_deferred": "Notice is recorded by the beneficiary_periodic_notice and beneficiary_distribution_notice instruments. Whether notice was given is not established by the review minutes."
+    },
+    {
+      "field": "next_review_date",
+      "why_deferred": "The next review is scheduled by the governance task system, not decided in the minutes. A date written here could contradict the calendar."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "fiscal_year_identified",
+      "source": "fiscal_year",
+      "status": "gap — was fabricated when empty (defaulted to current year minus one)"
+    },
+    {
+      "element": "year_closure_recital",
+      "source": "fiscal_year_concluded",
+      "status": "gap — was asserted unconditionally ('the fiscal year has concluded')"
+    },
+    {
+      "element": "review_scope_recital",
+      "source": "review_scope",
+      "status": "gap — was asserted unconditionally ('the Trustees have examined the financial statements, investment performance, distributions, and administrative matters')"
+    },
+    {
+      "element": "financial_summary",
+      "source": "total_assets + total_income + total_expenses + total_distributions + investment_return",
+      "status": "gap — absent figures rendered as $0.00 (form sent blank totals as 0; generator coerced the rest)"
+    },
+    {
+      "element": "quarterly_reconciliation",
+      "source": "quarter_totals",
+      "status": "gap — absent quarterly figures coerced to $0.00 and summed into fabricated annual totals and variances"
+    },
+    {
+      "element": "asset_walk",
+      "source": "annual_review_items",
+      "status": "gap — affirmation date defaulted to today; prior value rendered as '—' rather than a stated absence"
+    },
+    {
+      "element": "valuation_attestation",
+      "source": "valuation_as_of_date",
+      "status": "gap — 'as of' date defaulted to today's date"
+    },
+    {
+      "element": "quiet_year_recital",
+      "source": "quiet_year",
+      "status": "gap — asserted 'No trust activity was recorded' from an unconfirmed flag"
+    },
+    {
+      "element": "compliance_affirmation",
+      "source": "trustees_affirm_compliance",
+      "status": "gap — was asserted, never recorded: 'all actions taken during the fiscal year were in accordance with the Trust Indenture', 'the financial records accurately reflect the Trust's position', 'The Trust remains in good standing'"
+    },
+    {
+      "element": "accomplishments_and_priorities",
+      "source": "generated statement, no field",
+      "status": "gap — was fabricated when empty: four invented 'Key Accomplishments' ('Trust assets were prudently managed', 'All required distributions were made timely', …) and five invented 'Priorities'; must render only recorded items or be omitted"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Upon adoption'"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Upon adoption (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "An amount of $0.00, or a return of 0%, where no figure was recorded — including a blank form total sent as 0.",
+    "A quarterly figure, annual total, or variance of $0.00 derived from quarter entries that recorded no figure.",
+    "A variance between an annual figure and a quarterly total when either figure was not recorded.",
+    "The assertion that 'the fiscal year has concluded' unless the trustees recorded that the year has ended.",
+    "The assertion that the Trustees 'have examined the financial statements, investment performance, distributions, and administrative matters' unless those categories were recorded as reviewed.",
+    "The affirmation that all actions were in accordance with the Trust Indenture, that the financial records accurately reflect the Trust's position, or that the Trust remains in good standing — unless the trustees recorded that affirmation.",
+    "The statement 'No trust activity was recorded in TrustOffice for fiscal year' unless a quiet year was recorded.",
+    "The statement that the Trustees 'have reviewed the annual report and find it to be accurate and complete' unless they recorded that finding.",
+    "Invented accomplishments or priorities when none were recorded, including 'Trust assets were prudently managed and preserved', 'All required distributions were made timely', 'Proper records and documentation were maintained', 'Fiduciary duties were fulfilled in good faith', 'Insurance coverage has been reviewed and is adequate', and 'Investment policy has been reviewed and reaffirmed'.",
+    "Invented governance findings when none were recorded, including 'Trust Indenture remains in full force and effect', 'All Trustees continue to serve and fulfill their duties', and 'Beneficiary designations have been reviewed'.",
+    "A valuation 'as of' date, or an affirmation date, that is the date the document was generated rather than a recorded date.",
+    "A fiscal year that is the current year minus one when no fiscal year was recorded.",
+    "Bracket placeholders for any party name or any blank-fill slot.",
+    "Any assertion that an accountant, appraiser, or tax preparer reviewed or signed anything."
+  ],
+
+  "generation_guidance": "Record the trustees' annual review of the trust's actions, finances and governance for a named fiscal year. State which fiscal year was reviewed, whether that year had ended, and what the trustees actually examined — in their recorded words, never a recital of the standard categories. Financial figures are one part of the review, not the whole: render each figure only when it was recorded, and when a figure is absent state that it was not recorded or omit the line — never $0.00, never 0%. A blank form field must arrive blank, not as 0. Render the quarterly reconciliation only from quarterly figures that were actually computed from recorded transactions; if no quarterly figures exist, omit the panel rather than printing $0.00 totals and a $0.00 variance. State the asset walk and valuations as of the recorded dates. Emit the compliance affirmation, the accuracy finding, and any accomplishments or priorities only when the trustees recorded them. Do not assert a vote count, an effective date, or a professional review that was not recorded. Silence in a record is honest; a fluent replacement is fabrication."
+}

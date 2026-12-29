@@ -1,0 +1,219 @@
+{
+  "template": "trustee_compensation",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trustee Compensation",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified trustee_compensation as one of six generators that still coerced an absent amount to $0.00.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A compensation record with no authority date cannot establish when the trustees set or declined the fee."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority to set compensation."
+    },
+    {
+      "field": "compensation_decision",
+      "label": "What the trustees decided about compensation",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["set", "declined", "deferred", "not_recorded"],
+      "new_field": true,
+      "closes_defect": "Generator had no way to distinguish a fee that was set from one that was declined, deferred, or never addressed — so every one of those states rendered as an approval carrying a compensation figure.",
+      "note": "The four states are not interchangeable and must never collapse into one another. 'set' means the trustees fixed an amount. 'declined' means the trustees affirmatively refused compensation. 'deferred' means the trustees put the decision off. 'not_recorded' means the trustees did not address compensation at all. The record states which one occurred; it never infers the state from the presence or absence of an amount."
+    },
+    {
+      "field": "compensation_amount",
+      "label": "Amount of compensation",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "compensation_decision == 'set'",
+      "closes_defect": "An absent amount coerced to 0 by `float(data.get(\"compensation_amount\") or 0)` rendered as '$0.00 per year' — asserting a zero-dollar fee where the trustees never recorded a figure.",
+      "note": "Required only when compensation_decision is 'set'. Deliberately text, not a number: trustees record fees as '$5,000', '1% of corpus', '$250 per meeting' — coercing to a float would destroy the recorded form and is exactly the coercion that produced $0.00. A deliberate zero entered by a trustee still renders as $0.00; only absence is refused."
+    },
+    {
+      "field": "compensation_type",
+      "label": "How the fee is measured",
+      "type": "select",
+      "mandatory": false,
+      "tier": "A",
+      "options": ["annual", "hourly", "per_meeting", "percentage"],
+      "conditional_on": "compensation_decision == 'set'",
+      "closes_defect": "Generator silently defaulted the measure to 'annual', so an hourly or per-meeting fee could render as an annual one, and the payment schedule below it ('monthly') was derived from that default rather than from anything recorded.",
+      "note": "The measure is the trustees' choice. When unrecorded, the record states the amount without a per-year/per-hour qualifier rather than asserting one."
+    },
+    {
+      "field": "trustee_name",
+      "label": "Trustee whose compensation is addressed",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "Absent trustee name rendered '[Trustee Name]' into a signable record — asserting a person whose identity nobody entered.",
+      "note": "Required in practice whenever all_trustees is not true: the fee is one person's or all of them. The record never prints a placeholder; when neither a name nor all_trustees is recorded, it refuses."
+    },
+    {
+      "field": "all_trustees",
+      "label": "Whether the decision applies to every serving trustee",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "A deliberate false and an unanswered checkbox both rendered as a single unnamed trustee, so a trust-wide decision could appear to be about one person.",
+      "note": "A deliberate false is a recorded answer: the decision is about the named trustee. Only absence is a gap."
+    },
+    {
+      "field": "effective_date",
+      "label": "Date the compensation takes effect",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent effective date rendered '[Effective Date]' into the resolution and again in the closing line.",
+      "note": "Optional only in the sense that a record may state no date. When blank the record states the date was not recorded; it never invents one, and it never stamps today's date as an effective date nobody chose."
+    },
+    {
+      "field": "compensation_basis",
+      "label": "Basis the trustees recorded for the compensation",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent basis silently became 'Services rendered as Trustee' — supplying the justification for a fiduciary fee that no trustee stated.",
+      "note": "Optional on purpose: the trustees may set a fee without recording why in this record. When blank, the record states no basis was recorded; a fee with no recorded justification is not the same fact as one justified by 'services rendered'."
+    },
+    {
+      "field": "duties_description",
+      "label": "Duties the compensation pays for",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent duties silently became a six-item list ('Administration of Trust assets and operations', 'Attendance at regular and special meetings', ...) — inventing the scope of a fiduciary engagement nobody described.",
+      "note": "When blank, the record states no duties were recorded. The invented list was load-bearing: it defined what the fee pays for."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "reasonableness_determination",
+      "why_deferred": "The generator asserts 'the proposed compensation is reasonable and consistent with compensation paid to trustees of similar trusts'. Reasonableness is a judicially reviewed fiduciary finding that turns on comparable-fee evidence the record does not collect; it cannot be inferred from the fact that a fee was approved."
+    },
+    {
+      "field": "self_dealing_determination",
+      "why_deferred": "The generator asserts 'this compensation is reasonable and does not constitute self-dealing'. Whether a trustee's own compensation is self-dealing is a legal conclusion under the instrument and applicable law; the trustees' vote does not establish it."
+    },
+    {
+      "field": "indenture_compensation_authority",
+      "why_deferred": "The generator asserts 'the Trust Indenture authorizes reasonable compensation to Trustees for their services'. Whether the instrument permits compensation, and on what terms, is a document question the record must cite (article_ref_compensation) rather than assume."
+    },
+    {
+      "field": "recusal_record",
+      "why_deferred": "The generator asserts 'Any Trustee receiving compensation shall recuse from voting on their own compensation' and a vote taken 'with appropriate recusals'. Whether a recusal occurred is a recorded event, not a standing rule; the record must not imply one took place."
+    },
+    {
+      "field": "payment_history",
+      "why_deferred": "The record asserts 'Compensation shall be paid monthly/quarterly from Trust assets' and 'Proper records of compensation payments shall be maintained'. A payment schedule and a payment-log undertaking are not facts of the decision to set a fee; payment belongs to the disbursement record."
+    },
+    {
+      "field": "comparable_fee_analysis",
+      "why_deferred": "The evidence that would support a reasonableness finding (fees of comparable trusts) is a professional analysis. Minutes may cite it once performed; they cannot assert its conclusion."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "compensation_decision",
+      "source": "compensation_decision",
+      "status": "gap — no field distinguished set from declined, deferred, or never addressed, so every state rendered as an approval"
+    },
+    {
+      "element": "trustee_identity",
+      "source": "trustee_name + all_trustees",
+      "status": "gap — was a bracket placeholder ('[Trustee Name]')"
+    },
+    {
+      "element": "amount_or_absence",
+      "source": "compensation_amount",
+      "status": "fix — absent amount was coerced to 0 and rendered $0.00; a set fee must state its amount and every other state must state that no amount was fixed"
+    },
+    {
+      "element": "measure",
+      "source": "compensation_type",
+      "status": "gap — was fabricated when empty (defaulted to 'annual')"
+    },
+    {
+      "element": "effective_date",
+      "source": "effective_date",
+      "status": "gap — was a bracket placeholder ('[Effective Date]')"
+    },
+    {
+      "element": "basis",
+      "source": "compensation_basis",
+      "status": "gap — was fabricated when empty ('Services rendered as Trustee')"
+    },
+    {
+      "element": "duties",
+      "source": "duties_description",
+      "status": "gap — was fabricated when empty (a six-item list of trustee duties)"
+    },
+    {
+      "element": "indenture_authority_recital",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'the Trust Indenture authorizes reasonable compensation to Trustees for their services'. The authority must be cited, not assumed."
+    },
+    {
+      "element": "reasonableness_and_self_dealing_findings",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'the proposed compensation is reasonable and consistent with compensation paid to trustees of similar trusts' and 'the Trustees affirm that this compensation is reasonable and does not constitute self-dealing' — two fiduciary findings no trustee made"
+    },
+    {
+      "element": "payment_schedule",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'Compensation shall be paid monthly/quarterly from Trust assets', a schedule derived from the defaulted measure rather than from any recorded term"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval (with appropriate recusals)' and printed the effective date twice, once in the terms block and once at the foot of the resolution"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (with appropriate recusals)",
+    "Vote: Unanimous approval (hardcoded)",
+    "A vote count, recusal, or decision method that was not recorded.",
+    "An amount of $0.00, or a 0% rate, where no amount was recorded — including 'not recorded' states rendered as '$0.00 per year' and '0.0% of Trust assets annually'.",
+    "A compensation amount of any kind where the trustees recorded that compensation was declined, deferred, or not addressed.",
+    "Bracket placeholders for any party, date, or blank-fill slot: [Trustee Name], [Effective Date], [Amount].",
+    "An invented measure of compensation, including the default 'annual' (per year), where no measure was recorded.",
+    "An invented payment schedule, including 'monthly' or 'quarterly', where none was recorded.",
+    "Invented basis for the compensation, including 'Services rendered as Trustee', where none was recorded.",
+    "Invented duties, including the list beginning 'Administration of Trust assets and operations', where no duties were recorded.",
+    "An invented effective date, including a stamp of the date the record was generated.",
+    "The assertion that 'the Trust Indenture authorizes reasonable compensation to Trustees for their services' unless the instrument provision is cited.",
+    "The assertion that the compensation is reasonable, or the assertion that the compensation is reasonable and consistent with compensation paid to trustees of similar trusts, unless that finding is recorded in this document.",
+    "The assertion that the compensation does not constitute self-dealing, unless that finding is recorded in this document.",
+    "Any assertion that compensation has been paid, that a payment schedule exists, or that payment records will be maintained.",
+    "The assertion that a trustee recused, or that a vote was taken with recusals, where no recusal was recorded.",
+    "Any assertion that the compensation creates, or does not create, an employment relationship, or that it is for services in a private capacity, where that characterization was not recorded."
+  ],
+
+  "generation_guidance": "Record the trustees' action on trustee compensation. First state which of four things occurred: compensation was set at a recorded amount, compensation was declined, the decision was deferred, or the trustees did not address compensation. Never infer the state from whether an amount is present, and never collapse one state into another — 'the trustees set zero' and 'the trustees never decided' are different facts and a trust record may later be read as evidence of the first. Only when compensation was set does the record state an amount and its measure; an absent amount is a stated absence or a refusal naming the fact, never $0.00. Omit every finding the trustees did not record rather than supplying a plausible one: do not assert that the instrument authorizes compensation unless the provision is cited, that the fee is reasonable or consistent with comparable fees, that it is not self-dealing, or that a recusal occurred. Do not invent a payment schedule, a basis, a list of duties, or an effective date. Silence in a record is honest; a fluent replacement is fabrication."
+}

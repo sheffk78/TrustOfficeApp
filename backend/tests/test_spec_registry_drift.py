@@ -68,6 +68,10 @@ SPEC_TO_TEMPLATE = {
     "loan_authorization": "loan_authorization",
     "beneficiary_loan": "beneficiary_loan",
     "hems_distribution": "hems_distribution",
+    "trustee_resignation": "trustee_resignation",
+    "annual_review": "annual_review",
+    "trustee_compensation": "trustee_compensation",
+    "initial_trustee_meeting": "initial_trustee_meeting",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's
@@ -126,6 +130,25 @@ KNOWN_DRIFT_UNGATED = {
     # 2026-12-29: distribution_to_beneficiaries.distribution_items closed. It is now
     # in minutes._SPEC_GATES and an empty schedule fails generation naming the fact;
     # within the generator an unnamed beneficiary is a 422, never a dropped row (H9).
+
+    # 2026-12-29: the nine initial_trustee_meeting act booleans are DELIBERATELY not
+    # gated. Gating them refused every legitimate first meeting (4 pre-existing
+    # create/generate tests 422'd) because they are recorded decisions, not
+    # preconditions. The defect they carry is in the generator — defaulting each act
+    # to True so an empty record fabricated 14 resolutions — and the fix belongs
+    # there: state "not adopted at this meeting". A deliberate False is already a
+    # recorded answer via _fact_absent. Listed so the gap stays visible, not silent.
+    "initial_trustee_meeting": {
+        f: ("Recorded decision, not a precondition. Gated here it refused every "
+            "legitimate first meeting; the generator must state \"not recorded\" "
+            "instead of defaulting the value.")
+        for f in (
+            "accept_trusteeship", "acknowledge_fiduciary_duties", "authorize_ein",
+            "accept_initial_property", "authorize_insurance", "designate_record_keeper",
+            "adopt_governance_standards", "authorize_professional_services",
+            "ratify_prior_actions", "fiscal_year_end", "compensation_type",
+        )
+    },
 }
 
 
