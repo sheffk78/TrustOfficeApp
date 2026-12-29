@@ -83,6 +83,7 @@ SPEC_TO_TEMPLATE = {
     "reserve_account_resolution": "reserve_account_resolution",
     "successor_trustee_acceptance": "successor_trustee_acceptance",
     "trustee_indemnification_release": "trustee_indemnification_release",
+    "evaluate_distribution": "evaluate_distribution",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

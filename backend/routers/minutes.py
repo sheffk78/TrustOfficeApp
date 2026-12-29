@@ -244,6 +244,16 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("property_description", "Property Description"),
         ("conveyance_date", "Date of Assignment"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/evaluate_distribution.json
+    # The record exists to put the request before the trustees; with no
+    # beneficiary there is no request, and with no figure there is nothing to
+    # evaluate. The category is the standard being measured against, so an
+    # unrecorded one must not default to a category.
+    "evaluate_distribution": [
+        ("beneficiary_name", "Beneficiary Name"),
+        ("requested_amount", "Requested Amount"),
+        ("hems_category", "HEMS Category"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_receipt_release.json
     # The receipt is the beneficiary's own signed instrument; a receipt naming no
     # beneficiary, no amount, no date or no form is a signature line nobody can
@@ -3680,6 +3690,28 @@ def _field_or_absent(data: dict, key: str, label: str) -> str:
     value = data.get(key)
     text = value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
     return text or f"not recorded ({label})"
+
+
+_HEMS_LABELS = {
+    "health": "Health (medical)",
+    "education": "Education",
+    "maintenance": "Maintenance",
+    "support": "Support",
+    "other": "Other",
+}
+
+
+def _hems_or_absent(raw) -> str:
+    """The recorded HEMS category, or a stated absence.
+
+    Never defaults to a category. An unrecorded category is not "support": the
+    category is the standard the trustees are measuring the request against, so
+    inventing one decides the question the record exists to raise.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return "not recorded (HEMS category)"
+    return _HEMS_LABELS.get(text.lower(), text)
 
 
 def _people_or_absent(data: dict, key: str = "trustees_present") -> str:
@@ -7574,58 +7606,81 @@ Please retain this letter for your records.
 
 
 def generate_evaluate_distribution_content(data: dict) -> str:
-    """Generate content for distribution evaluation record"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    requested_amount = data.get("requested_amount", "[Amount]")
-    purpose = data.get("request_purpose", "[Purpose]")
-    hems_category = data.get("hems_category", "support")
-    financial_situation = data.get("beneficiary_financial_situation", "Not specified")
-    other_resources = data.get("beneficiary_other_resources", "Not specified")
-    past_distributions = data.get("past_distributions_note", "None")
+    """Generate a record of the facts the trustees considered on a distribution request.
 
-    hems_text = {
-        "health": "Health (Medical)",
-        "education": "Education",
-        "maintenance": "Maintenance",
-        "support": "Support",
-        "other": "Other"
-    }.get(hems_category, "Support")
+    Built from specs/evaluate_distribution.json.
 
-    content = f"""Resolution 1: Distribution Evaluation Record
+    This template is a record-keeping aid for the trustees' deliberation. It is
+    deliberately NOT a determination: the decision to distribute, and its
+    grounds, belong to the distribution record.
 
-WHEREAS, the Board of Trustees has received a distribution request from {beneficiary_name}; and
+    Truth rules (defect register 2026-12-29):
+      * ``"${requested_amount}"`` interpolated a user-entered "$5,000" into
+        "$$5,000". The amount is now parsed and rendered once, as recorded.
+      * ``"None"`` was printed for past distributions and ``"Not specified"`` for
+        the beneficiary's circumstances — both assert a finding (there were none;
+        nothing worth noting) rather than stating that the fact was not recorded.
+      * ``hems_category`` defaulted to ``"support"`` when absent, so an unrecorded
+        category became a recorded one, and the most restrictive HEMS category was
+        silently invented.
+      * "The Board of Trustees has completed its evaluation" and "The Trustees
+        affirm that this evaluation was conducted in good faith and in accordance
+        with the Trustee's fiduciary duties of loyalty, prudence, and
+        impartiality" — the trustees certifying their own compliance with their
+        own fiduciary duties is not something a template may do. That
+        determination is for a court or the beneficiaries, not the record.
+      * "Vote: Unanimous approval" and "Effective Date: Immediately upon adoption"
+        were hardcoded — a vote nobody took and an effective date nobody set.
+      * "the Trust's distribution standards" presupposed standards that may not
+        exist.
+      * Brackets rendered for an unnamed beneficiary or unstated amount; the
+        enforcement layer now refuses those outright and the gate stops the record
+        before generation.
+    """
+    beneficiary = _field_or_absent(data, "beneficiary_name", "beneficiary")
+    requested = _money_or_absent(data.get("requested_amount"), "requested amount")
+    purpose = _field_or_absent(data, "request_purpose", "purpose")
+    hems = _hems_or_absent(data.get("hems_category"))
+    situation = _field_or_absent(
+        data, "beneficiary_financial_situation", "beneficiary financial situation"
+    )
+    resources = _field_or_absent(data, "beneficiary_other_resources", "other resources")
+    past = _field_or_absent(data, "past_distributions_note", "past distributions")
 
-WHEREAS, the Trustees have a fiduciary duty to evaluate all distribution requests in accordance with the Trust's distribution standards and applicable trust law; and
+    return f"""DISTRIBUTION REQUEST — FACTS FOR THE TRUSTEES' EVALUATION
 
-WHEREAS, the following information has been considered in evaluating this request:
+Beneficiary: {beneficiary}
+Requested amount: {requested}
+HEMS category: {hems}
+Trustees acting: {_people_or_absent(data)}
 
-    Beneficiary: {beneficiary_name}
-    Requested Amount: ${requested_amount}
-    Purpose: {purpose}
-    HEMS Category: {hems_text}
-    Beneficiary's Financial Situation: {financial_situation}
-    Other Resources Available: {other_resources}
-    Notes on Past Distributions: {past_distributions}
+PURPOSE OF THE REQUEST
 
-NOW, THEREFORE, BE IT RESOLVED that:
+{purpose}
 
-• The Board of Trustees has completed its evaluation of the distribution request described above.
+CIRCUMSTANCES RECORDED
 
-• The Trustees have considered the beneficiary's needs, financial situation, available resources, and the Trust's distribution standards in making this determination.
+    Beneficiary's financial situation: {situation}
+    Other resources available to the beneficiary: {resources}
+    Past distributions: {past}
 
-• The Trustees affirm that this evaluation was conducted in good faith and in accordance with the Trustee's fiduciary duties of loyalty, prudence, and impartiality.
+THE TRUSTEES' CONSIDERATION
 
-BE IT FURTHER RESOLVED that:
+The Trustees considered the request and the facts recorded above.
 
-• The Trustees' determination regarding this request shall be documented separately and communicated to the beneficiary.
+This record sets out the facts that were before the Trustees. It is a
+record-keeping aid for their deliberation and it does not record a
+determination: whether a distribution is made, in what amount, and on what
+grounds, is recorded separately. Nothing in this record states that the request
+was granted or denied, that the beneficiary is eligible for a distribution, or
+that the facts recorded here satisfy any standard in the trust instrument or in
+law. It is not legal advice, and no trustee's conduct is characterized.
 
-• This evaluation record shall be maintained in the Trust's records for compliance and reference purposes.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
+{_vote_or_absent(data)}
 """
-    return content
+
+
+
 
 
 _CONVEYANCE_TYPE_NAMES = {

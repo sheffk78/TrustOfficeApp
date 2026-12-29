@@ -313,4 +313,17 @@ describe('a blank term, prong or schedule is not a fabricated default (2026-12-2
     const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { recurring: false }));
     expect(data.recurring).toBe(false);
   });
+
+  it.each(BLANKS)('test_blank_evaluation_prong_is_not_a_prong for %p', (blank) => {
+    // The evaluation form pre-selected 'education': the prong is the standard
+    // the request is measured against, so pre-choosing it decided the question
+    // before the trustee read the request.
+    const data = buildTemplateData('evaluate_distribution', ctxWith('evalData', { hems_category: blank }));
+    expect(['education', 'support', 'health', 'maintenance']).not.toContain(data.hems_category);
+  });
+
+  it('test_a_recorded_evaluation_prong_survives', () => {
+    const data = buildTemplateData('evaluate_distribution', ctxWith('evalData', { hems_category: 'health' }));
+    expect(data.hems_category).toBe('health');
+  });
 });

@@ -1155,7 +1155,10 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             {"name": "request_purpose", "label": "Purpose", "type": "textarea", "required": False,
              "placeholder": "Fall semester tuition"},
             {"name": "hems_category", "label": "HEMS Category", "type": "select", "required": True,
-             "placeholder": "education"},
+             "options": ["health", "education", "maintenance", "support", "other"],
+             "placeholder": "education",
+             "help": "The prong this request is measured against. Gated, not defaulted: "
+                     "an unrecorded category is never resolved to one."},
             {"name": "beneficiary_financial_situation", "label": "Beneficiary Financial Situation", "type": "textarea", "required": False,
              "placeholder": "Annual income, savings, other assets"},
             {"name": "beneficiary_other_resources", "label": "Other Resources", "type": "text", "required": False,

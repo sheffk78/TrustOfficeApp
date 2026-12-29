@@ -1,0 +1,181 @@
+{
+  "template": "evaluate_distribution",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Evaluate Distribution Request",
+  "assistant_mode": "record_of_deliberation",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authored by Kit 2026-12-29. The generator carried the worst assertion set found in the audit so far, because its subject is a decision the trustees had not yet made. It printed 'The Board of Trustees has completed its evaluation', then had the trustees affirm that 'this evaluation was conducted in good faith and in accordance with the Trustee's fiduciary duties of loyalty, prudence, and impartiality' — the trustees certifying their own compliance with their own duties, in a document they sign. That is a finding for a court or for the beneficiaries, never for the record that does the acting. It also hardcoded 'Vote: Unanimous approval' (a vote nobody took) and 'Effective Date: Immediately upon adoption' (a date nobody set), presupposed 'the Trust's distribution standards' exist, printed 'None' for past distributions and 'Not specified' for the beneficiary's circumstances (both asserting a finding rather than stating an absence), defaulted an unrecorded HEMS category to 'support' — silently deciding the question the record exists to raise — and interpolated the amount as \"${requested_amount}\", so a trustee entering '$5,000' got '$$5,000'. Rendered with no data it put '[Beneficiary Name]' and '[Amount]' in a signable record. It is now a faithful statement of the facts before the trustees, explicitly not a determination. The drift gate then caught a second defect in the same field: the registry's hems_category was typed select with NO options at all, so the form could not offer a category the backend demanded — and the frontend pre-selected 'education' instead, deciding the prong before the trustee read the request. Both fixed: the registry now declares the five options, and the form starts empty.",
+  "required_facts": [
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Beneficiary Name]' into a signable record when empty.",
+      "note": "Whose request is being evaluated. Without it there is no request to consider."
+    },
+    {
+      "field": "requested_amount",
+      "label": "Requested Amount",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Amount]' when empty, and '$$5,000' when a trustee typed '$5,000' (the f-string re-prefixed a dollar sign the user had already supplied).",
+      "note": "The figure under consideration, parsed and rendered once. A recorded zero stays $0.00; absent is a stated absence, never a figure."
+    },
+    {
+      "field": "hems_category",
+      "label": "HEMS Category",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'support' when unrecorded, inventing the most restrictive HEMS category and thereby deciding the question the record exists to raise.",
+      "options": [
+        "health",
+        "education",
+        "maintenance",
+        "support",
+        "other"
+      ]
+    },
+    {
+      "field": "request_purpose",
+      "label": "Purpose",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Rendered '[Purpose]' when empty; now a stated absence.",
+      "note": "The beneficiary's own stated purpose, reproduced. The record does not characterize it or judge whether it qualifies."
+    },
+    {
+      "field": "beneficiary_financial_situation",
+      "label": "Beneficiary Financial Situation",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Printed 'Not specified' when unrecorded — an implicit finding that the beneficiary disclosed nothing, rather than that the trustees recorded nothing.",
+      "note": "Reproduced as recorded. The record does not assess the beneficiary's need."
+    },
+    {
+      "field": "beneficiary_other_resources",
+      "label": "Other Resources",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Printed 'Not specified' when unrecorded, for the same reason.",
+      "note": "Reproduced as recorded. The record does not evaluate sufficiency."
+    },
+    {
+      "field": "past_distributions_note",
+      "label": "Past Distributions Notes",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Printed 'None' when unrecorded — asserting there WERE no prior distributions, which is a finding about the trust's history, not an absence of notes.",
+      "note": "Reproduced as recorded. 'None' is never substituted: no note recorded is not the same as no distributions made."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "determination",
+      "why_deferred": "The template records the facts considered, not the decision. The generator states that whether a distribution is made, in what amount, and on what grounds is recorded separately, because the resolution and its grounds belong to the distribution record."
+    },
+    {
+      "field": "eligibility_finding",
+      "why_deferred": "No field, and no basis in the record, for concluding the beneficiary is or is not eligible. The generator states in terms that nothing in the record decides eligibility or satisfaction of any standard in the instrument or in law."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record now uses the standard vote line, which states plainly when no vote was recorded."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "The template collects no effective date. 'Immediately upon adoption' was hardcoded; the record states no effective date at all."
+    },
+    {
+      "field": "distribution_standards",
+      "why_deferred": "No field records the trust's distribution standards. The generator no longer refers to 'the Trust's distribution standards' as though they exist, because a template cannot know what the instrument says."
+    },
+    {
+      "field": "fiduciary_compliance",
+      "why_deferred": "No field, and no possible basis in a template, for the trustees to certify their own good faith, loyalty, prudence or impartiality. Such a certification is a conclusion for a court or the beneficiaries, and its removal is the central fix in this spec."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "beneficiary_identity",
+      "source": "beneficiary_name",
+      "status": "gap — bracket placeholder when empty; now gated"
+    },
+    {
+      "element": "requested_amount",
+      "source": "requested_amount",
+      "status": "gap — bracket placeholder when empty and '$$' double-prefix when filled; now gated and parsed once"
+    },
+    {
+      "element": "hems_category",
+      "source": "hems_category",
+      "status": "gap — silently defaulted to 'support'; now gated with no default"
+    },
+    {
+      "element": "purpose",
+      "source": "request_purpose",
+      "status": "gap — '[Purpose]' when empty; now a stated absence"
+    },
+    {
+      "element": "beneficiary_financial_situation",
+      "source": "beneficiary_financial_situation",
+      "status": "gap — 'Not specified' asserted a finding; now a stated absence"
+    },
+    {
+      "element": "beneficiary_other_resources",
+      "source": "beneficiary_other_resources",
+      "status": "gap — 'Not specified' asserted a finding; now a stated absence"
+    },
+    {
+      "element": "past_distributions",
+      "source": "past_distributions_note",
+      "status": "gap — 'None' asserted there were no prior distributions; now a stated absence"
+    },
+    {
+      "element": "no_determination",
+      "source": "computed in code",
+      "status": "gap — generator claimed the evaluation was 'completed'; it now states the record is not a determination"
+    },
+    {
+      "element": "no_self_certification",
+      "source": "computed in code",
+      "status": "gap — trustees certified their own fiduciary compliance; removed entirely"
+    },
+    {
+      "element": "vote",
+      "source": "generated statement, no field",
+      "status": "fix — 'Vote: Unanimous approval' was hardcoded; the generator now calls _vote_or_absent and states plainly when no vote was recorded"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; beneficiary, amount and category are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary Name], [Amount], [Purpose], [Trust Name], [Trustee], [Date].",
+    "'N/A' printed for a fact nobody recorded.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A default HEMS category of any kind — an unrecorded category must never be resolved to 'support' or any other.",
+    "'None' or 'Not specified' substituted for an unrecorded fact — both assert a finding rather than naming the absence.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A dollar amount rendered with a duplicated currency symbol, or otherwise re-formatted from what was recorded.",
+    "Any statement that the trustees' evaluation is complete, or that the request was evaluated, considered sufficient, granted or denied.",
+    "Any certification of the trustees' own good faith, loyalty, prudence, impartiality or fiduciary compliance.",
+    "Any reference to 'the Trust's distribution standards' as an existing fact.",
+    "A hardcoded vote ('Unanimous approval') or a hardcoded effective date ('Immediately upon adoption').",
+    "Any determination of the beneficiary's eligibility, need, or qualification for a distribution.",
+    "Any characterization of the beneficiary's purpose as valid, qualifying, or within a HEMS category."
+  ],
+  "generation_guidance": "Record the facts that were before the trustees on a distribution request, and stop there. This is a record-keeping aid for deliberation, not a determination: state what was requested, who requested it, under which recorded HEMS category, and the circumstances the trustees recorded. Render the requested amount once, parsed from whatever form it was entered. Never default an unrecorded category to a category — the category is the standard being measured against, so choosing one decides the question. Where a fact was not recorded, name it as not recorded; never write 'None' for prior distributions or 'Not specified' for circumstances, because both read as findings. Do not say the evaluation is complete, do not certify the trustees' own good faith or fidelity to their duties, do not presume the trust has distribution standards, and never state a vote or effective date that nobody recorded. Whether the request is granted belongs to a separate record."
+}

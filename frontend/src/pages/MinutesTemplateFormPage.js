@@ -367,11 +367,13 @@ export default function MinutesTemplateFormPage() {
   });
 
   // Distribution evaluation fields
+  // No default prong. Defaulting to 'education' decided the standard the
+  // request is measured against before the trustee read it.
   const [evalData, setEvalData] = useState({
     beneficiary_name: '',
     requested_amount: '',
     request_purpose: '',
-    hems_category: 'education',
+    hems_category: '',
     beneficiary_financial_situation: '',
     beneficiary_other_resources: '',
     past_distributions_note: ''
