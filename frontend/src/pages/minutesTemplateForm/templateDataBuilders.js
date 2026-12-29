@@ -336,15 +336,26 @@ const buildTrusteeResignation = (ctx) => {
 const buildBeneficiaryRequestDenial = (ctx) => {
   const base = buildBaseData(ctx);
   const { denialData } = ctx;
+  const reasons = (denialData.denial_reasons || []).filter((r) => r.trim());
   return {
     ...base,
     beneficiary_name: denialData.beneficiary_name,
     request_type: denialData.request_type,
     request_amount: parseFloat(denialData.request_amount) || 0,
-    request_purpose: denialData.request_purpose,
     request_date: denialData.request_date,
-    denial_reasons: denialData.denial_reasons.filter((r) => r.trim()),
-    alternative_offered: denialData.alternative_offered,
+    // Spec fields — carried through as given. Empty stays empty: the generator
+    // renders a visible stop rather than substituting a plausible default, and
+    // a denial must never assert a fact the trustee did not supply.
+    request_as_stated: denialData.request_as_stated || "",
+    trust_provision_applied: denialData.trust_provision_applied || "",
+    information_reviewed: denialData.information_reviewed || "",
+    opportunity_to_supplement: denialData.opportunity_to_supplement || "",
+    supplement_note: denialData.supplement_note || "",
+    denial_reasons: reasons,
+    alternative_offered: denialData.alternative_offered || "",
+    decision_date: denialData.decision_date || "",
+    decision_method: denialData.decision_method || "",
+    notice_status: denialData.notice_status || "",
   };
 };
 

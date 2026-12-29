@@ -580,7 +580,7 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
   );
 };
 
-export const DenialFields = ({ data, setData }) => {
+export const DenialFields = ({ data, setData, onAddItem, onRemoveItem, onItemChange }) => {
   const updateReason = (idx, value) => {
     const newReasons = [...data.denial_reasons];
     newReasons[idx] = value;
@@ -589,61 +589,177 @@ export const DenialFields = ({ data, setData }) => {
   const addReason = () => setData({ ...data, denial_reasons: [...data.denial_reasons, ''] });
   const removeReason = (idx) => setData({ ...data, denial_reasons: data.denial_reasons.filter((_, i) => i !== idx) });
 
+  // A denial is the record most likely to be read adversarially. Show the
+  // trustee — before they generate — exactly which facts are still missing,
+  // rather than letting the API reject them unexplained.
+  const missing = [];
+  if (!data.beneficiary_name.trim()) missing.push('who made the request');
+  if (!data.request_as_stated.trim()) missing.push('the request in their own words');
+  if (!data.trust_provision_applied.trim()) missing.push('the trust provision applied');
+  if (!data.information_reviewed.trim()) missing.push('what information was relied on');
+  if (!data.denial_reasons.some((r) => r.trim())) missing.push('the grounds for denial');
+  if (!data.decision_date) missing.push('the decision date');
+  if (!data.notice_status) missing.push('notice status');
+
   return (
-    <div className="card-trust corner-mark p-6">
-      <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Request Denial Details</h2>
-      <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
-        <div>
-          <Label className="label-trust">Beneficiary Name</Label>
-          <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
+    <div className="space-y-6">
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">The Request</h2>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
+          <div>
+            <Label className="label-trust">Who Made The Request</Label>
+            <Input value={data.beneficiary_name} onChange={(e) => setData({ ...data, beneficiary_name: e.target.value })} className="mt-1 input-trust" placeholder="John Smith Jr." />
+          </div>
+          <div>
+            <Label className="label-trust">Request Type</Label>
+            <Select value={data.request_type} onValueChange={(v) => setData({ ...data, request_type: v })}>
+              <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="distribution">Distribution Request</SelectItem>
+                <SelectItem value="loan">Loan Request</SelectItem>
+                <SelectItem value="early_distribution">Early Distribution</SelectItem>
+                <SelectItem value="special_request">Special Request</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="label-trust">Amount Requested ($)</Label>
+            <Input type="text" inputMode="numeric" value={formatCurrency(data.request_amount)} onChange={(e) => setData({ ...data, request_amount: parseCurrencyInput(e.target.value) })} className="mt-1 input-trust" placeholder="$25,000" />
+          </div>
+          <div>
+            <Label className="label-trust">Date The Request Was Received</Label>
+            <Input type="date" value={data.request_date} onChange={(e) => setData({ ...data, request_date: e.target.value })} className="mt-1 input-trust" />
+          </div>
         </div>
+        <div className="mt-4">
+          <Label className="label-trust">What They Asked For, In Their Own Words</Label>
+          <Textarea
+            value={data.request_as_stated}
+            onChange={(e) => setData({ ...data, request_as_stated: e.target.value })}
+            className="mt-1"
+            rows={4}
+            placeholder={'Quote the beneficiary. e.g., "I need $40,000 to cover the spring semester at BYU plus rent through May."'}
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            Quote them. A paraphrase is how a denial ends up answering something they never asked.
+          </p>
+        </div>
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">What The Decision Rests On</h2>
         <div>
-          <Label className="label-trust">Request Type</Label>
-          <Select value={data.request_type} onValueChange={(v) => setData({ ...data, request_type: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <Label className="label-trust">The Trust Provision Applied, And How It Applies</Label>
+          <Textarea
+            value={data.trust_provision_applied}
+            onChange={(e) => setData({ ...data, trust_provision_applied: e.target.value })}
+            className="mt-1"
+            rows={4}
+            placeholder={'e.g., "Article 5.2 limits distributions to health, education, maintenance and support. The request is for a vehicle purchase, which is not within those categories."'}
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            Name the section and say why it governs this request. A denial that names no standard is an assertion of authority with nothing behind it.
+          </p>
+        </div>
+        <div className="mt-4">
+          <Label className="label-trust">What Information Was Relied On</Label>
+          <Textarea
+            value={data.information_reviewed}
+            onChange={(e) => setData({ ...data, information_reviewed: e.target.value })}
+            className="mt-1"
+            rows={3}
+            placeholder={"e.g., \"The beneficiary's written request dated Feb 15, the trust account statement through Feb 28, and the trustee's correspondence with the beneficiary of Feb 20.\""}
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            This replaces a claim that the trustees "carefully reviewed" the request with what they actually reviewed.
+          </p>
+        </div>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+          <div>
+            <Label className="label-trust">Was The Beneficiary Given A Chance To Supply More Information</Label>
+            <Select value={data.opportunity_to_supplement} onValueChange={(v) => setData({ ...data, opportunity_to_supplement: v })}>
+              <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="yes — the beneficiary was asked and given an opportunity to respond">Yes — asked and given an opportunity</SelectItem>
+                <SelectItem value="no — the record does not show the beneficiary was asked">No — not shown to have been asked</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="label-trust">What Was Asked For, And What Came Back</Label>
+            <Input value={data.supplement_note} onChange={(e) => setData({ ...data, supplement_note: e.target.value })} className="mt-1 input-trust" placeholder="e.g., Asked for tuition invoice Feb 20; none provided" />
+          </div>
+        </div>
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <div className="flex items-center justify-between mb-2 pb-2 border-b border-navy/20">
+          <h2 className="font-serif text-xl text-navy">Grounds For Denial</h2>
+          <Button type="button" variant="ghost" size="sm" onClick={addReason}>
+            <Plus className="w-4 h-4 mr-1" /> Add Ground
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground mb-3">
+          In your own words. The record will not generate without grounds, and will never invent one.
+        </p>
+        <div className="space-y-2">
+          {data.denial_reasons.map((reason, idx) => (
+            <div key={idx} className="flex gap-2">
+              <Input value={reason} onChange={(e) => updateReason(idx, e.target.value)} className="input-trust" placeholder="Ground for denial" />
+              {data.denial_reasons.length > 1 && (
+                <Button type="button" variant="ghost" size="icon" onClick={() => removeReason(idx)}>
+                  <Trash2 className="w-4 h-4 text-red-500" />
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="mt-4">
+          <Label className="label-trust">Any Alternative Offered (optional)</Label>
+          <Textarea value={data.alternative_offered} onChange={(e) => setData({ ...data, alternative_offered: e.target.value })} className="mt-1" rows={2} placeholder="e.g., A $15,000 distribution toward tuition only, on receipt of an invoice" />
+        </div>
+      </div>
+
+      <div className="card-trust corner-mark p-6">
+        <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Decision &amp; Notice</h2>
+        <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
+          <div>
+            <Label className="label-trust">Date Of The Decision</Label>
+            <Input type="date" value={data.decision_date} onChange={(e) => setData({ ...data, decision_date: e.target.value })} className="mt-1 input-trust" />
+          </div>
+          <div>
+            <Label className="label-trust">How The Decision Was Made</Label>
+            <Select value={data.decision_method} onValueChange={(v) => setData({ ...data, decision_method: v })}>
+              <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unanimous_written_consent">Unanimous written consent</SelectItem>
+                <SelectItem value="majority_vote_at_meeting">Majority vote at a meeting</SelectItem>
+                <SelectItem value="unanimous_vote_at_meeting">Unanimous vote at a meeting</SelectItem>
+                <SelectItem value="sole_trustee">Sole trustee</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground mt-1">Left blank, the record says nothing about how it was decided.</p>
+          </div>
+        </div>
+        <div className="mt-4">
+          <Label className="label-trust">Notice To The Beneficiary</Label>
+          <Select value={data.notice_status} onValueChange={(v) => setData({ ...data, notice_status: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="distribution">Distribution Request</SelectItem>
-              <SelectItem value="loan">Loan Request</SelectItem>
-              <SelectItem value="early_distribution">Early Distribution</SelectItem>
-              <SelectItem value="special_request">Special Request</SelectItem>
+              <SelectItem value="notice given — date recorded in the record">Notice given</SelectItem>
+              <SelectItem value="notice prepared, not yet given">Prepared, not yet given</SelectItem>
+              <SelectItem value="not yet prepared">Not yet prepared</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <div>
-          <Label className="label-trust">Request Amount ($)</Label>
-          <Input type="text" inputMode="numeric" value={formatCurrency(data.request_amount)} onChange={(e) => setData({ ...data, request_amount: parseCurrencyInput(e.target.value) })} className="mt-1 input-trust" placeholder="$25,000" />
-        </div>
-        <div>
-          <Label className="label-trust">Request Date</Label>
-          <Input value={data.request_date} onChange={(e) => setData({ ...data, request_date: e.target.value })} className="mt-1 input-trust" placeholder="February 15, 2026" />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="label-trust">Request Purpose</Label>
-          <Input value={data.request_purpose} onChange={(e) => setData({ ...data, request_purpose: e.target.value })} className="mt-1 input-trust" placeholder="Vacation, luxury purchase, etc." />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="label-trust">Reasons for Denial</Label>
-          <div className="space-y-2 mt-1">
-            {data.denial_reasons.map((reason, idx) => (
-              <div key={idx} className="flex gap-2">
-                <Input value={reason} onChange={(e) => updateReason(idx, e.target.value)} className="input-trust" placeholder="Reason for denial" />
-                {data.denial_reasons.length > 1 && (
-                  <Button variant="ghost" size="icon" onClick={() => removeReason(idx)}>
-                    <Trash2 className="w-4 h-4 text-red-500" />
-                  </Button>
-                )}
-              </div>
-            ))}
-            <Button variant="ghost" size="sm" onClick={addReason}>
-              <Plus className="w-4 h-4 mr-1" /> Add Reason
-            </Button>
-          </div>
-        </div>
-        <div className="md:col-span-2">
-          <Label className="label-trust">Alternative Offered (optional)</Label>
-          <Textarea value={data.alternative_offered} onChange={(e) => setData({ ...data, alternative_offered: e.target.value })} className="mt-1" rows={2} placeholder="Smaller distribution, loan instead, etc." />
-        </div>
       </div>
+
+      {missing.length > 0 && (
+        <div className="rounded p-3 text-sm bg-amber-50 text-amber-900">
+          This record cannot be generated yet. Still needed: {missing.join('; ')}.
+        </div>
+      )}
     </div>
   );
 };

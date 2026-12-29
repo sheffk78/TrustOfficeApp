@@ -320,14 +320,25 @@ export default function MinutesTemplateFormPage() {
   });
 
   // Beneficiary denial fields
+  // Spec: Kit/life/brands/TrustOffice/specs/beneficiary_request_denial.json
+  // Empty by default on purpose: a denial must state the provision applied,
+  // what was relied on, and the grounds — facts the trustee supplies. The form
+  // cannot assume any of them on the trustee's behalf.
   const [denialData, setDenialData] = useState({
     beneficiary_name: '',
-    request_type: 'distribution',
+    request_type: '',
     request_amount: '',
-    request_purpose: '',
-    request_date: format(new Date(), 'MMMM d, yyyy'),
+    request_date: '',
+    request_as_stated: '',
+    trust_provision_applied: '',
+    information_reviewed: '',
+    opportunity_to_supplement: '',
+    supplement_note: '',
     denial_reasons: [''],
-    alternative_offered: ''
+    alternative_offered: '',
+    decision_date: format(new Date(), 'yyyy-MM-dd'),
+    decision_method: '',
+    notice_status: ''
   });
 
   // HEMS distribution fields

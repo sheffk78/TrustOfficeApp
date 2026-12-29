@@ -2246,6 +2246,15 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     if template_type == "trustee_resignation":
         return generate_trustee_resignation_content(template_data)
 
+    # ── A denial is a resolution, not minutes of a meeting ───────────────────
+    # Wrapping it in the meeting shell added an OPENING STATEMENT convening a
+    # meeting, an ADJOURNMENT, a quorum line, and — because the shell trusts its
+    # own template data — a "Vote: Unanimous approval" the old inner generator
+    # also hardcoded. The denial generator emits a complete standalone record.
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_request_denial.json
+    if template_type == "beneficiary_request_denial":
+        return generate_beneficiary_denial_content(template_data)
+
     # Get data from template_data with defaults
     minute_number = template_data.get("minute_number", f"{datetime.now().year}-001")
     meeting_date = template_data.get("meeting_date", datetime.now().strftime("%B %d, %Y"))
@@ -5055,72 +5064,172 @@ def generate_trustee_resignation_content(data: dict) -> str:
 
 
 def generate_beneficiary_denial_content(data: dict) -> str:
-    """Generate content for beneficiary request denial"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    request_type = data.get("request_type", "distribution")
-    request_amount = float(data.get("request_amount") or 0)
-    request_purpose = data.get("request_purpose", "")
-    request_date = data.get("request_date", "[Request Date]")
-    denial_reasons = data.get("denial_reasons", [])
-    alternative_offered = data.get("alternative_offered", "")
-    
-    content = f"""Resolution 1: Denial of Beneficiary Request
+    """Generate the record of a denied beneficiary request.
 
-WHEREAS, {beneficiary_name}, a beneficiary of this Trust, submitted a request dated {request_date};
+    Spec: Kit/life/brands/TrustOffice/specs/beneficiary_request_denial.json
 
-WHEREAS, the request was for a {request_type} in the amount of ${float(request_amount or 0):,.2f}{f' for the purpose of: {request_purpose}' if request_purpose else ''};
+    A denial is the record most likely to be read adversarially — by the
+    beneficiary, by a successor trustee, by a court. The prior version asserted
+    deliberation ("carefully reviewed and considered ... sound fiduciary
+    principles"), impartiality, finality and a unanimous vote that no trustee
+    recorded, and — worst — invented three specific reasons for denial when the
+    trustee typed none. A fabricated reason in a denial record is not a formatting
+    problem; it is a false statement about why someone was refused money.
 
-WHEREAS, the Board of Trustees has carefully reviewed and considered this request in light of the Trust Indenture, the interests of all beneficiaries, and sound fiduciary principles;
+    This version states only what was recorded, and where a fact is absent it
+    says so rather than filling the gap.
+    """
+    def _s(key: str) -> str:
+        v = data.get(key)
+        return v.strip() if isinstance(v, str) else ""
 
-WHEREAS, after due deliberation, the Trustees have determined that the request cannot be approved;
+    def _money(v) -> str:
+        try:
+            return f"${float(v):,.2f}"
+        except (TypeError, ValueError):
+            return ""
 
-NOW, THEREFORE, BE IT RESOLVED that:
+    def _sentence(v: str) -> str:
+        """Select values are stored lowercase so they compare reliably; in the
+        record they open a sentence and must read as prose."""
+        return v[:1].upper() + v[1:] if v else v
 
-• The Board of Trustees hereby denies the request from {beneficiary_name} for the following reasons:
+    beneficiary_name = _s("beneficiary_name") or "[Beneficiary Name]"
+    request_type = _s("request_type")
+    request_amount = _money(data.get("request_amount"))
+    request_date = _fmt_iso_date(_s("request_date")) if _s("request_date") else ""
+    request_as_stated = _s("request_as_stated")
+    provision_applied = _s("trust_provision_applied")
+    information_reviewed = _s("information_reviewed")
+    opportunity = _s("opportunity_to_supplement")
+    supplement_note = _s("supplement_note")
+    alternative_offered = _s("alternative_offered")
+    decision_method = _s("decision_method")
+    decision_date = _fmt_iso_date(_s("decision_date")) if _s("decision_date") else ""
+    notice_status = _s("notice_status")
+    trustees_acting = [t.strip() for t in (data.get("trustees_present") or []) if isinstance(t, str) and t.strip()]
 
-REASONS FOR DENIAL:
-"""
+    reasons = [r.strip() for r in (data.get("denial_reasons") or []) if isinstance(r, str) and r.strip()]
 
-    if denial_reasons:
-        for reason in denial_reasons:
-            content += f"    • {reason}\n"
+    _TYPE_LABEL = {
+        "distribution": "a distribution",
+        "loan": "a loan",
+        "early_distribution": "an early distribution",
+        "special_request": "a special request",
+        "other": "",
+    }.get(request_type, "")
+
+    doc = ""
+    doc += "RESOLUTION OF THE TRUSTEES\n"
+    doc += f"Matter: Request of {beneficiary_name}" + (f" dated {request_date}" if request_date else "") + "\n"
+    if decision_date:
+        doc += f"Decision Date: {decision_date}\n"
+    if decision_method:
+        _dm = {
+            "unanimous_written_consent": "Unanimous written consent",
+            "majority_vote_at_meeting": "Majority vote at a meeting",
+            "unanimous_vote_at_meeting": "Unanimous vote at a meeting",
+            "sole_trustee": "Sole trustee",
+        }.get(decision_method, decision_method.replace("_", " "))
+        doc += f"Decision Method: {_dm}\n"
+    doc += "\n" + "=" * 79 + "\n\n"
+
+    doc += "TRUSTEES ACTING\n\n"
+    if trustees_acting:
+        for t in trustees_acting:
+            doc += f"  \u2022 {t}, Trustee\n"
     else:
-        content += """    • The request does not meet the distribution standards set forth in the Trust Indenture
-    • Approval would not be consistent with the Trustees' fiduciary duties
-    • The Trust's resources and obligations do not permit approval at this time
-"""
+        doc += ("  [NO TRUSTEE NAMED \u2014 do not execute this record. Name the "
+                "trustee(s) acting and regenerate.]\n")
+    doc += "\n"
 
-    content += """
-• This decision was made in good faith, with careful consideration of all relevant factors, and in accordance with the Trustees' fiduciary duties to all beneficiaries.
+    # ── The request, as the beneficiary made it ──────────────────────────────
+    # Restating the request in the trustee's own paraphrase is how a record ends
+    # up answering something the beneficiary never asked. This holds their words.
+    doc += "THE REQUEST\n\n"
+    doc += f"  {beneficiary_name} " + (f"requested {_TYPE_LABEL}" if _TYPE_LABEL else "made a request")
+    if request_amount:
+        doc += f" in the amount of {request_amount}"
+    doc += ".\n"
+    if request_as_stated:
+        doc += "\n  As stated by the beneficiary:\n"
+        for line in request_as_stated.splitlines():
+            if line.strip():
+                doc += f"    {line.strip()}\n"
+    else:
+        doc += ("\n  [The beneficiary's request is not recorded in their own words.\n"
+                "   Record it before this denial is executed.]\n")
+    doc += "\n"
 
-• The Trustees affirm that they have acted impartially and have not been influenced by improper considerations.
+    # ── What was applied and what it was applied to ──────────────────────────
+    doc += "PROVISION APPLIED\n\n"
+    if provision_applied:
+        for line in provision_applied.splitlines():
+            if line.strip():
+                doc += f"  {line.strip()}\n"
+    else:
+        doc += ("  [NO PROVISION RECORDED. A denial must state the standard it was\n"
+                "   measured against. Do not execute this record as written.]\n")
+    doc += "\n"
 
-"""
+    doc += "INFORMATION RELIED UPON\n\n"
+    if information_reviewed:
+        for line in information_reviewed.splitlines():
+            if line.strip():
+                doc += f"  {line.strip()}\n"
+    else:
+        doc += "  [No information recorded as relied upon.]\n"
+    doc += "\n"
+
+    # ── Was the beneficiary given a chance to fill gaps? ─────────────────────
+    if opportunity:
+        doc += "OPPORTUNITY TO SUPPLY ADDITIONAL INFORMATION\n\n"
+        doc += f"  {_sentence(opportunity)}\n"
+        if supplement_note:
+            doc += f"  {supplement_note}\n"
+        doc += "\n"
+
+    # ── The decision ─────────────────────────────────────────────────────────
+    doc += "RESOLUTION\n\n"
+    if reasons:
+        doc += f"  The request of {beneficiary_name} is denied on the following grounds:\n\n"
+        for n, reason in enumerate(reasons, 1):
+            doc += f"  {n}. {reason}\n"
+    else:
+        # Never substitute a reason. An invented ground for denial is a false
+        # statement about why a beneficiary was refused.
+        doc += ("  [NO GROUNDS RECORDED \u2014 do not execute this record. A denial\n"
+                "   must state the grounds on which it rests, in the trustee's own words.]\n")
+    doc += "\n"
 
     if alternative_offered:
-        content += f"""
-ALTERNATIVE OFFERED:
-While the specific request cannot be approved, the Trustees offer the following alternative:
-    {alternative_offered}
+        doc += "ALTERNATIVE OFFERED\n\n"
+        for line in alternative_offered.splitlines():
+            if line.strip():
+                doc += f"  {line.strip()}\n"
+        doc += "\n"
 
-"""
+    # ── Notice ───────────────────────────────────────────────────────────────
+    doc += "NOTICE TO BENEFICIARY\n\n"
+    if notice_status:
+        doc += f"  {_sentence(notice_status)}\n"
+    else:
+        doc += "  [Notice status not recorded.]\n"
+    doc += ("\n  This record documents the decision and the grounds for it. It does not\n"
+            "  determine or limit any right of review the beneficiary may have under the\n"
+            "  trust instrument or applicable law.\n\n")
 
-    content += """
-BE IT FURTHER RESOLVED that:
+    # ── Signatures ───────────────────────────────────────────────────────────
+    doc += "=" * 79 + "\n\nTRUSTEE SIGNATURES\n\n"
+    if trustees_acting:
+        for t in trustees_acting:
+            doc += f"Trustee: {t}\nSignature: _____________________________________\nDate: _________________\n\n"
+    else:
+        doc += ("[NO TRUSTEE NAMED \u2014 do not execute this document. Name the "
+                "trustee(s) acting and regenerate.]\n\n")
 
-• The beneficiary shall be notified of this decision in writing.
-
-• This denial does not preclude the beneficiary from making future requests.
-
-• A record of this request and denial shall be maintained in the Trust's records.
-
-• The Trustees' decision in this matter is final.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
-"""
-    return content
+    doc += "=" * 79 + "\n\nEND OF RESOLUTION\n"
+    return doc
 
 
 def generate_hems_distribution_content(data: dict) -> str:
@@ -6319,10 +6428,19 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
             ("conflict_determination", "Conflict of interest determination"),
             ("recipient_is_payee", "Whether the beneficiary receives the funds directly"),
         ],
+        "beneficiary_request_denial": [
+            ("beneficiary_name", "Who made the request"),
+            ("request_as_stated", "The request in the beneficiary's own words"),
+            ("trust_provision_applied", "The trust provision applied and how it applies"),
+            ("information_reviewed", "What information was relied on"),
+            ("denial_reasons", "Grounds for denial"),
+            ("decision_date", "Date of the decision"),
+            ("notice_status", "Notice status"),
+        ],
     }
     for _field, _label in _SPEC_GATES.get(template.template_type.value, []):
         _v = template.template_data.get(_field)
-        if _v is None or (isinstance(_v, str) and not _v.strip()) or _v is False:
+        if _v is None or (isinstance(_v, str) and not _v.strip()) or _v is False or _v == []:
             raise HTTPException(
                 status_code=422,
                 detail=f"{_label} is required before this record can be generated.",

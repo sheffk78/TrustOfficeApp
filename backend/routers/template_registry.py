@@ -887,15 +887,54 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
 
     "beneficiary_request_denial": {
         "display_name": "Beneficiary Request Denial",
-        "description": "Document denial of a beneficiary request with proper reasoning",
+        "description": "Record a trustee decision denying a beneficiary's request, with the provision applied and grounds stated",
         "icon": "x-circle",
-        "category": "admin",
-        "fields": [],
+        "category": "distributions",
+        # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_request_denial.json
+        # A denial is a resolution, not minutes — it is generated standalone and
+        # never wrapped in the meeting shell.
+        "fields": [
+            {"name": "beneficiary_name", "label": "Who Made The Request", "type": "text", "required": True},
+            {"name": "request_type", "label": "Request Type", "type": "select", "required": False,
+             "options": ["distribution", "loan", "early_distribution", "special_request", "other"]},
+            {"name": "request_amount", "label": "Amount Requested", "type": "currency", "required": False},
+            {"name": "request_date", "label": "Date The Request Was Received", "type": "date", "required": False},
+            {"name": "request_as_stated", "label": "What They Asked For, In Their Own Words", "type": "textarea", "required": True,
+             "help": "Quote the beneficiary. A paraphrase is how a record ends up answering something they never asked."},
+            {"name": "trust_provision_applied", "label": "The Trust Provision Applied, And How It Applies", "type": "textarea", "required": True,
+             "help": "Name the section and say why it governs this request. A denial that names no standard is an assertion of authority with nothing behind it."},
+            {"name": "information_reviewed", "label": "What Information Was Relied On", "type": "textarea", "required": True,
+             "help": "Replaces the assertion that the trustees 'carefully reviewed' the request with the substance of the review."},
+            {"name": "opportunity_to_supplement", "label": "Was The Beneficiary Given A Chance To Supply More Information", "type": "select", "required": False,
+             "options": ["yes — the beneficiary was asked and given an opportunity to respond", "no — the record does not show the beneficiary was asked"]},
+            {"name": "supplement_note", "label": "What Was Asked For, And What Came Back", "type": "textarea", "required": False},
+            {"name": "denial_reasons", "label": "Grounds For Denial", "type": "list", "required": True,
+             "help": "In your own words. The record will not generate without grounds, and will never invent one."},
+            {"name": "alternative_offered", "label": "Any Alternative Offered", "type": "textarea", "required": False},
+            {"name": "decision_date", "label": "Date Of The Decision", "type": "date", "required": True},
+            {"name": "decision_method", "label": "How The Decision Was Made", "type": "select", "required": False,
+             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"]},
+            {"name": "notice_status", "label": "Notice To The Beneficiary", "type": "select", "required": True,
+             "options": ["notice given — date recorded in the record", "notice prepared, not yet given", "not yet prepared"]},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for beneficiary request denial by {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Record a trustee decision denying a request made by a beneficiary of {trust_name}. "
+            "Beneficiary: {beneficiary_name}. Request received: {request_date}. "
+            "The request, in the beneficiary's own words: {request_as_stated}. "
+            "The trust provision applied and how it applies: {trust_provision_applied}. "
+            "Information relied upon: {information_reviewed}. "
+            "Whether the beneficiary was given an opportunity to supply more information: {opportunity_to_supplement}. {supplement_note} "
+            "Grounds for denial, as stated by the trustees: {denial_reasons}. "
+            "Alternative offered, if any: {alternative_offered}. "
+            "Decision date: {decision_date}. Decision method: {decision_method}. "
+            "Trustees deciding: {participants}. Notice status: {notice_status}. "
             "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for denial with fiduciary duty reasoning."
+            "State only what is recorded here. Do NOT state a vote, an effective date, or a decision method that was not recorded. "
+            "Do NOT invent, default, or generalise a reason for denial — if no grounds are given, name the gap and stop. "
+            "Do NOT assert that the trustees reviewed carefully, acted in good faith, or were impartial; record what they relied on instead. "
+            "Do NOT state that the decision is final or that the beneficiary has no right of review. "
+            "Do NOT include meeting furniture — no opening statement, adjournment, quorum or location. "
+            "This record documents the decision and its grounds; it does not determine what review the beneficiary may seek."
         ),
     },
 
