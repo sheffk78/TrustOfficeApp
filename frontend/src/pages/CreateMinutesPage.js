@@ -134,6 +134,10 @@ const CATEGORY_MAP = {
   basic: 'recommended',
   distributions: 'recommended',
   benevolence: 'beneficiaries',
+  // Trustee changes (appointments, departures, compensation) are governance acts.
+  // Without this key they land in `other`, which CATEGORY_ORDER never renders —
+  // the templates exist in the registry and silently vanish from the picker.
+  trustee_changes: 'governance',
 };
 
 /**
@@ -159,7 +163,7 @@ const RESOLUTION_SUBTITLES = {
   'annual_review': 'Annual Review Resolution',
   'quarterly_review': 'Quarterly Review Resolution',
   'trustee_compensation': 'Resolution to Approve Compensation',
-  'trustee_resignation': 'Resolution for Trustee Resignation',
+  'trustee_resignation': 'Resolution — Trustee Leaving Office',
   'beneficiary_request_denial': 'Resolution to Deny Request',
   'hems_distribution': 'Resolution for HEMS Distribution',
   'beneficiary_distribution_notice': 'Resolution for Distribution Notice',

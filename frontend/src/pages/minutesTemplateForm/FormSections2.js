@@ -534,11 +534,11 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
         <div className="xl:col-span-2">
           <Label className="label-trust">How Was This Decided?</Label>
           <Select
-            value={data.decision_method || 'written_consent'}
+            value={data.decision_method || ''}
             onValueChange={(v) => set({ decision_method: v })}
           >
             <SelectTrigger className="mt-1 h-10" data-testid="resign-decision-method">
-              <SelectValue />
+              <SelectValue placeholder="Select how it was decided" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="written_consent">Unanimous written consent</SelectItem>
@@ -547,6 +547,10 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
               <SelectItem value="external_determination">Determined outside the trustees (e.g. death, incapacity)</SelectItem>
             </SelectContent>
           </Select>
+          <p className="text-xs text-navy/60 mt-1">
+            The record states only the method you choose. An unanswered question is not
+            the same as a unanimous decision.
+          </p>
         </div>
 
         <div>
