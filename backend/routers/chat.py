@@ -2228,6 +2228,18 @@ _MINUTES_TYPE_TO_TEMPLATE = {
     "compensation": "trustee_compensation",
     "distribution": "distribution_to_beneficiaries",
     "distribution_to_beneficiaries": "distribution_to_beneficiaries",
+    # Trustee changes. These were absent, so the assistant could recognise a
+    # trustee leaving office but had no template to prefill — it fell through
+    # with no trust data attached and the member rebuilt it by hand.
+    "trustee_resignation": "trustee_resignation",
+    "trustee_departure": "trustee_resignation",
+    "resignation": "trustee_resignation",
+    "removal": "trustee_resignation",
+    "trustee_death": "trustee_resignation",
+    "trustee_incapacity": "trustee_resignation",
+    "appointment_additional_trustee": "appointment_additional_trustee",
+    "appointment_successor_trustee": "appointment_successor_trustee",
+    "successor_trustee_acceptance": "successor_trustee_acceptance",
 }
 
 

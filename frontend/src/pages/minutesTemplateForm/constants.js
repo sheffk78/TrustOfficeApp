@@ -17,49 +17,10 @@ export const parseCurrencyInput = (value) => {
   return value.replace(/[$,\s]/g, '');
 };
 
-export const TEMPLATE_TITLES = {
-  'initial_trustee_meeting': 'Initial Trustee Resolution',
-  'general_meeting': 'General Meeting Resolution',
-  'distribution_to_beneficiaries': 'Resolution to Distribute to Beneficiaries',
-  'acceptance_of_property': 'Resolution to Accept Property into Trust',
-  'disposition_of_asset': 'Resolution to Dispose / Sell Asset',
-  'appointment_additional_trustee': 'Resolution to Appoint Additional Trustee',
-  'appointment_successor_trustee': 'Resolution to Appoint Successor Trustee',
-  'designation_of_beneficiaries': 'Resolution to Designate Beneficiaries',
-  'bank_account_authorization': 'Resolution to Open Bank Account',
-  'change_of_situs': 'Resolution to Change Trust Situs',
-  'benevolence_approval': 'Resolution to Approve Benevolence Assistance',
-  // Batch 1 templates
-  'investment_policy': 'Resolution to Approve Investment Policy',
-  'loan_authorization': 'Resolution to Authorize Loan',
-  'insurance_authorization': 'Resolution to Authorize Insurance',
-  'annual_review': 'Annual Review Resolution',
-  'quarterly_review': 'Quarterly Review Resolution',
-  'trustee_compensation': 'Resolution to Approve Trustee Compensation',
-  'trustee_resignation': 'Resolution — Trustee Leaving Office',
-  'beneficiary_request_denial': 'Resolution to Deny Beneficiary Request',
-  'hems_distribution': 'Resolution for HEMS Distribution',
-  'beneficiary_distribution_notice': 'Resolution for Beneficiary Distribution Notice',
-  'beneficiary_loan': 'Resolution to Authorize Loan to Beneficiary',
-  'evaluate_distribution': 'Resolution to Evaluate Distribution Request',
-  // Batch 2 templates
-  'trust_amendment': 'Resolution to Amend Trust',
-  'power_of_attorney': 'Resolution to Authorize Power of Attorney',
-  'trust_termination': 'Resolution to Terminate/Dissolve Trust',
-  'real_estate_purchase': 'Resolution to Purchase Real Estate',
-  'business_interest_acquisition': 'Resolution to Acquire Business Interest',
-  'real_estate_lease': 'Resolution to Lease Real Estate',
-  'fiscal_year_election': 'Resolution for Fiscal Year Election',
-  'tax_filing_authorization': 'Resolution to Authorize Tax Filing',
-  'emergency_ratification': 'Resolution to Ratify Emergency Action',
-  'conflict_of_interest': 'Resolution to Disclose Conflict of Interest',
-  'bill_of_sale': 'Resolution & Bill of Sale',
-  'assignment_of_personal_property': 'Resolution to Assign Personal Property',
-  'general_assignment': 'Resolution for General Assignment',
-  'spending_authorization': 'Resolution to Authorize Spending',
-  'beneficiary_periodic_notice': 'Beneficiary Periodic Notice',
-  'trustee_direction': 'Resolution — Trustee Direction on Crypto Custody',
-};
+// Template naming now lives in ./templateNaming.js so the picker, the template
+// list and this form page cannot drift apart again. Re-exported here to keep
+// existing imports working.
+export { TEMPLATE_FORM_TITLES as TEMPLATE_TITLES } from './templateNaming';
 
 export const ASSET_CATEGORIES = [
   { value: 'real_property', label: 'Real Property' },

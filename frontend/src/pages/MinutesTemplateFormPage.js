@@ -300,7 +300,9 @@ export default function MinutesTemplateFormPage() {
     event_evidence: '',
     custody_status: 'unknown',
     accounting_status: 'outstanding',
-    decision_method: 'written_consent',
+    // Left unset on purpose. Pre-selecting "written_consent" meant an untouched
+    // form recorded a unanimous written consent nobody ever asserted.
+    decision_method: '',
     decision_date: ''
   });
 

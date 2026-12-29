@@ -2234,6 +2234,18 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # "Trustee, Trustee" in the TRUSTEES PRESENT block. Use a fill-in placeholder.
     trustee_names = trustees if trustees else ["[Trustee Name]"]
 
+    # ── Trustee departure is its own instrument, not a meeting ───────────────
+    # A trustee leaving office is evidenced by an instrument the remaining
+    # trustees execute — not by minutes of a meeting. Wrapping it in the shared
+    # meeting shell produced three defects: an "OPENING STATEMENT" convening a
+    # meeting that never happened, "ADJOURNMENT ... before the Board of
+    # Trustees", and a signature block listing the departing trustee as a
+    # signatory of the record that removes them. The departure generator emits a
+    # complete standalone record, so return it untouched.
+    # Spec: Kit/life/brands/TrustOffice/TRUSTEE-DEPARTURE-SPEC-2026-12-28.md
+    if template_type == "trustee_resignation":
+        return generate_trustee_resignation_content(template_data)
+
     # Get data from template_data with defaults
     minute_number = template_data.get("minute_number", f"{datetime.now().year}-001")
     meeting_date = template_data.get("meeting_date", datetime.now().strftime("%B %d, %Y"))
