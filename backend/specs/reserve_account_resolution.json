@@ -1,0 +1,112 @@
+{
+  "template": "reserve_account_resolution",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Reserve Account / Corpus Preservation",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-3 closure of the no-generator set",
+  "review": "Authored by Kit 2026-12-29. This template had no generator and rendered a blank certified shell. Rebuilt as a resolution adopting a reserve target. The critical limit: the amount is a TARGET the trustees adopted, never a balance. The record must not state that the Trust holds that sum, that an account was funded to it, or that funds were segregated — a resolution creates a policy, not a deposit.",
+  "required_facts": [
+    {
+      "field": "reserve_purpose",
+      "label": "Reserve Purpose",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed, so the template rendered a blank certified record.",
+      "note": "What the reserve is held against. A reserve with no stated purpose cannot be reviewed or released."
+    },
+    {
+      "field": "reserve_amount",
+      "label": "Reserve Amount / Target",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. An adopted reserve with no figure is not a policy.",
+      "note": "A target, not a balance. Rendered as recorded; the record states in terms that it is not a statement of funds held. Gated, because a reserve resolution that sets no figure adopts nothing."
+    },
+    {
+      "field": "reserve_source",
+      "label": "Funded From",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Appears only when recorded. Naming a source does not assert that any transfer occurred, and the record says so."
+    },
+    {
+      "field": "review_cadence",
+      "label": "Review Cadence",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "quarterly",
+        "semi-annual",
+        "annual",
+        "at each regular meeting"
+      ],
+      "note": "Appears only when recorded. The record does not claim any review has taken place."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "current_balance",
+      "why_deferred": "No field collects the amount actually held. The record must never present the target as a balance, so it states the target and expressly disclaims that the Trust holds it."
+    },
+    {
+      "field": "account_identifier",
+      "why_deferred": "No field records a specific account or institution. A resolution adopting a policy does not establish that any account exists or has been designated."
+    },
+    {
+      "field": "segregation",
+      "why_deferred": "No field records whether reserve funds are held separately. The record does not state that funds have been segregated from other Trust property."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "reserve_purpose",
+      "source": "reserve_purpose",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "reserve_target",
+      "source": "reserve_amount",
+      "status": "gap — template had no generator at all; now gated and rendered as a target"
+    },
+    {
+      "element": "funding_source",
+      "source": "reserve_source",
+      "status": "gap — collected and never used; now rendered only when recorded"
+    },
+    {
+      "element": "review_cadence",
+      "source": "review_cadence",
+      "status": "gap — collected and never used; now rendered only when recorded"
+    },
+    {
+      "element": "target_is_not_balance",
+      "source": "computed in code",
+      "status": "have — the record states expressly that the figure is a target and not a statement of funds held"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; purpose and target are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary], [Trust Name], [Trustee], [Trustees], [Date], [Amount].",
+    "'N/A' printed for a fact nobody recorded — 'not applicable' is a statement about the fact; an unrecorded fact is 'not recorded'.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A recorded amount rejected or reformatted rather than rendered as recorded.",
+    "A date stamped on the record's generation date rather than the date recorded by the trustees.",
+    "Any statement that the Trust holds, has funded, has set aside or has segregated the reserve amount, or that any account balance equals it.",
+    "Presenting the reserve target as a balance, an available amount, or assets on hand.",
+    "Any statement that a reserve review has taken place, or that the reserve is adequate for its purpose.",
+    "Any assertion that a transfer into a reserve account occurred."
+  ],
+  "generation_guidance": "Record the Trustees' adoption of a reserve policy: what the reserve is for, the target amount, and optionally where it is to be funded from and how often the policy is reviewed. State the amount as the adopted TARGET and say in terms that it is not a statement that the Trust holds that amount, that any account has been funded to it, or that funds have been segregated. Render the amount as recorded. Where no source or cadence was entered, say nothing about them. Never report a balance, never claim a review occurred, never call the target adequate."
+}

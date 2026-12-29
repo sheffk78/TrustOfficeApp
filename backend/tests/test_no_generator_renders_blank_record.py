@@ -21,6 +21,11 @@ A trustee could sign it. The record asserted, under the trust's authority, that
 an empty page was a true and complete account of a meeting. That is the failure
 this programme exists to prevent, so the guard is tested by name here rather
 than left to a future reader to notice.
+
+All six now have content generators, so the refusal path is exercised with a
+synthetic template type — the guard must keep working for any template added to
+the registry without a generator. The five moved to
+``test_five_implemented_templates.py``, where what they now record is pinned.
 """
 
 import os
@@ -47,48 +52,46 @@ DATA = {
     "release_scope": "all claims",
 }
 
-# Templates that were verified to have no generator. If one of these gains a
-# generator, the refusal must stop and this list must shrink — the assertion
-# below deliberately fails in that case so the list cannot rot.
-KNOWN_UNGENERATED = [
-    "beneficiary_receipt_release",
-    "grantor_trust_election",
-    "reserve_account_resolution",
-    "successor_trustee_acceptance",
-    "trustee_indemnification_release",
-]
+# A template type no generator handles. The guard is the only thing standing
+# between this and a signable blank page.
+UNHANDLED = "some_future_template_without_a_generator"
+
+# The five that had no generator until 2026-12-29, with the generator each now has.
+FORMERLY_UNGENERATED = {
+    "beneficiary_receipt_release": "generate_beneficiary_receipt_content",
+    "grantor_trust_election": "generate_grantor_trust_election_content",
+    "reserve_account_resolution": "generate_reserve_account_resolution_content",
+    "successor_trustee_acceptance": "generate_successor_trustee_acceptance_content",
+    "trustee_indemnification_release": "generate_trustee_indemnification_release_content",
+}
 
 
 # ── the defect itself ────────────────────────────────────────────────────────
 
 def test_dispatch_returns_no_content_for_an_ungenerated_template():
     """The precondition: dispatch yields nothing, so the shell must not paper it over."""
-    assert _dispatch_template_content("trustee_indemnification_release", TRUST, DATA) == ""
+    assert _dispatch_template_content(UNHANDLED, TRUST, DATA) == ""
 
 
-@pytest.mark.parametrize("template_type", KNOWN_UNGENERATED)
-def test_ungenerated_template_refuses_instead_of_rendering_an_empty_record(template_type):
+def test_ungenerated_template_refuses_instead_of_rendering_an_empty_record():
     """A template with no generator must raise, not emit a signable blank page."""
     with pytest.raises(BannedAssertion, match="no generator"):
-        generate_template_document(TRUST, template_type, dict(DATA))
+        generate_template_document(TRUST, UNHANDLED, dict(DATA))
 
 
-@pytest.mark.parametrize("template_type", KNOWN_UNGENERATED)
-def test_refusal_names_the_missing_generator(template_type):
+def test_refusal_names_the_missing_generator():
     """The error must tell an engineer what to write, and a trustee what not to sign."""
     with pytest.raises(BannedAssertion) as exc:
-        generate_template_document(TRUST, template_type, dict(DATA))
+        generate_template_document(TRUST, UNHANDLED, dict(DATA))
     message = str(exc.value)
-    assert f"generate_{template_type}_content" in message
+    assert f"generate_{UNHANDLED}_content" in message
     assert "Do not execute" in message
 
 
 def test_an_empty_body_never_reaches_a_certification_block():
     """The specific harm: a CERTIFICATION over an empty resolution section."""
     with pytest.raises(BannedAssertion):
-        out = generate_template_document(
-            TRUST, "trustee_indemnification_release", dict(DATA)
-        )
+        out = generate_template_document(TRUST, UNHANDLED, dict(DATA))
         assert "CERTIFICATION" not in out
 
 
@@ -111,18 +114,26 @@ def test_templates_with_generators_still_render(template_type):
     assert isinstance(out, str) and out.strip()
 
 
-def test_guard_list_is_still_accurate():
-    """Fail loudly if any listed template gained a generator, so the list is updated."""
+# ── the five have left the guard behind ─────────────────────────────────────
+
+@pytest.mark.parametrize("template_type", FORMERLY_UNGENERATED)
+def test_formerly_ungenerated_templates_now_have_generators(template_type):
+    """Fail loudly if one of these loses its generator and starts refusing again."""
     from routers import minutes as minutes_module
 
-    generated = [
-        t for t in KNOWN_UNGENERATED
-        if hasattr(minutes_module, f"generate_{t}_content")
-    ]
-    assert not generated, (
-        f"these templates now have generators and must leave KNOWN_UNGENERATED: "
-        f"{generated}"
+    assert hasattr(minutes_module, FORMERLY_UNGENERATED[template_type]), (
+        f"{template_type} is listed as implemented but has no generator — it "
+        f"would refuse or render a blank record"
     )
+
+
+@pytest.mark.parametrize("template_type", FORMERLY_UNGENERATED)
+def test_formerly_ungenerated_templates_no_longer_refuse(template_type):
+    """They must produce content, not the guard's refusal."""
+    body = _dispatch_template_content(template_type, TRUST, dict(DATA))
+    assert body.strip(), f"{template_type} dispatch yielded no content"
+    assert "no generator for" not in body.lower()
+    assert "do not execute this document" not in body.lower()
 
 
 def test_every_registry_template_is_either_generated_or_refused():

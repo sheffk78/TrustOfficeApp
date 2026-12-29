@@ -78,6 +78,11 @@ SPEC_TO_TEMPLATE = {
     "initial_trustee_meeting": "initial_trustee_meeting",
     "bill_of_sale": "bill_of_sale",
     "general_assignment": "general_assignment",
+    "beneficiary_receipt_release": "beneficiary_receipt_release",
+    "grantor_trust_election": "grantor_trust_election",
+    "reserve_account_resolution": "reserve_account_resolution",
+    "successor_trustee_acceptance": "successor_trustee_acceptance",
+    "trustee_indemnification_release": "trustee_indemnification_release",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

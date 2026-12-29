@@ -244,6 +244,37 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("property_description", "Property Description"),
         ("conveyance_date", "Date of Assignment"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_receipt_release.json
+    # The receipt is the beneficiary's own signed instrument; a receipt naming no
+    # beneficiary, no amount, no date or no form is a signature line nobody can
+    # sign, so all four are gated.
+    "beneficiary_receipt_release": [
+        ("beneficiary_name", "Beneficiary Name"),
+        ("distribution_amount", "Amount Received"),
+        ("distribution_date", "Date of Distribution"),
+        ("distribution_form", "Form of Distribution"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/grantor_trust_election.json
+    "grantor_trust_election": [
+        ("election_type", "Election Type"),
+        ("election_reason", "Reason for Election"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/reserve_account_resolution.json
+    "reserve_account_resolution": [
+        ("reserve_purpose", "Reserve Purpose"),
+        ("reserve_amount", "Reserve Amount / Target"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/successor_trustee_acceptance.json
+    "successor_trustee_acceptance": [
+        ("successor_trustee_name", "Successor Trustee Name"),
+        ("qualifying_event", "Qualifying Event"),
+        ("acceptance_date", "Date of Acceptance"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trustee_indemnification_release.json
+    "trustee_indemnification_release": [
+        ("affected_trustee_name", "Trustee Name"),
+        ("matter_summary", "Matter Summary"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/bill_of_sale.json
     # The registry marks grantor, description and date required; without a gate
     # here a bill of sale with none of them generated a fluent, signable page.
@@ -2391,6 +2422,11 @@ def _dispatch_template_content(template_type: str, trust: dict, template_data: d
         "beneficiary_periodic_notice": lambda d: generate_beneficiary_periodic_notice_content(d),
         "evaluate_distribution": lambda d: generate_evaluate_distribution_content(d),
         "trustee_direction": lambda d: generate_trustee_direction_content(d),
+        "beneficiary_receipt_release": lambda d: generate_beneficiary_receipt_content(d),
+        "grantor_trust_election": lambda d: generate_grantor_trust_election_content(d),
+        "reserve_account_resolution": lambda d: generate_reserve_account_resolution_content(d),
+        "successor_trustee_acceptance": lambda d: generate_successor_trustee_acceptance_content(d),
+        "trustee_indemnification_release": lambda d: generate_trustee_indemnification_release_content(d),
     }
     gen = _generators.get(template_type)
     if gen is None:
@@ -2711,12 +2747,14 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
     # Generate template-specific content via dispatch table.
     #
     # ─── No-generator guard (defect register 2026-12-29) ─────────────────────
-    # Six templates are selectable in the UI, carry registry fields, and have no
-    # entry in _generators: asset_resolution, beneficiary_receipt_release,
+    # This guard exists because six selectable templates once had no entry in
+    # _generators. Five have since been implemented (beneficiary_receipt_release,
     # grantor_trust_election, reserve_account_resolution,
-    # successor_trustee_acceptance, trustee_indemnification_release.
+    # successor_trustee_acceptance, trustee_indemnification_release;
+    # asset_resolution keeps its standalone router). The guard stays as the
+    # backstop for any template added to the registry without a generator.
     #
-    # Every one of them used to render a full generic document — header, empty
+    # Each of them used to render a full generic document — header, empty
     # "MATTERS CONSIDERED AND RESOLUTIONS ADOPTED" body, a CERTIFICATION that
     # "the foregoing is a true and complete record", and trustee signature
     # lines. A trustee could sign that. It was a blank instrument with the
@@ -3631,6 +3669,26 @@ def _vote_or_absent(data: dict) -> str:
     if isinstance(recorded, str) and recorded.strip():
         return f"Vote: {recorded.strip()}"
     return "Vote: Not recorded. This record does not state a vote count or decision method."
+
+
+def _field_or_absent(data: dict, key: str, label: str) -> str:
+    """A recorded text field, or a stated absence naming exactly what is missing.
+
+    Silence and a dropped line look identical to a reader of a signed record, so
+    an absent field is always named rather than omitted.
+    """
+    value = data.get(key)
+    text = value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
+    return text or f"not recorded ({label})"
+
+
+def _people_or_absent(data: dict, key: str = "trustees_present") -> str:
+    """The trustees acting, or a stated absence — never a blank or a bracket."""
+    raw = data.get(key) or []
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    people = [str(person).strip() for person in raw if str(person).strip()]
+    return ", ".join(people) if people else "not recorded (trustees acting)"
 
 
 def _money_or_absent(raw, label: str = "figure") -> str:
@@ -7019,6 +7077,284 @@ Effective: Immediately
 
 
 # ============= MISSING TEMPLATE GENERATORS =============
+
+def generate_beneficiary_receipt_content(data: dict) -> str:
+    """Generate a beneficiary's receipt and release for a distribution received.
+
+    Built from specs/beneficiary_receipt_release.json.
+
+    Truth rules (defect register 2026-12-29):
+      * This record IS the receipt. It is the beneficiary's own instrument and the
+        acknowledgment is theirs, signed by them — which is why a receipt is
+        stated here and nowhere else in this programme. The Trust does not
+        acknowledge receiving anything; the beneficiary does.
+      * No bracket fallbacks and no "N/A": an absent beneficiary, amount, date or
+        form is stated as not recorded.
+      * The amount renders as recorded; an absent amount is a stated absence and a
+        deliberate zero stays $0.00.
+      * No release beyond its recorded scope. An empty scope must not become "all
+        claims of every kind", so the record states that no further scope was
+        recorded and releases nothing else.
+      * Nothing is asserted about what the distribution was for, whether it was
+        the beneficiary's entire share, or whether the Trust owes them anything
+        further.
+      * No date is invented: the recorded date is the distribution date, shown
+        once, and the signature line is left for the signer to date.
+    """
+    trust_name = _field_or_absent(data, "trust_name", "trust name")
+    beneficiary = _field_or_absent(data, "beneficiary_name", "beneficiary")
+    distribution_date = _field_or_absent(data, "distribution_date", "date of distribution")
+    amount = _money_or_absent(data.get("distribution_amount"), "amount received")
+    form = _field_or_absent(data, "distribution_form", "form of distribution")
+    scope = str(data.get("release_scope") or "").strip()
+
+    if scope:
+        scope_block = f"""Scope of acknowledgment:
+
+{scope}
+"""
+    else:
+        scope_block = ("Scope of acknowledgment:\n\nnot recorded. This receipt "
+                       "acknowledges only the distribution described above and "
+                       "releases no further claim.\n")
+
+    return f"""BENEFICIARY RECEIPT AND RELEASE
+
+Trust: {trust_name}
+Beneficiary: {beneficiary}
+Trustees acting: {_people_or_absent(data)}
+
+The Beneficiary acknowledges receiving the following distribution from the Trust:
+
+    Date of distribution: {distribution_date}
+    Amount received: {amount}
+    Form of distribution: {form}
+
+{scope_block}
+BENEFICIARY:
+
+___________________________________________
+{beneficiary}, Beneficiary
+
+Date: ______________________
+
+{_vote_or_absent(data)}
+"""
+
+
+def generate_grantor_trust_election_content(data: dict) -> str:
+    """Generate a record of the trustees' adopted tax-election position.
+
+    Built from specs/grantor_trust_election.json.
+
+    Truth rules (defect register 2026-12-29):
+      * The record states the Trustees' POSITION. It does not state that an
+        election was filed, accepted or approved by the IRS or any other
+        authority, and it gives no tax advice.
+      * No bracket fallbacks and no "N/A": an absent election type or reason is
+        stated as not recorded.
+      * A related entity and a tax advisor appear only when recorded.
+    """
+    trust_name = _field_or_absent(data, "trust_name", "trust name")
+    election_type = _field_or_absent(data, "election_type", "election type")
+    reason = _field_or_absent(data, "election_reason", "reason for the election")
+    related_entity = str(data.get("related_entity") or "").strip()
+    advisor = str(data.get("tax_advisor") or "").strip()
+    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+
+    entity_line = f"    Related entity: {related_entity}\n" if related_entity else ""
+    advisor_line = f"Tax advisor / preparer consulted: {advisor}\n" if advisor else ""
+
+    return f"""GRANTOR TRUST / ENTITY ELECTION
+
+Trust: {trust_name}
+Trustees acting: {_people_or_absent(data)}
+Date of this record: {record_date}
+
+POSITION CONSIDERED
+
+    Election considered: {election_type}
+{entity_line}
+Reasons recorded for the election:
+
+{reason}
+
+RESOLUTION
+
+The Trustees adopt the position stated above as the Trust's recorded position on
+this question.
+
+{advisor_line}This record states the Trustees' position and nothing more. It does not state
+that any election has been filed with, accepted by, or approved by the Internal
+Revenue Service or any other authority, and it is not tax advice. Whether a
+filing is required, and how it must be made, is left to the Trust's tax advisor.
+
+{_vote_or_absent(data)}
+"""
+
+
+def generate_reserve_account_resolution_content(data: dict) -> str:
+    """Generate a resolution adopting a reserve policy for trust corpus.
+
+    Built from specs/reserve_account_resolution.json.
+
+    Truth rules (defect register 2026-12-29):
+      * The amount is a TARGET the Trustees adopted. It is never a balance: the
+        record does not state that the Trust holds this amount, that any account
+        has been funded to this level, or that funds have been segregated.
+      * No bracket fallbacks and no "N/A": an absent purpose or amount is stated
+        as not recorded.
+      * A funding source and a review cadence appear only when recorded.
+    """
+    trust_name = _field_or_absent(data, "trust_name", "trust name")
+    purpose = _field_or_absent(data, "reserve_purpose", "reserve purpose")
+    target = _money_or_absent(data.get("reserve_amount"), "reserve amount / target")
+    source = str(data.get("reserve_source") or "").strip()
+    cadence = str(data.get("review_cadence") or "").strip()
+    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+
+    source_line = f"    Funded from: {source}\n" if source else ""
+    cadence_line = f"    Review cadence: {cadence}\n" if cadence else ""
+
+    return f"""RESERVE ACCOUNT / CORPUS PRESERVATION RESOLUTION
+
+Trust: {trust_name}
+Trustees acting: {_people_or_absent(data)}
+Date of this record: {record_date}
+
+RESERVE PURPOSE
+
+{purpose}
+
+RESOLUTION
+
+The Trustees adopt the following reserve policy for the Trust:
+
+    Reserve amount / target: {target}
+{source_line}{cadence_line}
+The amount above is the reserve TARGET adopted by this resolution. It is not a
+statement that the Trust holds this amount, that any account has been funded to
+this level, or that any funds have been segregated from other Trust property.
+
+{_vote_or_absent(data)}
+"""
+
+
+def generate_successor_trustee_acceptance_content(data: dict) -> str:
+    """Generate a successor trustee's acceptance of office.
+
+    Built from specs/successor_trustee_acceptance.json.
+
+    Truth rules (defect register 2026-12-29):
+      * This is the incoming trustee's instrument. It records their acceptance of
+        the office, and nothing about the outgoing trustee beyond the qualifying
+        event the Trustees recorded.
+      * The record does not determine that the prior trustee's office ended, does
+        not state that a bond has been obtained, and does not state that
+        qualification has been verified — except as recorded in the bonding /
+        qualification notes.
+      * No bracket fallbacks and no "N/A": an absent name, event or date is stated
+        as not recorded.
+      * The recorded acceptance date is shown once, in the facts block; the
+        signature line is left for the signer to date.
+    """
+    trust_name = _field_or_absent(data, "trust_name", "trust name")
+    successor = _field_or_absent(data, "successor_trustee_name", "successor trustee")
+    event = _field_or_absent(data, "qualifying_event", "qualifying event")
+    acceptance_date = _field_or_absent(data, "acceptance_date", "date of acceptance")
+    bonding = str(data.get("bonding_notes") or "").strip()
+
+    bonding_block = (f"""Bonding / qualification notes, as recorded:
+
+{bonding}
+""" if bonding else "Bonding / qualification notes: not recorded (bonding / qualification notes).\n")
+
+    return f"""SUCCESSOR TRUSTEE ACCEPTANCE AND QUALIFICATION
+
+Trust: {trust_name}
+Successor trustee: {successor}
+Trustees acting: {_people_or_absent(data)}
+
+    Qualifying event: {event}
+    Date of acceptance: {acceptance_date}
+
+ACCEPTANCE
+
+{successor} accepts the office of Trustee of {trust_name}, effective on the date of
+acceptance recorded above.
+
+{bonding_block}
+The office of the prior trustee is recorded here only as the qualifying event
+stated above. This record does not itself determine that the prior trustee's
+office ended, and it states nothing about a bond or about qualification beyond
+what is recorded above.
+
+___________________________________________
+{successor}, Successor Trustee
+
+Date: ______________________
+
+{_vote_or_absent(data)}
+"""
+
+
+def generate_trustee_indemnification_release_content(data: dict) -> str:
+    """Generate a record of the trustees' indemnification and release resolution.
+
+    Built from specs/trustee_indemnification_release.json.
+
+    Truth rules (defect register 2026-12-29):
+      * The resolution is limited to the scope the Trustees recorded. An empty
+        release scope does not become a release of all claims.
+      * The record does not determine that indemnification is available to the
+        Trustee: that depends on the trust instrument and on applicable law, and
+        the record says so rather than assuming the entitlement.
+      * The record does not state that the Trustee acted properly, that any claim
+        has been resolved, or that any matter concluded favourably.
+      * No bracket fallbacks and no "N/A": an absent trustee or matter summary is
+        stated as not recorded.
+    """
+    trust_name = _field_or_absent(data, "trust_name", "trust name")
+    trustee = _field_or_absent(data, "affected_trustee_name", "trustee")
+    matter = _field_or_absent(data, "matter_summary", "matter summary")
+    indemnification = str(data.get("indemnification_scope") or "").strip()
+    release = str(data.get("release_scope") or "").strip()
+    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+
+    indemnity_block = (f"""Indemnification scope, as recorded:
+
+{indemnification}
+""" if indemnification else "Indemnification scope: not recorded (indemnification scope).\n")
+    release_block = (f"""Release scope, as recorded:
+
+{release}
+""" if release else "Release scope: not recorded (release scope). This resolution releases no claim.\n")
+
+    return f"""TRUSTEE INDEMNIFICATION AND RELEASE
+
+Trust: {trust_name}
+Trustee: {trustee}
+Trustees acting: {_people_or_absent(data)}
+Date of this record: {record_date}
+
+MATTER
+
+{matter}
+
+RESOLUTION
+
+{indemnity_block}
+{release_block}
+The Trustees' resolution is limited to the scope recorded above. Whether
+indemnification is available to the Trustee depends on the terms of the trust
+instrument and on applicable law, and this record does not determine that
+question. This record does not state that the Trustee acted properly, that any
+claim has been resolved, or that the Trust has released any claim beyond the
+scope recorded above.
+
+{_vote_or_absent(data)}
+"""
+
 
 def generate_spending_authorization_content(data: dict) -> str:
     """Generate a resolution authorizing a single expenditure.

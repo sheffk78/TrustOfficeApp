@@ -1,0 +1,112 @@
+{
+  "template": "grantor_trust_election",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Grantor Trust / Entity Election",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-3 closure of the no-generator set",
+  "review": "Authored by Kit 2026-12-29. This template had no generator and rendered a blank certified shell. Rebuilt as a record of the trustees' adopted tax position. The critical limit: the record states the Trustees' position and that they adopted it — it does not state that any election was filed, that the IRS received it, that it was accepted, or that the position is correct. Nothing here is tax advice.",
+  "required_facts": [
+    {
+      "field": "election_type",
+      "label": "Election Type",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed, so the template rendered a blank certified record.",
+      "options": [
+        "grantor trust position (Rev. Rul. 85-13 framework)",
+        "check-the-box entity classification (Form 8832)",
+        "S-corporation election for a held entity (Form 2553)"
+      ],
+      "note": "The specific position adopted. The register's options name the framework and the form; the record repeats the recorded option verbatim and never broadens it."
+    },
+    {
+      "field": "election_reason",
+      "label": "Reason for Election",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. A resolution adopting a tax position with no recorded reason cannot be reviewed by a successor trustee or an advisor.",
+      "note": "The trustees' own recorded reasons, reproduced. Not the record's assessment of whether the reasons are sound."
+    },
+    {
+      "field": "related_entity",
+      "label": "Related Entity (if any)",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Appears only when recorded. For a check-the-box or S-election on a held entity, this names that entity."
+    },
+    {
+      "field": "tax_advisor",
+      "label": "Tax Advisor / Preparer",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Appears only when recorded. The record does not state that an advisor reviewed or approved the position unless a name was entered — and even then only that they were consulted."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "filing_status",
+      "why_deferred": "No field records whether a form was prepared, signed or filed, or what any authority did with it. The record therefore states the Trustees' adopted position and says in terms that it does not establish that any election has been filed or accepted."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "No field collects the date an election would take effect. The record dates itself by the meeting date only and never asserts an effective date for the tax position."
+    },
+    {
+      "field": "tax_consequences",
+      "why_deferred": "No field collects the tax treatment or its consequences. The record gives no tax advice and states no conclusion about how any item will be taxed."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "election_type",
+      "source": "election_type",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "election_reason",
+      "source": "election_reason",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "related_entity",
+      "source": "related_entity",
+      "status": "gap — collected and never used; now rendered only when recorded"
+    },
+    {
+      "element": "tax_advisor",
+      "source": "tax_advisor",
+      "status": "gap — collected and never used; now rendered only when recorded"
+    },
+    {
+      "element": "trustees_position",
+      "source": "computed in code",
+      "status": "have — stated as the position the Trustees adopted, with the limits of the record spelled out"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; election type and reason are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary], [Trust Name], [Trustee], [Trustees], [Date], [Amount].",
+    "'N/A' printed for a fact nobody recorded — 'not applicable' is a statement about the fact; an unrecorded fact is 'not recorded'.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A recorded amount rejected or reformatted rather than rendered as recorded.",
+    "A date stamped on the record's generation date rather than the date recorded by the trustees.",
+    "Any statement that an election has been filed, submitted, received, approved, accepted or recognized by the Internal Revenue Service or any other authority.",
+    "Any statement that the Trust qualifies as a grantor trust, that an entity classification applies, or that an election is effective, as a finding of this record.",
+    "Any tax advice, any conclusion about tax treatment or consequences, or any effective date for the position.",
+    "Any assertion that a tax advisor or preparer reviewed, approved or recommended the position — a recorded name supports only that they were consulted.",
+    "The recital of a form number as though a form had been executed."
+  ],
+  "generation_guidance": "Record that the Trustees adopted a stated position on a tax-election question, and why. State the position and the Trustees' recorded reasons and stop there. Say in terms that the record does not establish that any election was filed with, received by, approved by or accepted by the IRS or anyone else, and that it is not tax advice. Where a related entity or a tax advisor was recorded, name them; where not, say nothing about them. Never conclude that the position is correct, effective, or recognized."
+}

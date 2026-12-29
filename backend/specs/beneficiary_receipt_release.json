@@ -1,0 +1,127 @@
+{
+  "template": "beneficiary_receipt_release",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Beneficiary Receipt & Release",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-3 closure of the no-generator set",
+  "review": "Authored by Kit 2026-12-29. This template had no generator: it was selectable, carried registry fields, and rendered a generic shell whose body was a single empty 'MATTERS CONSIDERED' line followed by a CERTIFICATION that the foregoing was a true and complete record, with trustee signature lines. A trustee could sign it. It now renders the beneficiary's own instrument, and the acknowledge-receipt assertion that is banned everywhere else in this programme is permitted here for one reason: a receipt is exactly the act of acknowledging receipt, and the person acknowledging is the beneficiary, signing their own name.",
+  "required_facts": [
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed, so the template rendered a blank record; with a generator but no gate, a receipt would name no beneficiary and print a signature line nobody could sign.",
+      "note": "The person acknowledging receipt and releasing. The record is worthless without this name."
+    },
+    {
+      "field": "distribution_amount",
+      "label": "Amount Received",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. A receipt for an unstated amount acknowledges receiving nothing in particular.",
+      "note": "A receipt is a statement about a definite sum. Rendering '$0.00' for a blank field would be a receipt for nothing; the amount is rendered as recorded and the field is gated."
+    },
+    {
+      "field": "distribution_date",
+      "label": "Date of Distribution",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed; without the date a receipt cannot be tied to a distribution.",
+      "note": "The date the beneficiary received the distribution — not the date this document was prepared. Shown once, in the facts block; the signature line is left blank for the signer to date."
+    },
+    {
+      "field": "distribution_form",
+      "label": "Form of Distribution",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. A receipt that does not state whether the value arrived as cash, transfer or property is ambiguous about what was actually received.",
+      "options": [
+        "check",
+        "ACH transfer",
+        "wire",
+        "in-kind asset"
+      ]
+    },
+    {
+      "field": "release_scope",
+      "label": "Scope of Acknowledgment",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "No generator existed; the field was collected and never used.",
+      "note": "Optional on purpose. An empty scope must never be read as 'all claims' — the record states that no further scope was recorded and releases nothing else."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "distribution_purpose",
+      "why_deferred": "The template does not collect why the distribution was made. A receipt records that value was received and what was released; the trustees' grounds for making the distribution belong to the distribution record, not to the beneficiary's acknowledgment."
+    },
+    {
+      "field": "balance_after_distribution",
+      "why_deferred": "No field collects the remaining share or the account balance. A receipt must not state that a distribution was the beneficiary's entire interest, that nothing further is owed, or that a balance remains, because none of those was recorded here."
+    },
+    {
+      "field": "receipt_signature",
+      "why_deferred": "Whether the beneficiary actually signed is recorded by the signature itself, not by a field. The record provides a signature and date line and never states that the beneficiary has signed, acknowledged or released anything until they do."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "beneficiary_identity",
+      "source": "beneficiary_name",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "amount_received",
+      "source": "distribution_amount",
+      "status": "gap — template had no generator at all; now gated and rendered as recorded"
+    },
+    {
+      "element": "distribution_date",
+      "source": "distribution_date",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "distribution_form",
+      "source": "distribution_form",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "release_scope",
+      "source": "release_scope",
+      "status": "gap — an empty scope must state that no further scope was recorded rather than release everything"
+    },
+    {
+      "element": "beneficiary_acknowledgment",
+      "source": "computed in code",
+      "status": "have — stated as the beneficiary's acknowledgment, signed by the beneficiary; the record never asserts that they have already signed"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; the four mandatory facts are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary], [Trust Name], [Trustee], [Trustees], [Date], [Amount].",
+    "'N/A' printed for a fact nobody recorded — 'not applicable' is a statement about the fact; an unrecorded fact is 'not recorded'.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A recorded amount rejected or reformatted rather than rendered as recorded.",
+    "A date stamped on the record's generation date rather than the date recorded by the trustees.",
+    "Any statement that the distribution was the beneficiary's entire interest in the Trust, or that nothing further is owed to them, where no balance was recorded.",
+    "Any assertion that the beneficiary has signed, acknowledged or released any claim before the signature is given.",
+    "A release of all claims where no release scope was recorded — an empty scope releases nothing beyond the distribution described.",
+    "A purpose, characterization or tax character for the distribution — receipts do not characterize distributions."
+  ],
+  "generation_guidance": "Record the beneficiary's written acknowledgment of a distribution they received, and the scope of any release they gave. The beneficiary is the party acting and signing; this is the one place in the programme where an acknowledgment of receipt is recorded, because it is the beneficiary's own instrument, not the Trust's. Name the beneficiary, the amount, the date and the form from what was entered; all four are gated, because a receipt that omits any of them is not a receipt. Render the amount as recorded. Where no release scope was entered, state plainly that no further scope was recorded and release nothing more. Never assert that the beneficiary has already signed, that the distribution was their whole interest, or that nothing further is owed. Silence in a record is honest; a fluent replacement is fabrication."
+}

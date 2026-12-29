@@ -1,0 +1,113 @@
+{
+  "template": "successor_trustee_acceptance",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Successor Trustee Acceptance & Qualification",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-3 closure of the no-generator set",
+  "review": "Authored by Kit 2026-12-29. This template had no generator and rendered a blank certified shell. Rebuilt as the incoming trustee's own instrument — they accept the office and sign. The critical limit: the record does not determine that the prior trustee's office ended (that is the departure record's finding), and it states nothing about a bond or qualification beyond the notes actually recorded.",
+  "required_facts": [
+    {
+      "field": "successor_trustee_name",
+      "label": "Successor Trustee Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed; with a generator but no gate, an acceptance would name nobody and print an unsigned signature line.",
+      "note": "The person accepting office and signing. Without this name there is no act to record."
+    },
+    {
+      "field": "qualifying_event",
+      "label": "Qualifying Event",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. An acceptance with no stated basis leaves unclear which vacancy is being filled.",
+      "options": [
+        "prior trustee resignation",
+        "prior trustee death",
+        "prior trustee removal",
+        "incapacity of prior trustee"
+      ],
+      "note": "The event the Trustees recorded as creating the vacancy. The record repeats it as recorded; it does not itself determine that the prior office ended."
+    },
+    {
+      "field": "acceptance_date",
+      "label": "Date of Acceptance",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed; without the date the office's start cannot be established.",
+      "note": "Shown once, in the facts block. The signature line is left blank for the signer to date rather than pre-filled with this date."
+    },
+    {
+      "field": "bonding_notes",
+      "label": "Bonding / Qualification Notes",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Reproduced verbatim when recorded. An empty field means the record says nothing about a bond or qualification — never that no bond is required, and never that qualification has been verified."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "prior_trustee_departure",
+      "why_deferred": "The template does not collect whether the prior trustee resigned, died, was removed or lost capacity as a finding, nor its effective date. That finding belongs to the departure record. This record cites only the recorded qualifying event and states that it does not determine the prior office ended."
+    },
+    {
+      "field": "bond",
+      "why_deferred": "No field records whether a bond was obtained, waived or is required. The record reproduces the bonding notes if any were entered and otherwise says nothing about a bond."
+    },
+    {
+      "field": "qualification_verification",
+      "why_deferred": "No field records that the successor satisfies the instrument's qualification requirements. The record does not certify qualification."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "successor_identity",
+      "source": "successor_trustee_name",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "qualifying_event",
+      "source": "qualifying_event",
+      "status": "gap — template had no generator at all; now gated and stated as recorded"
+    },
+    {
+      "element": "acceptance_date",
+      "source": "acceptance_date",
+      "status": "gap — template had no generator at all; now gated, shown once"
+    },
+    {
+      "element": "bonding_notes",
+      "source": "bonding_notes",
+      "status": "gap — collected and never used; now reproduced only when recorded"
+    },
+    {
+      "element": "acceptance",
+      "source": "computed in code",
+      "status": "have — stated as the successor's acceptance, signed by the successor; the record never asserts the signature already exists"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; name, event and date are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary], [Trust Name], [Trustee], [Trustees], [Date], [Amount].",
+    "'N/A' printed for a fact nobody recorded — 'not applicable' is a statement about the fact; an unrecorded fact is 'not recorded'.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A recorded amount rejected or reformatted rather than rendered as recorded.",
+    "A date stamped on the record's generation date rather than the date recorded by the trustees.",
+    "Any statement that the prior trustee's office ended, that the prior trustee resigned, died, was removed or is incapacitated, stated as a finding of this record.",
+    "Any statement that a bond has been obtained, is required, or has been waived, beyond the bonding notes actually recorded.",
+    "Any certification that the successor is qualified to serve under the trust instrument or under law.",
+    "Any assertion that the successor has signed or accepted office before the signature is given."
+  ],
+  "generation_guidance": "Record the successor trustee's acceptance of office. The successor is the party acting and signing; the record provides the line and never states the signature already exists. Name the successor, the recorded qualifying event and the acceptance date; all three are gated. Reproduce any bonding or qualification notes exactly as recorded, and where none were entered say nothing about a bond. State expressly that the record does not determine that the prior trustee's office ended and certifies nothing about qualification — those findings belong to the departure record and to the instrument. Never backdate the signature line."
+}

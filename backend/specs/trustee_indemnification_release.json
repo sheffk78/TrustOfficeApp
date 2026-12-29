@@ -1,0 +1,107 @@
+{
+  "template": "trustee_indemnification_release",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trustee Indemnification & Release",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-3 closure of the no-generator set",
+  "review": "Authored by Kit 2026-12-29. This template had no generator and rendered a blank certified shell. Rebuilt as a record of the Trustees' indemnification and release resolution. The critical limit: the record does not determine that indemnification is available — that turns on the trust instrument and on applicable law — and an empty release scope releases nothing.",
+  "required_facts": [
+    {
+      "field": "affected_trustee_name",
+      "label": "Trustee Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed, so the template rendered a blank certified record.",
+      "note": "The trustee whose indemnification and release is at issue."
+    },
+    {
+      "field": "matter_summary",
+      "label": "Matter Summary",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No generator existed. An indemnification resolution with no recorded matter cannot be tied to any transaction or claim.",
+      "note": "The matter as the Trustees recorded it. The record does not characterize the trustee's conduct in it."
+    },
+    {
+      "field": "indemnification_scope",
+      "label": "Indemnification Scope",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Reproduced verbatim when recorded. The record states that availability of indemnification depends on the instrument and on law, and does not determine entitlement."
+    },
+    {
+      "field": "release_scope",
+      "label": "Release Scope",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "note": "When empty, the record states that no release scope was recorded and that this resolution releases no claim — never that all claims are released."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "indemnification_availability",
+      "why_deferred": "Whether a trustee is entitled to indemnification is determined by the trust instrument and by applicable law, and no field records that determination. The record states the resolution and says in terms that it does not decide entitlement."
+    },
+    {
+      "field": "claim_resolution",
+      "why_deferred": "No field records that a claim was resolved, settled or dismissed. The record states the matter as summarized and does not report an outcome."
+    },
+    {
+      "field": "payment_amount",
+      "why_deferred": "No field collects any amount indemnified or paid. The record states no figure and does not imply that any sum was advanced or reimbursed."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "trustee_identity",
+      "source": "affected_trustee_name",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "matter",
+      "source": "matter_summary",
+      "status": "gap — template had no generator at all; now gated"
+    },
+    {
+      "element": "indemnification_scope",
+      "source": "indemnification_scope",
+      "status": "gap — collected and never used; now reproduced only when recorded"
+    },
+    {
+      "element": "release_scope",
+      "source": "release_scope",
+      "status": "gap — an empty scope must release nothing, not everything"
+    },
+    {
+      "element": "entitlement_disclaimer",
+      "source": "computed in code",
+      "status": "have — the record states that availability depends on the instrument and on law and does not determine it"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry existed; trustee and matter are now enforced"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary], [Trust Name], [Trustee], [Trustees], [Date], [Amount].",
+    "'N/A' printed for a fact nobody recorded — 'not applicable' is a statement about the fact; an unrecorded fact is 'not recorded'.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A recorded amount rejected or reformatted rather than rendered as recorded.",
+    "A date stamped on the record's generation date rather than the date recorded by the trustees.",
+    "Any statement that the trustee is entitled to indemnification, or that indemnification is available, as a finding of this record.",
+    "Any statement that the trustee acted properly, in good faith, or without breach — the record does not characterize conduct.",
+    "Any statement that a claim has been resolved, settled, dismissed, or that a matter has concluded.",
+    "A release of all claims, or of any claim beyond the recorded release scope, where no scope was recorded.",
+    "Any indemnified amount, payment, advance or reimbursement figure."
+  ],
+  "generation_guidance": "Record the Trustees' resolution on indemnification of a named trustee and the scope of any release, against a summarized matter. Reproduce the recorded scopes exactly. State expressly that availability of indemnification depends on the terms of the trust instrument and on applicable law and that this record does not determine it. Where no release scope was entered, state that no scope was recorded and that the resolution releases no claim. Never characterize the trustee's conduct, report a claim resolved, or state a figure."
+}
