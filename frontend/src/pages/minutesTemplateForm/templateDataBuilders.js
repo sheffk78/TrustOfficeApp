@@ -10,6 +10,25 @@
  * inline switch statement.
  */
 
+/**
+ * Parse a money or percentage answer from the form.
+ *
+ * A blank answer is an UNRECORDED fact, not zero. `parseFloat(x) || 0` used to turn
+ * a blank into `0`, and the document then asserted "$0.00" or "0% beneficial
+ * interest" that nobody entered (defect register H1 / H7). A blank now travels as
+ * `null` so the backend treats it as missing and names it instead of inventing it.
+ *
+ * A genuine "0" typed by the trustee is preserved as 0 — only blank, whitespace and
+ * non-numeric junk become null.
+ */
+const parseNumberOrBlank = (value) => {
+  if (value === null || value === undefined) return null;
+  const raw = typeof value === 'string' ? value.replace(/[$,\s]/g, '') : value;
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const parsed = typeof raw === 'number' ? raw : parseFloat(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 const buildBaseData = (ctx) => {
   const { formData, trustEntity } = ctx;
   return {
@@ -54,13 +73,13 @@ const buildDistributionToBeneficiaries = (ctx) => {
   const { distributionData } = ctx;
   return {
     ...base,
-    distribution_total: parseFloat(distributionData.distribution_total) || 0,
+    distribution_total: parseNumberOrBlank(distributionData.distribution_total),
     distribution_items: (distributionData.distribution_items || [])
       .filter((item) => item.beneficiary_name)
       .map((item) => ({
         beneficiary_name: item.beneficiary_name,
-        amount: parseFloat(item.amount) || 0,
-        percentage: parseFloat(item.percentage) || 0,
+        amount: parseNumberOrBlank(item.amount),
+        percentage: parseNumberOrBlank(item.percentage),
       })),
     distribution_date: distributionData.distribution_date,
     // Spec fields — carried through so the record can state funding, payee and
@@ -156,7 +175,7 @@ const buildDesignationOfBeneficiaries = (ctx) => {
       .map((b) => ({
         name: b.name,
         units: parseInt(b.units) || 0,
-        percentage: parseFloat(b.percentage) || 0,
+        percentage: parseNumberOrBlank(b.percentage),
         relationship: b.relationship,
       })),
   };
@@ -199,7 +218,7 @@ const buildBenevolenceApproval = (ctx) => {
     beneficiary_type: benevolenceData.beneficiary_type,
     benevolence_purpose: benevolenceData.benevolence_purpose,
     purpose_description: benevolenceData.purpose_description,
-    amount: parseFloat(benevolenceData.amount) || 0,
+    amount: parseNumberOrBlank(benevolenceData.amount),
     disbursement_date: benevolenceData.disbursement_date,
     add_to_benevolence_log: benevolenceData.add_to_benevolence_log,
   };
@@ -226,7 +245,7 @@ const buildLoanAuthorization = (ctx) => {
     loan_direction: loanAuthData.loan_direction,
     borrower_name: loanAuthData.borrower_name,
     lender_name: loanAuthData.lender_name,
-    loan_amount: parseFloat(loanAuthData.loan_amount) || 0,
+    loan_amount: parseNumberOrBlank(loanAuthData.loan_amount),
     interest_rate: loanAuthData.interest_rate,
     term_months: parseInt(loanAuthData.term_months) || 60,
     loan_purpose: loanAuthData.loan_purpose,
@@ -242,8 +261,8 @@ const buildInsuranceAuthorization = (ctx) => {
     insurance_type: insuranceData.insurance_type,
     policy_action: insuranceData.policy_action,
     insurer_name: insuranceData.insurer_name,
-    coverage_amount: parseFloat(insuranceData.coverage_amount) || 0,
-    premium_amount: parseFloat(insuranceData.premium_amount) || 0,
+    coverage_amount: parseNumberOrBlank(insuranceData.coverage_amount),
+    premium_amount: parseNumberOrBlank(insuranceData.premium_amount),
     coverage_description: insuranceData.coverage_description,
     policy_number: insuranceData.policy_number,
   };
@@ -255,10 +274,10 @@ const buildAnnualReview = (ctx) => {
   return {
     ...base,
     fiscal_year: annualReviewData.fiscal_year,
-    total_assets: parseFloat(annualReviewData.total_assets) || 0,
-    total_income: parseFloat(annualReviewData.total_income) || 0,
-    total_expenses: parseFloat(annualReviewData.total_expenses) || 0,
-    total_distributions: parseFloat(annualReviewData.total_distributions) || 0,
+    total_assets: parseNumberOrBlank(annualReviewData.total_assets),
+    total_income: parseNumberOrBlank(annualReviewData.total_income),
+    total_expenses: parseNumberOrBlank(annualReviewData.total_expenses),
+    total_distributions: parseNumberOrBlank(annualReviewData.total_distributions),
     investment_return: annualReviewData.investment_return,
     key_accomplishments: annualReviewData.key_accomplishments.filter((a) => a.trim()),
     upcoming_priorities: annualReviewData.upcoming_priorities.filter((p) => p.trim()),
@@ -273,11 +292,11 @@ const buildQuarterlyReview = (ctx) => {
     ...base,
     quarter: quarterlyReviewData.quarter,
     year: quarterlyReviewData.year,
-    beginning_balance: parseFloat(quarterlyReviewData.beginning_balance) || 0,
-    ending_balance: parseFloat(quarterlyReviewData.ending_balance) || 0,
-    income_received: parseFloat(quarterlyReviewData.income_received) || 0,
-    expenses_paid: parseFloat(quarterlyReviewData.expenses_paid) || 0,
-    distributions_made: parseFloat(quarterlyReviewData.distributions_made) || 0,
+    beginning_balance: parseNumberOrBlank(quarterlyReviewData.beginning_balance),
+    ending_balance: parseNumberOrBlank(quarterlyReviewData.ending_balance),
+    income_received: parseNumberOrBlank(quarterlyReviewData.income_received),
+    expenses_paid: parseNumberOrBlank(quarterlyReviewData.expenses_paid),
+    distributions_made: parseNumberOrBlank(quarterlyReviewData.distributions_made),
     discussion_items: quarterlyReviewData.discussion_items.filter((d) => d.trim()),
     action_items: quarterlyReviewData.action_items.filter((a) => a.trim()),
   };
@@ -290,7 +309,7 @@ const buildTrusteeCompensation = (ctx) => {
     ...base,
     trustee_name: trusteeCompData.trustee_name,
     compensation_type: trusteeCompData.compensation_type,
-    compensation_amount: parseFloat(trusteeCompData.compensation_amount) || 0,
+    compensation_amount: parseNumberOrBlank(trusteeCompData.compensation_amount),
     effective_date: trusteeCompData.effective_date,
     compensation_basis: trusteeCompData.compensation_basis,
     duties_description: trusteeCompData.duties_description,
@@ -341,7 +360,7 @@ const buildBeneficiaryRequestDenial = (ctx) => {
     ...base,
     beneficiary_name: denialData.beneficiary_name,
     request_type: denialData.request_type,
-    request_amount: parseFloat(denialData.request_amount) || 0,
+    request_amount: parseNumberOrBlank(denialData.request_amount),
     request_date: denialData.request_date,
     // Spec fields — carried through as given. Empty stays empty: the generator
     // renders a visible stop rather than substituting a plausible default, and
@@ -367,7 +386,7 @@ const buildHemsDistribution = (ctx) => {
     ...base,
     beneficiary_name: hemsData.beneficiary_name,
     hems_category: hemsData.hems_category,
-    distribution_amount: parseFloat(hemsData.distribution_amount) || 0,
+    distribution_amount: parseNumberOrBlank(hemsData.distribution_amount),
     specific_purpose: hemsData.specific_purpose,
     supporting_documentation: hemsData.supporting_documentation.filter((d) => d.trim()),
     recurring: hemsData.recurring,
@@ -381,7 +400,7 @@ const buildBeneficiaryDistributionNotice = (ctx) => {
   return {
     ...base,
     beneficiary_name: distributionNoticeData.beneficiary_name,
-    distribution_amount: parseFloat(distributionNoticeData.distribution_amount) || 0,
+    distribution_amount: parseNumberOrBlank(distributionNoticeData.distribution_amount),
     distribution_purpose: distributionNoticeData.distribution_purpose,
     distribution_date: distributionNoticeData.distribution_date,
     trustee_name: distributionNoticeData.trustee_name,
@@ -410,7 +429,7 @@ const buildBeneficiaryLoan = (ctx) => {
   return {
     ...base,
     beneficiary_name: beneficiaryLoanData.beneficiary_name,
-    loan_amount: parseFloat(beneficiaryLoanData.loan_amount) || 0,
+    loan_amount: parseNumberOrBlank(beneficiaryLoanData.loan_amount),
     interest_rate: beneficiaryLoanData.interest_rate,
     term_months: parseInt(beneficiaryLoanData.term_months) || 60,
     loan_purpose: beneficiaryLoanData.loan_purpose,

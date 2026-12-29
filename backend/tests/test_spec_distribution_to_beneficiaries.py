@@ -74,9 +74,17 @@ def test_asserts_solvency_only_when_confirmed():
 
 def test_makes_no_solvency_claim_when_unconfirmed():
     """Silence is the honest output. A record must not imply the trust can
-    afford a distribution it was never checked against."""
+    afford a distribution it was never checked against.
+
+    2026-12-29 (defect H4): ``post_distribution_solvent=False`` is a RECORDED
+    adverse finding, not silence. It must be rendered prominently and must never
+    read as an unqualified authorisation. The affirmative solvency claim is
+    still absent; the adverse finding is now explicitly present.
+    """
     doc = _doc(post_distribution_solvent=False)
-    assert "sufficient liquid funds" not in doc
+    assert "will hold sufficient liquid funds" not in doc
+    assert "ADVERSE SOLVENCY FINDING" in doc
+    assert "NOTWITHSTANDING" in doc
 
 
 def test_still_records_the_funding_source_when_solvency_unconfirmed():
@@ -155,14 +163,35 @@ def test_does_not_claim_receipt():
 # ── Degenerate input must not crash ──────────────────────────────────────────
 
 def test_empty_data_does_not_raise():
-    """Regression: an unbound local ('reconcile') raised on empty input."""
-    doc = gen({})
-    assert isinstance(doc, str) and doc
+    """Regression: an unbound local ('reconcile') raised on empty input.
+
+    2026-12-29 (defects H9 / spec tier-A ``distribution_items``): an empty
+    allocation schedule is a MISSING fact, not an empty record. The generator
+    must now fail naming the fact instead of printing
+    ``[Beneficiary name]: $__________``. The regression this guards (an
+    unbound local) is the opposite failure: a Python error instead of a
+    controlled 422.
+    """
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as ei:
+        gen({})
+    assert ei.value.status_code == 422
+    assert "Distribution items" in ei.value.detail
 
 
 def test_total_without_allocations_does_not_raise():
-    doc = gen({"distribution_total": 1000})
-    assert "$1,000.00" in doc
+    """2026-12-29 (defects H9 / spec tier-A ``distribution_items``): a total
+    with no allocations is a schedule that authorises nothing to anyone. It
+    must fail naming the missing schedule, not print a total over an empty
+    list of recipients.
+    """
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as ei:
+        gen({"distribution_total": 1000})
+    assert ei.value.status_code == 422
+    assert "Distribution items" in ei.value.detail
 
 
 # ── Gate 4 (browser pass) defects, 2026-12-29 ────────────────────────────────

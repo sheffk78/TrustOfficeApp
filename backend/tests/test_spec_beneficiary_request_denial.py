@@ -162,11 +162,22 @@ def test_never_renders_an_empty_signature_block():
 
 # ── Degenerate input ────────────────────────────────────────────────────────
 
-def test_empty_data_does_not_raise_or_invent():
-    doc = gen({})
-    assert isinstance(doc, str) and doc
-    assert "NO GROUNDS RECORDED" in doc
-    assert "NO PROVISION RECORDED" in doc
+def test_empty_data_fails_naming_the_missing_facts():
+    """Execution & Notary Policy (2026-12-29), CLASS 1: an unresolved fact must
+    NOT render and generation must FAIL naming it.
+
+    Previously this asserted `gen({})` returned a document reading "NO GROUNDS
+    RECORDED" / "NO PROVISION RECORDED". A denial with no beneficiary, no grounds
+    and no provision is a document that asserts a decision nobody recorded, so
+    it now raises 422 instead. Changed 2026-12-29 with the truth-integrity fixes
+    (DEFECT-REGISTER M5: '[Beneficiary Name]' rendered in a signable denial)."""
+    import pytest
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as ei:
+        gen({})
+    assert ei.value.status_code == 422
+    assert "beneficiary" in ei.value.detail.lower()
 
 
 def test_unknown_request_type_reads_cleanly():

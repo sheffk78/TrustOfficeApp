@@ -1,0 +1,9 @@
+{
+  "name": "trustoffice-minutes-e2e-deps",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Isolated install location for @playwright/test used by the minutes browser harness. Kept separate from frontend/ so installing Playwright can never re-resolve (and break) the frontend's own dependency tree. Not a tracked project package.",
+  "dependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

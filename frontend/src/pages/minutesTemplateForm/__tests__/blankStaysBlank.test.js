@@ -1,0 +1,250 @@
+/**
+ * blankStaysBlank.test.js — a blank answer must never become a fabricated zero.
+ *
+ * Background (defect register 2026-12-29, H1 and H7): the form builders used
+ * `parseFloat(x) || 0` for every money and percentage field. A trustee who left
+ * "Amount Requested" blank produced a denial reading "requested a distribution in
+ * the amount of $0.00" (H1), and a blank allocation percentage produced
+ * "• Sarah Chen: $50,000.00 (0% beneficial interest)" (H7). Neither fact was ever
+ * recorded; the builder invented it.
+ *
+ * The contract now: a blank, whitespace or non-numeric answer travels as `null` so
+ * the backend treats the fact as missing and names it. A genuine zero the trustee
+ * types is preserved as 0. No payload key is renamed or restructured.
+ */
+import { buildTemplateData } from '../templateDataBuilders';
+
+const formData = {
+  trust_id: 't1',
+  meeting_date: '2026-02-20',
+  trustees_present: ['Alice Wong', 'Bob Smith'],
+};
+const trustEntity = { name: 'The Wong Family Trust' };
+
+// Minimal per-template state slices, all unrelated fields blank.
+const blankSlices = () => ({
+  formData,
+  trustEntity,
+  distributionData: {
+    distribution_total: '',
+    distribution_items: [],
+    distribution_date: '',
+  },
+  benevolenceData: { supporting: [] },
+  loanAuthData: {},
+  insuranceData: {},
+  annualReviewData: { key_accomplishments: [], upcoming_priorities: [], governance_items: [] },
+  quarterlyReviewData: { discussion_items: [], action_items: [] },
+  trusteeCompData: {},
+  denialData: { denial_reasons: [] },
+  hemsData: { supporting_documentation: [] },
+  distributionNoticeData: {},
+  beneficiaryLoanData: {},
+  beneficiaryData: { beneficiaries: [] },
+});
+
+const ctxWith = (slice, values) => {
+  const ctx = blankSlices();
+  ctx[slice] = { ...ctx[slice], ...values };
+  return ctx;
+};
+
+// The blank representations a React text/number input can actually hold.
+const BLANKS = ['', '   ', '$', null, undefined, 'abc'];
+
+describe('a blank Amount Requested is not a fabricated $0.00 (defect H1)', () => {
+  it('test_blank_request_amount_stays_blank', () => {
+    const data = buildTemplateData('beneficiary_request_denial', ctxWith('denialData', { request_amount: '' }));
+    expect(data.request_amount).toBeNull();
+    expect(data.request_amount).not.toBe(0);
+  });
+
+  it.each(BLANKS)('test_blank_request_amount_stays_blank for %p', (blank) => {
+    const data = buildTemplateData(
+      'beneficiary_request_denial',
+      ctxWith('denialData', { request_amount: blank }),
+    );
+    expect(data.request_amount).toBeNull();
+  });
+
+  it('test_request_amount_keeps_a_recorded_amount', () => {
+    const data = buildTemplateData(
+      'beneficiary_request_denial',
+      ctxWith('denialData', { request_amount: '25000' }),
+    );
+    expect(data.request_amount).toBe(25000);
+  });
+
+  it('test_request_amount_parses_formatted_currency', () => {
+    const data = buildTemplateData(
+      'beneficiary_request_denial',
+      ctxWith('denialData', { request_amount: '$25,000.00' }),
+    );
+    expect(data.request_amount).toBe(25000);
+  });
+
+  it('test_request_amount_keeps_a_genuine_zero', () => {
+    const data = buildTemplateData(
+      'beneficiary_request_denial',
+      ctxWith('denialData', { request_amount: '0' }),
+    );
+    expect(data.request_amount).toBe(0);
+  });
+
+  it('test_blank_request_amount_does_not_change_the_payload_shape', () => {
+    const data = buildTemplateData('beneficiary_request_denial', ctxWith('denialData', { request_amount: '' }));
+    // Same keys, same string fields carried through; only the number is null.
+    expect(Object.keys(data)).toEqual(expect.arrayContaining([
+      'beneficiary_name', 'request_type', 'request_amount', 'request_date', 'denial_reasons',
+    ]));
+    expect(data.meeting_date).toBe('2026-02-20');
+    expect(data.trustees_present).toEqual(['Alice Wong', 'Bob Smith']);
+  });
+});
+
+describe('a blank allocation percentage is not a fabricated 0% interest (defect H7)', () => {
+  const item = (overrides) => ({
+    beneficiary_name: 'Sarah Chen',
+    amount: '50000',
+    percentage: '',
+    ...overrides,
+  });
+
+  it('test_blank_allocation_percentage_stays_blank', () => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_items: [item({})] }),
+    );
+    expect(data.distribution_items[0].percentage).toBeNull();
+    expect(data.distribution_items[0].percentage).not.toBe(0);
+  });
+
+  it.each(BLANKS)('test_blank_allocation_percentage_stays_blank for %p', (blank) => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_items: [item({ percentage: blank })] }),
+    );
+    expect(data.distribution_items[0].percentage).toBeNull();
+  });
+
+  it('test_blank_allocation_percentage_leaves_a_zero_alone', () => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_items: [item({ percentage: '0' })] }),
+    );
+    expect(data.distribution_items[0].percentage).toBe(0);
+  });
+
+  it('test_blank_allocation_percentage_keeps_the_name_and_amount', () => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_items: [item({ percentage: '  ' })] }),
+    );
+    expect(data.distribution_items[0].beneficiary_name).toBe('Sarah Chen');
+    expect(data.distribution_items[0].amount).toBe(50000);
+    // One item in, one item out: the blank percentage does not drop the row.
+    expect(data.distribution_items).toHaveLength(1);
+  });
+
+  it('test_blank_allocation_amount_stays_blank', () => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_items: [item({ amount: '' })] }),
+    );
+    expect(data.distribution_items[0].amount).toBeNull();
+  });
+
+  it('test_blank_designation_percentage_stays_blank', () => {
+    const data = buildTemplateData(
+      'designation_of_beneficiaries',
+      ctxWith('beneficiaryData', {
+        beneficiaries: [{ name: 'Sarah Chen', units: '100', percentage: '', relationship: 'daughter' }],
+      }),
+    );
+    expect(data.beneficiaries[0].percentage).toBeNull();
+    expect(data.beneficiaries[0].units).toBe(100);
+  });
+});
+
+describe('every money field keeps a blank as blank', () => {
+  it('test_blank_distribution_total_stays_blank', () => {
+    const data = buildTemplateData(
+      'distribution_to_beneficiaries',
+      ctxWith('distributionData', { distribution_total: '' }),
+    );
+    expect(data.distribution_total).toBeNull();
+  });
+
+  it('test_blank_benevolence_amount_stays_blank', () => {
+    const data = buildTemplateData('benevolence_approval', ctxWith('benevolenceData', { amount: '' }));
+    expect(data.amount).toBeNull();
+  });
+
+  it('test_blank_loan_amount_stays_blank', () => {
+    const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { loan_amount: '' }));
+    expect(data.loan_amount).toBeNull();
+  });
+
+  it('test_blank_beneficiary_loan_amount_stays_blank', () => {
+    const data = buildTemplateData('beneficiary_loan', ctxWith('beneficiaryLoanData', { loan_amount: '' }));
+    expect(data.loan_amount).toBeNull();
+  });
+
+  it('test_blank_insurance_amounts_stay_blank', () => {
+    const data = buildTemplateData(
+      'insurance_authorization',
+      ctxWith('insuranceData', { coverage_amount: '', premium_amount: '' }),
+    );
+    expect(data.coverage_amount).toBeNull();
+    expect(data.premium_amount).toBeNull();
+  });
+
+  it('test_blank_annual_review_totals_stay_blank', () => {
+    const data = buildTemplateData(
+      'annual_review',
+      ctxWith('annualReviewData', {
+        total_assets: '', total_income: '', total_expenses: '', total_distributions: '',
+      }),
+    );
+    expect(data.total_assets).toBeNull();
+    expect(data.total_income).toBeNull();
+    expect(data.total_expenses).toBeNull();
+    expect(data.total_distributions).toBeNull();
+  });
+
+  it('test_blank_quarterly_review_balances_stay_blank', () => {
+    const data = buildTemplateData(
+      'quarterly_review',
+      ctxWith('quarterlyReviewData', {
+        beginning_balance: '', ending_balance: '', income_received: '',
+        expenses_paid: '', distributions_made: '',
+      }),
+    );
+    expect(data.beginning_balance).toBeNull();
+    expect(data.ending_balance).toBeNull();
+    expect(data.income_received).toBeNull();
+    expect(data.expenses_paid).toBeNull();
+    expect(data.distributions_made).toBeNull();
+  });
+
+  it('test_blank_trustee_compensation_amount_stays_blank', () => {
+    const data = buildTemplateData(
+      'trustee_compensation',
+      ctxWith('trusteeCompData', { compensation_amount: '' }),
+    );
+    expect(data.compensation_amount).toBeNull();
+  });
+
+  it('test_blank_hems_distribution_amount_stays_blank', () => {
+    const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { distribution_amount: '' }));
+    expect(data.distribution_amount).toBeNull();
+  });
+
+  it('test_blank_distribution_notice_amount_stays_blank', () => {
+    const data = buildTemplateData(
+      'beneficiary_distribution_notice',
+      ctxWith('distributionNoticeData', { distribution_amount: '' }),
+    );
+    expect(data.distribution_amount).toBeNull();
+  });
+});

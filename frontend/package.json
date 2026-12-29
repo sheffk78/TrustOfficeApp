@@ -67,7 +67,8 @@
     "lint": "eslint src --max-warnings 0 && node scripts/ui-consistency-scan.js",
     "test": "craco test",
     "serve": "serve -s build -l ${PORT:-3000}",
-    "test:dark": "bash scripts/run-dark-tests.sh"
+    "test:dark": "bash scripts/run-dark-tests.sh",
+    "test:e2e": "bash e2e-minutes/run-e2e-minutes.sh"
   },
   "jest": {
     "moduleNameMapper": {

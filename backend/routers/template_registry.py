@@ -625,6 +625,11 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
              "options": ["provisional — to be determined at tax closeout", "final — determined for the tax year"]},
             {"name": "conflict_determination", "label": "Any Trustee With A Personal Interest", "type": "select", "required": True,
              "options": ["none declared", "declared — see notes"]},
+            # Spec distribution_to_beneficiaries.json marks decision_method mandatory (tier A,
+            # 'Must render truthfully or not at all. Never default'). Collected here so the
+            # completeness gate can require it; a value is never assumed (defect H10).
+            {"name": "decision_method", "label": "How The Decision Was Made", "type": "select", "required": True,
+             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"]},
         ],
         "ai_prompt_template": (
             "Generate the record of a distribution of trust funds to beneficiaries of {trust_name}. "

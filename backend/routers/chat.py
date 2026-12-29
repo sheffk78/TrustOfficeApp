@@ -2398,13 +2398,30 @@ async def _build_minutes_prefill(
     ]
     distribution_gaps: list[str] = []
     if template_type == "distribution_to_beneficiaries":
-        template_data.setdefault("decision_method", "unanimous_written_consent")
+        # Truth rule: no field is ever defaulted. The assistant previously
+        # stamped decision_method="unanimous_written_consent" here, recording a
+        # consent no trustee gave (defect H10). If the decision method is not
+        # recorded, it is a gap to name, not a value to invent. The create
+        # endpoint's completeness gate enforces the same rule on save.
         for _f, _lbl in _DIST_GAP_LABELS:
             _val = template_data.get(_f)
             if _val is None or (isinstance(_val, str) and not _val.strip()) or _val is False or _val == []:
                 distribution_gaps.append(_lbl)
 
     # --- render the document through the existing template engine ---
+    # Same completeness gate as the create endpoint (M1): the prefill path used
+    # to call the generator with no gate, so a draft saved from the assistant
+    # carried "Minute Number: None" and "[Beneficiary Name]" placeholders. A
+    # prefill is a draft, so it does not 422 — it renders what was recorded and
+    # names the gaps the gate reports, which is exactly the draft contract.
+    try:
+        from routers.minutes import missing_spec_facts as _missing_facts
+        _gate_gaps = _missing_facts(template_type, template_data)
+    except Exception:  # noqa: BLE001 — prefill must never raise
+        _gate_gaps = []
+    if _gate_gaps:
+        distribution_gaps.extend(_gate_gaps)
+
     content = ""
     try:
         content = generate_template_document(trust, template_type, template_data) or ""

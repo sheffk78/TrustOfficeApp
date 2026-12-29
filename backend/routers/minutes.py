@@ -186,6 +186,102 @@ async def ensure_minute_number(trust_id: str, template_data: dict) -> dict:
     return td
 
 
+# ── Shared spec-completeness gate ─────────────────────────────────────────────
+# One gate, three paths. It used to live only in POST create_minutes_template,
+# so PUT update_minutes_template and the chat prefill produced "Minute Number:
+# None", dangling "Minute Number: " and "[Beneficiary Name]" placeholders (M1).
+#
+# A gate answers one question only: did the trustee record the facts the record
+# must state? It is structural, not a legal review. Specs live in
+# Kit/life/brands/TrustOffice/specs/<template>.json and are mirrored in the
+# registry 'required' flags.
+#
+# A deliberate False is an ANSWER. The previous gate treated
+# post_distribution_solvent=False as unanswered (M2), so a trustee who honestly
+# recorded that the trust cannot meet its obligations could not generate the
+# record at all — while the ungated paths rendered a document hiding the same
+# fact. Only None/blank-string/empty-list is "absent".
+_SPEC_GATES: dict[str, list[tuple[str, str]]] = {
+    "distribution_to_beneficiaries": [
+        ("distribution_total", "Total distribution amount"),
+        ("distribution_date", "Payment due date"),
+        ("distribution_purpose", "Findings supporting this distribution"),
+        ("funding_source", "Source of funds"),
+        ("available_balance_at", "Date the available balance was confirmed"),
+        ("post_distribution_solvent", "Confirmation that the trust can meet its remaining obligations"),
+        ("distribution_characterization", "Fiduciary accounting charge"),
+        ("tax_status", "Tax treatment status"),
+        ("conflict_determination", "Conflict of interest determination"),
+        ("recipient_is_payee", "Whether the beneficiary receives the funds directly"), ("decision_method", "How the decision was made"), ("distribution_items", "Allocation schedule")
+    ],
+    "beneficiary_request_denial": [
+        ("beneficiary_name", "Who made the request"),
+        ("request_as_stated", "The request in the beneficiary's own words"),
+        ("trust_provision_applied", "The trust provision applied and how it applies"),
+        ("information_reviewed", "What information was relied on"),
+        ("denial_reasons", "Grounds for denial"),
+        ("decision_date", "Date of the decision"),
+        ("notice_status", "Notice status"),
+    ],
+}
+
+
+def _fact_absent(v) -> bool:
+    """True only when a recorded fact is genuinely absent.
+
+    A deliberate False is a recorded answer, never a gap (defect M2). An empty
+    list, blank string or None is absent.
+    """
+    if v is None:
+        return True
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, str):
+        return not v.strip()
+    if isinstance(v, (list, tuple, dict)):
+        return len(v) == 0
+    return False
+
+
+def missing_spec_facts(template_type: str, template_data: dict | None) -> list[str]:
+    """Human labels of every required fact the trustee has not recorded.
+
+    Shared by the create/update gate (which raises) and by the chat prefill
+    (which renders a draft naming the gaps). A deliberate False is an answer.
+    """
+    gates = _SPEC_GATES.get(template_type)
+    if not gates:
+        return []
+    td = template_data if isinstance(template_data, dict) else {}
+    missing: list[str] = []
+    for field, label in gates:
+        if _fact_absent(td.get(field)):
+            missing.append(label)
+    acting = td.get("trustees_present") or []
+    if isinstance(acting, str):
+        acting = [part.strip() for part in acting.split(",") if part.strip()]
+    acting = [t for t in acting if isinstance(t, str) and t.strip()] if isinstance(acting, list) else []
+    if not acting:
+        missing.append("At least one trustee acting (named)")
+    return missing
+
+
+def enforce_spec_completeness(template_type: str, template_data: dict | None) -> None:
+    """Raise 422 naming every missing fact; shared by create and update paths.
+
+    Returns silently when the template type has no gate (behaviour unchanged).
+    """
+    missing = missing_spec_facts(template_type, template_data)
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Missing required facts — the record cannot be generated until these are "
+                "recorded: " + "; ".join(missing) + "."
+            ),
+        )
+
+
 # ==================== TO-016: Draft Schedule A asset from minutes ====================
 
 _BANK_ACCOUNT_TEMPLATES = {"initial_trustee_meeting", "bank_account_authorization"}
@@ -2191,18 +2287,47 @@ def _dispatch_template_content(template_type: str, trust: dict, template_data: d
     return result if isinstance(result, str) else ""
 
 
-def _fmt_iso_date(d: str) -> str:
-    """Format an ISO date (yyyy-MM-dd) to human-readable (Month DD, YYYY).
+_DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%d-%b-%Y", "%B %d, %Y", "%b %d, %Y")
 
-    Returns the input unchanged if it's empty, a placeholder, or unparseable.
+
+def _fmt_iso_date(d) -> str:
+    """Format a recorded date to human-readable (Month DD, YYYY).
+
+    Accepts ISO (yyyy-MM-dd), US numeric (MM/DD/YYYY) and already-long-form
+    values so one document never mixes date formats (defect M8). A date/time
+    object is rendered, not passed through raw (L3). Returns the input
+    unchanged when empty, a placeholder, or unparseable — never substituted
+    with a different date.
     """
-    if not d or d.startswith("[") or d == "[Date of Trust Formation]":
-        return d
-    try:
-        from datetime import datetime as _dt
-        return _dt.strptime(d[:10], "%Y-%m-%d").strftime("%B %d, %Y")
-    except (ValueError, TypeError):
-        return d
+    if d is None:
+        return ""
+    if isinstance(d, str):
+        txt = d.strip()
+        if not txt or txt.startswith("[") or txt == "[Date of Trust Formation]":
+            return d
+    elif isinstance(d, datetime):
+        return d.strftime("%B %d, %Y")
+    elif hasattr(d, "strftime"):
+        try:
+            return d.strftime("%B %d, %Y")
+        except Exception:  # noqa: BLE001
+            return str(d)
+    else:
+        return str(d)
+    for fmt in _DATE_FORMATS:
+        try:
+            from datetime import datetime as _dt
+            return _dt.strptime(txt[:10] if fmt == "%Y-%m-%d" else txt, fmt).strftime("%B %d, %Y")
+        except (ValueError, TypeError):
+            continue
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", txt)
+    if m:
+        try:
+            from datetime import datetime as _dt
+            return _dt.strptime(m.group(0), "%Y-%m-%d").strftime("%B %d, %Y")
+        except ValueError:
+            return d
+    return d
 
 
 def _fmt_time_12h(t: str) -> str:
@@ -2258,29 +2383,43 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
         return generate_beneficiary_denial_content(template_data)
 
     # Get data from template_data with defaults
-    minute_number = template_data.get("minute_number", f"{datetime.now().year}-001")
-    meeting_date = template_data.get("meeting_date", datetime.now().strftime("%B %d, %Y"))
-    meeting_time = template_data.get("meeting_time", "10:00 AM")
-    meeting_type = template_data.get("meeting_type", "unanimous_written_consent")
-    trustees_present = template_data.get("trustees_present", trustee_names)
-    trust_formation_date = template_data.get("trust_formation_date") or template_data.get("trust_indenture_date") or trust.get("start_date", "[Date of Trust Formation]")
+    # Truth rule: a date nobody recorded is never stamped as the date of action
+    # (M6) — an absent meeting_date renders as a stated absence, not
+    # datetime.now(). No meeting_type is assumed either (M5): an unknown value
+    # is stated as recorded instead of falling into the meeting branch with a
+    # dangling "Location: " and "Quorum: YES".
+    minute_number = template_data.get("minute_number")
+    if minute_number is None or not str(minute_number).strip():
+        # Numbering is assigned by ensure_minute_number on every gated path; if
+        # a caller bypassed it, the absence is stated, not invented.
+        minute_number = "[not assigned — regenerate to auto-number]"
+    meeting_date_raw = template_data.get("meeting_date")
+    meeting_date_absent = meeting_date_raw is None or (isinstance(meeting_date_raw, str) and not meeting_date_raw.strip())
+    meeting_date = _fmt_iso_date(meeting_date_raw) if not meeting_date_absent else "[date not recorded]"
+    meeting_time = template_data.get("meeting_time") or ""
+    meeting_type_raw = template_data.get("meeting_type")
+    meeting_type = meeting_type_raw.strip().lower() if isinstance(meeting_type_raw, str) else ""
+    trustees_present = _string_list(template_data.get("trustees_present"), "trustees_present") or list(trustee_names)
+    trust_formation_date = template_data.get("trust_formation_date") or template_data.get("trust_indenture_date") or trust.get("start_date") or "[Date of Trust Formation]"
     
-    # Format ISO dates (yyyy-MM-dd) to human-readable for the document
-    meeting_date = _fmt_iso_date(meeting_date)
     trust_formation_date = _fmt_iso_date(trust_formation_date)
-
     meeting_time = _fmt_time_12h(meeting_time)
-    
+
     # Written consent is not a meeting: it has no location, no opening statement,
     # and no quorum — a quorum is the minimum attendance for a meeting to act, and
     # no meeting occurred. The previous version stamped "Location: By unanimous
     # written consent without meeting" and "Quorum: YES" regardless of the decision
     # method, which asserted two things that could not both be true.
     is_written_consent = (meeting_type == "unanimous_written_consent")
+    is_meeting = meeting_type in ("in_person", "video_conference", "telephonic", "hybrid")
 
+    _loc = template_data.get("meeting_location")
+    _loc = _loc.strip() if isinstance(_loc, str) else ""
     meeting_type_text = {
-        "in_person": f"In person at {template_data.get('meeting_location', '[Location]')}",
+        "in_person": (f"In person at {_loc}" if _loc else "In person (location not recorded)"),
         "video_conference": "By telephone/video conference",
+        "telephonic": "By telephone",
+        "hybrid": "In person and by telephone/video conference",
         "unanimous_written_consent": "By unanimous written consent without meeting",
     }.get(meeting_type, "")
 
@@ -2290,13 +2429,28 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # produced a document describing itself as irrevocable: a fact about the
     # instrument that the form never asked for and that is materially wrong in a
     # record a court may read. Derived from the trust, absent when unknown.
+    # Every TrustType enum value in models.py is mapped (M4). The revocable /
+    # irrevocable distinction is carried by the descriptor for the types whose
+    # name states it, and is otherwise not asserted. A type not in the enum is
+    # not described at all — never guessed.
     _trust_type = str(trust.get("trust_type") or "").strip().lower()
     _trust_descriptor = {
-        "irrevocable": "Private Irrevocable Trust",
         "revocable": "Private Revocable Trust",
         "revocable_living": "Private Revocable Living Trust",
-        "testamentary": "Private Testamentary Trust",
+        "irrevocable": "Private Irrevocable Trust",
+        "irrevocable_family": "Private Irrevocable Family Trust",
+        "family": "Private Family Trust",
+        "institutional": "Institutional Trust",
         "charitable": "Private Charitable Trust",
+        "charitable_remainder": "Charitable Remainder Trust",
+        "testamentary": "Private Testamentary Trust",
+        "business": "Business Trust",
+        "ecclesiastical": "Ecclesiastical Trust",
+        "special_needs": "Special Needs Trust",
+        "spendthrift": "Spendthrift Trust",
+        "life_insurance": "Life Insurance Trust",
+        "land": "Land Trust",
+        "other": "Private Trust",
     }.get(_trust_type, "")
     _descriptor_line = f"{_trust_descriptor}\n" if _trust_descriptor else ""
 
@@ -2312,20 +2466,43 @@ Date of Action: {meeting_date}
 TRUSTEES ACTING
 
 """
-    else:
+    elif is_meeting:
         doc = f"""TRUST MINUTES
 {_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
 Date of Meeting: {meeting_date}
-Time: {meeting_time}
-Location: {meeting_type_text}
-
+"""
+        if meeting_time:
+            doc += f"Time: {meeting_time}\n"
+        doc += f"Location: {meeting_type_text}\n"
+        doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
 
 TRUSTEES PRESENT
 
 """
+    else:
+        # Unknown or unrecorded meeting_type (M5): do NOT fall into the meeting
+        # branch — that asserted a quorum, a convened meeting and an
+        # adjournment that nobody recorded. The record states what was recorded
+        # and names the gap.
+        doc = f"""TRUST MINUTES
+{_descriptor_line}
+Trust Name: {trust_name}
+Minute Number: {minute_number}
+Date of Action: {meeting_date}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTEES ACTING
+
+"""
+        _mt_recorded = (meeting_type_raw.strip() if isinstance(meeting_type_raw, str) else "")
+        if _mt_recorded:
+            doc += (f"[Meeting type recorded as an unrecognised value: {_mt_recorded!r}. "
+                    "The record does not state how the Trustees acted; correct the "
+                    "meeting type before this record is executed.]\n\n")
 
     for trustee in trustees_present:
         doc += f"• {trustee}, Trustee\n"
@@ -2340,7 +2517,7 @@ Trustees taken without a meeting.
 MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
 
 """
-    else:
+    elif is_meeting:
         doc += f"""
 Quorum: YES
 
@@ -2352,6 +2529,13 @@ The Trustees, acting in their fiduciary capacity, convened this meeting to condu
 
 All Trustees present affirm they are acting in their fiduciary capacity as trustees of the Trust.
 
+═══════════════════════════════════════════════════════════════════════════════
+
+MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
+
+"""
+    else:
+        doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
 
 MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
@@ -2428,7 +2612,7 @@ All Trust Minutes and records are confidential and maintained as fiduciary recor
 TRUSTEE SIGNATURES
 
 """
-    else:
+    elif is_meeting:
         doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -2441,6 +2625,26 @@ There being no further business to come before the Board of Trustees, the meetin
 CERTIFICATION AND AUTHENTICATION
 
 The undersigned Trustees hereby certify that the foregoing Minutes constitute a true, accurate, and complete record of the meeting and resolutions adopted, and that all decisions recorded herein were made in good faith, in accordance with the Trust Indenture, and for the benefit of the Trust and its Beneficiaries.
+
+These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
+
+All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by the Board of Trustees.
+
+═══════════════════════════════════════════════════════════════════════════════
+
+TRUSTEE SIGNATURES
+
+"""
+    else:
+        # No meeting was recorded as held (M5): no adjournment, and no
+        # certification that "the Minutes constitute a record of the meeting".
+        doc += f"""
+═══════════════════════════════════════════════════════════════════════════════
+
+CERTIFICATION
+
+The undersigned Trustees certify that the foregoing is a true and complete record
+of the action recorded herein.
 
 These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
 
@@ -3133,49 +3337,98 @@ Effective Date: {res.get('effective_date', 'Immediately upon adoption')}
     
     return content
 
+def _parse_money(v) -> float | None:
+    """Tolerant money parser — currency symbols, thousands separators, negatives.
+
+    Returns None when the value is genuinely absent or unparseable. Never
+    coerces an unparseable value to 0.00 (that was defect M9: an allocation
+    recorded as 'abc' silently became a zero-dollar allocation).
+    """
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    txt = str(v).strip()
+    if not txt:
+        return None
+    neg = False
+    if txt.startswith("(") and txt.endswith(")"):
+        neg = True
+        txt = txt[1:-1].strip()
+    if txt.startswith("-"):
+        neg = True
+        txt = txt[1:].strip()
+    cleaned = re.sub(r"[^0-9.]", "", txt)
+    if not cleaned or cleaned == ".":
+        return None
+    try:
+        val = float(cleaned)
+    except ValueError:
+        return None
+    return -val if neg else val
+
+
+def _money_str(val: float | None) -> str:
+    """Format a parsed money value; empty when absent (never '$0.00' by default)."""
+    if val is None:
+        return ""
+    return f"${val:,.2f}"
+
+
 def generate_distribution_content(data: dict) -> str:
     """Generate the record of a distribution to beneficiaries.
 
     Built from specs/distribution_to_beneficiaries.json (element council 2026-12-28).
 
-    The record AUTHORIZES a distribution; it does not prove one happened. Three
-    defects in the previous version are closed here:
-      1. "Vote: Unanimous approval" and "Effective Date: Immediately upon adoption"
-         were hardcoded. Both are asserted facts no trustee recorded. The decision
-         method now comes only from what the trustee selected, and nothing is stated
-         when nothing was chosen.
-      2. Solvency was never mentioned. The single most consequential omission in a
-         money-moving record — the trustee now affirms it or the line is absent.
-      3. Fiduciary accounting character was presented as if it settled tax treatment.
-         The two are now separate, labelled statements, and tax is explicitly
-         'provisional' unless the trustee says otherwise.
+    The record AUTHORIZES a distribution; it does not prove one happened.
 
-    Facts the product cannot genuinely collect (identity verification, class
-    ascertainment, DNI computation, payment receipt) are deliberately NOT asserted.
-    Claiming them without a real workflow would manufacture false assurance.
+    Truth rules enforced here (defect register 2026-12-29):
+      * Absent means absent. No field is defaulted, no bracket placeholder is
+        rendered, no recorded fact is dropped, and nothing is asserted that no
+        field backs. A required fact that is missing makes generation FAIL
+        (via the shared completeness gate) rather than render a hole.
+      * A recorded adverse solvency finding is NEVER suppressed. If the trustee
+        recorded that the trust cannot meet its remaining obligations, the
+        document states it prominently and does NOT read as an unqualified
+        authorisation to pay (H4).
+      * Payment is only ever made to a payee the trustee named. Authority to
+        receive funds is never asserted unless it was recorded (H2).
+      * Money is parsed tolerantly (H8) and never silently dropped (H9) or
+        defaulted to zero (H7/M9). Negative amounts are rejected (M7).
     """
-    def _money(v) -> str:
-        try:
-            return f"${float(v or 0):,.2f}"
-        except (TypeError, ValueError):
-            return "$0.00"
+    def _s(key: str) -> str:
+        # L3: a date/int in a text field is rendered, never dropped.
+        return _text(data.get(key))
 
-    total = data.get("distribution_total") or 0
-    items = data.get("distribution_items") or []
-    dist_date = (data.get("distribution_date") or "").strip()
-    characterization = (data.get("distribution_characterization") or "").strip()
-    article_ref = (data.get("article_ref_distribution") or "").strip()
-    beneficiary_standard = (data.get("beneficiary_standard") or "").strip()
-    decision_method = (data.get("decision_method") or "").strip()
-    purpose = (data.get("distribution_purpose") or "").strip()
-    funding_source = (data.get("funding_source") or "").strip()
-    balance_at = (data.get("available_balance_at") or "").strip()
-    solvent = data.get("post_distribution_solvent")
-    payee_is_recipient = (data.get("recipient_is_payee") or "").strip()
-    payee_name = (data.get("payee_name") or "").strip()
-    payee_authority = (data.get("payee_authority") or "").strip()
-    tax_status = (data.get("tax_status") or "").strip()
-    conflict = (data.get("conflict_determination") or "").strip()
+    total_raw = data.get("distribution_total")
+    total = _parse_money(total_raw)
+    if total is not None and total < 0:
+        # M7: a negative total is a recording error, never a $-1.00 authorisation.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Distribution total is negative ({_money_str(total)}). Record the amount as a "
+                "positive value; the record cannot state a negative distribution."
+            ),
+        )
+    items = data.get("distribution_items")
+    if not isinstance(items, list):
+        items = []
+    dist_date = _s("distribution_date")
+    characterization = _s("distribution_characterization")
+    article_ref = _s("article_ref_distribution")
+    beneficiary_standard = _s("beneficiary_standard")
+    decision_method = _s("decision_method")
+    purpose = _s("distribution_purpose")
+    funding_source = _s("funding_source")
+    balance_at = _s("available_balance_at")
+    # L1: 'true'/'false' strings and real booleans compare by value (_as_bool).
+    solvent = _as_bool(data.get("post_distribution_solvent"))
+    payee_is_recipient = _s("recipient_is_payee").lower()
+    payee_name = _s("payee_name")
+    payee_authority = _s("payee_authority")
+    tax_status = _s("tax_status")
+    conflict = _s("conflict_determination")
 
     # ── Authority ───────────────────────────────────────────────────────────
     authority = ""
@@ -3197,53 +3450,100 @@ def generate_distribution_content(data: dict) -> str:
                     f"this distribution: {_p};")
 
     # ── Allocation schedule + reconciliation ─────────────────────────────────
+    # Every recorded allocation must appear. An item with a blank beneficiary
+    # is a missing fact, not a row to drop (H9): it is surfaced explicitly as
+    # unresolved so the record can never quietly lose money.
     lines = []
     allocated = 0.0
-    for item in items:
-        name = (item.get("beneficiary_name") or "").strip()
+    if not items:
+        raise HTTPException(
+            status_code=422,
+            detail="Distribution items (who receives what) are required before this record can be generated.",
+        )
+    for idx, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Allocation #{idx} is malformed (each allocation must name a beneficiary and an amount).",
+            )
+        _bn = item.get("beneficiary_name")
+        name = _bn.strip() if isinstance(_bn, str) else ""
+        amt = _parse_money(item.get("amount"))
+        # An allocation with no named beneficiary is a missing required fact, not
+        # a row to drop (H9). Failing names the missing fact; rendering it would
+        # either lose the money or put an unauthorised placeholder in a signable
+        # record.
         if not name:
-            continue
-        try:
-            amt = float(item.get("amount") or 0)
-        except (TypeError, ValueError):
-            amt = 0.0
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Allocation #{idx} has no beneficiary named"
+                    + (f" (amount {_money_str(amt)})" if amt is not None else "")
+                    + ". Name who receives this allocation before the record can be generated."
+                ),
+            )
+        if amt is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Allocation for {name} (#{idx}) has no usable amount — the recorded value "
+                    f"{item.get('amount')!r} is not a number. Record the amount before this "
+                    "record can be generated; it cannot be rendered as zero."
+                ),
+            )
+        if amt < 0:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Allocation for {name} is negative ({_money_str(amt)}). Record the amount "
+                    "as a positive value; the record cannot state a negative allocation."
+                ),
+            )
         allocated += amt
         pct = item.get("percentage")
         pct_txt = ""
-        if pct not in (None, ""):
+        # A blank percentage renders nothing — never '(0% ...)' (H7).
+        if pct not in (None, "") and not isinstance(pct, bool):
             try:
-                pct_txt = f" ({float(pct):g}% beneficial interest)"
+                pct_val = float(pct)
+                if pct_val != 0:
+                    pct_txt = f" ({pct_val:g}% beneficial interest)"
             except (TypeError, ValueError):
                 pct_txt = ""
-        lines.append(f"      • {name}: {_money(amt)}{pct_txt}")
+        # A newline in a beneficiary name would split the schedule row (M15).
+        lines.append(f"      • {' '.join(name.split())}: {_money_str(amt)}{pct_txt}")
 
-    schedule = "\n".join(lines) if lines else "      • [Beneficiary name]: $__________"
+    schedule = "\n".join(lines)
 
     # Reconciliation is computed, not left to the reader.
     reconcile = ""
-    try:
-        total_f = float(total or 0)
-    except (TypeError, ValueError):
-        total_f = 0.0
-    if items and abs(allocated - total_f) > 0.005:
-        reconcile = (f"\n   The individual allocations total {_money(allocated)}, which "
-                     f"{'exceeds' if allocated > total_f else 'falls short of'} the "
-                     f"authorized total of {_money(total_f)} by "
-                     f"{_money(abs(allocated - total_f))}. This difference must be "
+    if total is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Total distribution amount is required and must be a number before this record can be generated.",
+        )
+    if abs(allocated - total) > 0.005:
+        reconcile = (f"\n   The individual allocations total {_money_str(allocated)}, which "
+                     f"{'exceeds' if allocated > total else 'falls short of'} the "
+                     f"authorized total of {_money_str(total)} by "
+                     f"{_money_str(abs(allocated - total))}. This difference must be "
                      "resolved before the record is executed.")
-    elif items:
-        reconcile = (f"\n   The individual allocations total {_money(allocated)}, which "
-                     f"reconciles to the authorized total of {_money(total_f)}.")
+    elif lines:
+        reconcile = (f"\n   The individual allocations total {_money_str(allocated)}, which "
+                     f"reconciles to the authorized total of {_money_str(total)}.")
 
     # ── Payment terms ───────────────────────────────────────────────────────
-    # Dates in the prose are human-readable. An ISO string in a record the
-    # trustee prints and signs reads as a data field, not an instrument.
     terms = ""
     if dist_date:
         terms = f"   Payment is due on or before {_fmt_iso_date(dist_date)}."
 
-    # ── Solvency certification ───────────────────────────────────────────────
+    # ── Solvency finding ─────────────────────────────────────────────────────
+    # A recorded adverse finding is never suppressed (H4). When the trustee
+    # recorded that the trust CANNOT meet remaining obligations, the document
+    # states it prominently and the authorisation is made expressly subject to
+    # it — the record must not read as an unqualified authorisation to pay.
     solvency = ""
+    adverse = solvent is False
     if solvent is True:
         src_txt = f" from {funding_source}" if funding_source else ""
         bal_txt = (f", with an available balance confirmed as of {_fmt_iso_date(balance_at)}"
@@ -3251,6 +3551,21 @@ def generate_distribution_content(data: dict) -> str:
         solvency = (f"\n   The Trustees have confirmed that the Trust holds sufficient "
                     f"liquid funds{src_txt}{bal_txt} to make this distribution and to "
                     "meet the Trust's remaining obligations as they come due.")
+    elif adverse:
+        src_txt = f" from {funding_source}" if funding_source else ""
+        bal_txt = (f", with an available balance confirmed as of {_fmt_iso_date(balance_at)}"
+                   if balance_at else "")
+        solvency = (
+            f"\n   ADVERSE SOLVENCY FINDING — RECORDED BY THE TRUSTEES: The Trustees "
+            f"have recorded that the Trust will NOT hold sufficient liquid funds to "
+            f"meet the Trust's remaining obligations as they come due after this "
+            f"distribution{src_txt}{bal_txt}.\n"
+            "   This distribution proceeds NOTWITHSTANDING that recorded finding. The "
+            "Trustees' authorisation is given with knowledge of it, and the finding is "
+            "stated here so that it cannot be read out of this record. Any payment "
+            "made in reliance on this record is made against the Trustees' recorded "
+            "determination that remaining obligations cannot be met."
+        )
     elif funding_source or balance_at:
         src_txt = f" from {funding_source}" if funding_source else ""
         bal_txt = (f", with an available balance confirmed as of {_fmt_iso_date(balance_at)}"
@@ -3260,12 +3575,28 @@ def generate_distribution_content(data: dict) -> str:
     # ── Authorized payee ─────────────────────────────────────────────────────
     payee = ""
     if payee_is_recipient.startswith("no"):
-        who = payee_name or "[authorized representative]"
+        # Payment to a representative requires the representative to be NAMED and
+        # their authority RECORDED. No placeholder, no invented authority (H2).
+        if not payee_name:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Payment recipient is recorded as someone other than the beneficiary, but "
+                    "no payee was named. Name who will receive the funds before this record "
+                    "can be generated."
+                ),
+            )
         basis = f" acting under {payee_authority}" if payee_authority else ""
-        payee = (f"\n   Payment is to be made to {who}{basis}, who is authorized to "
-                 "receive these funds on the beneficiary's behalf.")
+        payee = (f"\n   Payment is to be made to {payee_name}{basis}"
+                 + (" who is authorized to receive these funds on the beneficiary's behalf."
+                    if payee_authority else "."))
     elif payee_is_recipient.startswith("yes"):
+        # Collected payee details are not dropped when the trustee said the
+        # beneficiary is paid directly (M10): they are stated as recorded.
         payee = "\n   Payment is to be made directly to each beneficiary named above."
+        if payee_name or payee_authority:
+            extra = ", ".join(x for x in (payee_name, payee_authority) if x)
+            payee += f" Payee details as recorded: {extra}."
 
     # ── Accounting vs tax, kept separate ─────────────────────────────────────
     acct_txt = {
@@ -3274,16 +3605,16 @@ def generate_distribution_content(data: dict) -> str:
         "both": "allocated between trust income and trust principal",
         "return_of_corpus": "treated as a return of corpus",
     }.get(characterization, "")
-
     accounting = ""
     if acct_txt:
         accounting = (f"\n   For purposes of the Trust's fiduciary accounting, this "
                       f"distribution is {acct_txt}.")
 
     tax = ""
-    if tax_status.startswith("final"):
+    _ts = tax_status.lower()
+    if _ts.startswith("final"):
         tax = ("\n   Tax treatment has been determined for the applicable tax year.")
-    elif tax_status.startswith("provisional"):
+    elif _ts.startswith("provisional"):
         tax = ("\n   Tax treatment of this distribution is provisional and will be "
                "determined at the Trust's tax closeout. Fiduciary accounting treatment "
                "stated above does not by itself establish tax treatment.")
@@ -3294,16 +3625,22 @@ def generate_distribution_content(data: dict) -> str:
 
     # ── Conflict declaration ─────────────────────────────────────────────────
     conflict_txt = ""
-    if conflict.startswith("declared"):
-        conflict_txt = ("\n   A Trustee has declared a personal interest in this "
-                        "distribution. See the Trustees' notes.")
-    elif conflict.startswith("none"):
+    _cf = conflict.lower()
+    if _cf.startswith("declared"):
+        # No notes field exists in this template: never point at notes that
+        # cannot exist (H6). State the declaration itself.
+        # H6: the declaration is stated; the record also states plainly that
+        # the interest is not described anywhere in it, so the reader is not
+        # sent looking for notes that do not exist.
+        conflict_txt = ("\n   A Trustee has declared a personal interest in this distribution. "
+                        "The interest is declared but not described: no conflict notes are "
+                        "recorded in this record.")
+    elif _cf.startswith("none"):
         conflict_txt = "\n   No Trustee has declared a personal interest in this distribution."
 
     # ── Vote: stated only as recorded, never invented ────────────────────────
     vote = ""
-    dm = decision_method.lower()
-    if dm:
+    if decision_method:
         vote = f"\nDecision method: {decision_method.replace('_', ' ')}"
 
     body = f"""Resolution: Distribution of Trust Proceeds
@@ -3311,7 +3648,7 @@ def generate_distribution_content(data: dict) -> str:
 {authority}
 {findings}
 
-NOW, THEREFORE, BE IT RESOLVED, that a distribution in the total amount of {_money(total)} shall be made from the Trust to the beneficiaries named below:
+NOW, THEREFORE, BE IT RESOLVED, that a distribution in the total amount of {_money_str(total)} shall be made from the Trust to the beneficiaries named below:
 
 {schedule}
 {reconcile}
@@ -3783,14 +4120,36 @@ NOW, THEREFORE, BE IT RESOLVED that the Board of Trustees hereby designates the 
     
     if beneficiaries:
         for ben in beneficiaries:
-            name = ben.get("name", "[Beneficiary Name]")
-            units = ben.get("units", 0)
-            percentage = ben.get("percentage", 0)
-            relationship = ben.get("relationship", "")
+            name = (ben.get("name") or "").strip()
+            if not name:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "A beneficiary in this designation has no name. Name each "
+                        "beneficiary, or remove the row, before this record can be generated."
+                    ),
+                )
+            units = ben.get("units")
+            percentage = ben.get("percentage")
+            relationship = (ben.get("relationship") or "").strip()
             rel_text = f" ({relationship})" if relationship else ""
-            content += f"    • {name}{rel_text}: {units} Units ({percentage}% beneficial interest)\n"
+            # A blank figure is an unrecorded figure, not zero. Say so rather than
+            # printing "None" or asserting 0 Units / 0% to a beneficiary.
+            units_text = f"{units} Units" if units not in (None, "") else "Units not recorded"
+            pct_text = (
+                f"({percentage}% beneficial interest)"
+                if percentage not in (None, "")
+                else "(percentage not recorded)"
+            )
+            content += f"    • {name}{rel_text}: {units_text} {pct_text}\n"
     else:
-        content += "    • [Beneficiary Name]: _____ Units (_____% beneficial interest)\n"
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "This designation names no beneficiaries. Add at least one beneficiary "
+                "before this record can be generated."
+            ),
+        )
     
     content += f"""
 Total Units of Beneficial Interest: {total_units} Units (100%)
@@ -5080,6 +5439,78 @@ def generate_trustee_resignation_content(data: dict) -> str:
     return "\n".join(lines)
 
 
+
+def _as_bool(v) -> bool | None:
+    """Interpret a recorded yes/no fact. None when genuinely absent (L1).
+
+    Accepts real booleans, the strings 'true'/'false'/'yes'/'no'/'1'/'0' in any
+    case, and integers. An explicit False is a recorded answer and is returned
+    as False — never collapsed into None (M2).
+    """
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return bool(v)
+    if isinstance(v, str):
+        t = v.strip().lower()
+        if not t:
+            return None
+        if t in ("true", "yes", "y", "1", "solvent", "confirmed"):
+            return True
+        if t in ("false", "no", "n", "0", "insolvent", "not solvent"):
+            return False
+    return None
+
+
+def _text(v) -> str:
+    """Render any recorded scalar as text, collapsed to one line (L3/M15).
+
+    A date or number arriving in a text field is rendered, never silently
+    dropped; a newline cannot split a header.
+    """
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return " ".join(v.split())
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    return str(v).strip()
+
+
+def _string_list(v, label: str) -> list[str]:
+    """Coerce a recorded list field to a clean list of non-blank strings.
+
+    A bare string is ONE entry, never iterated per character (defects M3/M12:
+    'Not now' rendered as grounds 'N / o / t ...' and a CSV trustee roster
+    rendered 'Trustee: S / Trustee: a ...'). None is an empty list (L3).
+    """
+    if v is None:
+        return []
+    if isinstance(v, str):
+        return [v.strip()] if v.strip() else []
+    if isinstance(v, (list, tuple)):
+        out: list[str] = []
+        for x in v:
+            if isinstance(x, str) and x.strip():
+                out.append(x.strip())
+            elif isinstance(x, (dict,)):
+                # A structured entry is reduced to its own text fields, in order.
+                txt = " ".join(str(x[k]).strip() for k in x if isinstance(x.get(k), str) and x.strip())
+                if txt:
+                    out.append(txt)
+            elif isinstance(x, (int, float)) and not isinstance(x, bool):
+                out.append(str(x))
+        return out
+    return [str(v).strip()] if str(v).strip() else []
+
+
+def _single_line(v: str) -> str:
+    """Collapse whitespace so an embedded newline cannot split a header (M15)."""
+    return " ".join(str(v or "").split())
+
+
 def generate_beneficiary_denial_content(data: dict) -> str:
     """Generate the record of a denied beneficiary request.
 
@@ -5094,26 +5525,63 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     problem; it is a false statement about why someone was refused money.
 
     This version states only what was recorded, and where a fact is absent it
-    says so rather than filling the gap.
+    says so rather than filling the gap. Truth rules (register 2026-12-29):
+      * A blank amount requested is ABSENT, never $0.00 (H1). A negative amount
+        is rejected (M7).
+      * A partial-denial scope that references an alternative only renders that
+        reference when an alternative was actually recorded (H3).
+      * Notice status never claims a date exists in a record with no date field
+        (H5). An unrecognised select value is never printed raw (M13).
+      * The request type reaches the document (M11); the trustee roster and the
+        grounds are never iterated per character (M3/M12); a name with a newline
+        cannot split the header (M15).
+      * A sole-trustee decision method is never printed above two signatures
+        (M14) — the contradiction is resolved by stating the method as recorded
+        alongside the number of trustees who actually attested.
     """
     def _s(key: str) -> str:
+        # L3: a date/int arriving in a text field is rendered, never dropped by
+        # isinstance(isinstance(v, str)) — a dropped date is a silently lost fact.
         v = data.get(key)
-        return v.strip() if isinstance(v, str) else ""
-
-    def _money(v) -> str:
-        try:
-            return f"${float(v):,.2f}"
-        except (TypeError, ValueError):
+        if v is None:
             return ""
+        if isinstance(v, str):
+            return v.strip()
+        if isinstance(v, bool):
+            return "yes" if v else "no"
+        return str(v).strip()
 
-    def _sentence(v: str) -> str:
-        """Select values are stored lowercase so they compare reliably; in the
-        record they open a sentence and must read as prose."""
-        return v[:1].upper() + v[1:] if v else v
-
-    beneficiary_name = _s("beneficiary_name") or "[Beneficiary Name]"
+    beneficiary_name = _single_line(_s("beneficiary_name"))
+    if not beneficiary_name:
+        # Class 1 (Execution & Notary Policy): the beneficiary is the subject of
+        # the record. A bracket placeholder in a signable denial is never acceptable.
+        raise HTTPException(
+            status_code=422,
+            detail="The beneficiary whose request is being denied must be named before this record can be generated.",
+        )
     request_type = _s("request_type")
-    request_amount = _money(data.get("request_amount"))
+    request_amt = _parse_money(data.get("request_amount"))
+    if request_amt is not None and request_amt == 0:
+        # H1: a recorded zero is not "no amount" (that is absent) and not a
+        # request. Printing "$0.00" next to the beneficiary's own words stating
+        # a sum is a contradiction in the record. Fail naming it.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The amount requested is recorded as $0.00. Leave the amount blank if it was not "
+                "stated, or record the amount the beneficiary actually requested; the record "
+                "cannot state a request for $0.00."
+            ),
+        )
+    if request_amt is not None and request_amt < 0:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Amount requested is negative ({_money_str(request_amt)}). Record the "
+                "amount as a positive value; the record cannot state a negative request."
+            ),
+        )
+    request_amount = _money_str(request_amt)
     request_date = _fmt_iso_date(_s("request_date")) if _s("request_date") else ""
     request_as_stated = _s("request_as_stated")
     provision_applied = _s("trust_provision_applied")
@@ -5124,17 +5592,19 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     decision_method = _s("decision_method")
     decision_date = _fmt_iso_date(_s("decision_date")) if _s("decision_date") else ""
     notice_status = _s("notice_status")
+    # Scope options are exact registry values. An unknown or altered string is
+    # NOT coerced into a known scope (that would decide something the trustee
+    # did not record); it is reported as unrecognised (M13).
     scope_of_denial = _s("scope_of_denial")
-    trustees_acting = [t.strip() for t in (data.get("trustees_present") or []) if isinstance(t, str) and t.strip()]
+    trustees_acting = _string_list(data.get("trustees_present"), "trustees_present")
 
-    reasons = [r.strip() for r in (data.get("denial_reasons") or []) if isinstance(r, str) and r.strip()]
+    reasons = _string_list(data.get("denial_reasons"), "denial_reasons")
 
     _TYPE_LABEL = {
         "distribution": "a distribution",
         "loan": "a loan",
         "early_distribution": "an early distribution",
         "special_request": "a special request",
-        "other": "",
     }.get(request_type, "")
 
     doc = ""
@@ -5148,14 +5618,23 @@ def generate_beneficiary_denial_content(data: dict) -> str:
             "majority_vote_at_meeting": "Majority vote at a meeting",
             "unanimous_vote_at_meeting": "Unanimous vote at a meeting",
             "sole_trustee": "Sole trustee",
-        }.get(decision_method, decision_method.replace("_", " "))
+        }.get(decision_method)
+        if _dm is None:
+            # Unrecognised value: state it as recorded, never as a vote label.
+            _dm = "Recorded as: " + decision_method.replace("_", " ")
+        # A sole-trustee method cannot sit above two signatures (M14): state
+        # the method only when it is consistent with who attested, and name the
+        # inconsistency when it is not, rather than print a contradiction.
+        if decision_method == "sole_trustee" and len(trustees_acting) > 1:
+            _dm = ("Sole trustee (as recorded) — INCONSISTENT: "
+                   f"{len(trustees_acting)} trustees are named as acting; resolve before execution")
         doc += f"Decision Method: {_dm}\n"
     doc += "\n" + "=" * 79 + "\n\n"
 
     doc += "TRUSTEES ACTING\n\n"
     if trustees_acting:
         for t in trustees_acting:
-            doc += f"  \u2022 {t}, Trustee\n"
+            doc += f"  \u2022 {_single_line(t)}, Trustee\n"
     else:
         doc += ("  [NO TRUSTEE NAMED \u2014 do not execute this record. Name the "
                 "trustee(s) acting and regenerate.]\n")
@@ -5165,7 +5644,15 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     # Restating the request in the trustee's own paraphrase is how a record ends
     # up answering something the beneficiary never asked. This holds their words.
     doc += "THE REQUEST\n\n"
-    doc += f"  {beneficiary_name} " + (f"requested {_TYPE_LABEL}" if _TYPE_LABEL else "made a request")
+    # The recorded request type always reaches the document (M11/L6). An unknown
+    # or 'other' type is stated as recorded rather than silently generalised.
+    if _TYPE_LABEL:
+        _req_phrase = f"requested {_TYPE_LABEL}"
+    elif request_type:
+        _req_phrase = f"made a request of a type recorded as: {_single_line(request_type)}"
+    else:
+        _req_phrase = "made a request"
+    doc += f"  {beneficiary_name} {_req_phrase}"
     if request_amount:
         doc += f" in the amount of {request_amount}"
     doc += ".\n"
@@ -5202,9 +5689,9 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     # ── Was the beneficiary given a chance to fill gaps? ─────────────────────
     if opportunity:
         doc += "OPPORTUNITY TO SUPPLY ADDITIONAL INFORMATION\n\n"
-        doc += f"  {_sentence(opportunity)}\n"
+        doc += f"  {_single_line(opportunity)[:1].upper() + _single_line(opportunity)[1:]}\n"
         if supplement_note:
-            doc += f"  {supplement_note}\n"
+            doc += f"  {_single_line(supplement_note)}\n"
         doc += "\n"
 
     # ── The decision ─────────────────────────────────────────────────────────
@@ -5212,7 +5699,7 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     if reasons:
         doc += f"  The request of {beneficiary_name} is denied on the following grounds:\n\n"
         for n, reason in enumerate(reasons, 1):
-            doc += f"  {n}. {reason}\n"
+            doc += f"  {n}. {_single_line(reason)}\n"
     else:
         # Never substitute a reason. An invented ground for denial is a false
         # statement about why a beneficiary was refused.
@@ -5220,18 +5707,28 @@ def generate_beneficiary_denial_content(data: dict) -> str:
                 "   must state the grounds on which it rests, in the trustee's own words.]\n")
     doc += "\n"
 
-    if scope_of_denial:
-        _scope = {
-            "entire_request": "The entire request is denied.",
-            "amount_only": "The amount requested is denied; the underlying need is not determined.",
-            "part_with_alternative": "The request is denied in part, as described under Alternative Offered below.",
-        }.get(scope_of_denial, _sentence(scope_of_denial))
-        doc += "SCOPE OF THIS DENIAL\n\n"
-        doc += f"  {_scope}\n\n"
+    doc += "SCOPE OF THIS DENIAL\n\n"
+    if scope_of_denial == "entire_request":
+        doc += "  The entire request is denied.\n\n"
+    elif scope_of_denial == "amount_only":
+        doc += "  The amount requested is denied; the underlying need is not determined.\n\n"
+    elif scope_of_denial == "part_with_alternative":
+        # The cross-reference only exists if an alternative was recorded (H3).
+        if alternative_offered.strip():
+            doc += "  The request is denied in part. The alternative offered is described under Alternative Offered below.\n\n"
+        else:
+            doc += ("  The request is denied in part. [Scope recorded as a partial denial with\n"
+                    "   an alternative, but no alternative was recorded. State the\n"
+                    "   alternative, or record the scope differently, before this record\n"
+                    "   is executed.]\n\n")
+    elif scope_of_denial:
+        # Unrecognised value: never printed raw in the record (M13).
+        doc += (f"  [Scope recorded as an unrecognised value ({scope_of_denial!r}) \u2014\n"
+                "   state whether the whole request, the amount, or only part of it is\n"
+                "   denied, in the trustee's own words, before this record is executed.]\n\n")
     else:
         # Silence on scope lets the record read as a denial of everything asked,
         # which is how a trustee ends up having refused more than they decided.
-        doc += "SCOPE OF THIS DENIAL\n\n"
         doc += ("  [Scope not recorded. State whether the whole request, the amount, or\n"
                 "   only part of it is denied.]\n\n")
 
@@ -5244,8 +5741,19 @@ def generate_beneficiary_denial_content(data: dict) -> str:
 
     # ── Notice ───────────────────────────────────────────────────────────────
     doc += "NOTICE TO BENEFICIARY\n\n"
-    if notice_status:
-        doc += f"  {_sentence(notice_status)}\n"
+    _ns = notice_status.lower()
+    if _ns.startswith("notice given") and "date recorded" in _ns:
+        # The registry has no notice-date field, so the record cannot carry that
+        # date (H5). State the notice as given, with the date as not recorded.
+        doc += ("  Notice has been given to the beneficiary. The date of notice is not\n"
+                "  recorded in this record.\n")
+    elif notice_status:
+        _label = {
+            "not yet prepared": "Notice has not yet been prepared.",
+            "prepared not sent": "Notice has been prepared but not yet sent.",
+            "sent": "Notice has been sent to the beneficiary.",
+        }.get(_ns)
+        doc += f"  {_label or (_single_line(notice_status)[:1].upper() + _single_line(notice_status)[1:])}\n"
     else:
         doc += "  [Notice status not recorded.]\n"
     doc += ("\n  This record documents the decision and the grounds for it. It does not\n"
@@ -5256,7 +5764,7 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     doc += "=" * 79 + "\n\nTRUSTEE SIGNATURES\n\n"
     if trustees_acting:
         for t in trustees_acting:
-            doc += f"Trustee: {t}\n"
+            doc += f"Trustee: {_single_line(t)}\n"
             doc += "  By signing, this trustee attests that they participated in this decision\n"
             doc += "  and adopted the grounds stated above.\n"
             doc += "Signature: _____________________________________\nDate: _________________\n\n"
@@ -5522,43 +6030,71 @@ Effective: {effective_date}
 
 
 def generate_power_of_attorney_content(data: dict) -> str:
-    """Generate content for power of attorney authorization"""
-    agent_name = data.get("agent_name", "[Agent Name]")
-    scope = data.get("scope", "limited")
-    powers_granted = data.get("powers_granted", ["Execute documents", "Access accounts"])
-    expiration = data.get("expiration", "upon completion of specified purpose")
-    purpose = data.get("purpose", "act on behalf of the Trust in specified matters")
-    
-    powers_list = "\n".join([f"    • {power}" for power in powers_granted]) if isinstance(powers_granted, list) else f"    • {powers_granted}"
-    
+    """Generate a trustee delegation (power of attorney) — nothing invented.
+
+    Execution & Notary Policy (Jeff 2026-12-29), Class 1 rule: an unresolved
+    fact is a defect, not a value to default. The previous version fabricated
+    the agent's name ("[Agent Name]"), the powers ("Execute documents", "Access
+    accounts"), the expiration, the purpose, a vote and an effective date,
+    and two WHEREAS recitals — including a claim that "the Trust Indenture
+    authorizes the Trustees to appoint agents", about a document this code
+    never reads. A signable instrument must state only what the trustee recorded;
+    a missing fact fails generation naming the fact.
+
+    The notary/acknowledgement block is Phase 2b and is NOT added here.
+    """
+    def _s(key: str) -> str:
+        v = data.get(key)
+        return " ".join(str(v).split()) if v is not None and str(v).strip() else ""
+
+    agent_name = _s("agent_name")
+    if not agent_name:
+        raise HTTPException(
+            status_code=422,
+            detail="The agent being appointed must be named before a delegation can be generated.",
+        )
+    powers_granted = data.get("powers_granted")
+    powers = _string_list(powers_granted, "powers_granted") if powers_granted is not None else []
+    if not powers:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The powers delegated to the agent must be enumerated before a delegation "
+                "can be generated. Powers are never assumed."
+            ),
+        )
+    scope_raw = _s("scope")
+    expiration = _s("expiration")
+    purpose = _s("purpose")
+
     content = f"""
-POWER OF ATTORNEY AUTHORIZATION
+POWER OF ATTORNEY — DELEGATION OF AUTHORITY
 
 Agent Appointed: {agent_name}
-Scope of Authority: {scope.title()}
-Expiration: {expiration}
+"""
+    if scope_raw:
+        content += f"Scope of Authority: {scope_raw}\n"
+    if expiration:
+        content += f"Expiration: {expiration}\n"
+    else:
+        content += "Expiration: [not recorded — state when this delegation expires before execution]\n"
 
-═══════════════════════════════════════════════════════════════════════════════
-
-WHEREAS the Trustees require assistance in conducting certain Trust business; and
-
-WHEREAS {agent_name} is a competent and trustworthy individual capable of acting in the Trust's best interest; and
-
-WHEREAS the Trust Indenture authorizes the Trustees to appoint agents to assist in Trust administration;
-
-NOW, THEREFORE, BE IT RESOLVED that {agent_name} is hereby appointed as Agent with {scope} power of attorney to {purpose}.
-
-═══════════════════════════════════════════════════════════════════════════════
-
-POWERS GRANTED:
-
-{powers_list}
+    content += (
+        "\n\n═══════════════════════════════════════════════════════════════════════════════\n\n"
+        f"NOW, THEREFORE, BE IT RESOLVED that {agent_name} is hereby appointed as Agent of the Trustees"
+    )
+    if purpose:
+        content += f" to {purpose}"
+    content += ", with only the powers enumerated below.\n\n"
+    content += "═══════════════════════════════════════════════════════════════════════════════\n\nPOWERS GRANTED:\n\n"
+    content += "\n".join(f"    • {p}" for p in powers)
+    content += f"""
 
 ═══════════════════════════════════════════════════════════════════════════════
 
 LIMITATIONS AND CONDITIONS:
 
-• This Power of Attorney is {scope} in scope and applies only to the specific powers enumerated above.
+• The Agent's authority is limited to the specific powers enumerated above and to the purpose stated above.
 
 • The Agent shall act in good faith and in the best interest of the Trust at all times.
 
@@ -5566,25 +6102,18 @@ LIMITATIONS AND CONDITIONS:
 
 • The Agent may not delegate these powers without express written consent of the Trustees.
 
-• This Power of Attorney shall expire {expiration}.
-
-• The Trustees reserve the right to revoke this Power of Attorney at any time with or without cause.
-
+• The Trustees reserve the right to revoke this delegation at any time with or without cause.
+"""
+    if expiration:
+        content += f"\n• This delegation shall expire {expiration}.\n"
+    content += """
 ═══════════════════════════════════════════════════════════════════════════════
 
-BE IT FURTHER RESOLVED that:
-
-• The Agent is authorized to execute documents and take actions within the scope of authority granted herein.
-
-• Third parties may rely on this Power of Attorney until notified of its revocation.
-
-• A certified copy of these Minutes shall serve as evidence of the Agent's authority.
-
-Vote: Unanimous approval
-Effective: Immediately
-
+This record documents the delegation as recorded by the Trustees. It does not by
+itself establish that any third party will accept the Agent's authority.
 """
     return content
+
 
 
 def generate_trust_termination_content(data: dict) -> str:
@@ -6451,48 +6980,9 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     # Kit/life/brands/TrustOffice/specs/<template>.json and are mirrored in the
     # registry 'required' flags. Without this, the generator emits a fluent record
     # with silent holes — the exact failure mode that looks finished.
-    _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
-        "distribution_to_beneficiaries": [
-            ("distribution_total", "Total distribution amount"),
-            ("distribution_date", "Payment due date"),
-            ("distribution_purpose", "Findings supporting this distribution"),
-            ("funding_source", "Source of funds"),
-            ("available_balance_at", "Date the available balance was confirmed"),
-            ("post_distribution_solvent", "Confirmation that the trust can meet its remaining obligations"),
-            ("distribution_characterization", "Fiduciary accounting charge"),
-            ("tax_status", "Tax treatment status"),
-            ("conflict_determination", "Conflict of interest determination"),
-            ("recipient_is_payee", "Whether the beneficiary receives the funds directly"),
-        ],
-        "beneficiary_request_denial": [
-            ("beneficiary_name", "Who made the request"),
-            ("request_as_stated", "The request in the beneficiary's own words"),
-            ("trust_provision_applied", "The trust provision applied and how it applies"),
-            ("information_reviewed", "What information was relied on"),
-            ("denial_reasons", "Grounds for denial"),
-            ("decision_date", "Date of the decision"),
-            ("notice_status", "Notice status"),
-        ],
-    }
-    for _field, _label in _SPEC_GATES.get(template.template_type.value, []):
-        _v = template.template_data.get(_field)
-        if _v is None or (isinstance(_v, str) and not _v.strip()) or _v is False or _v == []:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{_label} is required before this record can be generated.",
-            )
-
-    # The roster of trustees acting is mandatory for every template, not just this
-    # one: a record that cannot name who acted is not a record, and it would
-    # otherwise render a blank signature block that still looks executable.
-    if template.template_type.value in _SPEC_GATES:
-        _acting = template.template_data.get("trustees_present") or []
-        _acting = [t for t in _acting if isinstance(t, str) and t.strip()] if isinstance(_acting, list) else []
-        if not _acting:
-            raise HTTPException(
-                status_code=422,
-                detail="At least one trustee acting must be named before this record can be generated.",
-            )
+    # One shared completeness gate serves every generation path (create, update,
+    # chat prefill). See enforce_spec_completeness.
+    enforce_spec_completeness(template.template_type.value, template.template_data)
 
     # Generate the document
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,
@@ -6822,9 +7312,37 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
     if not is_final and update_data.status not in (None, "draft", "final"):
         raise HTTPException(status_code=422, detail="Minutes status must be draft or final.")
 
-    snapshot, generated_document = _normalize_template_snapshot(
-        minutes, update_data.template_data, update_data.generated_document,
-    )
+    # Same completeness gate as create (M1): one rule for every generation path.
+    # The update previously regenerated with no gate and no ensure_minute_number,
+    # emitting "Minute Number: None" and "[Beneficiary Name]" placeholders.
+    #
+    # NOTE: both names are bound unconditionally. An earlier version initialised
+    # them only inside the gate block, so any template whose type is absent from
+    # _SPEC_GATES raised UnboundLocalError at the update_fields section below.
+    snapshot = None
+    generated_document = update_data.generated_document
+    if update_data.template_data is not None and minutes.get("template_type") in _SPEC_GATES:
+        update_data.template_data = await ensure_minute_number(
+            minutes.get("trust_id", ""), update_data.template_data,
+        )
+        enforce_spec_completeness(minutes.get("template_type"), update_data.template_data)
+        snapshot, generated_document = _normalize_template_snapshot(
+            minutes, update_data.template_data, update_data.generated_document,
+        )
+        # Regenerate from the freshly-validated snapshot so the stored document
+        # reflects exactly what the gate approved.
+        if snapshot and generated_document is None:
+            _trust = await db.trusts.find_one({"trust_id": minutes.get("trust_id")}, {"_id": 0})
+            if _trust:
+                generated_document = generate_template_document(
+                    _trust, minutes.get("template_type"), snapshot,
+                )
+    if snapshot is None and update_data.template_data is not None:
+        # Non-gated template: still reconcile the snapshot so template_data is
+        # not overwritten with None below, but apply no spec gate.
+        snapshot, generated_document = _normalize_template_snapshot(
+            minutes, update_data.template_data, update_data.generated_document,
+        )
     # Track the update
     update_fields = {
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -6834,7 +7352,7 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         update_fields["generated_document"] = generated_document
     if update_data.status is not None and not is_final:
         update_fields["status"] = update_data.status
-    if update_data.template_data is not None or generated_document is not None:
+    if snapshot is not None:
         update_fields["template_data"] = snapshot
 
     # All legal-period gates precede reconciliation and every persistence write.

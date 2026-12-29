@@ -1,0 +1,17 @@
+# Harness runtime artifacts (never commit).
+.stack-state/
+test-results/
+playwright-report/
+rendered/
+# Isolated Playwright install (recreated by run-e2e-minutes.sh).
+.deps/node_modules/
+# Python bytecode from fixturegen.py / scan_ui_labels.py
+__pycache__/
+*.pyc
+# Derived: label scan output is regenerated from a live render
+ui_scan.json
+# Run-scoped fixtures are reproducible from fixturegen.py + the registry hash
+# recorded in each file. The handwritten reference fixture stays tracked.
+fixtures/generated/
+# Per-run summaries
+reports/
