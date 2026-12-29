@@ -175,3 +175,38 @@ def test_unknown_request_type_reads_cleanly():
     doc = _doc(request_type="other")
     assert "requested a request" not in doc
     assert "made a request" in doc
+
+
+# ── Cross-family review findings (glm-5.4:cloud, deleg_b23372c5) ─────────────
+# Two required elements the first draft missed. Both are now enforced here.
+
+def test_states_scope_of_denial_when_given():
+    """Reviewer: precise scope of denial. A record that does not say whether the
+    whole request, the amount, or part of it was denied reads as a refusal of
+    everything asked."""
+    doc = _doc(scope_of_denial="amount_only")
+    assert "SCOPE OF THIS DENIAL" in doc
+    assert "the amount requested is denied" in doc.lower()
+
+
+def test_flags_unrecorded_scope_instead_of_implying_total_denial():
+    doc = _doc(scope_of_denial="")
+    assert "SCOPE OF THIS DENIAL" in doc
+    assert "Scope not recorded" in doc
+
+
+def test_partial_denial_does_not_read_as_total():
+    """The specific failure: a partial denial with an alternative offered must
+    not read as a refusal of the whole request."""
+    doc = _doc(scope_of_denial="part_with_alternative",
+               alternative_offered="$15,000 toward tuition only, on receipt of an invoice.")
+    assert "denied in part" in doc
+    assert "$15,000 toward tuition only" in doc
+
+
+def test_each_trustee_attests_they_adopted_the_grounds():
+    """Reviewer: per-trustee attestation. One signature on a multi-trustee
+    decision does not prove each fiduciary adopted these grounds."""
+    doc = _doc()
+    assert doc.count("adopted the grounds stated above") == 2
+    assert "Trustee: Alan Chen" in doc and "Trustee: Maria Chen" in doc

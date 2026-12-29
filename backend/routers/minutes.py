@@ -5107,6 +5107,7 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     decision_method = _s("decision_method")
     decision_date = _fmt_iso_date(_s("decision_date")) if _s("decision_date") else ""
     notice_status = _s("notice_status")
+    scope_of_denial = _s("scope_of_denial")
     trustees_acting = [t.strip() for t in (data.get("trustees_present") or []) if isinstance(t, str) and t.strip()]
 
     reasons = [r.strip() for r in (data.get("denial_reasons") or []) if isinstance(r, str) and r.strip()]
@@ -5202,6 +5203,21 @@ def generate_beneficiary_denial_content(data: dict) -> str:
                 "   must state the grounds on which it rests, in the trustee's own words.]\n")
     doc += "\n"
 
+    if scope_of_denial:
+        _scope = {
+            "entire_request": "The entire request is denied.",
+            "amount_only": "The amount requested is denied; the underlying need is not determined.",
+            "part_with_alternative": "The request is denied in part, as described under Alternative Offered below.",
+        }.get(scope_of_denial, _sentence(scope_of_denial))
+        doc += "SCOPE OF THIS DENIAL\n\n"
+        doc += f"  {_scope}\n\n"
+    else:
+        # Silence on scope lets the record read as a denial of everything asked,
+        # which is how a trustee ends up having refused more than they decided.
+        doc += "SCOPE OF THIS DENIAL\n\n"
+        doc += ("  [Scope not recorded. State whether the whole request, the amount, or\n"
+                "   only part of it is denied.]\n\n")
+
     if alternative_offered:
         doc += "ALTERNATIVE OFFERED\n\n"
         for line in alternative_offered.splitlines():
@@ -5223,7 +5239,10 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     doc += "=" * 79 + "\n\nTRUSTEE SIGNATURES\n\n"
     if trustees_acting:
         for t in trustees_acting:
-            doc += f"Trustee: {t}\nSignature: _____________________________________\nDate: _________________\n\n"
+            doc += f"Trustee: {t}\n"
+            doc += "  By signing, this trustee attests that they participated in this decision\n"
+            doc += "  and adopted the grounds stated above.\n"
+            doc += "Signature: _____________________________________\nDate: _________________\n\n"
     else:
         doc += ("[NO TRUSTEE NAMED \u2014 do not execute this document. Name the "
                 "trustee(s) acting and regenerate.]\n\n")

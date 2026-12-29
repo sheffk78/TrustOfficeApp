@@ -910,6 +910,9 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             {"name": "supplement_note", "label": "What Was Asked For, And What Came Back", "type": "textarea", "required": False},
             {"name": "denial_reasons", "label": "Grounds For Denial", "type": "list", "required": True,
              "help": "In your own words. The record will not generate without grounds, and will never invent one."},
+            {"name": "scope_of_denial", "label": "What Exactly Is Being Denied", "type": "select", "required": False,
+             "options": ["entire_request", "amount_only", "part_with_alternative"],
+             "help": "Without this the record reads as a refusal of everything asked, which is how a trustee denies more than they decided to."},
             {"name": "alternative_offered", "label": "Any Alternative Offered", "type": "textarea", "required": False},
             {"name": "decision_date", "label": "Date Of The Decision", "type": "date", "required": True},
             {"name": "decision_method", "label": "How The Decision Was Made", "type": "select", "required": False,
@@ -925,6 +928,7 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             "Information relied upon: {information_reviewed}. "
             "Whether the beneficiary was given an opportunity to supply more information: {opportunity_to_supplement}. {supplement_note} "
             "Grounds for denial, as stated by the trustees: {denial_reasons}. "
+            "Scope of the denial (whole request, amount only, or part): {scope_of_denial}. "
             "Alternative offered, if any: {alternative_offered}. "
             "Decision date: {decision_date}. Decision method: {decision_method}. "
             "Trustees deciding: {participants}. Notice status: {notice_status}. "

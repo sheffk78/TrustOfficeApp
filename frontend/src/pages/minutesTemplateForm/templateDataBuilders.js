@@ -352,6 +352,7 @@ const buildBeneficiaryRequestDenial = (ctx) => {
     opportunity_to_supplement: denialData.opportunity_to_supplement || "",
     supplement_note: denialData.supplement_note || "",
     denial_reasons: reasons,
+    scope_of_denial: denialData.scope_of_denial || "",
     alternative_offered: denialData.alternative_offered || "",
     decision_date: denialData.decision_date || "",
     decision_method: denialData.decision_method || "",

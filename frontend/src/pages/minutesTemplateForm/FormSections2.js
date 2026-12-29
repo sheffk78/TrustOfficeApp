@@ -716,6 +716,20 @@ export const DenialFields = ({ data, setData, onAddItem, onRemoveItem, onItemCha
           ))}
         </div>
         <div className="mt-4">
+          <Label className="label-trust">What Exactly Is Being Denied</Label>
+          <Select value={data.scope_of_denial} onValueChange={(v) => setData({ ...data, scope_of_denial: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="entire_request">The entire request</SelectItem>
+              <SelectItem value="amount_only">The amount only — the underlying need is not determined</SelectItem>
+              <SelectItem value="part_with_alternative">Part of it — an alternative is offered below</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground mt-1">
+            Unstated, the record reads as a refusal of everything asked.
+          </p>
+        </div>
+        <div className="mt-4">
           <Label className="label-trust">Any Alternative Offered (optional)</Label>
           <Textarea value={data.alternative_offered} onChange={(e) => setData({ ...data, alternative_offered: e.target.value })} className="mt-1" rows={2} placeholder="e.g., A $15,000 distribution toward tuition only, on receipt of an invoice" />
         </div>

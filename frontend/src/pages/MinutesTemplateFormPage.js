@@ -335,6 +335,7 @@ export default function MinutesTemplateFormPage() {
     opportunity_to_supplement: '',
     supplement_note: '',
     denial_reasons: [''],
+    scope_of_denial: '',
     alternative_offered: '',
     decision_date: format(new Date(), 'yyyy-MM-dd'),
     decision_method: '',
