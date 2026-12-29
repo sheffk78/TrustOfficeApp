@@ -506,7 +506,24 @@ async def get_trusts(user: dict = Depends(get_current_user)):
     result = []
     for trust in trusts:
         health = await calculate_health_score(trust["trust_id"], user["user_id"], save_snapshot=False)
-        result.append(TrustResponse(**trust, governance_score=health["total_score"]))
+        # A trust document written by a path that predates created_at (routers/demo.py,
+        # routers/external.py, routers/admin_api.py all insert without it) used to raise
+        # ValidationError here and 500 the WHOLE list — every trust in the sidebar gone
+        # because one record was missing a cosmetic timestamp. Coerce the required-with-
+        # no-default fields so a legacy record degrades to a slightly blank row instead
+        # of taking the account down. Reproduced 2026-12-29: one doc without created_at
+        # => GET /api/trusts 500.
+        row = dict(trust)
+        if not row.get("created_at"):
+            row["created_at"] = ""
+        try:
+            result.append(TrustResponse(**row, governance_score=health["total_score"]))
+        except Exception as exc:  # never let one bad row shadow the rest
+            logger.warning(
+                "Skipping unrenderable trust %s for user %s: %s",
+                row.get("trust_id"), user.get("user_id"), exc,
+            )
+            continue
     
     # Granted client trusts intentionally do NOT ride in /trusts (Jeff 2026-10-09):
     # an advisor's Active Trust selector must list ONLY their own trusts. Client
