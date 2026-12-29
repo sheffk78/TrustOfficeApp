@@ -1,0 +1,199 @@
+{
+  "template": "distribution_to_beneficiaries",
+  "spec_version": "1.0.0",
+  "created": "2026-12-28",
+  "author": "Kit, from element council (gate 1)",
+  "document_kind": "minutes",
+  "display_name": "Distribution to Beneficiaries",
+  "assistant_mode": "meeting_guided",
+
+  "council_source": "council_deliberate 2026-12-28 — 12 required facts, 10 required elements",
+
+  "required_facts": [
+    {
+      "field": "decision_method",
+      "label": "How was this decided",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Manufactured governance. The prior record hardcoded 'Vote: Unanimous approval' — a fact no trustee ever asserted.",
+      "note": "Shared meeting field. Must render truthfully or not at all. Never default."
+    },
+    {
+      "field": "meeting_date",
+      "label": "Decision date",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Effective date tied to an undocumented adoption date is indeterminate."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority or whose participation was required."
+    },
+    {
+      "field": "distribution_total",
+      "label": "Total distributed",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No identifiable obligation."
+    },
+    {
+      "field": "distribution_items",
+      "label": "Allocation schedule",
+      "type": "allocation_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Entitlement basis absent. Must reconcile to distribution_total — checked in code, not left to the reader."
+    },
+    {
+      "field": "distribution_date",
+      "label": "Payment due by",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A resolution proves authorization, not performance. Deadline is the minimum."
+    },
+    {
+      "field": "funding_source",
+      "label": "Source of funds",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish where the money came from.",
+      "new_field": true
+    },
+    {
+      "field": "available_balance_at",
+      "label": "Available balance confirmed on",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "No contemporaneous evidence the trust could fund the distribution and still meet its obligations.",
+      "new_field": true
+    },
+    {
+      "field": "post_distribution_solvent",
+      "label": "Trustee confirms the trust can meet remaining obligations after this distribution",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Solvency was never stated. Absence is the single most consequential omission in a money-moving record.",
+      "new_field": true
+    },
+    {
+      "field": "recipient_is_payee",
+      "label": "Is the recipient receiving the funds directly",
+      "type": "select",
+      "options": ["yes — paid directly to the beneficiary", "no — paid to an authorized representative"],
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Named beneficiary may not be the person authorized to receive funds.",
+      "new_field": true
+    },
+    {
+      "field": "payee_name",
+      "label": "Who receives the funds",
+      "type": "text",
+      "mandatory": false,
+      "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'",
+      "tier": "A",
+      "closes_defect": "Delivery could not be established.",
+      "new_field": true
+    },
+    {
+      "field": "payee_authority",
+      "label": "Basis of that authority",
+      "type": "text",
+      "mandatory": false,
+      "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'",
+      "tier": "A",
+      "closes_defect": "Conservator, guardian, custodial account, or agent — the record must say which.",
+      "new_field": true
+    },
+    {
+      "field": "distribution_characterization",
+      "label": "Charged to (fiduciary accounting)",
+      "type": "select",
+      "options": ["income", "principal", "both"],
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Unsupported income/principal label cannot establish effect on income vs remainder beneficiaries.",
+      "relabel": true
+    },
+    {
+      "field": "tax_status",
+      "label": "Tax treatment status",
+      "type": "select",
+      "options": ["provisional — to be determined at tax closeout", "final — determined for the tax year"],
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Fiduciary accounting character is not tax treatment; conflating them makes the record unreconcilable to a return.",
+      "new_field": true
+    },
+    {
+      "field": "conflict_determination",
+      "label": "Any trustee with a personal interest in this distribution",
+      "type": "select",
+      "options": ["none declared", "declared — see notes"],
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Successor cannot distinguish an ordinary fiduciary decision from an interested-trustee transaction."
+    },
+    {
+      "field": "distribution_purpose",
+      "label": "Findings — why this distribution, in this amount",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Reciting a standard establishes the standard exists, not that the trustee applied it.",
+      "was_optional": true
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "beneficiary_identity_verification",
+      "why_deferred": "Requires an identity-verification workflow the product does not have. Recording 'verified' with no verification method would create a false assurance — worse than silence."
+    },
+    {
+      "field": "class_ascertainment",
+      "why_deferred": "Only meaningful for class-based beneficiary designations. Needs a beneficiary-class model that does not exist yet."
+    },
+    {
+      "field": "dni_and_reporting",
+      "why_deferred": "Tax computation belongs to the accountant at closeout, not the trustee at the moment of distribution. Captured as tax_status instead."
+    },
+    {
+      "field": "payment_receipt_exhibit",
+      "why_deferred": "Post-authorization. Needs a payment-completion step in the product that does not exist. Record must not imply receipt occurred."
+    }
+  ],
+
+  "required_elements": [
+    { "element": "Trust identification", "source": "trust record", "status": "have" },
+    { "element": "Authority recital", "source": "article_ref_distribution", "status": "have" },
+    { "element": "Trustee governance / who acted and how", "source": "decision_method + trustees_present", "status": "fix" },
+    { "element": "Findings and determination", "source": "distribution_purpose (now mandatory)", "status": "fix" },
+    { "element": "Operative resolution + schedule", "source": "distribution_total + items", "status": "have" },
+    { "element": "Allocation reconciliation", "source": "computed in code", "status": "new" },
+    { "element": "Funding and reserve certification", "source": "funding_source + available_balance_at + post_distribution_solvent", "status": "new" },
+    { "element": "Recipient verification / authorized payee", "source": "recipient_is_payee + payee_name + payee_authority", "status": "new" },
+    { "element": "Accounting vs tax characterization, separated", "source": "distribution_characterization + tax_status", "status": "new" },
+    { "element": "Payment status (authorized, not paid)", "source": "generated statement, no field", "status": "new" }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "any assertion of receipt or payment completion",
+    "any claim the record is legal advice or legally sufficient"
+  ],
+
+  "generation_guidance": "The record authorizes a distribution; it does not prove one happened. State the decision method only as recorded. State solvency only as confirmed. Present the allocation schedule with a reconciliation line so the arithmetic is checkable. Keep fiduciary accounting character and tax treatment in separate labeled statements. Close with the status 'authorized, not yet paid' unless a payment step exists."
+}

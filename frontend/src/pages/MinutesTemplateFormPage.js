@@ -238,12 +238,15 @@ export default function MinutesTemplateFormPage() {
 
   // Loan authorization fields
   const [loanAuthData, setLoanAuthData] = useState({
-    loan_direction: 'making',
+    // No pre-judged direction. Defaulting to 'making' rendered a borrowing
+    // resolution as a lending resolution when the trustee never chose.
+    loan_direction: '',
     borrower_name: '',
     lender_name: '',
     loan_amount: '',
     interest_rate: '',
-    term_months: '60',
+    // No default term. A pre-filled '60' recorded a five-year loan nobody chose.
+    term_months: '',
     loan_purpose: '',
     collateral_description: ''
   });
@@ -345,12 +348,13 @@ export default function MinutesTemplateFormPage() {
   // HEMS distribution fields
   const [hemsData, setHemsData] = useState({
     beneficiary_name: '',
-    hems_category: 'support',
+    // No default prong. Defaulting to 'support' re-characterized the distribution.
+    hems_category: '',
     distribution_amount: '',
     specific_purpose: '',
     supporting_documentation: [''],
-    recurring: false,
-    recurring_frequency: 'monthly'
+    recurring: null,
+    recurring_frequency: ''
   });
 
   // Beneficiary distribution notice fields
@@ -389,10 +393,11 @@ export default function MinutesTemplateFormPage() {
     beneficiary_name: '',
     loan_amount: '',
     interest_rate: '',
-    term_months: '60',
+    term_months: '',
     loan_purpose: '',
     collateral_description: '',
-    repayment_terms: 'monthly installments'
+    // No default schedule. The pre-selected 'monthly installments' recorded a term nobody set.
+    repayment_terms: ''
   });
 
   // ========== BATCH 2 TEMPLATE STATES ==========

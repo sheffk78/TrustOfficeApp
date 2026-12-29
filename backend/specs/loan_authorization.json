@@ -1,0 +1,190 @@
+{
+  "template": "loan_authorization",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Loan Authorization",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified loan_authorization as one of three templates with no spec, no required_facts, and no completeness gate.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A loan record with no authority date cannot establish when the trustees authorized it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority to authorize the loan."
+    },
+    {
+      "field": "loan_direction",
+      "label": "Whether the trust is lending or borrowing",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["making", "receiving"],
+      "closes_defect": "Generator silently defaulted to 'making', so a borrowing resolution could render as a lending resolution — the opposite transaction.",
+      "note": "Also decides WHICH party must be named: borrower_name when making, lender_name when receiving."
+    },
+    {
+      "field": "borrower_name",
+      "label": "Borrower (trust is lending)",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "loan_direction == 'making'",
+      "closes_defect": "Rendered '[Borrower Name]' placeholder into a signable record."
+    },
+    {
+      "field": "lender_name",
+      "label": "Lender (trust is borrowing)",
+      "type": "text",
+      "mandatory": false,
+      "tier": "A",
+      "conditional_on": "loan_direction == 'receiving'",
+      "closes_defect": "Rendered '[Lender Name]' placeholder into a signable record."
+    },
+    {
+      "field": "loan_amount",
+      "label": "Principal amount",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An unrecorded principal rendered as $0.00, asserting a zero-dollar loan."
+    },
+    {
+      "field": "interest_rate",
+      "label": "Interest rate",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent rate silently became the phrase 'to be stated (see applicable federal rate rules)' — an affirmative legal instruction no trustee gave.",
+      "note": "Kept as text, not a number: trustees record rates as 'AFR', '4.5% fixed', or 'prime + 1'. Coercing to a float would destroy the recorded form and invite a fabricated numeric."
+    },
+    {
+      "field": "term_months",
+      "label": "Term in months",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent term defaulted to 60 months in three places at once (form prefill '60', builder parseInt(...) || 60, generator data.get(..., 60)) — inventing a five-year loan term no trustee chose.",
+      "note": "Text, deliberately. A number field with a default is exactly how the 60-month fabrication entered."
+    },
+    {
+      "field": "loan_purpose",
+      "label": "Purpose of the loan",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Absent purpose silently became 'As described in loan application' (lending) or 'Trust administration and investment purposes' (borrowing) — asserting an application or a rationale that may not exist."
+    },
+    {
+      "field": "collateral_description",
+      "label": "Collateral securing the loan",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent collateral silently became 'Promissory note and personal guarantee' (lending) or 'As required by lender' (borrowing) — inventing security terms. An unsecured loan must say so, which is different from silence.",
+      "note": "Optional on purpose: a trustee may authorize an unsecured loan. When blank, the record must state that no collateral was recorded — never substitute a fabricated security term."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "afr_rate_at_execution",
+      "why_deferred": "The applicable federal rate is published monthly by the IRS and depends on term and compounding. Storing it in the minutes would freeze a number that may change before the note is executed; the note itself is the instrument of record."
+    },
+    {
+      "field": "promissory_note_execution_date",
+      "why_deferred": "Execution postdates the authorization. Recording it here would assert an event that has not happened at the time of the minutes."
+    },
+    {
+      "field": "related_party_determination",
+      "why_deferred": "Whether the borrower is a disqualified person turns on tax counsel's analysis under IRC 4975, not on the trustees' vote. Asserting it in minutes would state a legal conclusion the trustees did not reach."
+    },
+    {
+      "field": "collateral_valuation",
+      "why_deferred": "Appraisal is a separate professional artifact. Minutes may reference it once performed; they cannot assert a value."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "transaction_direction",
+      "source": "loan_direction",
+      "status": "fix — generator defaulted to 'making' when unrecorded, so a borrowing resolution could render as a lending resolution"
+    },
+    {
+      "element": "counterparty_identity",
+      "source": "borrower_name, lender_name",
+      "status": "gap — was a bracket placeholder ('[Borrower Name]' / '[Lender Name]')"
+    },
+    {
+      "element": "principal_amount",
+      "source": "loan_amount",
+      "status": "gap — was fabricated when empty (rendered $0.00)"
+    },
+    {
+      "element": "interest_terms",
+      "source": "interest_rate",
+      "status": "gap — was fabricated when empty (asserted 'to be stated (see applicable federal rate rules)')"
+    },
+    {
+      "element": "term",
+      "source": "term_months",
+      "status": "gap — was fabricated when empty (defaulted to 60 months in form, builder, and generator)"
+    },
+    {
+      "element": "purpose_findings",
+      "source": "loan_purpose",
+      "status": "gap — was fabricated when empty ('As described in loan application' / 'Trust administration and investment purposes')"
+    },
+    {
+      "element": "collateral_terms",
+      "source": "collateral_description",
+      "status": "gap — was fabricated when empty ('Promissory note and personal guarantee' / 'As required by lender')"
+    },
+    {
+      "element": "trustee_findings",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'The loan serves a legitimate purpose', 'The terms are fair and reasonable', 'Adequate security exists', 'The loan will not impair the Trust's ability to fulfill its obligations' — four board determinations no trustee made"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "Effective Date: Upon execution of Promissory Note (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Bracket placeholders for any party name: [Borrower Name], [Lender Name], [Trustee Name], or any blank-fill slot.",
+    "A principal amount of $0.00 where no amount was recorded.",
+    "Assertions that the loan serves a legitimate purpose, that the terms are fair and reasonable, that adequate security exists, or that the loan will not impair the trust — unless those findings are recorded in this document.",
+    "Invented interest terms, including the phrase 'to be stated (see applicable federal rate rules)', where no rate was recorded.",
+    "An invented loan term, including 60 months, where no term was recorded.",
+    "Invented collateral, including 'Promissory note and personal guarantee' and 'As required by lender', where none was recorded.",
+    "Any assertion that the loan was made, funded, or received.",
+    "Any statement that the note was executed."
+  ],
+
+  "generation_guidance": "Record the trustees' action. Every fact stated must come from the recorded facts supplied. Omit any finding the trustees did not record rather than supplying a plausible one — silence in a record is honest, a fluent replacement is fabrication. State the transaction direction explicitly and name only the counterparty that direction requires. Where collateral is blank, state that no collateral was recorded; do not characterize the loan as secured or unsecured beyond what was recorded. Do not assert a vote count or an effective date that was not recorded. Do not assert that funds moved or that a note was signed."
+}

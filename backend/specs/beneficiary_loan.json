@@ -1,0 +1,202 @@
+{
+  "template": "beneficiary_loan",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Loan to Beneficiary",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified beneficiary_loan as one of three templates with no spec, no required_facts, and no completeness gate.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A loan record with no authority date cannot establish when the trustees authorized it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority to authorize the loan."
+    },
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary borrowing",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Beneficiary Name]' placeholder into a signable record."
+    },
+    {
+      "field": "loan_amount",
+      "label": "Principal amount",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An unrecorded principal rendered as $0.00, asserting a zero-dollar loan."
+    },
+    {
+      "field": "interest_rate",
+      "label": "Interest rate",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent rate silently became the phrase 'to be stated (see applicable federal rate rules)' — an affirmative legal instruction no trustee gave.",
+      "note": "Text, not a number: trustees record 'AFR', '4.5% fixed', or 'prime + 1'. A numeric field invites a fabricated figure."
+    },
+    {
+      "field": "term_months",
+      "label": "Term in months",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent term defaulted to 60 months in three places at once (form prefill '60', builder parseInt(...) || 60, generator data.get(..., 60)) — inventing a five-year loan term no trustee chose.",
+      "note": "Text, deliberately. A number field with a default is exactly how the 60-month fabrication entered."
+    },
+    {
+      "field": "repayment_terms",
+      "label": "Repayment schedule",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "monthly installments",
+        "quarterly installments",
+        "annual installments",
+        "balloon payment",
+        "interest only"
+      ],
+      "closes_defect": "Form pre-selected 'monthly installments' and the generator defaulted to it, so an untouched form recorded a repayment schedule nobody chose.",
+      "note": "The form must start empty and offer no blank-equivalent option; a schedule is a term the trustees set."
+    },
+    {
+      "field": "loan_purpose",
+      "label": "Purpose of the loan",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Absent purpose silently became 'Personal use' — asserting a purpose no trustee stated."
+    },
+    {
+      "field": "collateral_description",
+      "label": "Collateral securing the loan",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent collateral silently became 'Unsecured; beneficiary interest may serve as informal security' — a fabricated legal characterization of the security position.",
+      "note": "Optional on purpose: a trustee may authorize an unsecured loan. When blank, the record must state that no collateral was recorded — never substitute a characterization."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "ability_to_repay_determination",
+      "why_deferred": "The generator asserts 'the beneficiary has the ability to repay'. That is a credit finding the trustees must make and record; it cannot be inferred from the fact that a loan was approved, and its absence is not evidence either way."
+    },
+    {
+      "field": "afr_rate_at_execution",
+      "why_deferred": "The applicable federal rate is published monthly by the IRS and depends on term and compounding. The note, not the minutes, is the instrument that freezes it."
+    },
+    {
+      "field": "promissory_note_execution_date",
+      "why_deferred": "Execution postdates authorization; recording it in the minutes would assert an event that has not occurred."
+    },
+    {
+      "field": "disguised_gift_analysis",
+      "why_deferred": "Whether a below-market intra-family loan is a disguised gift is a tax determination under IRC 7872, made by counsel — not a conclusion the trustees reach by vote."
+    },
+    {
+      "field": "beneficiary_interest_valuation",
+      "why_deferred": "Valuing the borrower's interest in the trust is a separate appraisal and ascertainment question."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "borrower_identity",
+      "source": "beneficiary_name",
+      "status": "gap — was a bracket placeholder ('[Beneficiary Name]')"
+    },
+    {
+      "element": "principal_amount",
+      "source": "loan_amount",
+      "status": "gap — was fabricated when empty (rendered $0.00)"
+    },
+    {
+      "element": "interest_terms",
+      "source": "interest_rate",
+      "status": "gap — was fabricated when empty (asserted 'to be stated (see applicable federal rate rules)')"
+    },
+    {
+      "element": "term",
+      "source": "term_months",
+      "status": "gap — was fabricated when empty (defaulted to 60 months in form, builder, and generator)"
+    },
+    {
+      "element": "repayment_schedule",
+      "source": "repayment_terms",
+      "status": "gap — was fabricated when empty (form pre-selected and generator defaulted to 'monthly installments')"
+    },
+    {
+      "element": "purpose_findings",
+      "source": "loan_purpose",
+      "status": "gap — was fabricated when empty ('Personal use')"
+    },
+    {
+      "element": "collateral_terms",
+      "source": "collateral_description",
+      "status": "gap — was fabricated when empty ('Unsecured; beneficiary interest may serve as informal security')"
+    },
+    {
+      "element": "trust_indenture_authority",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'the Trust Indenture permits loans to beneficiaries under appropriate terms and conditions'. Whether the indenture permits loans is a document question the record must cite, not assume."
+    },
+    {
+      "element": "trustee_findings",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'The loan serves a legitimate purpose', 'The terms are fair and comply with applicable requirements', 'The beneficiary has the ability to repay the loan', 'The loan will not impair the Trust's ability to fulfill its obligations' — four board determinations no trustee made"
+    },
+    {
+      "element": "arm_length_conclusion",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'This loan is made on arm's-length terms and is not a disguised gift' — a tax conclusion, not a trustees' finding"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Upon execution of Promissory Note'"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Upon execution of Promissory Note (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Bracket placeholders for any party name: [Beneficiary Name], [Trustee Name], or any blank-fill slot.",
+    "A principal amount of $0.00 where no amount was recorded.",
+    "Assertions that the loan serves a legitimate purpose, that the terms are fair and comply with applicable requirements, that the beneficiary has the ability to repay, or that the loan will not impair the trust — unless recorded in this document.",
+    "The assertion that 'this loan is made on arm's-length terms and is not a disguised gift' — a tax conclusion, never a trustees' recorded finding.",
+    "The assertion that 'the Trust Indenture permits loans to beneficiaries' where the indenture provision is not cited.",
+    "Invented interest terms, including 'to be stated (see applicable federal rate rules)', where no rate was recorded.",
+    "An invented loan term, including 60 months, where no term was recorded.",
+    "An invented repayment schedule, including 'monthly installments', where none was recorded.",
+    "Invented collateral, including 'Unsecured; beneficiary interest may serve as informal security', where none was recorded.",
+    "Any assertion that the loan was made, funded, or received.",
+    "Any statement that the note was executed."
+  ],
+
+  "generation_guidance": "Record the trustees' action on a loan to a named beneficiary. Every fact stated must come from the recorded facts supplied. Omit any finding the trustees did not record rather than supplying a plausible one — silence in a record is honest, a fluent replacement is fabrication. Cite the indenture provision only if it was supplied; do not assert that the indenture permits loans. Do not characterize the loan as arm's-length, as not a disguised gift, or as secured or unsecured beyond what was recorded; those are tax and legal conclusions outside the trustees' vote. Where collateral is blank, state that no collateral was recorded. Do not assert a vote count or an effective date that was not recorded, and do not assert that funds moved or that a note was signed."
+}

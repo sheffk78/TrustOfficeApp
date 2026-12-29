@@ -248,3 +248,69 @@ describe('every money field keeps a blank as blank', () => {
     expect(data.distribution_amount).toBeNull();
   });
 });
+
+describe('a blank term, prong or schedule is not a fabricated default (2026-12-29 specs)', () => {
+  // The three templates that had no spec also had defaults that recorded facts
+  // nobody chose: `term_months: '60'` prefilled in the form and `|| 60` in the
+  // builder, `hems_category: 'support'` and `repayment_terms: 'monthly
+  // installments'` pre-selected. Each became a term in a signed record.
+  const isBlank = (v) => v === null || v === undefined || v === '';
+
+  it('test_blank_loan_term_is_not_60_months', () => {
+    const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { term_months: '' }));
+    expect(isBlank(data.term_months)).toBe(true);
+    expect(String(data.term_months)).not.toBe('60');
+  });
+
+  it.each(BLANKS)('test_blank_loan_term_stays_blank for %p', (blank) => {
+    const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { term_months: blank }));
+    expect(isBlank(data.term_months) || String(data.term_months) === String(blank)).toBe(true);
+    expect(String(data.term_months)).not.toBe('60');
+  });
+
+  it('test_a_recorded_loan_term_survives', () => {
+    const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { term_months: '24' }));
+    expect(String(data.term_months)).toBe('24');
+  });
+
+  it('test_blank_beneficiary_loan_term_is_not_60_months', () => {
+    const data = buildTemplateData('beneficiary_loan', ctxWith('beneficiaryLoanData', { term_months: '' }));
+    expect(isBlank(data.term_months)).toBe(true);
+    expect(String(data.term_months)).not.toBe('60');
+  });
+
+  it('test_blank_hems_prong_is_not_support', () => {
+    const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { hems_category: '' }));
+    expect(isBlank(data.hems_category)).toBe(true);
+    expect(data.hems_category).not.toBe('support');
+  });
+
+  it('test_a_recorded_hems_prong_survives', () => {
+    const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { hems_category: 'education' }));
+    expect(data.hems_category).toBe('education');
+  });
+
+  it('test_blank_repayment_terms_are_not_monthly_installments', () => {
+    const data = buildTemplateData('beneficiary_loan', ctxWith('beneficiaryLoanData', { repayment_terms: '' }));
+    expect(isBlank(data.repayment_terms)).toBe(true);
+    expect(data.repayment_terms).not.toBe('monthly installments');
+  });
+
+  it('test_blank_loan_direction_is_not_making', () => {
+    const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { loan_direction: '' }));
+    expect(isBlank(data.loan_direction)).toBe(true);
+    expect(data.loan_direction).not.toBe('making');
+  });
+
+  it('test_blank_recurrence_is_not_a_recorded_no', () => {
+    // null means "not said"; false means the trustee recorded a one-time
+    // distribution. Collapsing the first into the second invents an answer.
+    const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { recurring: null }));
+    expect(data.recurring).not.toBe(false);
+  });
+
+  it('test_a_recorded_one_time_answer_survives_as_false', () => {
+    const data = buildTemplateData('hems_distribution', ctxWith('hemsData', { recurring: false }));
+    expect(data.recurring).toBe(false);
+  });
+});

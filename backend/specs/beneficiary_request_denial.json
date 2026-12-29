@@ -1,0 +1,221 @@
+{
+  "template": "beneficiary_request_denial",
+  "spec_version": "1.0.0",
+  "created": "2026-12-29",
+  "author": "Kit \u2014 gate 1 drafted from the prior record's defect inventory; cross-family review see 'review'",
+  "document_kind": "resolution",
+  "display_name": "Beneficiary Request Denial",
+  "assistant_mode": "resolution_guided",
+  "review": {
+    "council_deliberate": "timed out at 420s on 2026-12-29 \u2014 no verdict returned",
+    "cross_family_check": "COMPLETE \u2014 deleg_b23372c5, glm-5.4:cloud, 52.1s, full findings received 2026-12-29 and applied",
+    "gaps_the_review_found_that_the_first_draft_missed": [
+      "precise scope of denial (whole request / amount only / part) \u2014 added as scope_of_denial with a gap notice",
+      "per-trustee attestation \u2014 signature block now has each trustee attest that they participated and adopted the stated grounds",
+      "verbatim request marked as verbatim where extracted \u2014 request_as_stated is quoted and labelled 'As stated by the beneficiary'",
+      "request received date carries how it arrived \u2014 request_date present; arrival channel deferred (needs a source field the product can evidence)"
+    ]
+  },
+  "why_this_document_is_different": "A denial is the record most likely to be read adversarially: by the beneficiary refused, by a successor trustee, by an accountant, or by a court. Every other template's failure mode is an unusable document. This template's failure mode is a document that states, in the trustee's voice, a reason for refusing a beneficiary money that the trustee never gave. That is a false statement, not a formatting defect.",
+  "required_facts": [
+    {
+      "field": "beneficiary_name",
+      "label": "Who made the request",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Unidentified respondent. A denial that does not name the beneficiary cannot be tied to the request it answers.",
+      "note": "Prefer selecting from the trust's beneficiary roster over free text where the roster exists."
+    },
+    {
+      "field": "request_as_stated",
+      "label": "What they asked for, in their own words",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Answering a question that was never asked. The prior record paraphrased the request into a type and an amount. Many denials are indefensible because the trustee refused something other than what was requested, or refused the amount without addressing the stated need.",
+      "note": "Holds the beneficiary's own wording. Free text, quoted, not summarised."
+    },
+    {
+      "field": "trust_provision_applied",
+      "label": "The trust provision applied, and how it applies",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The prior record asserted the request 'does not meet the distribution standards set forth in the Trust Indenture' without ever identifying a standard. A denial must name the standard it was measured against or it is an assertion of authority with nothing behind it.",
+      "note": "Section reference plus the trustee's own words on why it governs this request."
+    },
+    {
+      "field": "denial_reasons",
+      "label": "Grounds for denial",
+      "type": "list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "THE CENTRAL DEFECT. When the trustee typed no reasons, the old generator invented three: 'does not meet the distribution standards', 'not consistent with fiduciary duties', 'resources do not permit approval'. A fabricated ground for denial is a false statement about why a beneficiary was refused money.",
+      "note": "Must be non-empty. The record refuses to generate rather than substitute a reason."
+    },
+    {
+      "field": "scope_of_denial",
+      "label": "What exactly is being denied",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "entire_request",
+        "amount_only",
+        "part_with_alternative"
+      ],
+      "closes_defect": "Ambiguous scope. A record that does not say whether the whole request, the amount, or only part of it was denied reads as a refusal of everything asked. That is how a trustee ends up having denied more than they decided to deny.",
+      "note": "Cross-family reviewer flagged precise scope of denial as a required element; the record prints a gap notice when it is absent."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Which trustees decided",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An unattributable decision. A denial is an exercise of fiduciary discretion; the record must show who exercised it. Also prevents an empty signature block that still reads as executable."
+    },
+    {
+      "field": "decision_date",
+      "label": "When the decision was made",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The old record carried no decision date at all, only an invented 'Effective Date: Immediately upon adoption'."
+    },
+    {
+      "field": "decision_method",
+      "label": "How the decision was made",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "unanimous_written_consent",
+        "majority_vote_at_meeting",
+        "unanimous_vote_at_meeting",
+        "sole_trustee"
+      ],
+      "closes_defect": "The old record hardcoded 'Vote: Unanimous approval' on every denial, including denials decided by a single trustee or by majority. Stating a vote that was never taken overstates the support for refusing a beneficiary.",
+      "note": "Stated only as recorded. Absent, the record says nothing about method."
+    },
+    {
+      "field": "information_reviewed",
+      "label": "What information was relied on",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "The old record asserted the trustees 'carefully reviewed and considered this request'. That sentence is the most attackable line in the document: it claims deliberation while naming nothing that was deliberated. This replaces the assertion with the substance."
+    },
+    {
+      "field": "opportunity_to_supplement",
+      "label": "Was the beneficiary given a chance to supply more information",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "yes \u2014 the beneficiary was asked and given an opportunity to respond",
+        "no \u2014 the record does not show the beneficiary was asked"
+      ],
+      "closes_defect": "Denying for lack of information that was never requested is a recognised failure of a fiduciary's duty to inquire. Recording whether the beneficiary was asked is what separates an informed denial from a decision made on an incomplete file."
+    },
+    {
+      "field": "notice_status",
+      "label": "Notice to the beneficiary",
+      "type": "select",
+      "mandatory": true,
+      "tier": "B",
+      "options": [
+        "notice given \u2014 date recorded in the record",
+        "notice prepared, not yet given",
+        "not yet prepared"
+      ],
+      "closes_defect": "A decision the beneficiary was never told about is not an operative denial. The old record instructed that notice be given but never recorded whether it was."
+    },
+    {
+      "field": "alternative_offered",
+      "label": "Any alternative offered",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "C",
+      "closes_defect": "Not a defect to omit \u2014 but where an alternative was offered, the record should carry it, because it evidences a decision made with the beneficiary's interest in view rather than a bare refusal."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "beneficiary_identity_verification",
+      "why_deferred": "Requires an identity-verification workflow the product does not have. Recording 'identity verified' with no verification method would create a false assurance in exactly the document most likely to be scrutinised."
+    },
+    {
+      "field": "review_rights_determination",
+      "why_deferred": "Whether a beneficiary may petition a court, demand an accounting, or seek removal of a trustee depends on the instrument and the jurisdiction. The record states that it does not determine or limit any such right; it must not compute one. Asserting a specific right or its absence would be legal advice the product cannot support."
+    },
+    {
+      "field": "beneficiary_class_ascertainment",
+      "why_deferred": "Establishing who is a beneficiary in the relevant class requires reading the instrument and may require facts the product does not hold."
+    },
+    {
+      "field": "delivery_confirmation",
+      "why_deferred": "Proof of delivery (certified mail receipt, service record) lives outside this product. The record can state notice_status but cannot evidence receipt."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "The request quoted as the beneficiary stated it",
+      "source": "request_as_stated",
+      "status": "gap \u2014 was absent, now required"
+    },
+    {
+      "element": "The provision applied and its application",
+      "source": "trust_provision_applied",
+      "status": "gap \u2014 was asserted, never identified"
+    },
+    {
+      "element": "Grounds stated in the trustee's own words",
+      "source": "denial_reasons",
+      "status": "gap \u2014 was fabricated when empty"
+    },
+    {
+      "element": "Identity of the trustees deciding",
+      "source": "trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "Decision date",
+      "source": "decision_date",
+      "status": "gap \u2014 was absent"
+    },
+    {
+      "element": "Decision method, only as recorded",
+      "source": "decision_method",
+      "status": "gap \u2014 was hardcoded 'Vote: Unanimous approval'"
+    },
+    {
+      "element": "Information relied upon",
+      "source": "information_reviewed",
+      "status": "gap \u2014 was asserted as 'carefully reviewed', naming nothing"
+    },
+    {
+      "element": "Notice status",
+      "source": "notice_status",
+      "status": "gap \u2014 was absent"
+    },
+    {
+      "element": "Statement that the record does not determine review rights",
+      "source": "generator constant",
+      "status": "added"
+    }
+  ],
+  "banned_in_output": [
+    "Any reason for denial the trustee did not enter. Never substitute a default, and never fall back to 'does not meet the distribution standards'.",
+    "Assertions that the trustees 'carefully reviewed and considered' the request, or acted 'in good faith', or were 'not influenced by improper considerations', unless the information relied upon is recorded.",
+    "A vote count or decision method that was not recorded.",
+    "An effective date tied to an adoption that did not occur.",
+    "A statement that the decision 'is final', or that the beneficiary has no right of review, or that no right of review exists.",
+    "Any statement that payment was made, refused at the bank, or received.",
+    "Meeting furniture: OPENING STATEMENT, ADJOURNMENT, quorum, location. A denial is a resolution, not minutes.",
+    "Paraphrasing the beneficiary's request in place of quoting it.",
+    "'The Trustees affirm that they have acted impartially' \u2014 impartiality is a conclusion, not a fact the form can assert."
+  ],
+  "generation_guidance": "State only what was recorded. Where a mandatory fact is absent, print a visible bracketed stop naming the gap and instructing that the record not be executed \u2014 never a plausible default. The record answers the beneficiary's request as they stated it, applies a named provision, and gives grounds in the trustee's own words. It documents the decision; it does not establish that the decision was correct, and it must not purport to decide what review the beneficiary may seek."
+}

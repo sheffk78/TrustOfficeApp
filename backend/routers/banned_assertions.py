@@ -239,7 +239,14 @@ def spec_bans_for(template_type: str | None) -> list[str]:
 
     here = Path(__file__).resolve()
     # backend/routers/ -> backend/ -> TrustOfficeApp/ -> projects/ -> TrustOffice/
-    for up in (3, 4, 5):
+    #
+    # parents[1] (backend/specs) is the vendored copy the Docker image carries:
+    # the container has /app == backend/, so the authored-tree paths above it do
+    # not exist there. Before this was in the list, every lookup fell through to
+    # `return []` in production and the whole ban layer silently did nothing —
+    # including for the two specs that had already shipped. Try the vendored
+    # copy first, then the authored tree (dev), so both agree.
+    for up in (1, 3, 4, 5):
         try:
             base = here.parents[up] / "specs" / f"{template_type}.json"
         except IndexError:
@@ -252,3 +259,4 @@ def spec_bans_for(template_type: str | None) -> list[str]:
             bans = data.get("banned_in_output")
             return [b for b in bans if isinstance(b, str)] if isinstance(bans, list) else []
     return []
+

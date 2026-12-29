@@ -1,0 +1,188 @@
+{
+  "template": "hems_distribution",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "HEMS Distribution",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-2 systemic closure",
+  "review": "Authorized by Jeff Kohler 2026-12-29 after the systemic fabrication audit identified hems_distribution as one of three templates with no spec, no required_facts, and no completeness gate.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A distribution record with no authority date cannot establish when the trustees approved it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish who held authority to approve the distribution."
+    },
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary receiving the distribution",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Beneficiary Name]' placeholder into a signable record."
+    },
+    {
+      "field": "hems_category",
+      "label": "Which HEMS prong applies",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["health", "education", "maintenance", "support"],
+      "closes_defect": "Generator silently defaulted to 'support' when the prong was unrecorded, so an education distribution could render as a general support distribution — a different, and less defensible, characterization.",
+      "note": "The prong is the trustees' determination. Never default it: the HEMS standard turns on which prong the trustees applied."
+    },
+    {
+      "field": "distribution_amount",
+      "label": "Amount distributed",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An unrecorded amount rendered as $0.00, asserting a zero-dollar distribution."
+    },
+    {
+      "field": "specific_purpose",
+      "label": "The specific need this distribution meets",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent purpose silently fell back to a generic prong description ('support and general welfare'), which recites the standard instead of recording the need.",
+      "note": "This is the element that makes a HEMS record defensible: it ties the amount to an identified need."
+    },
+    {
+      "field": "supporting_documentation",
+      "label": "Documentation reviewed",
+      "type": "list",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Record could not show what the trustees actually examined before approving the distribution.",
+      "note": "Optional on purpose: trustees may act on their own knowledge of the beneficiary. When blank, the record must state that no documentation was reviewed — which is honest and materially different from silence or an invented list."
+    },
+    {
+      "field": "recurring",
+      "label": "Whether the distribution repeats",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "The generator rendered 'recurring' or nothing based on a value the trustee may never have addressed, leaving the record ambiguous about an ongoing obligation.",
+      "note": "A deliberate false is a recorded answer: it means one-time. Only absence is a gap."
+    },
+    {
+      "field": "recurring_frequency",
+      "label": "How often it repeats",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": ["monthly", "quarterly", "semi-annually", "annually"],
+      "conditional_on": "recurring == true",
+      "closes_defect": "Form pre-selected 'monthly' and the generator defaulted to it, so enabling recurrence without choosing a frequency silently recorded a monthly obligation.",
+      "note": "Required only when recurring is recorded true. The form must start empty, not on 'monthly'."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "hems_standard_determination",
+      "why_deferred": "Whether a need falls within HEMS is the trustees' discretionary judgment, supported by the recorded purpose. The minutes record which prong was applied and why; they do not establish a beneficiary's enforceable right to a distribution."
+    },
+    {
+      "field": "solvency_declaration",
+      "why_deferred": "The current generator asserts 'The Solvency Declaration requirements have been satisfied' with no such fact collected. Whether a solvency declaration was made must be recorded before it may be stated; until a field exists, the assertion is banned rather than gated."
+    },
+    {
+      "field": "beneficiary_other_resources",
+      "why_deferred": "Whether the beneficiary has other resources is relevant to need but is often unknown to the trustees and protected by privacy considerations. Not assumed either way."
+    },
+    {
+      "field": "payment_receipt",
+      "why_deferred": "Delivery and receipt postdate the authorization and belong to the receipt/release instrument, not the authorizing minutes."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "beneficiary_identity",
+      "source": "beneficiary_name",
+      "status": "gap — was a bracket placeholder ('[Beneficiary Name]')"
+    },
+    {
+      "element": "hems_prong",
+      "source": "hems_category",
+      "status": "fix — generator defaulted to 'support' when the prong was unrecorded"
+    },
+    {
+      "element": "distribution_amount",
+      "source": "distribution_amount",
+      "status": "gap — was fabricated when empty (rendered $0.00)"
+    },
+    {
+      "element": "specific_need",
+      "source": "specific_purpose",
+      "status": "gap — was fabricated when empty (fell back to a generic prong description, reciting the standard instead of the need)"
+    },
+    {
+      "element": "documentation_reviewed",
+      "source": "supporting_documentation",
+      "status": "gap — absent was indistinguishable from an empty review"
+    },
+    {
+      "element": "recurrence_terms",
+      "source": "recurring + recurring_frequency",
+      "status": "gap — was fabricated when empty (form pre-selected 'monthly'; generator rendered recurrence from an unaddressed value)"
+    },
+    {
+      "element": "prong_compliance_recital",
+      "source": "generated statement, no field",
+      "status": "fix — the prong-specific bullet lists (medical treatment, tuition, housing costs) recite categories the trustees did not necessarily examine. They may appear only as the standard's text, never as findings about this distribution."
+    },
+    {
+      "element": "solvency_declaration",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'The Solvency Declaration requirements have been satisfied'. No field collects it."
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — was hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'"
+    },
+    {
+      "element": "delivery_statement",
+      "source": "computed in code",
+      "status": "gap — was asserted, never recorded: 'The distribution shall be made within a reasonable time following adoption' states an undertaking; payment facts belong to the receipt instrument"
+    }
+  ],
+
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Bracket placeholders for any party name: [Beneficiary Name], [Trustee Name], or any blank-fill slot.",
+    "An amount of $0.00 where no amount was recorded.",
+    "The assertion that 'the Solvency Declaration requirements have been satisfied' unless a solvency declaration was recorded.",
+    "An invented HEMS prong, including the default 'support', where no prong was recorded.",
+    "A generic prong description substituted for a recorded specific purpose.",
+    "Invented supporting documentation, where none was recorded.",
+    "An invented recurring frequency, including 'monthly', where none was recorded.",
+    "Any assertion that the distribution was made, paid, or received, or that funds were disbursed.",
+    "Any statement determining a beneficiary's legal right to a distribution."
+  ],
+
+  "generation_guidance": "Record the trustees' action approving a distribution for the health, education, maintenance, or support of a named beneficiary. State which HEMS prong the trustees applied and why the identified need falls within it, using only the recorded purpose. Do not default the prong. Where no documentation was recorded, state that none was reviewed rather than omitting the point or inventing a list. Do not assert that a solvency declaration was satisfied unless it was recorded. Do not assert that any distribution was paid or received. Reference the HEMS standard as the standard the trustees applied — the minutes record the trustees' process and do not determine a beneficiary's legal rights."
+}

@@ -65,6 +65,9 @@ SPECS_DIR = os.path.join(BRAND_DIR, "specs")
 SPEC_TO_TEMPLATE = {
     "distribution_to_beneficiaries": "distribution_to_beneficiaries",
     "beneficiary_request_denial": "beneficiary_request_denial",
+    "loan_authorization": "loan_authorization",
+    "beneficiary_loan": "beneficiary_loan",
+    "hems_distribution": "hems_distribution",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

@@ -65,8 +65,8 @@ export const LoanAuthFields = ({ data, setData }) => {
       <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Loan Direction</Label>
-          <Select value={data.loan_direction} onValueChange={(v) => setData({ ...data, loan_direction: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <Select value={data.loan_direction || undefined} onValueChange={(v) => setData({ ...data, loan_direction: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select direction" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="making">Trust Making Loan</SelectItem>
               <SelectItem value="receiving">Trust Receiving Loan</SelectItem>
@@ -92,7 +92,7 @@ export const LoanAuthFields = ({ data, setData }) => {
         </div>
         <div>
           <Label className="label-trust">Term (Months)</Label>
-          <Input type="number" value={data.term_months} onChange={(e) => setData({ ...data, term_months: e.target.value })} className="mt-1 input-trust" placeholder="60" />
+          <Input type="number" value={data.term_months} onChange={(e) => setData({ ...data, term_months: e.target.value })} className="mt-1 input-trust" placeholder="e.g., 24" />
         </div>
         <div>
           <Label className="label-trust">Purpose</Label>
@@ -789,8 +789,8 @@ export const HemsFields = ({ data, setData }) => (
       </div>
       <div>
         <Label className="label-trust">HEMS Category</Label>
-        <Select value={data.hems_category} onValueChange={(v) => setData({ ...data, hems_category: v })}>
-          <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+        <Select value={data.hems_category || undefined} onValueChange={(v) => setData({ ...data, hems_category: v })}>
+          <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select the prong that applies" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="health">Health (Medical)</SelectItem>
             <SelectItem value="education">Education</SelectItem>
@@ -803,15 +803,24 @@ export const HemsFields = ({ data, setData }) => (
         <Label className="label-trust">Distribution Amount ($)</Label>
         <Input type="text" inputMode="numeric" value={formatCurrency(data.distribution_amount)} onChange={(e) => setData({ ...data, distribution_amount: parseCurrencyInput(e.target.value) })} className="mt-1 input-trust" placeholder="$10,000" />
       </div>
-      <div className="flex items-center gap-3">
-        <Checkbox checked={data.recurring} onCheckedChange={(c) => setData({ ...data, recurring: c })} id="recurring-hems" />
-        <Label htmlFor="recurring-hems" className="cursor-pointer">Recurring Distribution</Label>
+      <div>
+        <Label className="label-trust">Recurring Distribution</Label>
+        <Select
+          value={data.recurring === true ? 'yes' : data.recurring === false ? 'no' : undefined}
+          onValueChange={(v) => setData({ ...data, recurring: v === 'yes' })}
+        >
+          <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select one" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="yes">Yes, this distribution repeats</SelectItem>
+            <SelectItem value="no">No, one-time distribution</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {data.recurring && (
         <div>
           <Label className="label-trust">Frequency</Label>
-          <Select value={data.recurring_frequency} onValueChange={(v) => setData({ ...data, recurring_frequency: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <Select value={data.recurring_frequency || undefined} onValueChange={(v) => setData({ ...data, recurring_frequency: v })}>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select frequency" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="monthly">Monthly</SelectItem>
               <SelectItem value="quarterly">Quarterly</SelectItem>
@@ -877,12 +886,12 @@ export const BeneficiaryLoanFields = ({ data, setData }) => (
       </div>
       <div>
         <Label className="label-trust">Term (Months)</Label>
-        <Input type="number" value={data.term_months} onChange={(e) => setData({ ...data, term_months: e.target.value })} className="mt-1 input-trust" placeholder="60" />
+        <Input type="number" value={data.term_months} onChange={(e) => setData({ ...data, term_months: e.target.value })} className="mt-1 input-trust" placeholder="e.g., 24" />
       </div>
       <div>
         <Label className="label-trust">Repayment Terms</Label>
-        <Select value={data.repayment_terms} onValueChange={(v) => setData({ ...data, repayment_terms: v })}>
-          <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+        <Select value={data.repayment_terms || undefined} onValueChange={(v) => setData({ ...data, repayment_terms: v })}>
+          <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select a schedule" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="monthly installments">Monthly Installments</SelectItem>
             <SelectItem value="quarterly installments">Quarterly Installments</SelectItem>

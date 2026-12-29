@@ -573,12 +573,41 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Authorize the trust to make or receive a loan",
         "icon": "banknote",
         "category": "financial",
-        "fields": [],
+        # Spec: Kit/life/brands/TrustOffice/specs/loan_authorization.json
+        # Every field here is gated by minutes._SPEC_GATES. loan_direction is not
+        # cosmetic: it decides which counterparty is named and which resolution
+        # renders. term_months and interest_rate are text on purpose — a numeric
+        # field with a default is exactly how the 60-month fabrication entered.
+        "fields": [
+            {"name": "loan_direction", "label": "Loan Direction", "type": "select", "required": True,
+             "options": ["making", "receiving"],
+             "help": "Whether the trust is lending its own funds or borrowing."},
+            {"name": "borrower_name", "label": "Borrower Name", "type": "text", "required": False,
+             "conditional_on": "loan_direction == 'making'"},
+            {"name": "lender_name", "label": "Lender Name", "type": "text", "required": False,
+             "conditional_on": "loan_direction == 'receiving'"},
+            {"name": "loan_amount", "label": "Principal Amount", "type": "currency", "required": True},
+            {"name": "interest_rate", "label": "Interest Rate", "type": "text", "required": True,
+             "placeholder": "e.g., AFR, 4.5% fixed, prime + 1"},
+            {"name": "term_months", "label": "Term (Months)", "type": "text", "required": True,
+             "placeholder": "e.g., 24"},
+            {"name": "loan_purpose", "label": "Purpose Of The Loan", "type": "textarea", "required": True},
+            {"name": "collateral_description", "label": "Collateral Securing The Loan", "type": "textarea", "required": False,
+             "help": "Leave blank if the loan is unsecured. The record will state that no collateral was recorded rather than inventing terms."},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for loan authorization by {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Generate the record of a loan authorization by {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees acting: {participants}. "
+            "Loan direction: {loan_direction}. Borrower: {borrower_name}. Lender: {lender_name}. "
+            "Principal amount: {loan_amount}. Interest rate: {interest_rate}. "
+            "Term: {term_months} months. Purpose: {loan_purpose}. "
+            "Collateral recorded: {collateral_description}. "
             "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for loan terms and authorization."
+            "Record the facts given. Do not state a vote or an effective date that was not recorded. "
+            "Name only the counterparty the recorded direction requires. Do not assert that the loan "
+            "serves a legitimate purpose, that the terms are fair, that adequate security exists, or "
+            "that the loan will not impair the trust unless those findings are in the facts above. "
+            "Do not assert that funds moved or that a note was executed."
         ),
     },
 
@@ -654,12 +683,39 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Health, Education, Maintenance, Support distribution with standard compliance",
         "icon": "heart-pulse",
         "category": "distributions",
-        "fields": [],
+        # Spec: Kit/life/brands/TrustOffice/specs/hems_distribution.json
+        # hems_category is gated, not defaulted: the prong is the trustees'
+        # determination and the HEMS standard turns on which one they applied.
+        "fields": [
+            {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True},
+            {"name": "hems_category", "label": "HEMS Category", "type": "select", "required": True,
+             "options": ["health", "education", "maintenance", "support"],
+             "help": "The prong the trustees applied. This is a determination, not a default."},
+            {"name": "distribution_amount", "label": "Distribution Amount", "type": "currency", "required": True},
+            {"name": "specific_purpose", "label": "The Specific Need This Meets", "type": "textarea", "required": True,
+             "help": "Ties the amount to an identified need. Reciting the HEMS standard is not a purpose."},
+            {"name": "supporting_documentation", "label": "Documentation Reviewed", "type": "list", "required": False,
+             "help": "Leave blank if none was reviewed. The record will say so rather than invent a list."},
+            {"name": "recurring", "label": "Recurring Distribution", "type": "boolean", "required": True,
+             "help": "Answer explicitly: no means one-time. An unanswered recurrence leaves the record ambiguous."},
+            {"name": "recurring_frequency", "label": "Frequency", "type": "select", "required": False,
+             "options": ["monthly", "quarterly", "semi-annually", "annually"],
+             "conditional_on": "recurring == true"},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for a HEMS distribution from {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Generate the record of a HEMS distribution from {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees acting: {participants}. "
+            "Beneficiary: {beneficiary_name}. HEMS category applied: {hems_category}. "
+            "Amount: {distribution_amount}. Specific need: {specific_purpose}. "
+            "Documentation reviewed: {supporting_documentation}. "
+            "Recurring: {recurring}. Frequency: {recurring_frequency}. "
             "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for the distribution. State explicitly that the distribution is made for the beneficiary's health, education, maintenance, or support (the HEMS standard), identify which HEMS prong applies, and reference the standard objectively — the minutes record the trustees' process, they do not determine legal rights."
+            "Record the facts given. State which HEMS prong the trustees applied and why the recorded "
+            "need falls within it; do not default the prong. Do not state a vote or an effective date "
+            "that was not recorded. Do not assert that a solvency declaration was satisfied unless one "
+            "was recorded. Do not assert that the distribution was paid or received. Reference the HEMS "
+            "standard as the standard the trustees applied \u2014 the minutes record the trustees' process "
+            "and do not determine a beneficiary's legal rights."
         ),
     },
 
@@ -668,11 +724,36 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Authorize an intra-family loan to a beneficiary",
         "icon": "hand-coins",
         "category": "distributions",
-        "fields": [],
+        # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_loan.json
+        "fields": [
+            {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True},
+            {"name": "loan_amount", "label": "Loan Amount", "type": "currency", "required": True},
+            {"name": "interest_rate", "label": "Interest Rate", "type": "text", "required": True,
+             "placeholder": "e.g., AFR, 4.5% fixed"},
+            {"name": "term_months", "label": "Term (Months)", "type": "text", "required": True,
+             "placeholder": "e.g., 24"},
+            {"name": "repayment_terms", "label": "Repayment Terms", "type": "select", "required": True,
+             "options": ["monthly installments", "quarterly installments", "annual installments",
+                         "balloon payment", "interest only"],
+             "help": "A schedule is a term the trustees set. No option is pre-selected."},
+            {"name": "loan_purpose", "label": "Purpose Of The Loan", "type": "textarea", "required": True},
+            {"name": "collateral_description", "label": "Collateral Securing The Loan", "type": "textarea", "required": False,
+             "help": "Leave blank if unsecured. The record will state that no collateral was recorded rather than characterizing the security position."},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for beneficiary loan from {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
-            "Include WHEREAS/RESOLVED language for loan terms, repayment schedule, and authorization."
+            "Generate the record of an intra-family loan to a beneficiary of {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees acting: {participants}. "
+            "Beneficiary: {beneficiary_name}. Principal: {loan_amount}. "
+            "Interest rate: {interest_rate}. Term: {term_months} months. "
+            "Repayment terms: {repayment_terms}. Purpose: {loan_purpose}. "
+            "Collateral recorded: {collateral_description}. "
+            "Additional context: {additional_context}. "
+            "Record the facts given. Do not state a vote or an effective date that was not recorded. "
+            "Do not assert that the loan serves a legitimate purpose, that the terms are fair, that the "
+            "beneficiary can repay, or that the loan will not impair the trust unless recorded. Do not "
+            "assert that the loan is arm's-length or is not a disguised gift \u2014 that is a tax conclusion, "
+            "not a trustees' finding \u2014 and do not assert that the indenture permits loans unless the "
+            "provision is cited. Do not assert that funds moved or that a note was executed."
         ),
     },
 

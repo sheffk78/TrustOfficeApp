@@ -223,6 +223,37 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("decision_date", "Date of the decision"),
         ("notice_status", "Notice status"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/loan_authorization.json
+    # Without these, the generator invented a direction, a term, an interest
+    # clause, a purpose and a collateral arrangement, then asserted four board
+    # findings nobody recorded.
+    "loan_authorization": [
+        ("loan_direction", "Whether the trust is lending or borrowing"),
+        ("loan_amount", "Principal amount"),
+        ("interest_rate", "Interest rate"),
+        ("term_months", "Term in months"),
+        ("loan_purpose", "Purpose of the loan"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_loan.json
+    "beneficiary_loan": [
+        ("beneficiary_name", "Beneficiary borrowing"),
+        ("loan_amount", "Principal amount"),
+        ("interest_rate", "Interest rate"),
+        ("term_months", "Term in months"),
+        ("repayment_terms", "Repayment schedule"),
+        ("loan_purpose", "Purpose of the loan"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/hems_distribution.json
+    # hems_category and recurring are gated because both were silently defaulted
+    # ('support', 'monthly'), which re-characterized the distribution and
+    # invented an ongoing obligation.
+    "hems_distribution": [
+        ("beneficiary_name", "Beneficiary receiving the distribution"),
+        ("hems_category", "Which HEMS prong applies"),
+        ("distribution_amount", "Amount distributed"),
+        ("specific_purpose", "The specific need this distribution meets"),
+        ("recurring", "Whether the distribution repeats"),
+    ],
 }
 
 
@@ -3390,6 +3421,21 @@ def _money_str(val: float | None) -> str:
     return f"${val:,.2f}"
 
 
+def _vote_or_absent(data: dict) -> str:
+    """The recorded vote, or an explicit statement that none was recorded.
+
+    Silence about a vote in a signed record is ambiguous: it reads as an
+    omission rather than as a fact the trustees did not record. The platform
+    convention (banned_assertions._ABSENT_VOTE) is to state the absence in
+    words, so a reader can see the difference between "they did not vote on
+    the record" and "the generator dropped the line".
+    """
+    recorded = data.get("vote") or data.get("decision_method")
+    if isinstance(recorded, str) and recorded.strip():
+        return f"Vote: {recorded.strip()}"
+    return "Vote: Not recorded. This record does not state a vote count or decision method."
+
+
 def _money_or_absent(raw, label: str = "figure") -> str:
     """Render a money field, stating absence rather than asserting $0.00.
 
@@ -4488,39 +4534,79 @@ Effective Date: Immediately upon adoption
 
 
 def generate_loan_authorization_content(data: dict) -> str:
-    """Generate content for loan authorization (making or receiving)"""
-    loan_direction = data.get("loan_direction", "making")  # making or receiving
-    borrower_name = data.get("borrower_name", "[Borrower Name]")
-    lender_name = data.get("lender_name", "[Lender Name]")
-    loan_amount = float(data.get("loan_amount") or 0)
-    interest_rate = data.get("interest_rate") or "to be stated (see applicable federal rate rules)"
-    term_months = data.get("term_months", 60)
-    purpose = data.get("loan_purpose", "")
-    collateral = data.get("collateral_description", "")
-    
-    if loan_direction == "making":
-        content = f"""Resolution 1: Authorization of Loan from Trust
+    """Generate content for loan authorization (making or receiving)
 
-WHEREAS, {borrower_name} has requested a loan from this Trust in the principal amount of {_money_or_absent(data.get('loan_amount'), 'principal amount')};
+    Spec: Kit/life/brands/TrustOffice/specs/loan_authorization.json
 
-WHEREAS, the Board of Trustees has evaluated this loan request and determined that:
-    • The loan serves a legitimate purpose consistent with Trust administration
-    • The terms are fair and reasonable
-    • Adequate security exists to protect Trust assets
-    • The loan will not impair the Trust's ability to fulfill its obligations
+    Every term below is a fact the trustees must record; minutes._SPEC_GATES
+    refuses generation without them. What this function must never do is supply
+    a plausible default for a term nobody entered — that is how an unrecorded
+    term became a 60-month loan in three places at once, and how an unrecorded
+    collateral arrangement became "Promissory note and personal guarantee".
+    """
+    loan_direction = data.get("loan_direction") or ""
+    borrower_name = (data.get("borrower_name") or "").strip()
+    lender_name = (data.get("lender_name") or "").strip()
+    interest_rate = (data.get("interest_rate") or "").strip()
+    term_months = str(data.get("term_months") or "").strip()
+    purpose = (data.get("loan_purpose") or "").strip()
+    collateral = (data.get("collateral_description") or "").strip()
 
-WHEREAS, loans from Trust assets must be documented and administered in accordance with applicable requirements;
+    # The counterparty the recorded direction requires. A name for the other
+    # side is not merely unwanted — it is wrong: naming a borrower in a
+    # borrowing resolution misstates who owes whom.
+    if loan_direction not in ("making", "receiving"):
+        # Never guess the direction: a borrowing resolution rendered as a
+        # lending resolution misstates the transaction outright.
+        counterparty = "    Counterparty: not recorded (direction of the loan)"
+        resolution_title = "Authorization of Loan (direction not recorded)"
+        lead_in = (
+            "WHEREAS, the direction of this loan was not recorded;\n\n"
+            "NOW, THEREFORE, BE IT RESOLVED that this Trust is authorized to participate in a loan "
+            "on the terms stated below.\n"
+        )
+        collateral_line = (
+            f"Collateral: {collateral}" if collateral
+            else "Collateral: not recorded (no collateral was recorded for this loan)"
+        )
+    elif loan_direction == "receiving":
+        counterparty = f"    Lender: {lender_name}"
+        resolution_title = "Authorization to Obtain Loan for Trust"
+        lead_in = (
+            f"WHEREAS, this Trust has obtained or will obtain financing from {lender_name} "
+            f"in the principal amount of {_money_or_absent(data.get('loan_amount'), 'principal amount')};\n\n"
+            "NOW, THEREFORE, BE IT RESOLVED that the Trust is authorized to obtain a loan on the "
+            "terms stated below.\n"
+        )
+        collateral_line = (
+            f"Collateral: {collateral}" if collateral
+            else "Collateral: not recorded (no collateral was recorded for this loan)"
+        )
+    else:
+        counterparty = f"    Borrower: {borrower_name}"
+        resolution_title = "Authorization of Loan from Trust"
+        lead_in = (
+            f"WHEREAS, {borrower_name} has requested a loan from this Trust in the principal "
+            f"amount of {_money_or_absent(data.get('loan_amount'), 'principal amount')};\n\n"
+            "NOW, THEREFORE, BE IT RESOLVED that this Trust is authorized to make a loan on the "
+            "terms stated below.\n"
+        )
+        collateral_line = (
+            f"Collateral: {collateral}" if collateral
+            else "Collateral: not recorded (no collateral was recorded for this loan)"
+        )
 
-NOW, THEREFORE, BE IT RESOLVED that:
+    content = f"""Resolution 1: {resolution_title}
 
-• The Trust is hereby authorized to make a loan to {borrower_name} under the following terms:
-
+{lead_in}
 LOAN TERMS:
+    Counterparty ({loan_direction or "not recorded"})
+{counterparty}
     Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
     Interest Rate: {interest_rate}
     Term: {term_months} months
-    Purpose: {purpose if purpose else 'As described in loan application'}
-    Collateral: {collateral if collateral else 'Promissory note and personal guarantee'}
+    Purpose: {purpose if purpose else 'not recorded (purpose of the loan)'}
+    {collateral_line}
 
 • A formal Promissory Note shall be executed documenting all loan terms.
 
@@ -4528,34 +4614,8 @@ LOAN TERMS:
 
 • The Trustees are authorized to take all actions necessary to document and administer this loan.
 
-"""
-    else:
-        content = f"""Resolution 1: Authorization to Obtain Loan for Trust
-
-WHEREAS, the Board of Trustees has determined that obtaining financing would benefit the Trust;
-
-WHEREAS, {lender_name} has offered to provide financing under acceptable terms;
-
-WHEREAS, the Trustees have evaluated the terms and determined they are reasonable and in the Trust's interest;
-
-NOW, THEREFORE, BE IT RESOLVED that:
-
-• The Trust is hereby authorized to obtain a loan from {lender_name} under the following terms:
-
-LOAN TERMS:
-    Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
-    Interest Rate: {interest_rate}
-    Term: {term_months} months
-    Purpose: {purpose if purpose else 'Trust administration and investment purposes'}
-    Collateral: {collateral if collateral else 'As required by lender'}
-
-• The Trustees are authorized to execute all necessary loan documents.
-
-• Loan payments shall be made from Trust assets in accordance with the repayment schedule.
-
-• A record of this loan shall be maintained in the Trust's financial records.
-
-"""
+""" + _vote_or_absent(data) + "\n"
+    return content
 
     content += """Vote: Unanimous approval
 Effective Date: Immediately upon adoption
@@ -5807,133 +5867,153 @@ def generate_beneficiary_denial_content(data: dict) -> str:
 
 
 def generate_hems_distribution_content(data: dict) -> str:
-    """Generate content for HEMS distribution (Health, Education, Maintenance, Support)"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    hems_category = data.get("hems_category", "support")  # health, education, maintenance, support
-    distribution_amount = float(data.get("distribution_amount") or 0)
-    specific_purpose = data.get("specific_purpose", "")
-    supporting_documentation = data.get("supporting_documentation", [])
-    recurring = data.get("recurring", False)
-    recurring_frequency = data.get("recurring_frequency", "monthly")
-    
+    """Generate content for HEMS distribution (Health, Education, Maintenance, Support)
+
+    Spec: Kit/life/brands/TrustOffice/specs/hems_distribution.json
+
+    The prong is a determination the trustees make, so it is never defaulted:
+    an unrecorded prong used to render as "support", which re-characterized an
+    education distribution as general support. The bullet lists below are the
+    standard's own categories, presented as the standard the trustees applied -
+    never as findings that this distribution covered those items. The solvency
+    declaration is stated only when it was recorded.
+    """
+    beneficiary_name = (data.get("beneficiary_name") or "").strip()
+    hems_category = (data.get("hems_category") or "").strip()
+    specific_purpose = (data.get("specific_purpose") or "").strip()
+    supporting_documentation = data.get("supporting_documentation") or []
+    recurring_raw = data.get("recurring")
+    recurring_frequency = (data.get("recurring_frequency") or "").strip()
+    solvency_recorded = (data.get("solvency_declaration") or "").strip()
+
+    if isinstance(recurring_raw, str):
+        _r = recurring_raw.strip().lower()
+        recurring = True if _r in ("true", "yes", "1") else (False if _r in ("false", "no", "0") else None)
+    elif isinstance(recurring_raw, bool):
+        recurring = recurring_raw
+    else:
+        recurring = None
+
     category_descriptions = {
         "health": "health and medical expenses",
         "education": "educational expenses",
         "maintenance": "maintenance of accustomed standard of living",
-        "support": "support and general welfare"
+        "support": "support and general welfare",
     }
-    category_text = category_descriptions.get(hems_category, "support")
-    
+    category_text = category_descriptions.get(hems_category, "the HEMS standard")
+
+    # The standard's published categories, labelled as the standard - not as
+    # findings about this distribution.
     category_details = {
-        "health": """This distribution qualifies under the Health standard as it is for:
-    • Medical treatment, procedures, or care
-    • Health insurance premiums or medical expenses
-    • Prescription medications or medical supplies
-    • Mental health services or therapy
-    • Preventive care or wellness services""",
-        "education": """This distribution qualifies under the Education standard as it is for:
-    • Tuition and academic fees
-    • Books, supplies, and educational materials
-    • Room and board for educational purposes
-    • Tutoring or educational support services
-    • Professional development or vocational training""",
-        "maintenance": """This distribution qualifies under the Maintenance standard as it is for:
-    • Housing costs (mortgage, rent, utilities)
-    • Transportation expenses
-    • Food and household expenses
-    • Clothing and personal necessities
-    • Maintaining the beneficiary's accustomed lifestyle""",
-        "support": """This distribution qualifies under the Support standard as it is for:
-    • General living expenses and welfare
-    • Emergency assistance or unexpected needs
-    • Quality of life enhancement
-    • Other needs consistent with the beneficiary's wellbeing"""
+        "health": """The Health prong of the HEMS standard generally covers:
+    - Medical treatment, procedures, or care
+    - Health insurance premiums or medical expenses
+    - Prescription medications or medical supplies
+    - Mental health services or therapy
+    - Preventive care or wellness services""",
+        "education": """The Education prong of the HEMS standard generally covers:
+    - Tuition and academic fees
+    - Books, supplies, and educational materials
+    - Room and board for educational purposes
+    - Tutoring or educational support services
+    - Professional development or vocational training""",
+        "maintenance": """The Maintenance prong of the HEMS standard generally covers:
+    - Housing costs (mortgage, rent, utilities)
+    - Transportation expenses
+    - Food and household expenses
+    - Clothing and personal necessities
+    - Maintaining the beneficiary's accustomed standard of living""",
+        "support": """The Support prong of the HEMS standard generally covers:
+    - General living expenses and welfare
+    - Emergency assistance or unexpected needs
+    - Quality of life enhancement
+    - Other needs consistent with the beneficiary's wellbeing""",
     }
-    
+
+    prong_label = hems_category.title() if hems_category else "Not recorded"
+
+    purpose_text = specific_purpose if specific_purpose else "not recorded (the specific need this distribution meets)"
+    if recurring is True:
+        recurrence_line = "\n    Recurrence: " + (recurring_frequency if recurring_frequency else "recurring; frequency not recorded")
+    elif recurring is False:
+        recurrence_line = "\n    Recurrence: one-time distribution"
+    else:
+        recurrence_line = "\n    Recurrence: not recorded"
+
     content = f"""Resolution 1: HEMS Distribution Approval
 
 WHEREAS, this Trust is authorized to make distributions for the Health, Education, Maintenance, and Support (HEMS) of beneficiaries;
 
 WHEREAS, {beneficiary_name}, a beneficiary of this Trust, has a qualifying need for {category_text};
 
-WHEREAS, the Board of Trustees has evaluated this need and determined it falls within the HEMS distribution standard;
-
 NOW, THEREFORE, BE IT RESOLVED that:
 
-• The Board of Trustees hereby approves a {'recurring ' if recurring else ''}distribution to {beneficiary_name} under the {hems_category.upper()} standard:
+- The Board of Trustees hereby approves a distribution to {beneficiary_name} under the {prong_label.upper()} prong of the HEMS standard:
 
 DISTRIBUTION DETAILS:
     Beneficiary: {beneficiary_name}
-    HEMS Category: {hems_category.title()}
-    Amount: {_money_or_absent(data.get('distribution_amount'), 'distribution amount')}{f' {recurring_frequency}' if recurring else ''}
-    Purpose: {specific_purpose if specific_purpose else category_text}
+    HEMS Category: {prong_label}
+    Amount: {_money_or_absent(data.get('distribution_amount'), 'distribution amount')}
+    Purpose: {purpose_text}{recurrence_line}
 
-═══════════════════════════════════════════════════════════════════════════════
-
-HEMS STANDARD COMPLIANCE:
-
-{category_details.get(hems_category, category_details['support'])}
-
-═══════════════════════════════════════════════════════════════════════════════
+HEMS STANDARD APPLIED:
 
 """
 
+    content += category_details.get(hems_category, "The HEMS standard was applied; the specific prong was not recorded.")
+
+    content += "\n\n"
     if supporting_documentation:
         content += "SUPPORTING DOCUMENTATION REVIEWED:\n"
         for doc in supporting_documentation:
-            content += f"    • {doc}\n"
+            content += "    - " + str(doc) + "\n"
         content += "\n"
+    else:
+        content += "SUPPORTING DOCUMENTATION REVIEWED:\n    None recorded.\n\n"
 
-    if recurring:
-        content += f"""
-RECURRING DISTRIBUTION TERMS:
-    • This distribution shall recur {recurring_frequency} until modified or terminated by the Trustees.
-    • The beneficiary shall provide updated documentation as requested.
-    • The Trustees reserve the right to modify or terminate this arrangement.
+    if recurring is True:
+        freq_phrase = ("recur " + recurring_frequency) if recurring_frequency else "recur (frequency not recorded)"
+        content += "RECURRING DISTRIBUTION TERMS:\n"
+        content += "    - This distribution shall " + freq_phrase + " until modified or terminated by the Trustees.\n"
+        content += "    - The Trustees reserve the right to modify or terminate this arrangement.\n\n"
 
-"""
+    content += """BE IT FURTHER RESOLVED that:
 
-    content += """
-BE IT FURTHER RESOLVED that:
-
-• The Trustees have determined this distribution is consistent with the HEMS standard and the Trust Indenture.
-
-• The distribution shall be made within a reasonable time following adoption.
-
-• Appropriate records shall be maintained documenting this distribution.
-
-• The Solvency Declaration requirements have been satisfied.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
+- Appropriate records shall be maintained documenting this distribution.
 
 """
+    if solvency_recorded:
+        content += "- A Solvency Declaration was recorded in connection with this distribution.\n\n"
+
+    content += _vote_or_absent(data) + "\n"
     return content
 
 
 def generate_beneficiary_loan_content(data: dict) -> str:
-    """Generate content for loan to beneficiary"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    loan_amount = float(data.get("loan_amount") or 0)
-    interest_rate = data.get("interest_rate") or "to be stated (see applicable federal rate rules)"
-    term_months = data.get("term_months", 60)
-    loan_purpose = data.get("loan_purpose", "")
-    collateral = data.get("collateral_description", "")
-    repayment_terms = data.get("repayment_terms", "monthly installments")
-    
+    """Generate content for loan to beneficiary
+
+    Spec: Kit/life/brands/TrustOffice/specs/beneficiary_loan.json
+
+    Two classes of invention are removed here rather than filtered later:
+    the four board findings nobody recorded, and the tax/legal conclusions
+    ("arm's-length", "not a disguised gift", "the Indenture permits loans")
+    which are determinations for counsel, not findings of the trustees' vote.
+    """
+    beneficiary_name = (data.get("beneficiary_name") or "").strip()
+    interest_rate = (data.get("interest_rate") or "").strip()
+    term_months = str(data.get("term_months") or "").strip()
+    loan_purpose = (data.get("loan_purpose") or "").strip()
+    collateral = (data.get("collateral_description") or "").strip()
+    repayment_terms = (data.get("repayment_terms") or "").strip()
+
+    collateral_line = (
+        f"    Collateral: {collateral}" if collateral
+        else "    Collateral: not recorded (no collateral was recorded for this loan)"
+    )
+
     content = f"""Resolution 1: Authorization of Intra-Family Loan to Beneficiary
 
-WHEREAS, {beneficiary_name}, a beneficiary of this Trust, has requested a loan from Trust assets;
-
-WHEREAS, the Trust Indenture permits loans to beneficiaries under appropriate terms and conditions;
-
-WHEREAS, the Board of Trustees has evaluated this request and determined that:
-    • The loan serves a legitimate purpose
-    • The terms are fair and comply with applicable requirements
-    • The beneficiary has the ability to repay the loan
-    • The loan will not impair the Trust's ability to fulfill its obligations;
-
-WHEREAS, intra-family loans must be properly documented and administered to maintain their tax treatment;
+WHEREAS, {beneficiary_name}, a beneficiary of this Trust, has requested a loan from Trust assets in the principal amount of {_money_or_absent(data.get('loan_amount'), 'principal amount')};
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
@@ -5947,9 +6027,9 @@ LOAN TERMS AND CONDITIONS
     Principal Amount: {_money_or_absent(data.get('loan_amount'), 'principal amount')}
     Interest Rate: {interest_rate}
     Term: {term_months} months
-    Purpose: {loan_purpose if loan_purpose else 'Personal use'}
-    Collateral: {collateral if collateral else 'Unsecured; beneficiary interest may serve as informal security'}
-    Repayment: {repayment_terms}
+    Purpose: {loan_purpose if loan_purpose else 'not recorded (purpose of the loan)'}
+{collateral_line}
+    Repayment: {repayment_terms if repayment_terms else 'not recorded (repayment schedule)'}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -5979,18 +6059,13 @@ ADMINISTRATION REQUIREMENTS:
 
 BE IT FURTHER RESOLVED that:
 
-• This loan is made on arm's-length terms and is not a disguised gift.
-
 • Failure to repay may result in offset against future distributions to the borrower.
 
 • The Trustees shall monitor repayment and take appropriate action if the loan becomes delinquent.
 
 • If the borrower's interest in the Trust is less than the outstanding loan balance at any time, additional security may be required.
 
-Vote: Unanimous approval
-Effective Date: Upon execution of Promissory Note
-
-"""
+""" + _vote_or_absent(data) + "\n"
     return content
 
 

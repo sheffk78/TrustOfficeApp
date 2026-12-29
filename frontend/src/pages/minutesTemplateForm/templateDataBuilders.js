@@ -247,7 +247,9 @@ const buildLoanAuthorization = (ctx) => {
     lender_name: loanAuthData.lender_name,
     loan_amount: parseNumberOrBlank(loanAuthData.loan_amount),
     interest_rate: loanAuthData.interest_rate,
-    term_months: parseInt(loanAuthData.term_months) || 60,
+    // Blank stays blank. `parseInt(x) || 60` invented a five-year term for any
+    // unparseable or empty entry - the fabrication the spec now bans.
+    term_months: loanAuthData.term_months,
     loan_purpose: loanAuthData.loan_purpose,
     collateral_description: loanAuthData.collateral_description,
   };
@@ -431,7 +433,7 @@ const buildBeneficiaryLoan = (ctx) => {
     beneficiary_name: beneficiaryLoanData.beneficiary_name,
     loan_amount: parseNumberOrBlank(beneficiaryLoanData.loan_amount),
     interest_rate: beneficiaryLoanData.interest_rate,
-    term_months: parseInt(beneficiaryLoanData.term_months) || 60,
+    term_months: beneficiaryLoanData.term_months,
     loan_purpose: beneficiaryLoanData.loan_purpose,
     collateral_description: beneficiaryLoanData.collateral_description,
     repayment_terms: beneficiaryLoanData.repayment_terms,
@@ -670,7 +672,7 @@ const TEMPLATE_DATA_BUILDERS = {
       beneficiary_name: evalData?.beneficiary_name || '',
       requested_amount: evalData?.requested_amount || '',
       request_purpose: evalData?.request_purpose || '',
-      hems_category: evalData?.hems_category || 'support',
+      hems_category: evalData?.hems_category || '',
       beneficiary_financial_situation: evalData?.beneficiary_financial_situation || '',
       beneficiary_other_resources: evalData?.beneficiary_other_resources || '',
       past_distributions_note: evalData?.past_distributions_note || '',
