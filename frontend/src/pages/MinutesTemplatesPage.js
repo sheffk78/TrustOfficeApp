@@ -57,7 +57,7 @@ const RESOLUTION_SUBTITLES = {
   'annual_review': 'Annual Review Resolution',
   'quarterly_review': 'Quarterly Review Resolution',
   'trustee_compensation': 'Resolution to Approve Compensation',
-  'trustee_resignation': 'Resolution for Trustee Resignation',
+  'trustee_resignation': 'Resolution — Trustee Leaving Office',
   'beneficiary_request_denial': 'Resolution to Deny Request',
   'hems_distribution': 'Resolution for HEMS Distribution',
   'beneficiary_distribution_notice': 'Resolution for Distribution Notice',
