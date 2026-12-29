@@ -288,10 +288,20 @@ export default function MinutesTemplateFormPage() {
     departing_trustee_name: '',
     departure_type: 'resignation',
     departure_reason: '',
-    effective_date: format(new Date(), 'MMMM d, yyyy'),
-    remaining_trustees: [''],
+    // No default date: a departure date must be deliberately entered, never inferred.
+    effective_date: '',
+    remaining_trustees: [],
+    successor_status: 'none',
     successor_appointed: false,
-    successor_name: ''
+    successor_name: '',
+    removal_basis: '',
+    removal_authority: '',
+    incapacity_nature: '',
+    event_evidence: '',
+    custody_status: 'unknown',
+    accounting_status: 'outstanding',
+    decision_method: 'written_consent',
+    decision_date: ''
   });
 
   // Beneficiary denial fields

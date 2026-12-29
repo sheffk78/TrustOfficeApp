@@ -32,9 +32,38 @@ The Trust Assistant can reference specific template types and direct users to th
 |---|---|---|
 | `appointment_additional_trustee` | Appoint Additional Trustee | Appoint a new trustee to serve alongside existing trustees |
 | `appointment_successor_trustee` | Appoint Successor Trustee | Appoint a replacement trustee due to resignation, death, or removal |
-| `trustee_resignation` | Trustee Resignation/Removal | Document a trustee's departure from office |
+| `trustee_resignation` | Trustee Departure | Record a trustee leaving office — resignation, removal, death, or incapacity |
 | `trustee_compensation` | Trustee Compensation | Approve trustee fee arrangements and compensation |
 | `successor_trustee_acceptance` | Successor Trustee Acceptance & Qualification | Record a successor trustee's formal acceptance of trusteeship and qualification to serve |
+
+#### Trustee Departure — walking a member through it
+
+`trustee_resignation` is one entry point covering four different events. They are not
+interchangeable, and the choice changes what the record must say. Ask which happened first.
+
+- **Resigned** — the trustee's own act. Get the effective date and any reason offered; a
+  resignation needs no reason and no vote. Never write that the board accepted it unless the
+  member says it did.
+- **Removed** — someone else exercised a power. The basis for removal is required; without it the
+  record cannot be written. Ask who removed them, under what authority (a trust article or a
+  statute), and how it was decided — unanimous, majority, written consent, or court order.
+  Record the method the member states. An unstated method is not unanimity.
+- **Died** — a fact, not a decision. Ask the date and what establishes it (a certificate of
+  death). Nobody voted, so no clause should imply a vote.
+- **Incapacitated** — a determination made under some procedure. Ask how it was determined and by
+  whom, and whether it is temporary (which suspends the trustee's authority) or permanent (which
+  ends it).
+
+Two facts people omit that matter five years later: the **effective date** — when authority
+actually ended, which is often not the signing date — and **who continued in office**, so a later
+reader knows who could act that day.
+
+Succession and acceptance are separate steps. Record the status that is true — none, identified,
+appointed, or accepted — and never advance it on the member's behalf.
+
+Then the administrative tail: custody of trust property and records, and whether a final
+accounting was provided, waived, or is still outstanding. Name what remains rather than calling
+the transition complete.
 
 ### Property & Assets (8 templates)
 
@@ -113,7 +142,7 @@ When a user asks the Trust Assistant to create or draft minutes, map their reque
 | "general meeting" / "document a decision" / "record a resolution" | `general_meeting` |
 | "appoint a trustee" / "add a co-trustee" | `appointment_additional_trustee` |
 | "successor trustee" / "replace a trustee" | `appointment_successor_trustee` |
-| "trustee resigning" / "removing a trustee" | `trustee_resignation` |
+| "trustee resigning" / "removing a trustee" / "trustee died" / "trustee incapacitated" | `trustee_resignation` |
 | "trustee compensation" / "trustee fees" / "pay trustee" | `trustee_compensation` |
 | "successor accepts" / "successor qualification" / "accept appointment" | `successor_trustee_acceptance` |
 | "buy real estate" / "purchase property" | `real_estate_purchase` |

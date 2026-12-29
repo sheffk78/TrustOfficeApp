@@ -301,7 +301,7 @@ Canonical `minutes_type` values:
 | `general` | a generic meeting with no more specific type |
 | `initial_trustee_meeting` | the FIRST / initial / organizational trustee meeting of a new trust |
 | `appointment_additional_trustee` | minutes appointing an additional trustee |
-| `trustee_resignation` | minutes recording a trustee's resignation |
+| `trustee_resignation` | minutes recording a trustee leaving office — resignation, removal, death, or incapacity |
 | `real_estate_purchase` | minutes approving the purchase of real estate |
 
 Rules:

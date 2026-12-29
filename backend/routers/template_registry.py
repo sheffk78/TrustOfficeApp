@@ -161,16 +161,163 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
     },
 
     "trustee_resignation": {
-        "display_name": "Trustee Resignation/Removal",
-        "description": "Document a trustee's departure from office",
+        "display_name": "Trustee Departure",
+        "description": (
+            "Record a trustee leaving office — resignation, removal, death, or incapacity — "
+            "with the basis and effective date the record needs"
+        ),
         "icon": "user-minus",
         "category": "trustee_changes",
-        "fields": [],
+        # One entry point, four event shapes. The departure_type selection drives which
+        # of these fields matter; the generator (routers/minutes.py) branches on the same
+        # four values and refuses to write a record that is missing a required fact.
+        "fields": [
+            {
+                "name": "departure_type",
+                "label": "What happened",
+                "type": "select",
+                "required": True,
+                "options": ["resignation", "removal", "death", "incapacity"],
+                "option_labels": {
+                    "resignation": "The trustee resigned",
+                    "removal": "The trustee was removed",
+                    "death": "The trustee died",
+                    "incapacity": "The trustee became incapacitated",
+                },
+                "help": (
+                    "These are recorded differently because they are different events. "
+                    "A resignation is the trustee's own act; a removal is someone else "
+                    "exercising a power; a death is a fact; an incapacity is a "
+                    "determination. Pick the one that actually happened."
+                ),
+            },
+            {
+                "name": "departing_trustee_name",
+                "label": "Trustee leaving office",
+                "type": "text",
+                "required": True,
+            },
+            {
+                "name": "effective_date",
+                "label": "Date the change took effect",
+                "type": "date",
+                "required": True,
+                "help": "When authority actually ended — not necessarily the day it was signed.",
+            },
+            {
+                "name": "departure_reason",
+                "label": "Stated reason",
+                "type": "text",
+                "required": False,
+                "show_if": {"departure_type": ["resignation"]},
+                "help": "The reason given by the trustee, if any. Optional — a resignation needs no reason.",
+            },
+            {
+                "name": "removal_basis",
+                "label": "Basis for removal",
+                "type": "text",
+                "required": False,
+                "show_if": {"departure_type": ["removal"]},
+                "help": "Required when recording a removal — what the departure was for.",
+            },
+            {
+                "name": "removal_authority",
+                "label": "Authority relied on",
+                "type": "text",
+                "required": False,
+                "show_if": {"departure_type": ["removal"]},
+                "help": "The trust provision or statute that permitted the removal.",
+            },
+            {
+                "name": "decision_method",
+                "label": "How the removal was decided",
+                "type": "select",
+                "required": False,
+                "show_if": {"departure_type": ["removal"]},
+                "options": ["unanimous", "majority", "written_consent", "court_order", "trustee_power"],
+                "help": (
+                    "Record how it was actually decided. Do not default it — an unrecorded "
+                    "method is not the same as a unanimous one."
+                ),
+            },
+            {
+                "name": "decision_date",
+                "label": "Date the decision was made",
+                "type": "date",
+                "required": False,
+                "show_if": {"departure_type": ["removal"]},
+            },
+            {
+                "name": "event_evidence",
+                "label": "Evidence of the event",
+                "type": "text",
+                "required": False,
+                "show_if": {"departure_type": ["death", "incapacity"]},
+                "help": "Certificate of death, physician's determination, court finding — what establishes it.",
+            },
+            {
+                "name": "incapacity_nature",
+                "label": "Nature of the incapacity",
+                "type": "select",
+                "required": False,
+                "show_if": {"departure_type": ["incapacity"]},
+                "options": ["temporary", "permanent", "undetermined"],
+                "help": "Determines whether the trustee's authority is suspended or ended.",
+            },
+            {
+                "name": "remaining_trustees",
+                "label": "Trustees continuing in office",
+                "type": "list",
+                "required": False,
+                "help": "Who can act afterward. Leave empty if no trustee remains.",
+            },
+            {
+                "name": "successor_status",
+                "label": "Successor trustee",
+                "type": "select",
+                "required": False,
+                "options": ["none", "identified", "appointed", "accepted"],
+                "option_labels": {
+                    "none": "No successor yet",
+                    "identified": "Identified, not yet appointed",
+                    "appointed": "Appointed",
+                    "accepted": "Appointed and has accepted",
+                },
+                "help": (
+                    "Where the succession stands right now. Appointing and accepting are "
+                    "separate steps — record only the one that has happened."
+                ),
+            },
+            {
+                "name": "successor_name",
+                "label": "Successor trustee name",
+                "type": "text",
+                "required": False,
+                "show_if": {"successor_status": ["identified", "appointed", "accepted"]},
+            },
+            {
+                "name": "custody_status",
+                "label": "Trust property / records custody",
+                "type": "select",
+                "required": False,
+                "options": ["transferred", "pending", "not_applicable"],
+            },
+            {
+                "name": "accounting_status",
+                "label": "Final accounting",
+                "type": "select",
+                "required": False,
+                "options": ["provided", "waived", "pending", "not_required"],
+            },
+        ],
         "ai_prompt_template": (
-            "Generate minutes documenting trustee resignation/removal from {trust_name}. "
+            "Generate minutes documenting a trustee departure from {trust_name}. "
+            "Event: {departure_type}. Trustee: {departing_trustee_name}. "
+            "Effective date: {effective_date}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
             "Additional context: {additional_context}. "
-            "Include formal WHEREAS/RESOLVED language for the departure."
+            "Record only what has happened: do not assert a vote, an acceptance, or a "
+            "unanimous decision unless it is stated in the record."
         ),
     },
 

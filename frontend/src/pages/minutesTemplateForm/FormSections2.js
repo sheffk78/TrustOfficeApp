@@ -287,13 +287,33 @@ export const TrusteeCompensationFields = ({ data, setData }) => {
 /* ── Trustee Resignation ──────────────────────────────────── */
 export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => {
   const validTrustees = trusteesPresent.filter((t) => t.trim());
+  const continuing = validTrustees.filter((t) => t !== data.departing_trustee_name);
+  const departureType = data.departure_type || 'resignation';
+  const set = (patch) => setData({ ...data, ...patch });
+
+  const departOptions = [
+    { value: 'resignation', label: 'Resignation — the trustee steps down' },
+    { value: 'removal', label: 'Removal — the trustee is removed by the others' },
+    { value: 'death', label: 'Death — the trustee has died' },
+    { value: 'incapacity', label: 'Incapacity — the trustee can no longer serve' },
+  ];
+
   return (
     <div className="card-trust corner-mark p-6">
       <h2 className="font-serif text-xl text-navy mb-4 pb-2 border-b border-navy/20">Trustee Departure Details</h2>
+
       <div className="grid lg:grid-cols-1 xl:grid-cols-2 gap-4">
         <div>
           <Label className="label-trust">Departing Trustee Name</Label>
-          <Select value={data.departing_trustee_name} onValueChange={(value) => setData({ ...data, departing_trustee_name: value })}>
+          <Select
+            value={data.departing_trustee_name}
+            onValueChange={(value) => {
+              const next = { ...data, departing_trustee_name: value };
+              // Keep the continuing list consistent when the departing trustee changes.
+              next.remaining_trustees = validTrustees.filter((t) => t !== value);
+              setData(next);
+            }}
+          >
             <SelectTrigger className="mt-1 input-trust" data-testid="resign-departing-trustee-select">
               <SelectValue placeholder="Select departing trustee..." />
             </SelectTrigger>
@@ -308,42 +328,254 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
             </SelectContent>
           </Select>
         </div>
+
         <div>
-          <Label className="label-trust">Departure Type</Label>
-          <Select value={data.departure_type} onValueChange={(v) => setData({ ...data, departure_type: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <Label className="label-trust">What Happened</Label>
+          <Select
+            value={departureType}
+            onValueChange={(v) => {
+              const next = { ...data, departure_type: v };
+              // Clear facts that only belong to the previous event.
+              if (v !== 'removal') { next.removal_basis = ''; next.removal_authority = ''; }
+              if (v !== 'incapacity') { next.incapacity_nature = ''; }
+              if (v !== 'resignation') { next.departure_reason = ''; }
+              setData(next);
+            }}
+          >
+            <SelectTrigger className="mt-1 h-10" data-testid="resign-departure-type">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
-              <SelectItem value="resignation">Resignation</SelectItem>
-              <SelectItem value="removal">Removal</SelectItem>
-              <SelectItem value="death">Death</SelectItem>
-              <SelectItem value="incapacity">Incapacity</SelectItem>
+              {departOptions.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
+
         <div>
-          <Label className="label-trust">Effective Date</Label>
-          <Input value={data.effective_date} onChange={(e) => setData({ ...data, effective_date: e.target.value })} className="mt-1 input-trust" placeholder="March 1, 2026" />
+          <Label className="label-trust">
+            {departureType === 'death' ? 'Date of Death' : 'Effective Date'}
+          </Label>
+          <Input
+            value={data.effective_date}
+            onChange={(e) => set({ effective_date: e.target.value })}
+            className="mt-1 input-trust"
+            placeholder="March 1, 2026"
+            data-testid="resign-effective-date"
+          />
+          <p className="text-xs text-navy/60 mt-1">
+            The date the trustee stopped — or will stop — acting.
+          </p>
         </div>
-        <div>
-          <Label className="label-trust">Reason (optional)</Label>
-          <Input value={data.departure_reason} onChange={(e) => setData({ ...data, departure_reason: e.target.value })} className="mt-1 input-trust" placeholder="Personal reasons, relocation, etc." />
-        </div>
-        <div className="md:col-span-2 flex items-center gap-3">
-          <Checkbox checked={data.successor_appointed} onCheckedChange={(c) => setData({ ...data, successor_appointed: c })} id="successor-appointed" />
-          <Label htmlFor="successor-appointed" className="cursor-pointer">Successor trustee being appointed</Label>
-        </div>
-        {data.successor_appointed && (
-          <div className="md:col-span-2">
-            <Label className="label-trust">Successor Name</Label>
-            <Input value={data.successor_name} onChange={(e) => setData({ ...data, successor_name: e.target.value })} className="mt-1 input-trust" placeholder="Jane Doe" />
+
+        {departureType === 'resignation' && (
+          <div>
+            <Label className="label-trust">Reason Given (optional)</Label>
+            <Input
+              value={data.departure_reason}
+              onChange={(e) => set({ departure_reason: e.target.value })}
+              className="mt-1 input-trust"
+              placeholder="Personal reasons, relocation, etc."
+            />
+            <p className="text-xs text-navy/60 mt-1">
+              Recorded as what the trustee said, not as a finding.
+            </p>
           </div>
         )}
+
+        {departureType === 'removal' && (
+          <>
+            <div className="xl:col-span-2">
+              <Label className="label-trust">Basis for Removal</Label>
+              <Textarea
+                value={data.removal_basis || ''}
+                onChange={(e) => set({ removal_basis: e.target.value })}
+                className="mt-1 input-trust"
+                rows={2}
+                placeholder="e.g. Failure to provide an accounting for 2025"
+                data-testid="resign-removal-basis"
+              />
+              <p className="text-xs text-navy/60 mt-1">
+                Required. A removal record with no stated basis cannot be written.
+              </p>
+            </div>
+            <div className="xl:col-span-2">
+              <Label className="label-trust">Authority Relied On (optional)</Label>
+              <Input
+                value={data.removal_authority || ''}
+                onChange={(e) => set({ removal_authority: e.target.value })}
+                className="mt-1 input-trust"
+                placeholder="e.g. Article 7.3 of the trust instrument, or state statute"
+              />
+            </div>
+          </>
+        )}
+
+        {departureType === 'incapacity' && (
+          <>
+            <div>
+              <Label className="label-trust">How Long Is It Expected to Last?</Label>
+              <Select
+                value={data.incapacity_nature || 'undetermined'}
+                onValueChange={(v) => set({ incapacity_nature: v })}
+              >
+                <SelectTrigger className="mt-1 h-10" data-testid="resign-incapacity-nature">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="temporary">Temporary — authority is suspended, office not vacant</SelectItem>
+                  <SelectItem value="permanent">Permanent — the office has ended</SelectItem>
+                  <SelectItem value="undetermined">Not determined yet</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-navy/60 mt-1">
+                A temporary incapacity suspends authority; it does not end the office.
+              </p>
+            </div>
+            <div>
+              <Label className="label-trust">Basis for the Determination (optional)</Label>
+              <Input
+                value={data.event_evidence || ''}
+                onChange={(e) => set({ event_evidence: e.target.value })}
+                className="mt-1 input-trust"
+                placeholder="e.g. Two physicians' letters dated Feb 20, 2026"
+              />
+            </div>
+          </>
+        )}
+
+        {departureType === 'death' && (
+          <div className="xl:col-span-2">
+            <Label className="label-trust">Evidence on Record (optional)</Label>
+            <Input
+              value={data.event_evidence || ''}
+              onChange={(e) => set({ event_evidence: e.target.value })}
+              className="mt-1 input-trust"
+              placeholder="e.g. Certified death certificate on file"
+            />
+          </div>
+        )}
+
+        <div className="xl:col-span-2">
+          <Label className="label-trust">Successor Trustee</Label>
+          <Select
+            value={data.successor_status || 'none'}
+            onValueChange={(v) => setData({ ...data, successor_status: v, successor_appointed: v === 'appointed' || v === 'accepted' })}
+          >
+            <SelectTrigger className="mt-1 h-10" data-testid="resign-successor-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No successor — none appointed or identified yet</SelectItem>
+              <SelectItem value="identified">Identified — named, but not yet appointed</SelectItem>
+              <SelectItem value="appointed">Appointed — decision made, acceptance not yet recorded</SelectItem>
+              <SelectItem value="accepted">Appointed and accepted</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {['identified', 'appointed', 'accepted'].includes(data.successor_status) && (
+          <div className="xl:col-span-2">
+            <Label className="label-trust">Successor Name</Label>
+            <Input
+              value={data.successor_name || ''}
+              onChange={(e) => set({ successor_name: e.target.value })}
+              className="mt-1 input-trust"
+              placeholder="Jane Doe"
+              data-testid="resign-successor-name"
+            />
+            <p className="text-xs text-navy/60 mt-1">
+              Required whenever a successor is recorded. The record will not claim the
+              successor accepted unless you say so.
+            </p>
+          </div>
+        )}
+
+        <div className="xl:col-span-2">
+          <Label className="label-trust">Trust Property and Records</Label>
+          <Select
+            value={data.custody_status || 'unknown'}
+            onValueChange={(v) => set({ custody_status: v })}
+          >
+            <SelectTrigger className="mt-1 h-10" data-testid="resign-custody-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="transferred">Handed over to the continuing trustee</SelectItem>
+              <SelectItem value="partial">Some items still with the departing trustee</SelectItem>
+              <SelectItem value="none_held">The departing trustee held none</SelectItem>
+              <SelectItem value="unknown">Not determined yet</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="xl:col-span-2">
+          <Label className="label-trust">Accounting for Their Period of Service</Label>
+          <Select
+            value={data.accounting_status || 'outstanding'}
+            onValueChange={(v) => set({ accounting_status: v })}
+          >
+            <SelectTrigger className="mt-1 h-10" data-testid="resign-accounting-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="complete_accepted">Provided and accepted</SelectItem>
+              <SelectItem value="complete_not_accepted">Provided, not yet accepted</SelectItem>
+              <SelectItem value="outstanding">Still outstanding</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-navy/60 mt-1">
+            Leaving office does not settle this. The record will show it as unfinished
+            business if it is still outstanding.
+          </p>
+        </div>
+
+        <div className="xl:col-span-2">
+          <Label className="label-trust">How Was This Decided?</Label>
+          <Select
+            value={data.decision_method || 'written_consent'}
+            onValueChange={(v) => set({ decision_method: v })}
+          >
+            <SelectTrigger className="mt-1 h-10" data-testid="resign-decision-method">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="written_consent">Unanimous written consent</SelectItem>
+              <SelectItem value="meeting">At a meeting of the trustees</SelectItem>
+              <SelectItem value="sole_trustee">By the sole remaining trustee</SelectItem>
+              <SelectItem value="external_determination">Determined outside the trustees (e.g. death, incapacity)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <Label className="label-trust">Date Decided (optional)</Label>
+          <Input
+            value={data.decision_date || ''}
+            onChange={(e) => set({ decision_date: e.target.value })}
+            className="mt-1 input-trust"
+            placeholder="February 15, 2026"
+          />
+        </div>
+
+        <div className="xl:col-span-2">
+          <Label className="label-trust">Trustees Continuing to Serve</Label>
+          {continuing.length > 0 ? (
+            <p className="text-sm text-navy/80 mt-2">
+              {continuing.join(', ')} — recorded automatically as continuing.
+            </p>
+          ) : (
+            <p className="text-sm text-navy/80 mt-2">
+              No other trustee is on record. This will be recorded as a vacancy.
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
 };
 
-/* ── Beneficiary Request Denial ────────────────────────────── */
 export const DenialFields = ({ data, setData }) => {
   const updateReason = (idx, value) => {
     const newReasons = [...data.denial_reasons];

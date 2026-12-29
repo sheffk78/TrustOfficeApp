@@ -4583,77 +4583,248 @@ Effective Date: {effective_date}
 
 
 def generate_trustee_resignation_content(data: dict) -> str:
-    """Generate content for trustee resignation or removal"""
-    departing_trustee = data.get("departing_trustee_name", "[Trustee Name]")
-    departure_type = data.get("departure_type", "resignation")  # resignation, removal, death, incapacity
-    departure_reason = data.get("departure_reason", "")
-    effective_date = data.get("effective_date", "[Effective Date]")
-    remaining_trustees = data.get("remaining_trustees", [])
-    successor_appointed = data.get("successor_appointed", False)
-    successor_name = data.get("successor_name", "")
-    
-    type_text = {
-        "resignation": "has tendered their resignation",
-        "removal": "is being removed from office",
-        "death": "has passed away",
-        "incapacity": "is no longer able to serve due to incapacity"
-    }.get(departure_type, "is departing from the position of Trustee")
-    
-    content = f"""Resolution 1: Acknowledgment of Trustee {departure_type.title()}
+    """Generate a record of a trustee leaving office.
 
-WHEREAS, {departing_trustee} currently serves as a Trustee of this Trust;
+    Rewritten 2026-12-28 against the council completeness spec
+    (Kit/life/brands/TrustOffice/TRUSTEE-DEPARTURE-SPEC-2026-12-28.md).
 
-WHEREAS, {departing_trustee} {type_text}{f' for the following reason: {departure_reason}' if departure_reason else ''};
+    Four materially different events share one template id, so each gets its own
+    operative account. The record states only what the trustees recorded; it does
+    not assert acceptance, unanimity, continuity, appointment, or release unless a
+    fact in ``data`` supports the assertion.
 
-WHEREAS, the Board of Trustees must take appropriate action to document this change and ensure continuity of Trust administration;
+    Raises ValueError when a blocking fact is absent. Callers are expected to have
+    applied the completeness gate first (422); this is the backstop that keeps a
+    hollow record from ever being written.
+    """
+    def _s(key: str) -> str:
+        value = data.get(key)
+        return value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
 
-NOW, THEREFORE, BE IT RESOLVED that:
+    def _people(key: str):
+        raw = data.get(key) or []
+        if isinstance(raw, str):
+            raw = [part for part in raw.split(",")]
+        return [str(person).strip() for person in raw if str(person).strip()]
 
-• The Board of Trustees hereby acknowledges and accepts the {departure_type} of {departing_trustee} as Trustee, effective {effective_date}.
+    def _sentence_end(text: str) -> str:
+        text = text.strip()
+        return text if text.endswith((".", "!", "?")) else text + "."
 
-• {departing_trustee} is released from all ongoing duties and obligations as Trustee, effective upon the date specified above.
+    departing = _s("departing_trustee_name")
+    departure_type = _s("departure_type").lower()
+    effective_date = _s("effective_date")
+    reason = _s("departure_reason")
+    remaining = _people("remaining_trustees")
+    continuing = [person for person in remaining if person != departing]
 
-• The Trust extends its {'gratitude for faithful service' if departure_type in ['resignation', 'death'] else 'acknowledgment'} rendered during the tenure as Trustee.
+    successor_status = _s("successor_status").lower()
+    successor_name = _s("successor_name")
+    if not successor_status:
+        # Legacy payloads: map the old boolean onto the lifecycle.
+        if data.get("successor_appointed"):
+            successor_status = "appointed" if successor_name else "identified"
+        else:
+            successor_status = "none"
 
-"""
+    removal_basis = _s("removal_basis")
+    # Two spellings reach this function: the minutes form/builder send
+    # ``removal_authority``, while older payloads and the template registry use
+    # ``authority_reference``. Accept either — otherwise the authority clause silently
+    # disappears from a removal record.
+    authority_reference = _s("authority_reference") or _s("removal_authority")
+    decision_method = _s("decision_method").lower()
+    decision_date = _s("decision_date")
+    event_evidence = _s("event_evidence")
+    incapacity_nature = _s("incapacity_nature").lower()
+    custody_status = _s("custody_status").lower()
+    accounting_status = _s("accounting_status").lower()
 
-    if remaining_trustees:
-        content += """
-CONTINUING TRUSTEES:
-The following Trustees shall continue to serve:
-"""
-        for trustee in remaining_trustees:
-            content += f"    • {trustee}\n"
-    
-    if successor_appointed and successor_name:
-        content += f"""
-• {successor_name} has been appointed as Successor Trustee pursuant to separate resolution.
+    # ── blocking facts ───────────────────────────────────────────────────────
+    if not departing:
+        raise ValueError("A trustee departure record requires the departing trustee's name.")
+    if departure_type not in ("resignation", "removal", "death", "incapacity"):
+        raise ValueError("A trustee departure record requires the event: resignation, removal, death, or incapacity.")
+    if not effective_date:
+        raise ValueError("A trustee departure record requires the effective date of the departure.")
+    if departure_type == "removal" and not removal_basis:
+        raise ValueError("A removal record requires the basis for removal.")
+    if successor_status in ("appointed", "accepted") and not successor_name:
+        raise ValueError("A successor trustee was recorded but no successor name was given.")
+    if departure_type == "incapacity" and not incapacity_nature:
+        raise ValueError("An incapacity record requires the nature of the incapacity.")
 
-"""
+    title = {
+        "resignation": "Resignation of Trustee",
+        "removal": "Removal of Trustee",
+        "death": "Death of Trustee",
+        "incapacity": "Incapacity of Trustee",
+    }[departure_type]
+
+    lines = [f"Resolution: {title} — {departing}", ""]
+
+    # ── 1. who is recording this and who was serving ─────────────────────────
+    lines.append(f"WHEREAS, {departing} was serving as a Trustee of this Trust immediately before the event recorded here;")
+    lines.append("")
+    if continuing:
+        if len(continuing) == 1:
+            joined = continuing[0]
+        elif len(continuing) == 2:
+            joined = f"{continuing[0]} and {continuing[1]}"
+        else:
+            joined = ", ".join(continuing[:-1]) + f", and {continuing[-1]}"
+        lines.append(f"WHEREAS, {joined} continued in office as {'Trustees' if len(continuing) > 1 else 'a Trustee'} at the time of this record;")
+        lines.append("")
     else:
-        content += """
-• The remaining Trustees shall continue to administer the Trust in accordance with the Trust Indenture.
+        lines.append("WHEREAS, no other Trustee continued in office after this event;")
+        lines.append("")
 
-• A successor Trustee {'will be appointed pursuant to the Trust Indenture' if departure_type != 'removal' else 'may be appointed if deemed necessary'}.
+    # ── 2. the operative account, per event ──────────────────────────────────
+    if departure_type == "resignation":
+        reason_clause = f", stating as the reason: {_sentence_end(reason)}" if reason else "."
+        lines.append(f"WHEREAS, {departing} tendered a resignation as Trustee{reason_clause}")
+        lines.append("")
+        if continuing:
+            actors = " and ".join(continuing)
+            if decision_method:
+                # A decision method was recorded, so the trustees did decide something
+                # in this record. For a resignation that decision is acceptance.
+                lines.append(f"NOW, THEREFORE, the undersigned, being {actors}, record that the resignation of {departing} is accepted.")
+            else:
+                # Continuing trustees exist, but nothing on this record says they
+                # accepted. An unaccepted resignation is an unfinished transition, and
+                # the record says so rather than manufacturing a decision. (2026-12-28)
+                lines.append(f"NOW, THEREFORE, it is recorded that {departing} tendered a resignation as Trustee. Whether that resignation was accepted is not recorded on this record.")
+        else:
+            lines.append(f"NOW, THEREFORE, it is recorded that {departing} resigned as Trustee, leaving no Trustee in office.")
+    elif departure_type == "removal":
+        authority = f" under {authority_reference}" if authority_reference else ""
+        lines.append(f"WHEREAS, removal of {departing} from the office of Trustee was decided{authority}, on the basis of: {_sentence_end(removal_basis)}")
+        lines.append("")
+        if continuing:
+            actors = " and ".join(continuing)
+            lines.append(f"NOW, THEREFORE, the undersigned, being {actors}, record that {departing} is removed as Trustee effective {effective_date}.")
+        else:
+            lines.append(f"NOW, THEREFORE, it is recorded that {departing} was removed as Trustee effective {effective_date}.")
+    elif departure_type == "death":
+        evidence = f" Evidence of death on record: {_sentence_end(event_evidence)}" if event_evidence else ""
+        lines.append(f"WHEREAS, {departing} died on {effective_date}, and the office of Trustee held by {departing} ended on that date.{evidence}")
+        lines.append("")
+        lines.append(f"NOW, THEREFORE, it is recorded that {departing} ceased to serve as Trustee on {effective_date} by reason of death.")
+    else:  # incapacity
+        nature_text = {
+            "temporary": "The incapacity is recorded as temporary",
+            "permanent": "The incapacity is recorded as permanent",
+            "undetermined": "The duration of the incapacity is not yet determined",
+        }.get(incapacity_nature, "The incapacity is recorded")
+        evidence = f" Basis for this record: {_sentence_end(event_evidence)}" if event_evidence else ""
+        lines.append(f"WHEREAS, {departing} is unable to serve as Trustee by reason of incapacity, determined as of {effective_date}.{evidence}")
+        lines.append("")
+        effect = {
+            "temporary": "the authority of {who} to act as Trustee is suspended for the duration of the incapacity, and their office is not treated as vacant",
+            "permanent": "the office of Trustee held by {who} ended",
+            "undetermined": "the authority of {who} to act as Trustee is suspended pending a determination of duration, and their office is not treated as vacant",
+        }.get(incapacity_nature, "the authority of {who} to act as Trustee is suspended")
+        lines.append(f"NOW, THEREFORE, it is recorded that {effect.format(who=departing)}. {nature_text}.")
+    lines.append("")
 
-"""
+    # ── 3. decision basis, only when actually recorded ───────────────────────
+    if decision_method:
+        method_text = {
+            "written_consent": "by written consent",
+            "meeting": "at a meeting of the Trustees",
+            "sole_trustee": "by the sole remaining Trustee",
+            "external_determination": "by determination outside the Trustees' own decision",
+        }.get(decision_method, decision_method.replace("_", " "))
+        when = f" on {decision_date}" if decision_date else ""
+        lines.append(f"Decision basis: {method_text}{when}.")
+        lines.append("")
 
-    content += f"""
-BE IT FURTHER RESOLVED that:
+    # ── 4. what ending office does and does not settle ───────────────────────
+    lines.append("Change of authority:")
+    if departure_type == "incapacity" and incapacity_nature in ("temporary", "undetermined"):
+        lines.append(f"• {departing}'s authority to act as Trustee is suspended from {effective_date}. The office is not treated as vacant.")
+    elif departure_type == "death":
+        lines.append(f"• The authority of {departing} to act as Trustee ended on {effective_date} by reason of death.")
+    else:
+        lines.append(f"• {departing}'s authority to act as Trustee ends effective {effective_date}.")
 
-• All necessary updates shall be made to bank accounts, service providers, and official records.
+    # Duties that survive office: assign them only to a living, capable person.
+    if departure_type == "death":
+        lines.append("• Trust property and records in the possession of the deceased Trustee are to be delivered to the continuing Trustee by whoever has custody of them.")
+    elif departure_type == "incapacity":
+        lines.append(f"• Delivery of Trust property and records held by {departing}, and the accounting for their period of service, are to be handled by {departing}'s representative or attorney-in-fact.")
+    else:
+        lines.append(f"• {departing} remains responsible for delivering to the Trust all Trust property and records in their possession, and for accounting for the period during which they served.")
 
-• An updated Certification of Trust shall be prepared reflecting this change.
+    accounting_text = {
+        "complete_accepted": "The accounting for that period has been provided and accepted by the Trustees.",
+        "complete_not_accepted": "An accounting for that period has been provided and has not yet been accepted.",
+        "outstanding": "The accounting for that period is recorded as outstanding.",
+    }.get(accounting_status)
+    if accounting_text:
+        lines.append(f"• {accounting_text}")
+    elif departure_type != "death":
+        lines.append("• Whether an accounting for that period has been provided has not been recorded.")
+    lines.append("")
 
-• {departing_trustee} {'shall execute any documents necessary to effectuate a smooth transition' if departure_type == 'resignation' else 'or their representative shall cooperate in the transition of duties'}.
+    # ── 5. who continues, and whether a seat is empty ────────────────────────
+    if continuing:
+        lines.append("Continuing administration:")
+        for person in continuing:
+            lines.append(f"• {person} continues to serve as Trustee.")
+    else:
+        lines.append("Continuing administration:")
+        lines.append("• No Trustee remains in office following this event. The Trust has no serving Trustee on this record.")
+    lines.append("")
 
-• The departing Trustee's signature authority is hereby revoked effective {effective_date}.
+    # ── 6. successor status, stated only as recorded ─────────────────────────
+    lines.append("Successor trustee:")
+    if successor_status == "accepted":
+        lines.append(f"• {successor_name} was appointed successor Trustee and has accepted appointment.")
+    elif successor_status == "appointed":
+        lines.append(f"• {successor_name} was appointed successor Trustee. Acceptance of appointment is not yet recorded.")
+    elif successor_status == "identified":
+        lines.append(f"• {successor_name} has been identified as the intended successor Trustee. Appointment has not been made.")
+    else:
+        lines.append("• No successor Trustee has been appointed or identified on this record.")
+    lines.append("")
 
-Vote: Unanimous approval
-Effective Date: {effective_date}
+    # ── 7. access, property, custody ─────────────────────────────────────────
+    lines.append("Access and custody:")
+    custody_text = {
+        "transferred": "Trust property and records in the possession of the departing Trustee have been transferred to the continuing Trustee.",
+        "partial": "Some Trust property or records remain with the departing Trustee. The outstanding items are recorded as unfinished business.",
+        "none_held": "The departing Trustee held no Trust property or records at the time of departure.",
+        "unknown": "What Trust property or records the departing Trustee held has not been determined.",
+    }.get(custody_status)
+    if custody_text:
+        lines.append(f"• {custody_text}")
+    else:
+        lines.append(f"• What Trust property and records {departing} held, and where they are now, has not been recorded.")
+    if departure_type == "incapacity" and incapacity_nature in ("temporary", "undetermined"):
+        lines.append(f"• Signature authority on Trust accounts exercised by {departing} is suspended from {effective_date}. Each institution must confirm the change on its own records; this record does not itself cancel any account access.")
+    else:
+        lines.append(f"• Signature authority on Trust accounts exercised by {departing} ends effective {effective_date}. Each institution must confirm the change on its own records; this record does not itself cancel any account access.")
+    lines.append("")
 
-"""
-    return content
+    # ── 8. open items, so an unfinished transition never looks finished ──────
+    open_items = []
+    if not continuing:
+        open_items.append("A successor Trustee must be appointed before the Trust can be administered.")
+    if accounting_status == "outstanding":
+        open_items.append(f"The accounting for {departing}'s period of service is outstanding.")
+    elif not accounting_status and departure_type != "death":
+        open_items.append(f"Whether an accounting for {departing}'s period of service has been provided is not recorded.")
+    if custody_status in ("", "partial", "unknown"):
+        open_items.append("Trust property or records held by the departing Trustee are not confirmed as delivered.")
+    if open_items:
+        lines.append("Unfinished business:")
+        for item in open_items:
+            lines.append(f"• {item}")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def generate_beneficiary_denial_content(data: dict) -> str:
@@ -5979,6 +6150,49 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
                        ". Incomplete property items cannot be turned into minutes or Schedule A entries.",
             )
     # ── end conveyance gate ──────────────────────────────────────────────────
+
+    # ── trustee departure completeness gate (2026-12-28) ─────────────────────
+    # A departure record must never be written with blanks in the facts that make
+    # it a record of a real event, and it must never state an event it cannot
+    # support. Structural checks only — no legal review, no disclaimers.
+    # Spec: Kit/life/brands/TrustOffice/TRUSTEE-DEPARTURE-SPEC-2026-12-28.md
+    if template.template_type.value == "trustee_resignation":
+        _d = template.template_data or {}
+
+        def _dep_fact(key):
+            value = _d.get(key)
+            return value.strip() if isinstance(value, str) else ("" if value is None else str(value).strip())
+
+        _dep_missing = []
+        if not _dep_fact("departing_trustee_name"):
+            _dep_missing.append("the departing trustee's name")
+        _dep_event = _dep_fact("departure_type").lower()
+        if _dep_event not in ("resignation", "removal", "death", "incapacity"):
+            _dep_missing.append("the event (resignation, removal, death, or incapacity)")
+        if not _dep_fact("effective_date"):
+            _dep_missing.append("the effective date")
+        if _dep_event == "removal" and not _dep_fact("removal_basis"):
+            _dep_missing.append("the basis for removal")
+        if _dep_event == "incapacity" and not _dep_fact("incapacity_nature"):
+            _dep_missing.append("the nature of the incapacity")
+
+        # Successor recorded without a name, under either the new lifecycle field
+        # or the legacy boolean.
+        _dep_successor_status = _dep_fact("successor_status").lower()
+        _dep_successor_name = _dep_fact("successor_name")
+        if _dep_successor_status in ("appointed", "accepted") and not _dep_successor_name:
+            _dep_missing.append("the successor trustee's name")
+        if _d.get("successor_appointed") and not _dep_successor_name:
+            _dep_missing.append("the successor trustee's name")
+
+        if _dep_missing:
+            raise HTTPException(
+                status_code=422,
+                detail="This trustee departure record is incomplete — missing " +
+                       ", ".join(_dep_missing) +
+                       ". A departure record cannot be written without these facts.",
+            )
+    # ── end trustee departure gate ───────────────────────────────────────────
 
     # Extract meeting date from template data
     meeting_date = template.template_data.get("meeting_date", datetime.now(timezone.utc).strftime("%Y-%m-%d"))

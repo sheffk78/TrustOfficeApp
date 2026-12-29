@@ -289,15 +289,35 @@ const buildTrusteeCompensation = (ctx) => {
 const buildTrusteeResignation = (ctx) => {
   const base = buildBaseData(ctx);
   const { trusteeResignData } = ctx;
+  const departureType = trusteeResignData.departure_type;
+  // Only send facts that apply to the selected event, so a hidden field can never
+  // carry a stale value into the record.
+  const typeScoped = {
+    departure_reason: departureType === 'resignation' ? trusteeResignData.departure_reason : '',
+    removal_basis: departureType === 'removal' ? trusteeResignData.removal_basis : '',
+    removal_authority: departureType === 'removal' ? trusteeResignData.removal_authority : '',
+    incapacity_nature: departureType === 'incapacity' ? trusteeResignData.incapacity_nature : '',
+    event_evidence:
+      departureType === 'death' || departureType === 'incapacity'
+        ? trusteeResignData.event_evidence
+        : '',
+  };
+  const successorStatus = trusteeResignData.successor_status || 'none';
   return {
     ...base,
     departing_trustee_name: trusteeResignData.departing_trustee_name,
-    departure_type: trusteeResignData.departure_type,
-    departure_reason: trusteeResignData.departure_reason,
+    departure_type: departureType,
     effective_date: trusteeResignData.effective_date,
-    remaining_trustees: trusteeResignData.remaining_trustees.filter((t) => t.trim()),
-    successor_appointed: trusteeResignData.successor_appointed,
-    successor_name: trusteeResignData.successor_name,
+    ...typeScoped,
+    remaining_trustees: (trusteeResignData.remaining_trustees || []).filter((t) => t.trim()),
+    successor_status: successorStatus,
+    // Legacy boolean kept for compatibility with older readers of the payload.
+    successor_appointed: successorStatus === 'appointed' || successorStatus === 'accepted',
+    successor_name: successorStatus === 'none' ? '' : trusteeResignData.successor_name,
+    custody_status: trusteeResignData.custody_status,
+    accounting_status: trusteeResignData.accounting_status,
+    decision_method: trusteeResignData.decision_method,
+    decision_date: trusteeResignData.decision_date,
   };
 };
 
