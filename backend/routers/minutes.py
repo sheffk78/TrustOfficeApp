@@ -2329,6 +2329,12 @@ async def _lookup_state_notice_context(trust: dict):
 
 # Dispatch table: template_type -> content generator function.
 # Functions that take (trust, data) are wrapped to match the (data) signature.
+# The refusal type is raised from several points in this module (identity
+# pre-flight, no-generator guard) as well as from the ban layer, so it is
+# imported once here rather than re-imported at each call site.
+from .banned_assertions import BannedAssertion  # noqa: E402
+
+
 def _dispatch_template_content(template_type: str, trust: dict, template_data: dict) -> str:
     """Dispatch to the template-specific content generator."""
     _generators = {
@@ -2688,8 +2694,34 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
             )
         return _enforced(body, template_type, template_data)
 
-    # Generate template-specific content via dispatch table
-    doc += _dispatch_template_content(template_type, trust, template_data)
+    # Generate template-specific content via dispatch table.
+    #
+    # ─── No-generator guard (defect register 2026-12-29) ─────────────────────
+    # Six templates are selectable in the UI, carry registry fields, and have no
+    # entry in _generators: asset_resolution, beneficiary_receipt_release,
+    # grantor_trust_election, reserve_account_resolution,
+    # successor_trustee_acceptance, trustee_indemnification_release.
+    #
+    # Every one of them used to render a full generic document — header, empty
+    # "MATTERS CONSIDERED AND RESOLUTIONS ADOPTED" body, a CERTIFICATION that
+    # "the foregoing is a true and complete record", and trustee signature
+    # lines. A trustee could sign that. It was a blank instrument with the
+    # trust's authority behind it, which is the exact failure this whole
+    # programme exists to prevent.
+    #
+    # Refuse by name, the same way initial_trustee_meeting already does. The
+    # content is not rendered at all; the caller gets a labelled generation
+    # error and the API surfaces a 409 rather than a signable page.
+    _body = _dispatch_template_content(template_type, trust, template_data)
+    if not _body.strip():
+        _display = template_type.replace("_", " ")
+        raise BannedAssertion(
+            f"no generator for {_display!r}: this template has no content "
+            f"generator, so no record can be written. Do not execute this "
+            f"document. Implement generate_{template_type}_content before "
+            f"enabling it."
+        )
+    doc += _body
 
     # State Compliance Confirmation (text path) — before adjournment so it reads
     # as part of the business conducted, not the certification.
