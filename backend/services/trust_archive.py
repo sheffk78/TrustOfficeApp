@@ -84,6 +84,14 @@ def apply_archive_guard(app) -> int:
             continue
         if "{trust_id}" not in path:
             continue  # non-trust-scoped path under /trusts (none known today)
+        # Admin-api routes authenticate with X-Admin-API-Key (verify_api_key),
+        # not a user session. guard_trust_archive depends on get_current_user,
+        # so wiring it here would run session auth BEFORE the route's own
+        # key check and reject every key-authenticated upload with 401
+        # "Not authenticated" (observed in prod on
+        # /api/admin-api/users/{uid}/trusts/{tid}/vault/upload).
+        if path.startswith("/api/admin-api/"):
+            continue
         # Dependency cache makes {trust_id} resolve to the path param on every
         # route that has it — including body-trust_id routes that ALSO carry
         # {trust_id} in the path. Routes scoped purely by body set
