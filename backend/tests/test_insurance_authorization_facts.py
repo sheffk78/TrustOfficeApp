@@ -66,6 +66,24 @@ def test_type_alone_does_not_imply_an_action():
     assert "obtain" not in out.lower()
 
 
+@pytest.mark.parametrize("recorded,phrase", [
+    ("cyber", "renew existing Cyber insurance"),
+    ("cyber_liability", "renew existing Cyber Liability insurance"),
+    ("CYBER", "renew existing Cyber insurance"),
+])
+def test_a_recorded_type_outside_the_label_map_is_still_recorded(recorded, phrase):
+    """An unrecognised choice is not an unrecorded one — it must not come back
+    as 'type not recorded', and it needs its noun."""
+    out = GEN({"policy_action": "renew", "insurance_type": recorded})
+    assert phrase in out
+    assert "not recorded (insurance type)" not in out
+
+
+def test_a_type_already_saying_insurance_does_not_double_the_noun():
+    out = GEN({"policy_action": "renew", "insurance_type": "cyber insurance"})
+    assert "Cyber Insurance insurance" not in out
+
+
 @pytest.mark.parametrize("action,phrase", [
     ("obtain", "obtain new"),
     ("renew", "renew existing"),

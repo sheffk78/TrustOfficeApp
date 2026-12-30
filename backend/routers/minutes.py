@@ -5080,11 +5080,18 @@ def generate_insurance_authorization_content(data: dict) -> str:
     insurance_type = str(data.get("insurance_type") or "").strip()
     policy_action = str(data.get("policy_action") or "").strip()
 
-    type_text = _type_labels.get(insurance_type, "")
+    # A recorded type is recorded even if it is not in the label map above — an
+    # unrecognised choice must never be reported back as "not recorded".
+    if insurance_type in _type_labels:
+        type_text = _type_labels[insurance_type]
+    elif insurance_type:
+        spelled = insurance_type.replace("_", " ").title()
+        # "renew existing Cyber" needs its noun; "Cyber Insurance" already has it.
+        type_text = spelled if "insurance" in spelled.lower() else f"{spelled} insurance"
+    else:
+        type_text = ""
     action_text = _action_labels.get(policy_action, "")
-
-    insurance_type_display = type_text or "type not recorded (insurance type)"
-    action_display = action_text or "action not recorded (policy action)"
+    _type_display = type_text or "not recorded (insurance type)"
 
     insurer_name = str(data.get("insurer_name") or "").strip()
     policy_number = str(data.get("policy_number") or "").strip()
@@ -5105,7 +5112,7 @@ def generate_insurance_authorization_content(data: dict) -> str:
         )
 
     details = [
-        f"    Insurance Type: {insurance_type.replace('_', ' ').title() if insurance_type else 'not recorded (insurance type)'}",
+        f"    Insurance Type: {_type_display}",
         f"    Insurer: {insurer_name or 'not recorded (insurer)'}",
         f"    Coverage Amount: {_money_or_absent(data.get('coverage_amount'), 'coverage amount')}",
         f"    Annual Premium: {_money_or_absent(data.get('premium_amount'), 'annual premium')}",
