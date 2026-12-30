@@ -198,7 +198,7 @@ def test_specced_template_declares_interviewable_fields(template):
 # What this test DOES enforce: the set never grows. A new template arriving with
 # silent required fields fails here. Shrinking is the work; the gate tracks it.
 SILENT_HELP_BASELINE = {
-    "annual_review", "assignment_of_personal_property", "beneficiary_distribution_notice",
+    "annual_review", "assignment_of_personal_property",
     "beneficiary_loan", "beneficiary_receipt_release",
     "bill_of_sale", "evaluate_distribution",
     "general_assignment", "grantor_trust_election", "hems_distribution",

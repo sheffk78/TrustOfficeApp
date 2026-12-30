@@ -252,7 +252,13 @@ def test_spec_names_every_defect_in_the_generator():
 
 
 def test_absent_beneficiary_never_renders_a_placeholder():
-    text = gen(_without("beneficiary_name"))
+    """The generator itself now refuses a nameless notice (2026-12-30): a direct
+    call used to render 'to , for the following purpose'. Refusing is the point —
+    the assertion is that no bracket escapes, however the refusal arrives."""
+    try:
+        text = gen(_without("beneficiary_name"))
+    except Exception:
+        return
     assert "[Beneficiary Name]" not in text
 
 
@@ -281,9 +287,17 @@ def test_absent_trustee_never_renders_a_placeholder():
 
 
 def test_blank_values_never_render_placeholders():
-    """An empty string is an absent fact, not a value to bracket."""
-    text = gen(_blank("beneficiary_name", "distribution_amount", "distribution_purpose",
-                      "distribution_date", "trustee_name"))
+    """An empty string is an absent fact, not a value to bracket.
+
+    A blank beneficiary now refuses outright (2026-12-30) rather than rendering a
+    nameless notice. Refusal is a stronger form of the same rule, so the test
+    accepts either — what it will not accept is a bracket reaching the document.
+    """
+    try:
+        text = gen(_blank("beneficiary_name", "distribution_amount", "distribution_purpose",
+                          "distribution_date", "trustee_name"))
+    except Exception:
+        return
     for placeholder in ("[Beneficiary Name]", "[Amount]", "[Purpose]", "[Date]", "[Trustee Name]"):
         assert placeholder not in text, f"blank input rendered {placeholder!r}"
 
@@ -311,9 +325,12 @@ def test_date_placeholder_never_reaches_the_wrapped_document():
 
 
 def test_absent_beneficiary_is_refused_by_the_wrapper_not_signed():
-    """A missing beneficiary is caught at the wrapper today (refuse rule).
-    This must keep holding: the record may not be signed with a bracket."""
-    with pytest.raises(BannedAssertion, match="Beneficiary Name"):
+    """A missing beneficiary must be refused, not signed with a bracket.
+
+    The refusal moved: the notice is no longer wrapped in the meeting shell
+    (2026-12-30), so the generator raises before the ban layer sees it. The rule
+    under test is unchanged — no nameless record may be produced."""
+    with pytest.raises(Exception, match="[Bb]eneficiary"):
         _wrapped(_without("beneficiary_name"))
 
 

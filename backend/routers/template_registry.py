@@ -1191,15 +1191,27 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "category": "distributions",
         "fields": [
             {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True,
-             "placeholder": "Jane Smith"},
+             "placeholder": "Jane Smith",
+             "help": "The person who will receive the money. Use their full name as the trust records it — "
+                     "this document is addressed to them and may be the only notice they get."},
             {"name": "distribution_amount", "label": "Distribution Amount", "type": "text", "required": True,
-             "placeholder": "$15,000"},
+             "placeholder": "$15,000",
+             "help": "The exact amount to be paid, as recorded. It is reproduced character for character, so "
+                     "an instalment ('$500 per month') or a formula ('one-half of the January dividend') is "
+                     "recorded as you typed it rather than converted to a single figure."},
             {"name": "distribution_purpose", "label": "Purpose", "type": "textarea", "required": True,
-             "placeholder": "Education expenses for fall semester tuition"},
+             "placeholder": "Education expenses for fall semester tuition",
+             "help": "What the distribution is for. This is the beneficiary's clearest evidence of what the "
+                     "trustees approved, and it is the fact a later review will test the payment against."},
             {"name": "distribution_date", "label": "Distribution Date", "type": "text", "required": False,
-             "placeholder": "YYYY-MM-DD"},
+             "placeholder": "YYYY-MM-DD",
+             "help": "When you expect to pay, if that is settled. A date, or words like 'within 30 days' — it "
+                     "is reproduced as recorded. Leave blank if no timing is set: the notice will say no date "
+                     "was recorded rather than assert one."},
             {"name": "trustee_name", "label": "Trustee Name", "type": "text", "required": False,
-             "placeholder": "Your name"},
+             "placeholder": "Your name",
+             "help": "The trustee giving this notice. It appears as the sender on a document the beneficiary "
+                     "may rely on, so name the individual rather than leaving it to the trustees at large."},
         ],
         "ai_prompt_template": (
             "Generate a formal beneficiary distribution notice for {trust_name}. "
@@ -1208,10 +1220,14 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             "Purpose: {distribution_purpose}. Date: {distribution_date}. "
             "Trustee: {trustee_name}. Meeting date: {meeting_date}. "
             "Additional context: {additional_context}. "
-            "This is a formal notification to the beneficiary documenting the approved distribution. "
-            "Include the trust name, distribution amount, purpose, HEMS category reference if applicable, "
-            "and a statement that this distribution was made in accordance with the trust's distribution "
-            "standards and the trustee's fiduciary duty. Format as a formal letter."
+            "This is a formal NOTICE OF INTENDED DISTRIBUTION to the beneficiary. Write in the "
+            "prospective tense: the distribution has not yet been made. Include the trust name, the "
+            "amount, and the purpose as recorded. Do NOT state that the distribution has been made or "
+            "paid, that it was approved or authorised, or that it satisfies the trust's distribution "
+            "standards or the trustees' fiduciary duty — the notice records an intention, and the "
+            "record does not contain those findings. Do not state that the notice has been sent, "
+            "delivered or received. If a fact is marked not recorded, say it is not recorded rather "
+            "than supplying one. Format as a formal letter."
         ),
     },
 

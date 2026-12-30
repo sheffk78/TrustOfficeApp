@@ -402,7 +402,11 @@ const buildBeneficiaryDistributionNotice = (ctx) => {
   return {
     ...base,
     beneficiary_name: distributionNoticeData.beneficiary_name,
-    distribution_amount: parseNumberOrBlank(distributionNoticeData.distribution_amount),
+    // The amount is TEXT end to end. parseNumberOrBlank turned "$500 per month"
+    // and "one-half of the January dividend" into null, so a recorded instalment
+    // or formula reached the generator as a missing fact and the notice said the
+    // amount was not recorded. The backend reproduces it character for character.
+    distribution_amount: distributionNoticeData.distribution_amount,
     distribution_purpose: distributionNoticeData.distribution_purpose,
     distribution_date: distributionNoticeData.distribution_date,
     trustee_name: distributionNoticeData.trustee_name,

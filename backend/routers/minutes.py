@@ -2580,6 +2580,29 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
             generate_beneficiary_denial_content(template_data), template_type, template_data
         )
 
+    # ── A notice announces; it does not record an action ────────────────────
+    # Wrapping the notice in the meeting shell produced four assertions the
+    # notice does not support, found by independent review 2026-12-30:
+    #
+    #   1. "CERTIFICATION — the undersigned Trustees certify that the foregoing
+    #      is a true and complete record of the action recorded herein." A notice
+    #      announces a distribution that has not happened. There is no action to
+    #      certify, and the shell contradicts the notice's own sentence that it
+    #      "announces the Trustees' intention".
+    #   2. Every trustee on the trust record signs the certification, while the
+    #      notice is given BY one named trustee. A notice is given, not adopted.
+    #   3. "Date of Action: [date not recorded]" — a notice is not an action.
+    #   4. "MATTERS CONSIDERED AND RESOLUTIONS ADOPTED" heads a document in which
+    #      nothing was resolved.
+    #
+    # The generator emits a complete standalone notice, so return it untouched.
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_distribution_notice.json
+    if template_type == "beneficiary_distribution_notice":
+        return _enforced(
+            generate_beneficiary_distribution_notice_content(template_data),
+            template_type, template_data,
+        )
+
     # Get data from template_data with defaults
     # Truth rule: a date nobody recorded is never stamped as the date of action
     # (M6) — an absent meeting_date renders as a stated absence, not
@@ -7752,30 +7775,102 @@ def generate_beneficiary_distribution_notice_content(data: dict) -> str:
       * A trust provision is cited by its article when the trustees recorded
         one; the notice never asserts the distribution satisfies it.
     """
-    name = str(data.get("beneficiary_name") or "").strip() or "not recorded (beneficiary)"
-    amt = str(data.get("distribution_amount") or "").strip() or "not recorded (amount)"
-    purpose = str(data.get("distribution_purpose") or "").strip() or "not recorded (purpose)"
-    ddate = str(data.get("distribution_date") or "").strip() or "not recorded (date)"
-    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
+    # Identity fields are enforced upstream (_enforced) and refuse when absent, so
+    # reaching here with a blank name means a direct call, not the product path.
+    name = str(data.get("beneficiary_name") or "").strip()
+    # A notice with no addressee cannot be delivered or read by the person it
+    # concerns. The create path refuses this upstream (missing_spec_facts), but a
+    # direct call used to render "to , for the following purpose" — a document
+    # that looks complete and names nobody. Refuse instead of rendering it.
+    if not name:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Beneficiary to be notified is required before this notice can be "
+                "generated. A notice with no named recipient cannot be delivered."
+            ),
+        )
+    amt = str(data.get("distribution_amount") or "").strip()
+    purpose = str(data.get("distribution_purpose") or "").strip()
+    ddate = str(data.get("distribution_date") or "").strip()
+    trustee = str(data.get("trustee_name") or "").strip()
     provision = str(data.get("article_ref_distribution") or "").strip()
 
+    # ── Absent facts are named, never fabricated into a sentence ─────────────
+    # Two defects lived here, both found on 2026-12-30:
+    #
+    #   * A blank amount or date was substituted into the operative clause, so the
+    #     record read "on or about not recorded (date), in the amount of not
+    #     recorded (amount)". That is not a notice of anything and it cannot be
+    #     sent. The spec is explicit that the amount and purpose are required and
+    #     "the record refuses without them"; the optional date is "a stated
+    #     absence, never a placeholder". A stated absence belongs in the facts
+    #     list where the trustee can see what is missing — not in a sentence that
+    #     claims a distribution is to be made on or in an amount that isn't there.
+    #
+    #   * The closing line said "the distribution is to be made on or about the
+    #     date stated above" even when no date was recorded, so the record
+    #     pointed at a date it did not contain (the H3 class of defect).
+    #
+    # The operative clause is now built only from what was actually recorded.
+    if ddate:
+        # "on or about" is a preposition for a DATE. Applied to a recorded timing
+        # phrase it produced "on or about on receipt of the fall tuition bill" and
+        # "on or about within 30 days" — ungrammatical, and it changes the meaning
+        # of what the trustee recorded. A timing phrase already carries its own
+        # preposition, so it is reproduced verbatim with none added.
+        _dlooks = bool(re.match(r"^\d{4}-\d{2}-\d{2}$", ddate)) or bool(
+            re.search(r"\b(january|february|march|april|may|june|july|august|september|"
+                      r"october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b",
+                      ddate, re.I)
+        ) or bool(re.match(r"^\d{1,2}/\d{1,2}/\d{2,4}$", ddate))
+        _on = f"on or about {ddate}" if _dlooks else ddate
+        timing = f"{_on}, in the amount of {amt}" if amt else _on
+        opening = (f"The Trustees give notice that a distribution from the trust is to be made\n"
+                   f"to {name} {timing}, for the following purpose:")
+        _closing_when = ("is to be made" if _dlooks else "is to be made as follows:")
+        closing = ("This notice announces the Trustees' intention. The distribution is to be made\n"
+                   + (f"on or about {ddate}, subject to the terms of the trust instrument."
+                      if _dlooks else
+                      f"{ddate}. The distribution is subject to the terms of the trust instrument."))
+    else:
+        timing = f"in the amount of {amt}" if amt else ""
+        opening = (f"The Trustees give notice that a distribution from the trust is to be made\n"
+                   f"to {name} {timing}, for the following purpose:").replace("to " + name + " ,", "to " + name + ",")
+        # No date was recorded, so there is no date to point back at.
+        closing = ("This notice announces the Trustees' intention. No date for the distribution\n"
+                   "was recorded when this notice was prepared; the distribution is subject to the\n"
+                   "terms of the trust instrument.")
+
     provision_line = "\nProvision: " + provision if provision else ""
+    # "not recorded (trustee)" is internal notation. A notice addressed "From: not
+    # recorded (trustee)" reads as though a person named that sent it.
+    from_line = trustee if trustee else "not recorded"
+    # One facts line per fact, and a missing fact is stated once — never a
+    # "Purpose: not recorded." line followed by a second sentence saying the same.
+    _facts = [f"Amount: {amt}" if amt else "Amount: not recorded."]
+    if purpose:
+        _facts.append(f"Purpose: {purpose}")
+    else:
+        _facts.append("Purpose: not recorded. The trustees did not record a purpose "
+                      "for this distribution.")
+    _facts.append(f"Intended Distribution Date: {ddate}" if ddate
+                  else "Intended Distribution Date: not recorded.")
+    if not trustee:
+        _facts.append("Notifying trustee: not recorded.")
+    _facts_block = "\n".join("    " + f for f in _facts)
 
     return f"""NOTICE OF INTENDED DISTRIBUTION
 
 To: {name}
 
-From: {trustee}
+From: {from_line}
 {provision_line}
-The Trustees give notice that a distribution from the trust is to be made to
-{name} on or about {ddate}, in the amount of {amt}, for the following purpose:
+{opening}
 
-    Amount: {amt}
-    Purpose: {purpose}
-    Intended Distribution Date: {ddate}
+{_facts_block}
 
-This notice announces the Trustees' intention. The distribution is to be made
-on or about the date stated above, subject to the terms of the trust instrument.
+{closing}
 
 {_vote_or_absent(data)}
 """

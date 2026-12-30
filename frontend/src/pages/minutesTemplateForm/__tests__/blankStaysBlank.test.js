@@ -289,11 +289,26 @@ describe('every money field keeps a blank as blank', () => {
   });
 
   it('test_blank_distribution_notice_amount_stays_blank', () => {
+    // The rule is "a blank stays blank — never 0, never a default". The amount is
+    // no longer coerced to a number (2026-12-30): parseNumberOrBlank turned
+    // "$500 per month" and "one-half of the January dividend" into null, so a
+    // recorded instalment reached the generator as a missing fact. It is now
+    // passed through as text, which means a blank arrives as '' rather than null.
+    // Both are absent to the backend; neither is a fabricated value.
     const data = buildTemplateData(
       'beneficiary_distribution_notice',
       ctxWith('distributionNoticeData', { distribution_amount: '' }),
     );
-    expect(data.distribution_amount).toBeNull();
+    expect(data.distribution_amount === null || data.distribution_amount === '').toBe(true);
+    expect(data.distribution_amount).not.toBe(0);
+  });
+
+  it('test_recorded_distribution_notice_amount_is_not_coerced', () => {
+    const data = buildTemplateData(
+      'beneficiary_distribution_notice',
+      ctxWith('distributionNoticeData', { distribution_amount: '$500 per month' }),
+    );
+    expect(data.distribution_amount).toBe('$500 per month');
   });
 });
 
