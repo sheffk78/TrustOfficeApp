@@ -124,6 +124,19 @@ def test_blank_obligations_is_not_an_affirmative_claim():
     assert "not recorded (outstanding obligations)" in doc.lower()
 
 
+def test_final_accounting_is_recorded_not_imposed():
+    """The record carries the date; it must not state the deadline as a duty.
+
+    "A final accounting is due June 30, 2026" reads as the record imposing an
+    obligation. The trustees may only have noted a date. Cross-family review,
+    2026-12-30, flagged this as a rule-3/4 violation.
+    """
+    doc = _gen()
+    assert "is due" not in doc
+    assert "FINAL ACCOUNTING AS RECORDED" in doc
+    assert "June 30, 2026" in doc
+
+
 def test_blank_final_accounting_is_not_defaulted():
     doc = _gen(final_accounting_date="")
     assert "within 60 days" not in doc
@@ -273,3 +286,82 @@ def test_blank_final_accounting_is_allowed():
     data = dict(FULL)
     data["final_accounting_date"] = ""
     assert "Final Accounting Due" not in missing_spec_facts("trust_termination", data)
+
+# ── Class 8: the invariants hold under inputs nobody hand-picked ─────────────
+
+BANNED_IN_BODY = [
+    "accomplished its purposes",
+    "pro rata",
+    "none known",
+    "within 60 days",
+    "[Date]",
+    "conditions precedent to termination have been satisfied",
+    "in accordance with the Trust Indenture",
+    "proper notice has been provided",
+    "Unanimous approval",
+    "liquidate assets",
+    "receipt and release",
+    "final tax returns",
+    "tax clearance",
+    "discharged from further duty",
+    "Effective:",
+]
+
+FIELD_VALUES = {
+    "termination_date": ["2026-03-01", "March 1, 2026", "03/01/2026", "", "   ", None, "not a date"],
+    "termination_reason": ["done", "", "   ", None, "line one\nline two", "x" * 400, 0],
+    "distribution_plan": ["to Ann", "", "   ", None, "A: 1\nB: 2", 12345],
+    "outstanding_obligations": ["no debts", "", "   ", None, "Owe $5,000 to X"],
+    "final_accounting_date": ["June 30, 2026", "", "   ", None, "90 days after"],
+}
+
+
+def _payload_cases():
+    """One field varying over the full value set, plus fixed degenerate payloads.
+
+    Deliberately deterministic (no random sampling): a flaky truth test is worse
+    than none, because a red run gets re-run until it goes green.
+    """
+    cases = []
+    for field, values in FIELD_VALUES.items():
+        for v in values:
+            data = {k: "seed" for k in FIELD_VALUES}
+            data["termination_date"] = "2026-03-01"
+            data[field] = v
+            cases.append((f"{field}={v!r}", data))
+    cases += [
+        ("empty", {}),
+        ("only_date", {"termination_date": "2026-03-01"}),
+        ("only_reason", {"termination_reason": "r"}),
+        ("unknown_keys", {"termination_date": "2026-03-01", "unexpected": "x"}),
+        ("all_blank_strings", {k: "" for k in FIELD_VALUES}),
+        ("all_none", {k: None for k in FIELD_VALUES}),
+    ]
+    return cases
+
+
+@pytest.mark.parametrize("name,payload", _payload_cases(), ids=lambda v: "" if isinstance(v, dict) else v)
+def test_invariants_hold_for_every_payload(name, payload):
+    """The five rules must hold for inputs nobody chose by hand.
+
+    The hand-written tests above assert what I remembered to check. This one
+    asserts the properties themselves: no invented fact in the body, the
+    disclaimer present, no dangling clause, reproduced facts not dropped.
+    """
+    doc = generate_trust_termination_content(dict(payload))
+    body = doc.split("RECORD LIMITS", 1)[0]
+    low = body.lower()
+
+    for phrase in BANNED_IN_BODY:
+        assert phrase.lower() not in low, f"{phrase!r} leaked into the body for {name}"
+
+    assert doc.rstrip().endswith("not for this record."), f"disclaimer missing for {name}"
+    assert not re.search(r"WHEREAS\s*;", body), f"dangling WHEREAS for {name}"
+    assert not re.search(r"prepared\s*\.", body), f"dangling sentence for {name}"
+
+    for field in ("termination_reason", "distribution_plan", "outstanding_obligations"):
+        value = payload.get(field)
+        if isinstance(value, str) and value.strip():
+            for line in value.strip().splitlines():
+                if line.strip():
+                    assert line.strip() in doc, f"{field} line dropped for {name}"

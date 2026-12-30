@@ -6879,9 +6879,13 @@ def generate_trust_termination_content(data: dict) -> str:
     doc += _block(obligations, "outstanding obligations")
     doc += "\n"
 
-    doc += "FINAL ACCOUNTING\n\n"
+    doc += "FINAL ACCOUNTING AS RECORDED\n\n"
     if final_accounting:
-        doc += f"  A final accounting is due {final_accounting}, as recorded by the trustees.\n"
+        # Neutral: the trustees recorded a date or period; this record must not
+        # convert that into a stated obligation. "A final accounting IS DUE
+        # <date>" reads as the record imposing the deadline, which is a duty the
+        # trustees may not have resolved. (Cross-family review, 2026-12-30.)
+        doc += f"  {final_accounting}\n"
     else:
         doc += ("  [Not recorded (final accounting due) — this record sets no deadline "
                 "for a final accounting.]\n")
