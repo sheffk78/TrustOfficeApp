@@ -2965,16 +2965,24 @@ def _enforced(text: str, template_type: str | None, template_data: dict | None) 
     # signed, so it refuses.
     _IDENTITY_REQUIRED = {
         "beneficiary_distribution_notice": [
-            ("beneficiary_name", "Beneficiary Name"),
-            ("trustee_name", "Trustee Name"),
+            ("beneficiary_name", "Beneficiary Name",
+             "The beneficiary to be notified is required before this notice can be "
+             "generated. A notice with no named recipient cannot be delivered."),
+            ("trustee_name", "Trustee Name",
+             "The generated record still contains the placeholder 'Trustee Name'. "
+             "The trustee giving this notice is required before it can be generated — "
+             "a notice with no recorded sender cannot be signed or relied on."),
         ],
     }
-    for _key, _label in _IDENTITY_REQUIRED.get(template_type, ()):
+    for _key, _label, *_msg in _IDENTITY_REQUIRED.get(template_type, ()):
         _val = str(_data.get(_key) or "").strip()
         # The wrapper injects "[Trust Name]" / "[Trustee Name]" as a fill-in
         # sentinel; treat it as absent, or the sentinel becomes the assignee.
         if not _val or (_val.startswith("[") and _val.endswith("]")):
-            raise BannedAssertion(_label)
+            # The default message blames a placeholder in the minutes signature
+            # block. This notice has no such block any more (unwrapped 2026-12-30),
+            # so name the missing fact the trustee can actually go and record.
+            raise BannedAssertion(_label, _msg[0] if _msg else None)
 
     return enforce_banned_assertions(
         text, template_type, template_data, extra_banned=spec_bans_for(template_type)
@@ -7860,6 +7868,24 @@ def generate_beneficiary_distribution_notice_content(data: dict) -> str:
         _facts.append("Notifying trustee: not recorded.")
     _facts_block = "\n".join("    " + f for f in _facts)
 
+    # ── One signatory: the trustee who gives the notice ──────────────────────
+    # The spec is singular — "The notice is signed by a trustee" — and the From:
+    # line names one individual. Unwrapping the document from the meeting shell
+    # (2026-12-30) removed the shell's signature block along with its four
+    # unsupported assertions, which left the notice unsigned. A notice a trustee
+    # cannot sign is not a notice the trustee sent.
+    #
+    # The block is emitted only when a sender was recorded: a blank signature line
+    # would invite a signature under a name nobody entered.
+    if trustee:
+        _sig = (f"\n\nSigned: ______________________________\n"
+                f"{trustee}, Trustee\n"
+                f"Date: ______________________")
+    else:
+        _sig = ("\n\nNo trustee was recorded as the sender of this notice, so no "
+                "signature block\nis provided. Record the notifying trustee and "
+                "regenerate.")
+
     return f"""NOTICE OF INTENDED DISTRIBUTION
 
 To: {name}
@@ -7872,7 +7898,7 @@ From: {from_line}
 
 {closing}
 
-{_vote_or_absent(data)}
+{_vote_or_absent(data)}{_sig}
 """
 
 def generate_beneficiary_periodic_notice_content(data: dict) -> str:

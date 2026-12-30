@@ -271,3 +271,40 @@ def test_frontend_builder_passes_amount_through_as_text():
     block = js[start:start + 900]
     assert "distribution_amount: distributionNoticeData.distribution_amount" in block
     assert "parseNumberOrBlank(distributionNoticeData.distribution_amount)" not in block
+
+
+# ── a recorded bracket is still a placeholder, wherever it sits ────────────
+@pytest.mark.parametrize("field,bracket", [
+    ("distribution_purpose", "[Purpose]"),
+    ("distribution_date", "[Date]"),
+    ("distribution_amount", "[Amount]"),
+])
+def test_recorded_bracket_in_any_field_is_refused(field, bracket):
+    """Independent review 2026-12-30: the refusal list covered Beneficiary Name,
+    Trustee Name and Amount only, so '[Purpose]' and '[Date]' passed the ban layer
+    and reached the document. A bracket is a blank-fill slot whoever typed it —
+    the trustee's own paste of a template value is still nobody's recorded fact."""
+    with pytest.raises(Exception) as exc:
+        _wrapped(**{field: bracket})
+    assert "placeholder" in str(exc.value).lower()
+
+
+# ── the notice is signed, by the one trustee who gives it ──────────────────
+def test_notice_carries_a_single_signatory_block():
+    """The spec is singular: 'The notice is signed by a trustee'. Unwrapping the
+    shell removed the all-trustees block and left the notice unsigned — a notice
+    a trustee cannot sign is not a notice the trustee sent."""
+    doc = _wrapped()
+    assert "Signed: ____" in doc
+    assert "Jeffrey Kohler, Trustee" in doc
+    # Exactly one signatory line, and not the second trustee.
+    assert doc.count("Signed: ____") == 1
+    assert "Ann Kohler" not in doc
+
+
+def test_no_sender_means_no_signature_line():
+    """A blank signature line invites a signature under a name nobody entered."""
+    with pytest.raises(Exception) as exc:
+        _wrapped(trustee_name="")
+    assert "trustee giving this notice is required" in str(exc.value)
+

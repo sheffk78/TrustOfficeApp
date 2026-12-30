@@ -88,7 +88,7 @@ _UNIVERSAL = [
     (
         re.compile(
             r"\[(Borrower Name|Lender Name|Agent Name|Beneficiary Name|"
-            r"Insurance Company|Trustee Name|Amount|"
+            r"Insurance Company|Trustee Name|Amount|Purpose|Date|"
             r"State the [^\]]*|Title(?:/Subject)?)\]",
             re.I,
         ),
@@ -122,12 +122,15 @@ _ABSENT_VOTE = "VOTE: Not recorded. This record does not state a vote count or d
 class BannedAssertion(RuntimeError):
     """A document still carries a bracket placeholder after enforcement."""
 
-    def __init__(self, placeholder: str):
+    def __init__(self, placeholder: str, message: str | None = None):
         self.placeholder = placeholder
         super().__init__(
-            f"The generated record still contains the placeholder {placeholder!r}. "
-            "Record the missing fact before generating — a placeholder cannot be "
-            "signed as the act of the trustees."
+            message
+            or (
+                f"The generated record still contains the placeholder {placeholder!r}. "
+                "Record the missing fact before generating — a placeholder cannot be "
+                "signed as the act of the trustees."
+            )
         )
 
 
