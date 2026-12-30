@@ -124,7 +124,7 @@ export default function MinutesTemplateFormPage() {
   const [distributionData, setDistributionData] = useState({
     distribution_total: '',
     distribution_items: [{ beneficiary_name: '', amount: '', percentage: '' }],
-    distribution_date: format(new Date(), 'yyyy-MM-dd'),
+    distribution_date: '',
     distribution_characterization: '',
     distribution_purpose: '',
     funding_source: '',
@@ -144,7 +144,9 @@ export default function MinutesTemplateFormPage() {
     property_value: '',
     property_identifier: '',
     property_location: '',
-    conveyance_date: format(new Date(), 'MMMM d, yyyy'),
+    // Blank by design: this date records that title passed. Pre-filling
+    // today recorded a conveyance nobody performed.
+    conveyance_date: '',
     add_to_schedule_a: true,
     schedule_a_category: 'real_property'
   });
@@ -167,7 +169,7 @@ export default function MinutesTemplateFormPage() {
     disposition_asset_id: '',
     disposition_asset_description: '',
     disposition_reason: 'sale',
-    disposition_date: format(new Date(), 'MMMM d, yyyy'),
+    disposition_date: '',
     disposition_value: '',
     disposition_recipient: '',
     disposition_notes: '',
@@ -183,7 +185,7 @@ export default function MinutesTemplateFormPage() {
     signature_requirement: 'any_one',
     signature_threshold: '',
     banking_powers_granted: true,
-    effective_date: format(new Date(), 'MMMM d, yyyy')
+    effective_date: ''
   });
 
   // Beneficiary designation fields
@@ -208,7 +210,7 @@ export default function MinutesTemplateFormPage() {
   const [situsData, setSitusData] = useState({
     current_situs: '',
     new_situs: '',
-    effective_date: format(new Date(), 'MMMM d, yyyy'),
+    effective_date: '',
     reasons: ['']
   });
 
@@ -297,7 +299,7 @@ export default function MinutesTemplateFormPage() {
     trustee_name: '',
     compensation_type: 'annual',
     compensation_amount: '',
-    effective_date: format(new Date(), 'MMMM d, yyyy'),
+    effective_date: '',
     compensation_basis: '',
     duties_description: '',
     all_trustees: false
@@ -344,7 +346,7 @@ export default function MinutesTemplateFormPage() {
     denial_reasons: [''],
     scope_of_denial: '',
     alternative_offered: '',
-    decision_date: format(new Date(), 'yyyy-MM-dd'),
+    decision_date: '',
     decision_method: '',
     notice_status: ''
   });
@@ -366,7 +368,7 @@ export default function MinutesTemplateFormPage() {
     beneficiary_name: '',
     distribution_amount: '',
     distribution_purpose: '',
-    distribution_date: format(new Date(), 'yyyy-MM-dd'),
+    distribution_date: '',
     trustee_name: ''
   });
 
@@ -388,7 +390,7 @@ export default function MinutesTemplateFormPage() {
   // Spending authorization fields
   const [spendingAuthData, setSpendingAuthData] = useState({
     expenditure_amount: '',
-    expenditure_date: format(new Date(), 'yyyy-MM-dd'),
+    expenditure_date: '',
     expenditure_purpose: '',
     expenditure_vendor: '',
     expenditure_source_account: ''
@@ -430,7 +432,7 @@ export default function MinutesTemplateFormPage() {
   // Trust termination fields
   const [terminationData, setTerminationData] = useState({
     termination_reason: '',
-    termination_date: format(new Date(), 'MMMM d, yyyy'),
+    termination_date: '',
     distribution_plan: '',
     final_accounting_date: 'within 60 days',
     outstanding_obligations: 'None known at this time'
@@ -485,7 +487,7 @@ export default function MinutesTemplateFormPage() {
 
   // Emergency ratification fields
   const [emergencyData, setEmergencyData] = useState({
-    action_date: format(new Date(), 'MMMM d, yyyy'),
+    action_date: '',
     emergency_type: '',
     actions_taken: [''],
     trustee_acting: '',
@@ -499,7 +501,7 @@ export default function MinutesTemplateFormPage() {
     conflict_type: 'financial_interest',
     description: '',
     related_transaction: '',
-    disclosure_date: format(new Date(), 'MMMM d, yyyy'),
+    disclosure_date: '',
     waiver_granted: true,
     conditions: 'None'
   });
@@ -566,7 +568,7 @@ export default function MinutesTemplateFormPage() {
         const rest = { ...prev };
         delete rest.items;
         const items = resetDates
-          ? draft.items.map((item) => ({ ...item, conveyance_date: format(new Date(), 'MMMM d, yyyy') }))
+          ? draft.items.map((item) => ({ ...item, conveyance_date: '' }))
           : draft.items;
         return { ...rest, items };
       });

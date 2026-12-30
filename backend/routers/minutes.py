@@ -3876,7 +3876,7 @@ def generate_distribution_content(data: dict) -> str:
         # A blank percentage renders nothing — never '(0% ...)' (H7).
         if pct not in (None, "") and not isinstance(pct, bool):
             try:
-                pct_val = float(pct)
+                pct_val = _parse_money(pct)
                 if pct_val != 0:
                     pct_txt = f" ({pct_val:g}% beneficial interest)"
             except (TypeError, ValueError):
@@ -4064,9 +4064,23 @@ def generate_property_acceptance_content(data: dict) -> str:
         grantor = item.get("grantor_name") or data.get("grantor_name") or "[Grantor/Creator]"
         description = item.get("property_description") or data.get("property_description") or "[Description of property]"
         value = item.get("property_value", data.get("property_value"))
+        # A conveyance blank ($______) is an execution line a trustee fills in by
+        # hand; it is not a claim. A stated absence is only for records that
+        # report facts. Parsed inline (not via the module helper) so this
+        # generator stays standalone-extractable under test.
+        _vtxt = str(value).strip() if value is not None else ""
+        _money = None
+        if _vtxt:
+            # Literal, not a compiled/module-level pattern: this generator is
+            # exec'd standalone by tests/test_demo_leak_and_multi_property_minutes.py,
+            # so it may not rely on module imports.
+            _cleaned = "".join(ch for ch in _vtxt if ch.isdigit() or ch == ".")
+            try:
+                _money = float(_cleaned) if _cleaned and _cleaned != "." else None
+            except ValueError:
+                _money = None
+        value_text = f"${_money:,.2f}" if _money is not None else "$______________"
         conveyance_date = item.get("conveyance_date") or data.get("conveyance_date") or "[Date]"
-
-        value_text = f"${float(value or 0):,.2f}" if value else "$______________"
 
         blocks.append(f"""Resolution {idx}: Acceptance of Additional Property into Trust
 
@@ -4353,7 +4367,7 @@ def generate_disposition_content(data: dict) -> str:
         "other": "the Trustees have determined to dispose of"
     }.get(disposition_reason, "the Trustees have determined to dispose of")
     
-    value_text = f"${float(disposition_value or 0):,.2f}" if disposition_value else "[Fair Market Value]"
+    value_text = _money_or_absent(disposition_value, "fair market value")
     
     recipient_text = f" to {disposition_recipient}" if disposition_recipient else ""
     
@@ -4430,8 +4444,8 @@ def generate_trustee_appointment_content(data: dict, appointment_type: str) -> s
     sig_text = {
         "any_one": "Any one Trustee may sign individually for all transactions without limit.",
         "any_two": "Any two Trustees must sign jointly for all transactions.",
-        "all_trustees": f"All Trustees must sign jointly for transactions exceeding ${float(threshold or 0):,.2f}." if threshold else "All Trustees must sign jointly for all transactions.",
-        "threshold": f"Any one Trustee may sign individually for transactions up to ${float(threshold or 0):,.2f}, and any two Trustees must sign jointly for transactions exceeding that amount." if threshold else "Any one Trustee may sign individually for transactions up to $[amount]."
+        "all_trustees": (f"All Trustees must sign jointly for transactions exceeding {_money_or_absent(threshold, 'signature threshold')}." if _parse_money(threshold) is not None else "All Trustees must sign jointly for all transactions."),
+        "threshold": (f"Any one Trustee may sign individually for transactions up to {_money_or_absent(threshold, 'signature threshold')}, and any two Trustees must sign jointly for transactions exceeding that amount." if _parse_money(threshold) is not None else "Any one Trustee may sign individually for transactions up to a threshold not recorded (signature threshold).")
     }.get(signature_req, "Any one Trustee may sign individually for all transactions.")
     
     content = f"""Resolution 1: {title}
@@ -4501,7 +4515,7 @@ I affirm and declare:
 
 5. I agree to maintain the confidentiality of all Trust matters and records.
 
-Effective Date of Appointment: {data.get('effective_date', '[Date]')}
+Effective Date of Appointment: {data.get('effective_date') or 'not recorded (effective date)'}
 
 
 _____________________________________
@@ -4659,9 +4673,25 @@ Effective Date: Immediately upon adoption
 
 def generate_change_of_situs_content(data: dict) -> str:
     """Generate content for change of situs"""
-    current_situs = data.get("current_situs", "[Current State/Jurisdiction]")
-    new_situs = data.get("new_situs", "[New State/Jurisdiction]")
-    effective_date = data.get("effective_date", "[Date]")
+    # A bracket placeholder in a signed resolution reads as a blank to fill in
+    # later. State the absence instead, and let the sentence say so plainly.
+    current_situs = str(data.get("current_situs") or "").strip()
+    new_situs = str(data.get("new_situs") or "").strip()
+    effective_date = str(data.get("effective_date") or "").strip()
+
+    if current_situs and new_situs:
+        situs_change = f"from {current_situs} to {new_situs}"
+    elif new_situs:
+        situs_change = f"to {new_situs} (the former situs is not recorded)"
+    elif current_situs:
+        situs_change = f"from {current_situs} (the new situs is not recorded)"
+    else:
+        situs_change = "from a former situs not recorded to a new situs not recorded"
+
+    effective_clause = (
+        f", effective {effective_date}" if effective_date
+        else ", effective on a date not recorded (effective date)"
+    )
     reasons = data.get("reasons", [])
     
     content = f"""Resolution 1: Change of Trust Situs
@@ -4686,9 +4716,9 @@ WHEREAS, the Trustees have determined that it is in the best interest of the Tru
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
-• The situs of this Trust is hereby changed from {current_situs} to {new_situs}, effective {effective_date}.
+• The situs of this Trust is hereby changed {situs_change}{effective_clause}.
 
-• Henceforth, the Trust shall be administered under the laws of {new_situs}, to the extent such laws do not conflict with the express terms of the Trust Indenture.
+• Henceforth, the Trust shall be administered under the laws of {new_situs or "a jurisdiction not recorded"}, to the extent such laws do not conflict with the express terms of the Trust Indenture.
 
 • The principal place of administration of the Trust shall be located in {new_situs}.
 
@@ -5016,8 +5046,8 @@ def generate_insurance_authorization_content(data: dict) -> str:
     insurance_type = data.get("insurance_type", "property")
     policy_action = data.get("policy_action", "obtain")  # obtain, renew, cancel, modify
     insurer_name = data.get("insurer_name", "[Insurance Company]")
-    coverage_amount = float(data.get("coverage_amount") or 0)
-    premium_amount = float(data.get("premium_amount") or 0)
+    coverage_amount = _parse_money(data.get("coverage_amount"))
+    premium_amount = _parse_money(data.get("premium_amount"))
     coverage_description = data.get("coverage_description", "")
     policy_number = data.get("policy_number", "")
     
@@ -5088,10 +5118,10 @@ def generate_annual_review_content(data: dict) -> str:
     when absent, renders the legacy scalar-only summary.
     """
     fiscal_year = data.get("fiscal_year", str(datetime.now().year - 1))
-    total_assets = float(data.get("total_assets") or 0)
-    total_income = float(data.get("total_income") or 0)
-    total_expenses = float(data.get("total_expenses") or 0)
-    total_distributions = float(data.get("total_distributions") or 0)
+    total_assets = _parse_money(data.get("total_assets"))
+    total_income = _parse_money(data.get("total_income"))
+    total_expenses = _parse_money(data.get("total_expenses"))
+    total_distributions = _parse_money(data.get("total_distributions"))
     investment_return = data.get("investment_return", "0%")
     key_accomplishments = data.get("key_accomplishments", [])
     upcoming_priorities = data.get("upcoming_priorities", [])
@@ -5214,7 +5244,7 @@ FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
                     amt = it.get("amount")
                     if amt is not None:
                         try:
-                            amount_str = f"  (${float(amt):,.2f})"
+                            amount_str = f"  ({_money_or_absent(amt, 'amount')})"
                         except Exception:
                             amount_str = f"  (${amt})"
                     prov = it.get("provenance", "")
@@ -5235,13 +5265,25 @@ FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
         # ── Reconciliation panel ────────────────────────────────────────────
         content += "═══════════════════════════════════════════════════════════════════════════════\n\n"
         content += "QUARTERLY RECONCILIATION PANEL\n\n"
-        ann_income = sum(float(q.get("total_income") or 0) for q in quarter_totals)
-        ann_expenses = sum(float(q.get("total_expenses") or 0) for q in quarter_totals)
-        ann_distributions = sum(float(q.get("total_distributions") or 0) for q in quarter_totals)
+        ann_income = sum((_parse_money(q.get("total_income")) or 0.0) for q in quarter_totals)
+        ann_expenses = sum((_parse_money(q.get("total_expenses")) or 0.0) for q in quarter_totals)
+        ann_distributions = sum((_parse_money(q.get("total_distributions")) or 0.0) for q in quarter_totals)
         for q in quarter_totals:
-            content += f"    Q{q.get('quarter')}   Income: ${float(q.get('total_income') or 0):,.2f}   Expenses: ${float(q.get('total_expenses') or 0):,.2f}   Distributions: ${float(q.get('total_distributions') or 0):,.2f}\n"
+            content += f"    Q{q.get('quarter')}   Income: {_money_or_absent(q.get('total_income'), 'income')}   Expenses: {_money_or_absent(q.get('total_expenses'), 'expenses')}   Distributions: {_money_or_absent(q.get('total_distributions'), 'distributions')}\n"
         content += f"\n    Annual totals   Income: ${ann_income:,.2f}   Expenses: ${ann_expenses:,.2f}   Distributions: ${ann_distributions:,.2f}\n"
-        content += f"    Variance        Income: ${ann_income - total_income:,.2f}   Expenses: ${ann_expenses - total_expenses:,.2f}   Distributions: ${ann_distributions - total_distributions:,.2f}\n\n"
+        # A variance is only a fact where both sides were recorded. Subtracting
+        # from an unrecorded year-end figure produces a number nobody could
+        # stand behind, so the panel states which side is missing instead.
+        def _variance(annual, yearend, label):
+            if yearend is None:
+                return f"not recorded (year-end {label})"
+            return f"${annual - yearend:,.2f}"
+
+        content += (
+            f"    Variance        Income: {_variance(ann_income, total_income, 'income')}"
+            f"   Expenses: {_variance(ann_expenses, total_expenses, 'expenses')}"
+            f"   Distributions: {_variance(ann_distributions, total_distributions, 'distributions')}\n\n"
+        )
 
         # ── AFFIRMED UNCHANGED appendix ───────────────────────────────────
         if unchanged:
@@ -5250,7 +5292,7 @@ FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
             for it in unchanged:
                 label = it.get("label", "Asset")
                 prior = it.get("old_value")
-                prior_str = f"${float(prior):,.2f}" if prior is not None else "—"
+                prior_str = _money_or_absent(prior, "prior") if prior is not None else "—"
                 aff_date = it.get("valuation_date") or valuation_as_of_date
                 content += f"    • {label} — prior value {prior_str} — affirmed as of {aff_date}\n"
             content += "\n"
@@ -5263,8 +5305,8 @@ FINANCIAL SUMMARY – FISCAL YEAR {fiscal_year}
                 label = it.get("label", "Asset")
                 old_v = it.get("old_value")
                 new_v = it.get("new_value")
-                old_str = f"${float(old_v):,.2f}" if old_v is not None else "—"
-                new_str = f"${float(new_v):,.2f}" if new_v is not None else "—"
+                old_str = _money_or_absent(old_v, "prior") if old_v is not None else "—"
+                new_str = _money_or_absent(new_v, "current") if new_v is not None else "—"
                 basis = it.get("change_basis") or "No basis provided"
                 vdate = it.get("valuation_date") or valuation_as_of_date
                 content += f"    • {label} — old value {old_str} → new value {new_str}\n"
@@ -5401,11 +5443,17 @@ def generate_quarterly_review_content(data: dict) -> str:
     """
     quarter = data.get("quarter", "Q1")
     year = data.get("year", str(datetime.now().year))
-    beginning_balance = float(data.get("beginning_balance") or 0)
-    ending_balance = float(data.get("ending_balance") or 0)
-    income_received = float(data.get("income_received") or 0)
-    expenses_paid = float(data.get("expenses_paid") or 0)
-    distributions_made = float(data.get("distributions_made") or 0)
+    beginning_balance = _parse_money(data.get("beginning_balance"))
+    ending_balance = _parse_money(data.get("ending_balance"))
+    income_received = _parse_money(data.get("income_received"))
+    expenses_paid = _parse_money(data.get("expenses_paid"))
+    distributions_made = _parse_money(data.get("distributions_made"))
+
+    def _net_change():
+        """A net change needs both balances. One absent is a stated absence."""
+        if ending_balance is None or beginning_balance is None:
+            return "not recorded (both balances required)"
+        return f"${ending_balance - beginning_balance:,.2f}"
     discussion_items = data.get("discussion_items", [])
     action_items = data.get("action_items", [])
     quarterly_change_items = data.get("quarterly_change_items", [])
@@ -5441,7 +5489,7 @@ QUARTERLY RECORD OF NO ACTIVITY – {quarter} {year}
     Expenses Paid:     {_money_or_absent(data.get('expenses_paid'), 'expenses paid')}
     Distributions Made: {_money_or_absent(data.get('distributions_made'), 'distributions made')}
     Ending Balance:    {_money_or_absent(data.get('ending_balance'), 'ending balance')}
-    Net Change:        ${ending_balance - beginning_balance:,.2f}
+    Net Change:        {_net_change()}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -5485,7 +5533,7 @@ QUARTERLY FINANCIAL SUMMARY – {quarter} {year}
     Expenses Paid:      {_money_or_absent(data.get('expenses_paid'), 'expenses paid')}
     Distributions Made: {_money_or_absent(data.get('distributions_made'), 'distributions made')}
     Ending Balance:     {_money_or_absent(data.get('ending_balance'), 'ending balance')}
-    Net Change:         ${ending_balance - beginning_balance:,.2f}
+    Net Change:         {_net_change()}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -5526,7 +5574,7 @@ Based on TrustOffice records, the following trust activity occurred during the q
                 amt = it.get("amount")
                 if amt is not None:
                     try:
-                        amount_str = f"  (${float(amt):,.2f})"
+                        amount_str = f"  ({_money_or_absent(amt, 'amount')})"
                     except Exception:
                         amount_str = f"  (${amt})"
                 prov = it.get("provenance", "")
@@ -7864,7 +7912,7 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
             _desc = str(item.get("property_description", "") or "").strip()
             _val = item.get("property_value")
             try:
-                _val_num = float(_val) if _val is not None else 0
+                _val_num = (_parse_money(_val) or 0.0) if _val is not None else 0
             except (TypeError, ValueError):
                 _val_num = 0
             _value_required = (
