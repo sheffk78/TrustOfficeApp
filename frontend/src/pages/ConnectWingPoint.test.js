@@ -393,6 +393,39 @@ describe('ConnectWingPoint — purchase resume', () => {
     expectPurchase('wingpoint', 'annual');
     expect(xhrState.sent).toHaveLength(0);
   });
+
+  // 2026-12-30 (John Matthews): a paying member with a LIVE subscription who
+  // arrived carrying WingPoint purchase intent was routed to /pricing — i.e.
+  // shown a payment page for a plan he already owned — instead of having his
+  // trust attached. Intent may only force a checkout when nothing is active.
+  test.each([
+    [{ is_active: true, plan_type: 'estate' }],
+    [{ is_active: false, status: 'active', plan_type: 'estate' }],
+  ])('authenticated purchase entry with an active subscription confirms instead of charging (%o)', async (subscription) => {
+    mockSearchParams = purchaseQuery('wingpoint', 'annual');
+    localStorage.setItem('auth_token', 'token-paid');
+    useAuth.mockReturnValue({
+      ...authUser,
+      user: { email: 'member@example.com', subscription },
+    });
+    render(<ConnectWingPoint />);
+    expect(await screen.findByTestId('connect-wp-confirm')).toBeInTheDocument();
+    // No pricing detour, and no resolve round-trip needed to attach.
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('connect-wp-signup')).not.toBeInTheDocument();
+  });
+
+  test('authenticated purchase entry with a lapsed subscription still goes to pricing', async () => {
+    mockSearchParams = purchaseQuery('wingpoint', 'annual');
+    localStorage.setItem('auth_token', 'token-lapsed');
+    useAuth.mockReturnValue({
+      ...authUser,
+      user: { email: 'member@example.com', subscription: { is_active: false, status: 'canceled' } },
+    });
+    render(<ConnectWingPoint />);
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expectPurchase('wingpoint', 'annual');
+  });
   test('account claim returns to purchase instead of confirming early', async () => {
     mockSearchParams = purchaseQuery('wingpoint_trustee', 'annual');
     render(<ConnectWingPoint />);

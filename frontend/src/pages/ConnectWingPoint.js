@@ -201,7 +201,21 @@ export default function ConnectWingPoint() {
 
     // If we have a stored token AND a user object from context, go to confirm
     if (hasStoredToken() && user) {
-      if (hasWingPointPurchaseIntent(searchParams) && !searchParams.get('from_checkout')) {
+      // 2026-12-30 (John Matthews): a logged-in member carrying WingPoint
+      // purchase intent was pushed to /pricing even when they ALREADY held a
+      // live paid subscription. Result: a paying customer was shown a payment
+      // page for a plan he owned instead of having his trust attached. Intent
+      // only justifies a checkout when there is nothing active to attach to.
+      // With an active subscription the correct action is CONFIRM (attach).
+      const hasActivePaidSubscription = Boolean(
+        user?.subscription?.is_active
+        || user?.subscription?.status === 'active',
+      );
+      if (
+        hasWingPointPurchaseIntent(searchParams)
+        && !searchParams.get('from_checkout')
+        && !hasActivePaidSubscription
+      ) {
         navigate(wingPointPricingRoute(selectedPurchaseParams(searchParams)), { replace: true });
         return;
       }
