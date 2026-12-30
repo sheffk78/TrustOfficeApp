@@ -6385,10 +6385,16 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     doc += "NOTICE TO BENEFICIARY\n\n"
     _ns = notice_status.lower()
     if _ns.startswith("notice given") and "date recorded" in _ns:
-        # The registry has no notice-date field, so the record cannot carry that
-        # date (H5). State the notice as given, with the date as not recorded.
-        doc += ("  Notice has been given to the beneficiary. The date of notice is not\n"
-                "  recorded in this record.\n")
+        # H5 was: the form offered 'date recorded in the record' on a template with
+        # no notice-date field, so the sentence printed over a document with no date
+        # in it. Now the field exists — print the date when it was actually given,
+        # and say plainly that it is unrecorded when it was not. Never invent one.
+        _nd = _s("notice_date")
+        if _nd:
+            doc += (f"  Notice has been given to the beneficiary on {_fmt_iso_date(_nd)}.\n")
+        else:
+            doc += ("  Notice has been given to the beneficiary. The date of notice is not\n"
+                    "  recorded in this record.\n")
     elif notice_status:
         _label = {
             "not yet prepared": "Notice has not yet been prepared.",
@@ -6405,10 +6411,23 @@ def generate_beneficiary_denial_content(data: dict) -> str:
     # ── Signatures ───────────────────────────────────────────────────────────
     doc += "=" * 79 + "\n\nTRUSTEE SIGNATURES\n\n"
     if trustees_acting:
+        # Cross-family review 2026-12-30 (run b880fc4bf5ed): the attestation said
+        # every signing trustee "adopted the grounds stated above". On a majority
+        # vote that is false for the dissenting trustee, and it is a recorded
+        # statement about a person's position that nobody recorded. Only a
+        # unanimous or sole-trustee decision supports the adoption claim; every
+        # other method attests participation only.
+        _dm = _s("decision_method").lower()
+        _unanimous = ("unanimous" in _dm) or ("sole_trustee" in _dm) or ("sole trustee" in _dm)
         for t in trustees_acting:
             doc += f"Trustee: {_single_line(t)}\n"
             doc += "  By signing, this trustee attests that they participated in this decision\n"
-            doc += "  and adopted the grounds stated above.\n"
+            if _unanimous:
+                doc += "  and adopted the grounds stated above.\n"
+            else:
+                doc += ("  and records their position on the grounds stated above as the\n"
+                        "  trustee records it. This attestation does not state that every\n"
+                        "  signing trustee voted in favour.\n")
             doc += "Signature: _____________________________________\nDate: _________________\n\n"
     else:
         doc += ("[NO TRUSTEE NAMED \u2014 do not execute this document. Name the "

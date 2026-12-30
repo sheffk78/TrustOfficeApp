@@ -1110,11 +1110,19 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         # A denial is a resolution, not minutes — it is generated standalone and
         # never wrapped in the meeting shell.
         "fields": [
-            {"name": "beneficiary_name", "label": "Who Made The Request", "type": "text", "required": True},
+            {"name": "beneficiary_name", "label": "Who Made The Request", "type": "text", "required": True,
+             "help": "The beneficiary who asked. A denial that does not name them cannot be tied to the request "
+                     "it answers."},
             {"name": "request_type", "label": "Request Type", "type": "select", "required": False,
-             "options": ["distribution", "loan", "early_distribution", "special_request", "other"]},
-            {"name": "request_amount", "label": "Amount Requested", "type": "currency", "required": False},
-            {"name": "request_date", "label": "Date The Request Was Received", "type": "date", "required": False},
+             "options": ["distribution", "loan", "early_distribution", "special_request", "other"],
+             "help": "A label for your own filing. It does not replace their own words below — the record answers "
+                     "what they actually asked, not the category you put it in."},
+            {"name": "request_amount", "label": "Amount Requested", "type": "currency", "required": False,
+             "help": "Leave blank if no specific figure was asked for. A blank stays blank — the record will never "
+                     "say they requested $0.00."},
+            {"name": "request_date", "label": "Date The Request Was Received", "type": "date", "required": False,
+             "help": "When the request reached you. Useful because a denial should show it was decided after the "
+                     "request, not before it."},
             {"name": "request_as_stated", "label": "What They Asked For, In Their Own Words", "type": "textarea", "required": True,
              "help": "Quote the beneficiary. A paraphrase is how a record ends up answering something they never asked."},
             {"name": "trust_provision_applied", "label": "The Trust Provision Applied, And How It Applies", "type": "textarea", "required": True,
@@ -1122,19 +1130,37 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
             {"name": "information_reviewed", "label": "What Information Was Relied On", "type": "textarea", "required": True,
              "help": "Replaces the assertion that the trustees 'carefully reviewed' the request with the substance of the review."},
             {"name": "opportunity_to_supplement", "label": "Was The Beneficiary Given A Chance To Supply More Information", "type": "select", "required": False,
-             "options": ["yes — the beneficiary was asked and given an opportunity to respond", "no — the record does not show the beneficiary was asked"]},
-            {"name": "supplement_note", "label": "What Was Asked For, And What Came Back", "type": "textarea", "required": False},
+             "options": ["yes — the beneficiary was asked and given an opportunity to respond", "no — the record does not show the beneficiary was asked"],
+             "help": "Denying for lack of information you never asked for is a recognised failure of the duty to "
+                     "inquire. Recording this is what separates an informed denial from one decided on an "
+                     "incomplete file."},
+            {"name": "supplement_note", "label": "What Was Asked For, And What Came Back", "type": "textarea", "required": False,
+             "help": "What you asked the beneficiary for and how they responded. This is the evidence that you "
+                     "inquired before refusing."},
             {"name": "denial_reasons", "label": "Grounds For Denial", "type": "list", "required": True,
              "help": "In your own words. The record will not generate without grounds, and will never invent one."},
             {"name": "scope_of_denial", "label": "What Exactly Is Being Denied", "type": "select", "required": False,
              "options": ["entire_request", "amount_only", "part_with_alternative"],
              "help": "Without this the record reads as a refusal of everything asked, which is how a trustee denies more than they decided to."},
-            {"name": "alternative_offered", "label": "Any Alternative Offered", "type": "textarea", "required": False},
-            {"name": "decision_date", "label": "Date Of The Decision", "type": "date", "required": True},
+            {"name": "alternative_offered", "label": "Any Alternative Offered", "type": "textarea", "required": False,
+             "help": "Something you offered instead — a smaller amount, a later date, a different asset. If you "
+                     "record the scope as a partial denial with an alternative, this must be filled in or the "
+                     "record will flag the gap."},
+            {"name": "decision_date", "label": "Date Of The Decision", "type": "date", "required": True,
+             "help": "The date the trustees actually decided. The record states this date; it no longer invents an "
+                     "'effective immediately upon adoption'."},
             {"name": "decision_method", "label": "How The Decision Was Made", "type": "select", "required": False,
-             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"]},
+             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"],
+             "help": "How the decision was actually reached. The record states only what you select — it never "
+                     "prints 'Vote: Unanimous approval' on a denial a single trustee decided."},
             {"name": "notice_status", "label": "Notice To The Beneficiary", "type": "select", "required": True,
-             "options": ["notice given — date recorded in the record", "notice prepared, not yet given", "not yet prepared"]},
+             "options": ["notice given — date recorded in the record", "notice prepared, not yet given", "not yet prepared"],
+             "help": "Whether the beneficiary has been told. A decision they were never told about is not an "
+                     "operative denial. If you select 'notice given', record the date below and it will print; "
+                     "leave it blank and the record says the date is not recorded."},
+            {"name": "notice_date", "label": "Date Notice Was Given", "type": "date", "required": False,
+             "help": "Fill this in only if notice has actually gone to the beneficiary. It is what makes the "
+                     "'notice given — date recorded in the record' option true."},
         ],
         "ai_prompt_template": (
             "Record a trustee decision denying a request made by a beneficiary of {trust_name}. "

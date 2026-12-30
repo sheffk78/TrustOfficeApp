@@ -199,7 +199,7 @@ def test_specced_template_declares_interviewable_fields(template):
 # silent required fields fails here. Shrinking is the work; the gate tracks it.
 SILENT_HELP_BASELINE = {
     "annual_review", "assignment_of_personal_property", "beneficiary_distribution_notice",
-    "beneficiary_loan", "beneficiary_receipt_release", "beneficiary_request_denial",
+    "beneficiary_loan", "beneficiary_receipt_release",
     "bill_of_sale", "evaluate_distribution",
     "general_assignment", "grantor_trust_election", "hems_distribution",
     "initial_trustee_meeting", "loan_authorization", "real_estate_purchase",
