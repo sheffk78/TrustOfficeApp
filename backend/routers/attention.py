@@ -29,6 +29,10 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, rai
         if not trust and raise_on_explicit_missing:
             raise HTTPException(status_code=403, detail="Trust not found in your account.")
     if not trust:
+        # Fallback kept for parity with chat (_get_active_trust): attention
+        # items are advisory badges, not money or documents, so answering is
+        # better than failing. Still an auto-pick — see the audit note in
+        # chat.py; both should eventually require a client-supplied trust id.
         trust = await db.trusts.find_one(
             {"user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1},

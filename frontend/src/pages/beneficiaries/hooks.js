@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
 import { showError } from '../../utils/errors';
@@ -18,42 +18,67 @@ export function useBeneficiariesData(selectedTrust, onSummaryLoaded) {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // ─── P2a stale-RESPONSE guard ──────────────────────────────────────────
+  // A slow response for trust A arriving after the user switched to trust B
+  // used to overwrite overviewData/summary with A's beneficiaries while the
+  // shell named B — no error shown. Pattern follows VaultPage's `cancelled`
+  // flag; a per-loader sequence (newest request wins) is used because these
+  // loaders are also invoked imperatively after mutations, not only from the
+  // selectedTrust effect.
+  const reqSeq = useRef({ overview: 0, summary: 0 });
+  const beginRequest = (kind) => {
+    const seq = ++reqSeq.current[kind];
+    const isCurrent = () => seq === reqSeq.current[kind];
+    return { isCurrent };
+  };
+
   const loadOverviewData = useCallback(async () => {
     if (!selectedTrust) return;
+    const { isCurrent } = beginRequest('overview');
     setLoading(true);
     try {
       const response = await fetchWithAuth(`/beneficiaries/dashboard?trust_id=${selectedTrust.trust_id}`);
+      if (!isCurrent()) return; // superseded by a newer request / trust switch
       if (response.ok) {
-        setOverviewData(await response.json());
+        const data = await response.json();
+        if (!isCurrent()) return;
+        setOverviewData(data);
       } else {
         const errBody = await response.json().catch(() => null);
+        if (!isCurrent()) return;
         showError(toast, errBody || { detail: `Failed to load overview (${response.status})` }, { operation: 'load', page: 'Beneficiaries' });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       showError(toast, error, { operation: 'load', page: 'Beneficiaries' });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [selectedTrust]);
 
   const loadCertificatesData = useCallback(async () => {
     if (!selectedTrust) return;
+    const { isCurrent } = beginRequest('summary');
     setLoading(true);
     try {
       const response = await fetchWithAuth(`/trust-units/summary?trust_id=${selectedTrust.trust_id}`);
+      if (!isCurrent()) return;
       if (response.ok) {
         const data = await response.json();
+        if (!isCurrent()) return;
         setSummary(data);
         if (onSummaryLoaded) onSummaryLoaded(data);
         return data;
       } else {
         const errBody = await response.json().catch(() => null);
+        if (!isCurrent()) return;
         showError(toast, errBody || { detail: `Failed to load certificates (${response.status})` }, { operation: 'load', page: 'Beneficiaries' });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       showError(toast, error, { operation: 'load', page: 'Beneficiaries' });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
     return null;
   }, [selectedTrust, onSummaryLoaded]);

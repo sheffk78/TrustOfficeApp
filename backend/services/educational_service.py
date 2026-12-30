@@ -7,21 +7,17 @@ Aggregates Trustee 101 course data, WingPoint knowledge base links,
 and in-app governance guides based on trust type and health score.
 """
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List
 
 from database import db
 from routers.courses import CURRICULUM
+from trust_ownership import get_owned_trust  # single definition (see trust_ownership.py)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-async def get_owned_trust(trust_id: str, user_id: str) -> Optional[dict]:
-    """Fetch a trust only if owned by this user (mirrors meeting_service pattern)."""
-    return await db.trusts.find_one(
-        {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}
-    )
 
 
 # ==================== STATIC RESOURCE MAPS ====================

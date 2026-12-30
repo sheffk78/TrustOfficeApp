@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { showError } from '../utils/errors';
 import { format, parseISO, subDays } from 'date-fns';
 import { safeFormatDate } from '@/utils/safeDate';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 
 export default function GovernancePage() {
   const { selectedTrust } = useAuth();
@@ -34,6 +35,11 @@ export default function GovernancePage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAdvancedCriteria, setShowAdvancedCriteria] = useState(false);
+  // One guard for the trust-scoped loaders below. This page stays mounted
+  // while the user switches trusts, so a response for trust A can otherwise
+  // land after the switch and paint A's score/history/risk findings under
+  // trust B's name with no error shown. (P2a multi-trust record integrity.)
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
 
   useEffect(() => {
     if (selectedTrust) {
@@ -46,6 +52,7 @@ export default function GovernancePage() {
       setLoading(false);
       return;
     }
+    const isCurrent = beginRequest('governance');
     
     setLoading(true);
     try {
@@ -53,17 +60,23 @@ export default function GovernancePage() {
         fetchWithAuth(`/governance/${selectedTrust.trust_id}`),
         fetchWithAuth(`/governance/${selectedTrust.trust_id}/history?days=30`)
       ]);
+      if (!isCurrent()) return;
       
       if (govResponse.ok) {
-        setGovernance(await govResponse.json());
+        const data = await govResponse.json();
+        if (!isCurrent()) return;
+        setGovernance(data);
       }
       if (histResponse.ok) {
-        setHistory((await histResponse.json()).history || []);
+        const data = await histResponse.json();
+        if (!isCurrent()) return;
+        setHistory(data.history || []);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load governance data:', error);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
@@ -836,23 +849,30 @@ export default function GovernancePage() {
 function HiddenInsightsPanel({ trustId }) {
   const [dismissed, setDismissed] = useState([]);
   const [loading, setLoading] = useState(false);
+  // Same race as the page-level loader: a late /insights/dismissed response
+  // for trust A would list A's hidden recommendations under trust B.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   useEffect(() => {
     if (trustId) loadDismissed();
   }, [trustId]);
 
   const loadDismissed = async () => {
+    const isCurrent = beginRequest('dismissed');
     setLoading(true);
     try {
       const response = await fetchWithAuth(`/insights/dismissed?trust_id=${trustId}`);
+      if (!isCurrent()) return;
       if (response.ok) {
         const data = await response.json();
+        if (!isCurrent()) return;
         setDismissed(data.dismissed_insights || []);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load dismissed insights:', error);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 

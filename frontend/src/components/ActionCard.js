@@ -211,6 +211,9 @@ function DoctrineBlock({ doctrine }) {
 
 function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage, disabled }) {
   const auth = useContext(AuthContext);
+  // P2a: canonical switch (writes both halves). Fall back to the legacy
+  // id-only setter only if an older provider lacks switchActiveTrust.
+  const switchActiveTrust = auth?.switchActiveTrust || ((id) => auth?.setActiveTrust?.(id));
   const setActiveTrust = auth?.setActiveTrust;
   const [switchReceipt, setSwitchReceipt] = useState(null);
   const [intentChecked, setIntentChecked] = useState(false);
@@ -657,7 +660,12 @@ function ActionCard({ card, onApprove, onEdit, onDiscard, onRetry, onSendMessage
                 if (isSwitchTrust) {
                   const targetId = card.data?.target_trust_id || card.payload?.target_trust_id;
                   if (targetId) {
-                    setActiveTrust(targetId);
+                    // P2a: route through the canonical switch so the switch
+                    // writes BOTH selectedTrust (what pages render) and
+                    // activeTrustId (what the sidebar shows). Previously this
+                    // called only setActiveTrust, which changed the sidebar
+                    // label while every page kept rendering the previous trust.
+                    switchActiveTrust(targetId);
                     setSwitchReceipt(`Now working in ${card.data?.target_trust_name || card.payload?.target_trust_name || 'the selected trust'}.`);
                   }
                   return;

@@ -19,6 +19,7 @@ from reportlab.lib import colors
 
 from database import db
 from pdf_utils import NAVY, GRAY, LIGHT_GRAY, separator_line, create_doc_template
+from trust_ownership import get_owned_trust  # single definition (see trust_ownership.py)
 
 
 def _now() -> str:
@@ -29,11 +30,6 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
-async def get_owned_trust(trust_id: str, user_id: str) -> Optional[dict]:
-    """Fetch a trust only if owned by this user (mirrors meeting_service pattern)."""
-    return await db.trusts.find_one(
-        {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}
-    )
 
 
 async def _get_units_settings(trust_id: str, user_id: str) -> dict:

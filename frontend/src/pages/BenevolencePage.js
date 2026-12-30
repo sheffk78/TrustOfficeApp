@@ -20,6 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from 'sonner';
 import { showError } from '../utils/errors';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import PageHeader from '@/components/PageHeader';
 import { 
   Plus, 
@@ -123,8 +124,17 @@ export default function BenevolencePage({ tab, onTabChange }) {
     }
   }, [selectedTrust]);
 
+  // This page stays mounted while the user switches trusts, so a grants/log/
+  // summary response issued for trust A can land after the switch and list
+  // trust A's recipients and amounts under trust B's name — a charitable-giving
+  // record attributed to the wrong trust. Guard the loader so only the newest
+  // request for the current trust may write.
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
+
   const loadAllData = useCallback(async () => {
     if (!selectedTrust) return;
+    // Declared before `try` so catch/finally can see it.
+    const isCurrent = beginRequest('benevolence');
     setLoading(true);
     
     try {
@@ -134,12 +144,14 @@ export default function BenevolencePage({ tab, onTabChange }) {
         fetchWithAuth(`/benevolence-log?trust_id=${selectedTrust.trust_id}`),
         fetchWithAuth(`/benevolence/summary/${selectedTrust.trust_id}`)
       ]);
+      if (!isCurrent()) return; // trust switched / superseded — drop late response
       
       let combinedRecords = [];
-      
+
       // Get benevolence_records (grants)
       if (recordsRes.ok) {
         const grants = await recordsRes.json();
+        if (!isCurrent()) return;
         combinedRecords = grants.map(g => ({
           ...g,
           id: g.record_id,
@@ -150,10 +162,11 @@ export default function BenevolencePage({ tab, onTabChange }) {
           is_documented: g.status === 'approved'
         }));
       }
-      
+
       // Get benevolence distributions (from distribution_records with is_benevolence=true)
       if (logRes.ok) {
         const logData = await logRes.json();
+        if (!isCurrent()) return;
         const distributions = (logData.distributions || []).map(d => ({
           ...d,
           id: d.distribution_id,
@@ -181,15 +194,18 @@ export default function BenevolencePage({ tab, onTabChange }) {
       
       // Get summary
       if (summaryRes.ok) {
-        setSummary(await summaryRes.json());
+        const s = await summaryRes.json();
+        if (!isCurrent()) return;
+        setSummary(s);
       }
     } catch (error) {
+      if (!isCurrent()) return; // stale — don't surface another trust's failure
       console.error('Failed to load benevolence data:', error);
       showError(toast, error, { operation: 'load', page: 'Benevolence' });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedTrust]);
+  }, [selectedTrust, beginRequest]);
 
   // Filter records based on current filters
   const getFilteredRecords = useCallback(() => {

@@ -137,6 +137,7 @@ const useAuthActions = ({
   setActiveTrustId,
   user,
   loadTrustsInternal,
+  resetExplicitSelection,
 }) => {
   const login = useCallback(async (email, password) => {
     // Use a simple fetch approach that works reliably on mobile
@@ -207,7 +208,12 @@ const useAuthActions = ({
     setTrusts([]);
     setSelectedTrust(null);
     setActiveTrustId(null);
-  }, [setUser, setTrusts, setSelectedTrust, user]);
+    // P2a: logout clears both persisted keys, so nothing of this user's
+    // selection is "explicit" anymore — reset the provenance flag so it
+    // cannot leak into the next user who logs in within this same tab and
+    // outrank THEIR persisted active trust.
+    if (resetExplicitSelection) resetExplicitSelection();
+  }, [setUser, setTrusts, setSelectedTrust, setActiveTrustId, user, resetExplicitSelection]);
 
   const exchangeAuthCode = useCallback(async (code) => {
     // Security: Exchange one-time authorization code for JWT.
@@ -510,16 +516,61 @@ const useTrustsLoader = ({ setTrusts, setTrustsLoading, setSelectedTrust, select
             localStorage.removeItem('selected_trust_id');
           }
           if (data.length > 0) {
+            const userId = user?.id || user?.user_id || user?.email;
             const storedTrustId = localStorage.getItem('selected_trust_id');
             const storedTrust = data.find(t => t.trust_id === storedTrustId);
+            // P2a: the user's last ACTIVE trust (activeTrustId_<userId>) is the
+            // same source of truth the shell and sidebar use, so the
+            // auto-pick honours it before any fallback. Previously this
+            // ignored it, auto-picked the first real trust as selectedTrust,
+            // and the reconcile then snapped activeTrustId back to that first
+            // trust — the two halves disagreed on the very first load whenever
+            // only one of the two persisted keys was present.
+            const activeStoredId = userId ? localStorage.getItem(`activeTrustId_${userId}`) : null;
+            const activeStored = activeStoredId
+              ? data.find(t => t.trust_id === activeStoredId) || null
+              : null;
             const firstReal = data.find(t => t.is_demo !== true && t.isDemo !== true);
-            setSelectedTrust(storedTrust || firstReal || data[0]);
-            if (storedTrust) localStorage.setItem('selected_trust_id', storedTrust.trust_id);
+            // An explicit selection (either persisted key names a listed
+            // trust) is AUTHORITATIVE. Everything after it is only a DEFAULT:
+            // `firstReal` / `data[0]` exist so a non-empty list always lands on
+            // SOME trust — they must never be allowed to pose as a choice.
+            // The per-user active id (P2a) is a layer ABOVE the demo-skipping
+            // fallback chain, which is otherwise unchanged.
+            const explicit = storedTrust || activeStored || null;
+            const fallback = firstReal || data[0];
+            const picked = explicit || fallback;
 
-            // Sync multi-trust active id to the chosen selection.
-            const userId = user?.id || user?.user_id || user?.email;
-            if (userId) {
-              localStorage.setItem(`activeTrustId_${userId}`, storedTrust ? storedTrust.trust_id : (firstReal?.trust_id || data[0]?.trust_id));
+            // A DEFAULT picked while `user` is still unresolved cannot know
+            // whether `activeTrustId_<userId>` names a different trust (the
+            // loader races checkAuth, which sets `user` only after /auth/me
+            // resolves). Promoting that default to `selectedTrust` here would
+            // let the reconcile effect — which keys off selectedTrust — treat
+            // the default as the user's choice and overwrite the persisted id.
+            // So when no explicit selection applies AND a persisted per-user key
+            // could still apply once user resolves, defer the pick entirely: the
+            // reconcile effect re-derives it with the real userId.
+            const deferred = !explicit && !userId
+              && !localStorage.getItem('selected_trust_id')
+              && Object.keys(localStorage).some(k => k.startsWith('activeTrustId_'));
+
+            if (!deferred) {
+              setSelectedTrust(picked);
+              // Persist the selection key so the two halves start in agreement
+              // (previously only one key was written here and the other was
+              // reconciled separately).
+              if (picked) localStorage.setItem('selected_trust_id', picked.trust_id);
+              else localStorage.removeItem('selected_trust_id');
+
+              // Sync multi-trust active id to the chosen selection — but ONLY
+              // when it is an explicit selection. A fallback default must not
+              // write `activeTrustId_<userId>`: that is how a default becomes
+              // persisted "authority" and silently replaces the user's real
+              // last-active trust. (When no per-user key exists at all, the
+              // reconcile effect seeds it from the resolved default.)
+              if (userId && picked && explicit) {
+                localStorage.setItem(`activeTrustId_${userId}`, picked.trust_id);
+              }
             }
           }
         }
@@ -688,6 +739,16 @@ export const AuthProvider = ({ children }) => {
   const [subscriptionExpired, setSubscriptionExpired] = useState(false);
   const [isReadOnly, setIsReadOnly] = useState(false);
   const authCheckComplete = useRef(false);
+  // P2a: tracks whether the CURRENT selection came from an explicit user
+  // action (sidebar pick, assistant switch_trust card, trust creation, legacy
+  // setActiveTrust/setSelectedTrust) as opposed to the loader's fallback
+  // auto-pick. The reconcile effect reads this INSTEAD of inferring intent from
+  // `selectedTrust` — a default auto-pick also populates selectedTrust, so
+  // selectedTrust alone cannot tell "the user chose this" from "nothing better
+  // was available". Only switchActiveTrust sets it; a cleared/deleted trust or
+  // logout resets it. It is deliberately NOT state: it records provenance, not
+  // something to render from.
+  const explicitSelectionRef = useRef(false);
 
   // Subscription state loader
   const { loadSubscriptionState } = useSubscriptionState({
@@ -705,6 +766,9 @@ export const AuthProvider = ({ children }) => {
     loadTrustsInternal, loadSubscriptionState,
   });
 
+  // P2a: logout path resets the provenance flag (see useAuthActions).
+  const resetExplicitSelection = useCallback(() => { explicitSelectionRef.current = false; }, []);
+
   // Auth actions (login/register/logout/etc.)
   const { login, register, logout, exchangeAuthCode, seedDemoData } = useAuthActions({
     setUser,
@@ -713,6 +777,7 @@ export const AuthProvider = ({ children }) => {
     setActiveTrustId,
     user,
     loadTrustsInternal,
+    resetExplicitSelection,
   });
 
   // Legacy method for backward compatibility
@@ -787,23 +852,71 @@ export const AuthProvider = ({ children }) => {
     };
   }, [loadSubscriptionState, user?.email]);
 
-  // Wrapper to persist trust selection
-  const selectTrust = useCallback((trust) => {
-    setSelectedTrust(trust);
-    if (trust) {
-      localStorage.setItem('selected_trust_id', trust.trust_id);
+  // ─── P2a multi-trust safety: ONE canonical active-trust switch ─────────
+  // Before this, `selectedTrust` (what ~81 pages render from) and
+  // `activeTrustId` (what the sidebar + ~7 consumers read, persisted as
+  // `activeTrustId_${userId}`) had INDEPENDENT writers. A write to only one
+  // of them — the assistant's switch_trust card, the Settings "create trust"
+  // flow, the sidebar dropdown — left the shell naming one trust while every
+  // page still rendered another, with no error. In a legal document product
+  // that is a record-integrity failure (a deed files under the wrong trust).
+  //
+  // `switchActiveTrust` is the single writer for both halves: it sets both
+  // React states in one batched update and persists BOTH localStorage keys in
+  // the same call. Every internal writer routes through it; the legacy
+  // `setSelectedTrust` / `setActiveTrust` exports are preserved as thin
+  // wrappers over it so the ~81 existing consumers are unified without edits.
+  const resolveUserId = () => user?.id || user?.user_id || user?.email;
+
+  const switchActiveTrust = useCallback((trustOrId) => {
+    const trustId = typeof trustOrId === 'object' && trustOrId !== null
+      ? trustOrId.trust_id
+      : trustOrId;
+    // Prefer the object we were handed; otherwise look it up in the loaded
+    // collection so `selectedTrust` carries the same shape pages expect.
+    const trustObj = (typeof trustOrId === 'object' && trustOrId !== null)
+      ? trustOrId
+      : (trustId ? trusts.find(t => t && t.trust_id === trustId) || null : null);
+
+    // One batched commit for both halves — React 18 auto-batches these
+    // setState calls inside the same event/callback tick, so no render can
+    // observe one state updated and the other not.
+    setSelectedTrust(trustObj || (trustId ? { trust_id: trustId } : null));
+    setActiveTrustId(trustId || null);
+    // Record provenance: this selection came from the user, not a fallback.
+    // (null is explicit too — the user cleared the selection, and both keys
+    // are removed below so the reconcile falls back to the first trust.)
+    explicitSelectionRef.current = true;
+
+    // Persist both keys together so a reload / new tab lands on the SAME
+    // trust both states agree on.
+    const userId = resolveUserId();
+    if (trustId) {
+      localStorage.setItem('selected_trust_id', trustId);
+    } else {
+      localStorage.removeItem('selected_trust_id');
     }
-  }, []);
+    if (userId) {
+      if (trustId) localStorage.setItem(`activeTrustId_${userId}`, trustId);
+      else localStorage.removeItem(`activeTrustId_${userId}`);
+    }
+  }, [trusts, user]);
+
+  // Wrapper to persist trust selection. P2a: routes through the canonical
+  // switch so writing `selectedTrust` ALSO writes `activeTrustId` + its
+  // storage key (the two halves can no longer drift apart via this export).
+  const selectTrust = useCallback((trust) => {
+    switchActiveTrust(trust);
+  }, [switchActiveTrust]);
 
   // Multi-trust active trust ID: persisted per user so refreshes / new tabs
-  // return to the same working trust.
+  // return to the same working trust. P2a: routes through the canonical
+  // switch so writing the id ALSO writes the full `selectedTrust` object
+  // pages render from — this is what fixes the assistant's switch_trust card,
+  // which previously changed only the sidebar label.
   const setActiveTrust = useCallback((id) => {
-    setActiveTrustId(id);
-    const userId = user?.id || user?.user_id || user?.email;
-    if (userId) {
-      localStorage.setItem(`activeTrustId_${userId}`, id || '');
-    }
-  }, [user]);
+    switchActiveTrust(id);
+  }, [switchActiveTrust]);
 
   // Reconcile active trust when trust list loads / changes.
   useEffect(() => {
@@ -812,19 +925,55 @@ export const AuthProvider = ({ children }) => {
       return;
     }
     const userId = user?.id || user?.user_id || user?.email;
-    const storedId = userId ? localStorage.getItem(`activeTrustId_${userId}`) : null;
-    const match = storedId ? trusts.find(t => t.trust_id === storedId) : null;
-    if (match) {
-      setActiveTrustId(match.trust_id);
-    } else {
-      // Persisted id missing from list -> fall back to first trust.
-      const fallback = trusts[0];
-      setActiveTrustId(fallback ? fallback.trust_id : null);
-      if (userId && fallback) {
-        localStorage.setItem(`activeTrustId_${userId}`, fallback.trust_id);
+    // P2a: an explicit selection (sidebar pick, assistant switch, trust
+    // creation) is authoritative over whatever the persisted id says.
+    // Previously this effect re-read `activeTrustId_${userId}` on every
+    // trust-list change and would silently snap `activeTrustId` back to the
+    // OLD trust right after a creation flow set the NEW `selectedTrust`.
+    //
+    // "Explicit" is read from the provenance flag set by switchActiveTrust —
+    // NOT inferred from `selectedTrust` being populated. The loader's
+    // fallback auto-pick also populates `selectedTrust`, and that default used
+    // to win here merely by being set first (the loader races checkAuth, so it
+    // auto-picks while `user` is still unresolved and cannot see the persisted
+    // `activeTrustId_<userId>`). Treating that default as a choice is exactly
+    // what overwrote a user's real last-active trust with trusts[0].
+    const selectedListed = (explicitSelectionRef.current && selectedTrust)
+      ? trusts.find(t => t && t.trust_id === selectedTrust.trust_id)
+      : null;
+    const storedActiveId = userId ? localStorage.getItem(`activeTrustId_${userId}`) : null;
+    const storedActive = storedActiveId ? trusts.find(t => t.trust_id === storedActiveId) : null;
+    // Default = the FIRST REAL (non-demo) trust, then the first trust — the
+    // exact demo-skipping fallback the loader uses. Using trusts[0] here would
+    // overwrite the loader's correct firstReal pick with a demo trust listed
+    // first, and the shell would name a different trust than the pages do.
+    const firstReal = trusts.find(t => t.is_demo !== true && t.isDemo !== true);
+    const defaultTrust = firstReal || trusts[0] || null;
+    // P2a: the two halves are kept in agreement in ONE place. Precedence is
+    // strict and a DEFAULT can never outrank a persisted or explicit choice:
+    //   1. an EXPLICIT selection that is listed (user's intent this session)
+    //   2. the persisted per-user active id, when it names a listed trust
+    //   3. the first REAL trust (then the first trust) — only a default, never
+    //      written back over 1 or 2
+    // Whichever trust is resolved becomes BOTH activeTrustId AND
+    // selectedTrust, so the shell (activeTrust.name) and every page
+    // (selectedTrust) always name the same trust — including after
+    // switchActiveTrust(null) and a stale selection cleared by the loader.
+    const resolved = selectedListed || storedActive || defaultTrust;
+    if (resolved) {
+      setActiveTrustId(resolved.trust_id);
+      if (!selectedListed) setSelectedTrust(resolved);
+      if (localStorage.getItem('selected_trust_id') !== resolved.trust_id) {
+        localStorage.setItem('selected_trust_id', resolved.trust_id);
       }
+      if (userId && storedActiveId !== resolved.trust_id) {
+        localStorage.setItem(`activeTrustId_${userId}`, resolved.trust_id);
+      }
+    } else {
+      // No trust can be resolved from an empty list.
+      setActiveTrustId(null);
     }
-  }, [trusts, user]);
+  }, [trusts, user, selectedTrust]);
 
   const activeTrust = trusts.find(t => t.trust_id === activeTrustId) || trusts[0] || null;
 
@@ -841,6 +990,10 @@ export const AuthProvider = ({ children }) => {
     activeTrustId,
     activeTrust,
     setActiveTrust,
+    // P2a: the canonical active-trust switch — writes selectedTrust +
+    // activeTrustId + both storage keys in one call. Prefer this over
+    // setSelectedTrust / setActiveTrust in any NEW multi-trust code.
+    switchActiveTrust,
     subscription,
     subscriptionExpired,
     isReadOnly,

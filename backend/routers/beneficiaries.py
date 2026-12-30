@@ -844,13 +844,15 @@ async def get_beneficiary_dashboard(
         if not trust:
             raise HTTPException(status_code=404, detail="Trust not found")
     else:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0},
-            sort=[("created_at", -1)]
+        # No trust_id: previously this picked sort=created_at -1, i.e. the
+        # newest trust. That is arbitrary from the user's point of view — with
+        # two trusts the dashboard silently describes whichever was created
+        # most recently, which may not be the trust on screen. Refuse instead
+        # of guessing; every shipped caller sends trust_id explicitly.
+        raise HTTPException(
+            status_code=400,
+            detail="trust_id is required for the beneficiaries dashboard.",
         )
-        if not trust:
-            raise HTTPException(status_code=404, detail="No trust found")
     
     trust_id = trust["trust_id"]
     trust_name = trust.get("name", "Unnamed Trust")
@@ -1029,9 +1031,16 @@ async def list_beneficiaries(
     """
     user_id = user["user_id"]
 
-    query = {"user_id": user_id}
+    # trust_id is optional here, but omitting it never means "guess". The
+    # Audit Trail page wants every beneficiary across the account, so scope
+    # explicitly to the user's own trust set rather than falling back to a
+    # single implicit trust. Returning unscoped rows keyed only on user_id
+    # would also surface documents with no trust_id, which belong to no trust.
     if trust_id:
-        query["trust_id"] = trust_id
+        query = {"user_id": user_id, "trust_id": trust_id}
+    else:
+        user_trust_ids = await db.trusts.distinct("trust_id", {"user_id": user_id})
+        query = {"user_id": user_id, "trust_id": {"$in": user_trust_ids}}
 
     beneficiaries = await db.beneficiaries.find(
         query,

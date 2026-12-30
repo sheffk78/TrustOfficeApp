@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Check, ChevronRight, ChevronLeft, Loader2, AlertTriangle, FileText, DollarSign, Users, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import ActionCard from '@/components/ActionCard';
 
 /**
@@ -33,37 +34,47 @@ export default function QuarterlyReviewWizard({
   const [currentStep, setCurrentStep] = useState(0);
   const [saving, setSaving] = useState(false);
 
+  // The `active` cleanup flag below only covers the effect-triggered load; the
+  // retry button invokes loadWizard imperatively, outside that effect, and the
+  // wizard stays mounted across a trust switch. The hook orders every request
+  // for this trust so a wizard fetched for trust A can never be shown (or
+  // saved) under trust B. Kinds are independent: 'wizard' for the load,
+  // 'save' for the save.
+  const beginRequest = useTrustScopedRequest(trustId);
+
   const loadWizard = useCallback(() => {
     if (!trustId) return () => {};
     let active = true;
+    const isCurrent = beginRequest('wizard');
     setLoading(true);
     setError(null);
 
     fetchWithAuth(`${wizardEndpoint}?trust_id=${encodeURIComponent(trustId)}`)
       .then(async (r) => {
-        if (!active) return;
+        if (!active || !isCurrent()) return;
         if (!r.ok) {
           const body = await r.json().catch(() => ({}));
+          if (!isCurrent()) return;
           throw new Error(body.detail || `Wizard failed (${r.status})`);
         }
         return r.json();
       })
       .then((data) => {
-        if (!active) return;
+        if (!active || !isCurrent()) return;
         setWizardData(data);
         setError(null);
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || !isCurrent()) return;
         setWizardData(null);
         setError(err.message || 'Unable to load wizard.');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active && isCurrent()) setLoading(false);
       });
 
     return () => { active = false; };
-  }, [trustId, wizardEndpoint]);
+  }, [trustId, wizardEndpoint, beginRequest]);
 
   useEffect(() => {
     if (!trustId) return;
@@ -90,6 +101,7 @@ export default function QuarterlyReviewWizard({
 
   const handleSave = useCallback(async () => {
     if (!trustId || !wizardData) return;
+    const isCurrent = beginRequest('save');
     setSaving(true);
     setError(null);
     try {
@@ -97,18 +109,22 @@ export default function QuarterlyReviewWizard({
         method: 'POST',
         body: JSON.stringify({ trust_id: trustId, wizard_id: wizardData.wizard_id }),
       });
+      if (!isCurrent()) return;
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (!isCurrent()) return;
         throw new Error(body.detail || `Save failed (${res.status})`);
       }
       const result = await res.json();
+      if (!isCurrent()) return;
       onComplete?.(result);
     } catch (err) {
+      if (!isCurrent()) return;
       setError(err.message || 'Failed to save review.');
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
-  }, [trustId, wizardData, wizardEndpoint, onComplete]);
+  }, [trustId, wizardData, wizardEndpoint, onComplete, beginRequest]);
 
   // Fallback step schema when API returns nothing
   const currentStepData = steps[currentStep] ?? {

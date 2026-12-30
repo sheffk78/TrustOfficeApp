@@ -79,10 +79,17 @@ async def get_entities(
     limit: int = Query(50, ge=1, le=200),
     user: dict = Depends(get_current_user)
 ):
-    """Get all entities for a trust (paginated)"""
-    query = {"user_id": user["user_id"]}
+    """Get all entities for a trust (paginated).
+
+    Omitting trust_id is the Structures page's explicit "all trusts" view, so
+    it stays supported — but scoped to the caller's own trust set rather than
+    to bare user_id, so a row with a missing or stale trust_id cannot appear.
+    """
     if trust_id:
-        query["trust_id"] = trust_id
+        query = {"user_id": user["user_id"], "trust_id": trust_id}
+    else:
+        user_trust_ids = await db.trusts.distinct("trust_id", {"user_id": user["user_id"]})
+        query = {"user_id": user["user_id"], "trust_id": {"$in": user_trust_ids}}
     
     total = await db.entities.count_documents(query)
     entities = await db.entities.find(
@@ -264,10 +271,16 @@ async def get_relationships(
     limit: int = Query(50, ge=1, le=200),
     user: dict = Depends(get_current_user)
 ):
-    """Get all entity relationships for a trust (paginated)"""
-    query = {"user_id": user["user_id"]}
+    """Get all entity relationships for a trust (paginated).
+
+    As with /entities, omitting trust_id is the explicit "all trusts" view and
+    is scoped to the caller's own trust set.
+    """
     if trust_id:
-        query["trust_id"] = trust_id
+        query = {"user_id": user["user_id"], "trust_id": trust_id}
+    else:
+        user_trust_ids = await db.trusts.distinct("trust_id", {"user_id": user["user_id"]})
+        query = {"user_id": user["user_id"], "trust_id": {"$in": user_trust_ids}}
     
     total = await db.entity_relationships.count_documents(query)
     rels = await db.entity_relationships.find(

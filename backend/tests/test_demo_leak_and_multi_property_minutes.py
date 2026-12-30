@@ -149,14 +149,49 @@ class TestSharedDemoCleanupService:
         )
 
     def test_trust_limit_count_excludes_demo_trusts(self):
-        src = (BACKEND_DIR / "routers/trusts.py").read_text()
-        start = src.index('async def create_trust(')
-        end = src.index('async def get_trusts(')
-        body = src[start:end]
-        # Demo trusts must not consume plan trust limits
-        assert body.count('"is_demo": {"$ne": True}') >= 1, (
-            "existing_count for trust limits must exclude demo trusts"
+        # Demo trusts must not consume plan trust limits.
+        #
+        # P1 Entitlement Truth: create_trust no longer issues its own inline
+        # `{"user_id": ..., "is_demo": {"$ne": True}}` query. It now calls the
+        # ONE canonical helper, dependencies.count_billable_trusts, which owns
+        # that filter. Asserting the literal query string here would force a
+        # second copy of the count to exist — exactly the duplication P1
+        # removed. So the invariant is asserted in its new, stronger form:
+        # the creation path uses the helper, and the helper excludes demos.
+        trusts_src = (BACKEND_DIR / "routers/trusts.py").read_text()
+        start = trusts_src.index('async def create_trust(')
+        end = trusts_src.index('async def get_trusts(')
+        body = trusts_src[start:end]
+        assert 'count_billable_trusts(' in body, (
+            "create_trust must count existing trusts via count_billable_trusts "
+            "(the canonical billable count) so demo trusts cannot consume limits"
         )
+        assert 'trusts.count_documents' not in body, (
+            "create_trust must not issue its own inline trust count — use "
+            "count_billable_trusts"
+        )
+        deps_src = (BACKEND_DIR / "dependencies.py").read_text()
+        helper_start = deps_src.index('async def count_billable_trusts(')
+        helper_body = deps_src[helper_start:]
+        assert '"is_demo": {"$ne": True}' in helper_body, (
+            "count_billable_trusts must exclude demo trusts")
+        # Behavioural proof (not just text): the helper returns 0 for demo-only.
+        import asyncio
+        import dependencies
+
+        class _C:
+            async def count_documents(self, q=None, *a, **k):
+                return 0 if (q or {}).get("is_demo") == {"$ne": True} else 2
+        original = dependencies.db
+
+        class _D:
+            def __init__(self):
+                self.trusts = _C()
+        dependencies.db = _D()
+        try:
+            assert asyncio.run(dependencies.count_billable_trusts("u")) == 0
+        finally:
+            dependencies.db = original
 
     def test_trust_response_exposes_is_demo_flag(self):
         """2026-09-11 demo-remnant fix (part 1).

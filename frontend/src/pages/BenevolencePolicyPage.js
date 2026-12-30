@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { toast } from 'sonner';
 import { showError } from '@/utils/errors';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import PageHelpButton from '@/components/PageHelpButton';
 import {
   Plus, Download, Upload, FileText,
@@ -47,9 +48,16 @@ export default function BenevolencePolicyPage({ tab, onTabChange }) {
   const [summary, setSummary] = useState(null);
 
   const trustId = selectedTrust?.trust_id;
+  // This page stays mounted while the user switches trusts, so a policy/
+  // versions/summary response issued for trust A can land after the switch
+  // and show trust A's policy text and compliance status under trust B's name.
+  // Guard the loader so only the newest request for the current trust writes.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const loadData = useCallback(async () => {
     if (!trustId) return;
+    // Declared before `try` so catch/finally can see it.
+    const isCurrent = beginRequest('policy');
     setLoading(true);
     try {
       const [policyRes, versionsRes, summaryRes] = await Promise.all([
@@ -57,12 +65,15 @@ export default function BenevolencePolicyPage({ tab, onTabChange }) {
         fetchWithAuth(`/benevolence/policies/${trustId}/versions`).catch(() => null),
         fetchWithAuth(`/benevolence/summary/${trustId}`).catch(() => null),
       ]);
+      if (!isCurrent()) return;
 
       const p = policyRes?.ok ? await policyRes.json() : null;
+      if (!isCurrent()) return;
       setPolicy(p);
 
       if (versionsRes?.ok) {
         const vData = await versionsRes.json();
+        if (!isCurrent()) return;
         setVersions(vData);
         if (p?.current_version_id) {
           const active = vData.find(v => v.policy_version_id === p.current_version_id);
@@ -70,13 +81,18 @@ export default function BenevolencePolicyPage({ tab, onTabChange }) {
         }
       }
 
-      if (summaryRes?.ok) setSummary(await summaryRes.json());
+      if (summaryRes?.ok) {
+        const s = await summaryRes.json();
+        if (!isCurrent()) return;
+        setSummary(s);
+      }
     } catch (err) {
+      if (!isCurrent()) return; // stale — don't surface another trust's failure
       showError(toast, err, { operation: 'load_benevolence_policy', page: 'BenevolencePolicy', silent: true });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   useEffect(() => {
     loadData();

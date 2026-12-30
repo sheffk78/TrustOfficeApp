@@ -18,6 +18,7 @@ import {
 import PageHelpButton from '@/components/PageHelpButton';
 import PageHeader from '@/components/PageHeader';
 import Spinner from '@/components/Spinner';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 
 const POLL_INTERVAL_MS = 30000;
 const API_BASE = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.app';
@@ -60,6 +61,10 @@ function TrustEmailCard({ trustId, trustName }) {
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Stale-response guard: this card stays mounted across a trust switch, so a
+  // late status response for trust A would otherwise show A's archive address
+  // and enabled state under trust B's name. (P2a multi-trust record integrity.)
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const planType = subscription?.plan_type || 'forever_free';
   const eligible = planType === 'estate' || planType === 'advisor';
@@ -70,12 +75,18 @@ function TrustEmailCard({ trustId, trustName }) {
   }, [trustId]);
 
   async function loadStatus() {
+    const isCurrent = beginRequest('status');
     setLoading(true);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/trusts/${trustId}/email-archive/status`);
-      if (res.ok) setStatus(await res.json());
+      if (!isCurrent()) return;
+      if (res.ok) {
+        const data = await res.json();
+        if (!isCurrent()) return;
+        setStatus(data);
+      }
     } catch { /* silent */ }
-    finally { setLoading(false); }
+    finally { if (isCurrent()) setLoading(false); }
   }
 
   async function handleEnable() {
@@ -375,21 +386,29 @@ export default function MessagingPage() {
   const [commsFilter, setCommsFilter] = useState(''); // '', 'bcc_capture', 'manual'
 
   const pollTimerRef = useRef(null);
+  // Stale-response guard for the trust-scoped communications log. The
+  // conversations list above is user-scoped (not trust), so only loadComms
+  // needs this: a late log response for trust A must not list A's messages
+  // under trust B. (P2a multi-trust record integrity.)
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
 
   const loadComms = useCallback(async () => {
     if (!selectedTrust?.trust_id) return;
+    const isCurrent = beginRequest('comms');
     setCommsLoading(true);
     try {
       let url = `${API_BASE}/api/trusts/${selectedTrust.trust_id}/communications?limit=100`;
       if (commsFilter) url += `&source=${commsFilter}`;
       const res = await fetchWithAuth(url);
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setComms(data.items || []);
       }
     } catch { /* silent */ }
-    finally { setCommsLoading(false); }
-  }, [selectedTrust?.trust_id, commsFilter]);
+    finally { if (isCurrent()) setCommsLoading(false); }
+  }, [selectedTrust?.trust_id, commsFilter, beginRequest]);
 
   useEffect(() => {
     if (viewMode === 'log') loadComms();

@@ -332,9 +332,13 @@ _STATUS_HANDLERS = {
 
 def _apply_status(state: SubscriptionState, sub: dict, now: datetime):
     """Apply the correct status handler based on subscription status."""
-    handler = _STATUS_HANDLERS.get(sub["status"])
+    # .get, not ["status"]: a subscription document missing the key must degrade
+    # to INACTIVE, not raise KeyError and 500 every entitlement-dependent route.
+    # All current writers set it; this is the guard for the next one that forgets.
+    status = sub.get("status")
+    handler = _STATUS_HANDLERS.get(status)
     if handler:
-        if sub["status"] == "trialing":
+        if status == "trialing":
             handler(state, sub, now)
         else:
             handler(state)
@@ -596,7 +600,60 @@ def get_trust_limit(plan_type: str, legacy_limit: Optional[int] = None) -> float
     """Get the trust limit for a plan, respecting grandfathered limits."""
     if legacy_limit is not None:
         return legacy_limit  # grandfathered users keep their limit
-    return PLAN_TRUST_LIMITS.get(plan_type, 1)
+    limit = PLAN_TRUST_LIMITS.get(plan_type)
+    if limit is None:
+        # Entitlement truth (P1): an unrecognized plan_type silently falls through
+        # to a 1-trust limit below. Do NOT change the returned value here — that is
+        # a billing decision (P3) — but make the silent default VISIBLE so an
+        # unknown plan_type is a logged event rather than an invisible paywall.
+        logger.warning(
+            "get_trust_limit: unrecognized plan_type %r not in PLAN_TRUST_LIMITS; "
+            "falling back to the default limit of 1", plan_type,
+        )
+        return 1
+    return limit
+
+
+# Human-readable plan names for entitlement surfaces (GET /api/trusts/capacity
+# `plan_name`). Keys mirror PLAN_TRUST_LIMITS. Unknown plan_types fall back to a
+# title-cased form of the raw value so the field is always a populated string.
+PLAN_DISPLAY_NAMES = {
+    "none": "No Plan",
+    "free": "Free",
+    "forever_free": "Forever Free",
+    "trustee": "Trustee",
+    "wingpoint_trustee": "WingPoint Trustee",
+    "estate": "Estate",
+    "advisor": "Advisor",
+    "wingpoint": "WingPoint",
+    "monthly": "Trustee (Legacy Monthly)",
+    "annual": "Trustee (Legacy Annual)",
+    "trial": "Trial",
+}
+
+
+def get_plan_display_name(plan_type: str) -> str:
+    """Return the human display name for a plan_type (never an empty string)."""
+    return PLAN_DISPLAY_NAMES.get(plan_type) or (plan_type or "Unknown").title()
+
+
+async def count_billable_trusts(user_id: str) -> int:
+    """Return the number of REAL (billable) trusts owned by ``user_id``.
+
+    This is the ONLY permitted definition of "how many trusts does this account
+    have" for entitlement, capacity, gating and plan-fit purposes. Every router
+    and service MUST call this helper instead of issuing its own
+    ``db.trusts.count_documents({\"user_id\": ...})`` — an unfiltered count
+    silently counts demo trusts as real capacity and blocks a demo-only prospect
+    from purchasing (verified at origin/main). ``tests/test_trust_count_canonical.py``
+    enforces this at CI time.
+
+    Demo trusts (``is_demo: True``) are seeded sample documents, never consume
+    plan capacity, and are deleted by ``cleanup_demo_on_first_real_trust`` when
+    the first real trust lands. A document with ``is_demo`` absent, ``False`` or
+    any non-True value is a real trust.
+    """
+    return await db.trusts.count_documents({"user_id": user_id, "is_demo": {"$ne": True}})
 
 
 async def check_feature_access(user_id: str, feature: str) -> bool:

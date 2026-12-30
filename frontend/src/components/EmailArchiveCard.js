@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { showError } from '@/utils/errors';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import {
   Mail, Copy, Check, Loader2, Lock, ArrowUpCircle,
   Inbox, Clock, ChevronDown, ChevronUp,
@@ -33,38 +34,52 @@ export default function EmailArchiveCard({ trustId, trustName }) {
   const planType = subscription?.plan_type || 'forever_free';
   const eligible = planType === 'estate' || planType === 'advisor';
 
+  // This card stays mounted while the user switches trusts, so a status or
+  // toggle issued for trust A can otherwise land last and paint A's archive
+  // address / enabled state under trust B's name — the user would then BCC an
+  // address that deposits mail into the wrong trust's record. The hook drops
+  // any response that is no longer the newest for this trust.
+  const beginRequest = useTrustScopedRequest(trustId);
+
   useEffect(() => {
     if (!trustId) return;
     loadStatus();
   }, [trustId]);
 
   async function loadStatus() {
+    const isCurrent = beginRequest('status');
     setLoading(true);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/trusts/${trustId}/email-archive/status`);
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setStatus(data);
       }
     } catch (e) {
       // Silently fail — card just shows loading state
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
   async function handleEnable() {
+    const isCurrent = beginRequest('toggle');
     setToggling(true);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/trusts/${trustId}/email-archive/enable`, {
         method: 'POST',
       });
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setStatus(data);
         toast.success('Email Archive enabled');
       } else {
         const err = await res.json();
+        if (!isCurrent()) return;
         if (res.status === 403) {
           toast.error('Upgrade to Estate or Advisor plan to enable Email Archive');
         } else {
@@ -72,30 +87,36 @@ export default function EmailArchiveCard({ trustId, trustName }) {
         }
       }
     } catch (e) {
+      if (!isCurrent()) return;
       showError(toast, e, { page: 'EmailArchiveCard' });
     } finally {
-      setToggling(false);
+      if (isCurrent()) setToggling(false);
     }
   }
 
   async function handleDisable() {
+    const isCurrent = beginRequest('toggle');
     setToggling(true);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/trusts/${trustId}/email-archive/disable`, {
         method: 'POST',
       });
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setStatus(data);
         toast.success('Email Archive disabled');
       } else {
         const err = await res.json();
+        if (!isCurrent()) return;
         showError(toast, new Error(typeof err === 'string' ? err : JSON.stringify(err)), { operation: 'email_archive_action', page: 'EmailArchiveCard' });
       }
     } catch (e) {
+      if (!isCurrent()) return;
       showError(toast, e, { page: 'EmailArchiveCard' });
     } finally {
-      setToggling(false);
+      if (isCurrent()) setToggling(false);
     }
   }
 

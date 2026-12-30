@@ -264,6 +264,17 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, rai
         if not trust and raise_on_explicit_missing:
             raise HTTPException(status_code=403, detail="Trust not found in your account.")
     if not trust:
+        # Deliberate: a conversation with no trust_id must still answer, so it
+        # falls back to the most recently created trust. This is pinned by
+        # test_multitrust_be.py::test_missing_trust_id_still_falls_back.
+        # This is NOT the only auto-pick: routers/attention.py and
+        # routers/page_agent.py still fall back the same way, and ai.py's
+        # governance-suggestion and weekly-briefing endpoints do too. All are
+        # advisory/read paths. The money, document, dashboard and WRITE paths
+        # (governance dashboard, benevolence log, beneficiaries dashboard,
+        # auto-draft minutes) now require an explicit trust_id instead.
+        # If multi-trust launches, revisit: chat should take the trust id the
+        # client is actually displaying, not the newest-created row.
         trust = await db.trusts.find_one(
             {"user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1},

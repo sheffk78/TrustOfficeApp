@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import { showError } from '../utils/errors';
 import { fetchWithAuth } from '@/utils/api';
 import { validateTrustCreateForm, validateTrustUpdateForm } from '@/utils/formGuards';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import PageHeader from '@/components/PageHeader';
 import Spinner from '@/components/Spinner';
 import EmailArchiveCard from '@/components/EmailArchiveCard';
@@ -65,6 +66,11 @@ const API_BASE = process.env.REACT_APP_BACKEND_URL || 'https://api.trustoffice.a
 // trust and confirms the legal fact; Dismiss rejects the suggestion.
 function EinConflictBanner({ trustId, currentEin, onApplied }) {
   const { data: legalFacts, confirmFact, rejectFact } = useLegalFacts(trustId);
+  // Stale-response guard: this banner stays mounted across a trust switch. If
+  // the user confirms A's EIN and switches to B before the PUT resolves, the
+  // late response would otherwise call onApplied(A's EIN), painting it into
+  // B's form and B's selectedTrust — a record-integrity failure. (P2a.)
+  const beginRequest = useTrustScopedRequest(trustId);
   const einFact = legalFacts?.facts?.find(f => f.field_key === 'ein' && f.status === 'suggested');
   if (!einFact) return null;
   const suggested = formatEIN(einFact.suggested_value || '');
@@ -72,23 +78,31 @@ function EinConflictBanner({ trustId, currentEin, onApplied }) {
   if (!suggested || suggested.replace(/-/g, '') === current.replace(/-/g, '')) return null;
 
   const handleConfirm = async () => {
+    const isCurrent = beginRequest('apply-ein');
     try {
       const resp = await fetchWithAuth(`/trusts/${trustId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ein: suggested }),
       });
+      if (!isCurrent()) return;
       if (resp.ok) {
         const updated = await resp.json();
         const accepted = updated.ein || suggested;
         await confirmFact('ein');
+        // A mutation that the server accepted must report success even if the
+        // user switched trusts mid-flight — otherwise a real write looks like
+        // it silently did nothing. Only the view update is trust-scoped, so
+        // onApplied is the one thing still gated.
         toast.success('EIN updated from document');
-        onApplied?.(accepted);
+        if (isCurrent()) onApplied?.(accepted);
       } else {
         const errBody = await resp.json().catch(() => ({}));
+        if (!isCurrent()) return;
         showError(toast, new Error(errBody.detail || `Update failed (${resp.status})`), { operation: 'update', page: 'Settings' });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       showError(toast, error, { operation: 'update', page: 'Settings' });
     }
   };
@@ -141,7 +155,7 @@ export default function SettingsPage() {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, setUser, selectedTrust, setSelectedTrust, loadTrusts, isReadOnly } = useAuth();
+  const { user, setUser, selectedTrust, setSelectedTrust, switchActiveTrust, loadTrusts, isReadOnly } = useAuth();
   const rolePage = location.pathname === '/trust-roles';
   const [loading, setLoading] = useState(false);
   const [exportLoading, setExportLoading] = useState(null);
@@ -974,8 +988,33 @@ export default function SettingsPage() {
       toast.success('Trust created successfully!');
       setCreateTrustOpen(false);
       setNewTrustData({ name: '', trust_type: 'family', jurisdiction: '', role: 'Trustee', start_date: '', trustees: '', authority_clause: '', ein: '', state_code: '', tax_year_end_month: '', tax_year_end_day: '', is_fiscal_year: false });
+
+      // P2a ordered post-creation entry (multi-trust record integrity).
+      // Failure this prevents: a SECOND trust is created, but the app keeps
+      // the previous trust active in one of its two trust states, so an
+      // uploaded deed files under the wrong trust with no error shown.
+      //
+      // (1) createdTrust.trust_id received above.
+      // (2)+(3) Canonical switch FIRST, then refresh. The switch writes
+      //         selectedTrust + activeTrustId + both localStorage keys in ONE
+      //         call; it must precede loadTrusts() because the loader
+      //         reconciles against the closure's current selectedTrust.
+      // (4)   Refreshing the collection re-renders every trust-scoped page
+      //         effect keyed on selectedTrust, which refetches for the NEW
+      //         trust. Late responses from the OLD trust are dropped by the
+      //         stale-response guards.
+      // (5)   Navigate to the trust-scoped dashboard — the app has no
+      //         per-trust URL (one active trust, many feature pages), so the
+      //         dashboard IS the new trust's own view.
+      // (6)   The shell's Active Trust selector (Sidebar TrustSelector, which
+      //         renders activeTrust.name) and the dashboard header (which
+      //         renders selectedTrust.name) now name the SAME trust, so the
+      //         user sees which trust they are in. Before P2a these could
+      //         disagree — the sidebar named the new trust while every page
+      //         still rendered the previous one.
+      switchActiveTrust(createdTrust);
       await loadTrusts();
-      setSelectedTrust(createdTrust);
+      navigate('/dashboard');
     } catch (error) {
       showError(toast, error, { operation: 'create_trust', page: 'Settings' });
     } finally {

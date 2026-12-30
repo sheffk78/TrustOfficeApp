@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
@@ -36,8 +37,16 @@ export default function EducationalPanel({ trustId, healthScore }) {
   const [curriculum, setCurriculum] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  // This panel stays mounted while the user switches trusts, so a load issued
+  // for trust A can otherwise land last and show A's resources under trust B's
+  // name. The hook drops any response that is no longer the newest for this
+  // trust. Note the trustee-101 curriculum is global, but it shares the same
+  // Promise.allSettled batch, so all three state updates are gated together.
+  const beginRequest = useTrustScopedRequest(trustId);
+
   const loadAll = useCallback(async () => {
     if (!trustId) return;
+    const isCurrent = beginRequest('resources');
     setLoading(true);
     try {
       const [resRes, recRes, currRes] = await Promise.allSettled([
@@ -45,26 +54,31 @@ export default function EducationalPanel({ trustId, healthScore }) {
         fetchWithAuth(`/educational/${trustId}/recommended`),
         fetchWithAuth('/educational/trustee-101/curriculum'),
       ]);
+      if (!isCurrent()) return;
 
       const safeArray = (v) => (Array.isArray(v) ? v : []);
       if (resRes.status === 'fulfilled' && resRes.value.ok) {
         const data = await resRes.value.json();
+        if (!isCurrent()) return;
         setResources(safeArray(data.resources || data));
       }
       if (recRes.status === 'fulfilled' && recRes.value.ok) {
         const data = await recRes.value.json();
+        if (!isCurrent()) return;
         setRecommended(safeArray(data.recommended || data.resources || data));
       }
       if (currRes.status === 'fulfilled' && currRes.value.ok) {
         const data = await currRes.value.json();
+        if (!isCurrent()) return;
         setCurriculum(safeArray(data.curriculum || data.lessons || data));
       }
     } catch (error) {
+      if (!isCurrent()) return;
       showError(toast, error, { operation: 'load_educational', page: 'EducationalPanel' });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   useEffect(() => {
     loadAll();

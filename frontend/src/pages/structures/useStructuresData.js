@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchWithAuth, toast, showError } from '@/utils/sharedImports';
 
 const PAGE_SIZE = 50;
@@ -18,9 +18,24 @@ export const useStructuresData = ({ selectedTrust, trusts, viewMode, activeTab, 
   const [entitiesTotal, setEntitiesTotal] = useState(0);
   const [loadingMoreEntities, setLoadingMoreEntities] = useState(false);
 
+  // ─── P2a stale-RESPONSE guard ──────────────────────────────────────────
+  // A slow entities/relationships response for trust A arriving after the
+  // user switched to trust B used to overwrite the page with A's people and
+  // relationships while the shell named B — no error shown. Pattern follows
+  // VaultPage's `cancelled` flag; a per-loader sequence (newest request wins)
+  // is used because loadData is also invoked imperatively, not only from the
+  // selectedTrust effect.
+  const reqSeq = useRef({ data: 0, separation: 0 });
+  const beginRequest = (kind) => {
+    const seq = ++reqSeq.current[kind];
+    const isCurrent = () => seq === reqSeq.current[kind];
+    return isCurrent;
+  };
+
   // ─── Load entities + relationships ─────────────────────────────────
   const loadData = useCallback(async () => {
     if (viewMode === 'per-trust' && !selectedTrust) { setLoading(false); return; }
+    const isCurrent = beginRequest('data');
     setLoading(true);
     try {
       let entitiesUrl, relsUrl;
@@ -32,24 +47,31 @@ export const useStructuresData = ({ selectedTrust, trusts, viewMode, activeTab, 
         relsUrl = `/entity-relationships?trust_id=${selectedTrust.trust_id}&limit=${PAGE_SIZE}`;
       }
       const [entitiesRes, relsRes] = await Promise.all([fetchWithAuth(entitiesUrl), fetchWithAuth(relsUrl)]);
+      if (!isCurrent()) return; // superseded by a newer request / trust switch
       if (entitiesRes.ok) {
         const entitiesData = await entitiesRes.json();
+        if (!isCurrent()) return;
         setEntities(entitiesData.items || []);
         setEntitiesTotal(entitiesData.total || 0);
       }
       if (relsRes.ok) {
         const relsData = await relsRes.json();
+        if (!isCurrent()) return;
         setRelationships(relsData.items || []);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load data:', error);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [selectedTrust, viewMode]);
 
   const handleLoadMoreEntities = async () => {
     if (viewMode === 'per-trust' && !selectedTrust) return;
+    // P2a: same request sequence as loadData — a late "load more" for a
+    // previous trust must not splice its people into the current list.
+    const isCurrent = beginRequest('data');
     setLoadingMoreEntities(true);
     try {
       const skip = entities.length;
@@ -57,15 +79,18 @@ export const useStructuresData = ({ selectedTrust, trusts, viewMode, activeTab, 
         ? `/entities?skip=${skip}&limit=${GLOBAL_LIMIT}`
         : `/entities?trust_id=${selectedTrust.trust_id}&skip=${skip}&limit=${PAGE_SIZE}`;
       const res = await fetchWithAuth(url);
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setEntities(prev => [...prev, ...(data.items || data || [])]);
         setEntitiesTotal(data.total || 0);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load more entities:', error);
     } finally {
-      setLoadingMoreEntities(false);
+      if (isCurrent()) setLoadingMoreEntities(false);
     }
   };
 
@@ -74,11 +99,17 @@ export const useStructuresData = ({ selectedTrust, trusts, viewMode, activeTab, 
   // ─── Load separation data ──────────────────────────────────────────
   const loadSeparationData = useCallback(async () => {
     if (!selectedTrust) return;
+    const isCurrent = beginRequest('separation');
     setSepLoading(true);
     try {
       const res = await fetchWithAuth(`/transactions/separation-dashboard?trust_id=${selectedTrust.trust_id}&days=90`);
-      if (res.ok) setSeparationData(await res.json());
-    } catch { /* ignore */ } finally { setSepLoading(false); }
+      if (!isCurrent()) return;
+      if (res.ok) {
+        const data = await res.json();
+        if (!isCurrent()) return;
+        setSeparationData(data);
+      }
+    } catch { /* ignore */ } finally { if (isCurrent()) setSepLoading(false); }
   }, [selectedTrust]);
 
   useEffect(() => {

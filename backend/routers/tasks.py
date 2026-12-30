@@ -109,10 +109,18 @@ async def create_task(task: GovernanceTaskCreate, user: dict = Depends(require_w
 
 @router.get("/tasks", response_model=List[GovernanceTaskResponse])
 async def get_tasks(trust_id: Optional[str] = None, user: dict = Depends(get_current_user)):
-    """Get all tasks, optionally filtered by trust"""
-    query = {"user_id": user["user_id"]}
+    """Get all tasks, optionally filtered by trust.
+
+    When trust_id is omitted this returns every task the caller owns across
+    their trusts — explicitly scoped to their own trust set, not merely keyed
+    on user_id (which would also match rows whose trust_id is missing or
+    stale). It never narrows to one implicit "current" trust.
+    """
     if trust_id:
-        query["trust_id"] = trust_id
+        query = {"user_id": user["user_id"], "trust_id": trust_id}
+    else:
+        user_trust_ids = await db.trusts.distinct("trust_id", {"user_id": user["user_id"]})
+        query = {"user_id": user["user_id"], "trust_id": {"$in": user_trust_ids}}
     
     tasks = await db.governance_tasks.find(query, {"_id": 0}).sort("due_date", 1).to_list(1000)
     

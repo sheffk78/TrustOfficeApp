@@ -1569,17 +1569,14 @@ async def _resolve_dashboard_trust(
             )
         return trust
 
-    trust = await db.trusts.find_one(
-        {"user_id": user_id},
-        {"_id": 0},
-        sort=[("created_at", -1)]
+    # No trust_id: do NOT auto-pick the newest trust. With more than one trust
+    # that silently renders a dashboard for whichever was created most
+    # recently, while the shell names the selected one. Refuse instead; every
+    # caller that has a trust to describe must pass it.
+    raise HTTPException(
+        status_code=400,
+        detail="trust_id is required for the governance dashboard.",
     )
-    if not trust:
-        raise HTTPException(
-            status_code=404,
-            detail="No trust found. Please create a trust first."
-        )
-    return trust
 
 
 async def _get_active_insights(trust_id: str, user_id: str, criteria: list) -> list:

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
@@ -40,28 +40,43 @@ export default function TrustCalendarPage() {
   const [dismissedNextUp, setDismissedNextUp] = useState(false);
   const [dismissedTaxBanner, setDismissedTaxBanner] = useState(false);
 
+  // ─── P2a stale-RESPONSE guard ─────────────────────────────────────
+  // A slow calendar response for trust A arriving after the user switched
+  // to trust B used to overwrite the calendar with A's deadlines while the
+  // shell named B — no error shown. Pattern follows VaultPage's `cancelled`
+  // flag; a request sequence (newest request wins) is used because
+  // loadEvents is also invoked imperatively after mutations, not only from
+  // the selectedTrust effect.
+  const eventsReqSeq = useRef(0);
+
   // ── Load unified calendar feed ─────────────────────────────
   const loadEvents = useCallback(async () => {
     if (!selectedTrust) {
       setLoading(false);
       return;
     }
+    const seq = ++eventsReqSeq.current;
+    const isCurrent = () => seq === eventsReqSeq.current;
     setLoading(true);
     try {
       const res = await fetchWithAuth(`/calendar/events?trust_id=${selectedTrust.trust_id}`);
+      if (!isCurrent()) return; // superseded by a newer request / trust switch
       if (!res.ok) {
         // Include status code in the error for better diagnostics
         const errBody = await res.json().catch(() => ({}));
+        if (!isCurrent()) return;
         throw new Error(errBody.detail || `Failed to load calendar (HTTP ${res.status})`);
       }
       const data = await res.json();
+      if (!isCurrent()) return;
       setEvents(data.events || []);
     } catch (e) {
+      if (!isCurrent()) return;
       console.error('Failed to load calendar events:', e);
       showError(toast, e, { operation: 'load', page: 'TrustCalendar' });
       setEvents([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [selectedTrust]);
 

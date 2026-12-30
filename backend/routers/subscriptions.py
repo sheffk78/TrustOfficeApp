@@ -20,6 +20,7 @@ from dependencies import (
     get_subscription_state,
     get_user_features,
     get_trust_limit,
+    count_billable_trusts,
     hash_password,
     create_jwt_token,
     generate_refresh_token,
@@ -333,8 +334,9 @@ async def get_subscription_state_endpoint(user: dict = Depends(get_current_user)
     state = await get_subscription_state(user["user_id"])
     state_dict = state.model_dump()
 
-    # Enrich with trust count and upgrade status for frontend use
-    trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
+    # Enrich with trust count and upgrade status for frontend use.
+    # count_billable_trusts: demo trusts never consume capacity (entitlement truth).
+    trust_count = await count_billable_trusts(user["user_id"])
     current_limit = get_trust_limit(state.plan_type, state.legacy_trust_limit)
     state_dict["trust_count"] = trust_count
     state_dict["trust_limit"] = current_limit if current_limit != float('inf') else "unlimited"
@@ -361,6 +363,52 @@ async def get_subscription_features(user: dict = Depends(get_current_user)):
           beneficiary_dashboard, trust_units, governance_history, advanced_templates (premium)
     """
     return await get_user_features(user["user_id"])
+
+
+_PAID_PLAN_TYPES = frozenset({"trustee", "estate", "advisor", "wingpoint",
+                              "wingpoint_trustee", "monthly", "annual"})
+_PAID_LIVE_STATUSES = frozenset({"active"})
+
+
+def _has_live_paid_entitlement(sub: dict) -> bool:
+    """True only when this subscription is a LIVE, PAID entitlement.
+
+    Deliberately strict. Everything else must fall through to checkout so a
+    member can actually pay:
+      - `forever_free` / `free` / `none` / empty plan_type -> not paid
+      - `past_due`, `expired`, `canceled`, `unpaid`, `incomplete` -> not live
+      - a trial that has not converted -> not paid
+    `is_active` alone is not enough: prod carries is_active=True rows on
+    `none`/expired plans, so the plan must also be a paid tier.
+    """
+    if not sub:
+        return False
+    plan = (sub.get("plan_type") or "").strip().lower()
+    status = (sub.get("status") or "").strip().lower()
+    if plan in ("", "none", "free", "forever_free", "trial"):
+        return False
+    if plan not in _PAID_PLAN_TYPES:
+        return False
+    if status not in _PAID_LIVE_STATUSES:
+        return False
+    if sub.get("is_trial") is True:
+        return False
+    return True
+
+
+async def _stripe_customer_id_for_user(user_id: str) -> Optional[str]:
+    """Resolve this user's Stripe customer id, tolerating a missing sub row."""
+    sub = await db.subscriptions.find_one(
+        {"user_id": user_id}, {"_id": 0, "stripe_customer_id": 1}
+    )
+    if sub and sub.get("stripe_customer_id"):
+        return sub["stripe_customer_id"]
+    user_doc = await db.users.find_one(
+        {"user_id": user_id}, {"_id": 0, "stripe_customer_id": 1}
+    )
+    if user_doc and user_doc.get("stripe_customer_id"):
+        return user_doc["stripe_customer_id"]
+    return None
 
 
 @router.post("/subscription/create-checkout")
@@ -411,15 +459,86 @@ async def create_checkout_session(checkout: CheckoutRequest, user: dict = Depend
                 detail="The WingPoint plan is only available to WingPoint customers.",
             )
 
+    # Duplicate-subscription guard — billing integrity, not UX.
+    #
+    # 2026-12-30 (council 37fc1918802c, defect D5): the only duplicate guard in
+    # this module lived in create_guest_checkout_session. The AUTHENTICATED
+    # path could mint a Stripe session for a member who already held an active
+    # paid plan. The frontend redirect guard (a6b5292) keeps that member from
+    # being *shown* a payment page, but a guard that exists only in the client
+    # is not a billing control: any direct POST /subscriptions/checkout, any
+    # stale bundle, any second tab still creates a second subscription.
+    #
+    # Scope is deliberately narrow. We refuse only when the member already owns
+    # a LIVE entitlement that covers what they are trying to buy. We never
+    # refuse a renewal: a lapsed, cancelled, past_due or unpaid subscription
+    # falls through, because paying again is exactly what that member needs to
+    # do. Trial and free plans are not "paid" and also fall through.
+    #
+    # Two doors are checked because both are real in prod:
+    #   1. The local subscription record (is_active / status active).
+    #   2. A live Stripe subscription on the customer, which survives a stale
+    #      or missing local row (webhook lag, migration, manual grant).
+    current_sub = await db.subscriptions.find_one(
+        {"user_id": user["user_id"]},
+        {"_id": 0, "plan_type": 1, "status": 1, "is_active": 1, "is_trial": 1,
+         "stripe_subscription_id": 1, "current_period_end": 1},
+    )
+    if current_sub and _has_live_paid_entitlement(current_sub):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Your account already has an active subscription. Manage it at "
+                "settings/billing instead of starting a new one."
+            ),
+        )
+
+    # Stripe-side backstop. A live Stripe subscription means entitlement exists
+    # even if the local row is stale, so trust Stripe over Mongo here.
+    try:
+        customer_id = await _stripe_customer_id_for_user(user["user_id"])
+        if customer_id:
+            live = stripe.Subscription.list(
+                customer=customer_id, status="active", limit=1
+            )
+            if getattr(live, "data", None):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Your account already has an active subscription. Manage "
+                        "it at settings/billing instead of starting a new one."
+                    ),
+                )
+    except HTTPException:
+        raise
+    except stripe.StripeError as e:
+        # Never block a legitimate sale because Stripe hiccuped on a lookup we
+        # only use as a backstop; the local check above already ran.
+        logger.warning(f"Duplicate-subscription Stripe backstop skipped: {e}")
+
     # Trust count validation — prevent checkout for plans that can't support
     # the user's existing number of trusts. This check happens BEFORE any
     # Stripe API call so users never reach checkout for an ineligible plan.
+    #
+    # ENTITLEMENT TRUTH (P1) — the count is the BILLABLE trust count
+    # (count_billable_trusts), never an unfiltered count. Demo trusts are
+    # sample data that is deleted the moment the first real trust lands and
+    # never consume capacity, so a prospect whose account holds ONLY demo
+    # trusts must NOT be blocked from buying the Trustee plan (limit 1) — the
+    # old unfiltered count turned their own demo data into a paywall.
+    #
+    # The question this gate answers is: "is the TARGET PLAN permissible for
+    # this account's REAL trusts?" — nothing else. It does not weaken any
+    # other check: WingPoint eligibility, plan/period validation and Stripe
+    # fraud controls above and below are untouched, and this still runs before
+    # Stripe is reached.
+    #
     # 2026-10-03: comparison is `>` (not `>=`) — the limit is "supports up
     # to N trusts", so a user whose count EQUALS the limit fits the plan.
     # The old `>=` blocked exactly-fitting prospects at checkout (prod
     # 2026-10-03: WingPoint-provisioned prospect, 1 trust, Trustee checkout
     # 400 ×6 in 6 min — paywall bug, not noise).
-    trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
+    trust_count = await count_billable_trusts(user["user_id"])
     trust_limit = get_trust_limit(checkout.plan_type, None)
     if trust_limit != float('inf') and trust_count > trust_limit:
         _plan_display_names = {"trustee": "Trustee", "estate": "Estate", "advisor": "Advisor", "wingpoint": "WingPoint", "wingpoint_trustee": "Trustee", "monthly": "Trustee", "annual": "Trustee"}
@@ -1115,7 +1234,8 @@ async def change_plan(request: ChangePlanRequest, user: dict = Depends(get_curre
     # Stripe Subscription.modify call so the plan change never goes through.
     # Same `>` semantics as create-checkout (2026-10-03 off-by-one fix):
     # a count EQUAL to the limit fits the plan; only exceeding it blocks.
-    trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
+    # count_billable_trusts: demo trusts never count against a plan change.
+    trust_count = await count_billable_trusts(user["user_id"])
     trust_limit = get_trust_limit(request.plan_type, None)
     if trust_limit != float('inf') and trust_count > trust_limit:
         _plan_display_names = {"trustee": "Trustee", "estate": "Estate", "advisor": "Advisor", "wingpoint": "WingPoint"}
@@ -1320,8 +1440,9 @@ async def change_plan_preview(request: ChangePlanPreviewRequest, user: dict = De
     if current_plan == request.plan_type and current_billing == request.billing_period:
         raise HTTPException(status_code=400, detail="You are already on this plan and billing period.")
 
-    # Trust count validation
-    trust_count = await db.trusts.count_documents({"user_id": user["user_id"]})
+    # Trust count validation (billable trusts only — demo trusts never block a
+    # plan change).
+    trust_count = await count_billable_trusts(user["user_id"])
     trust_limit = get_trust_limit(request.plan_type, None)
     if trust_limit != float('inf') and trust_count > trust_limit:
         _plan_display_names = {"trustee": "Trustee", "estate": "Estate", "advisor": "Advisor", "wingpoint": "WingPoint", "wingpoint_trustee": "Trustee"}

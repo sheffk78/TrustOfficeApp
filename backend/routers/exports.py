@@ -46,14 +46,17 @@ async def export_minutes_csv(
     minutes = await db.minutes_records.find(query, {"_id": 0}).sort("meeting_date", -1).to_list(10000)
     
     # Get trust names for lookup
-    trust_ids = list(set(m["trust_id"] for m in minutes))
+    # .get, not ["trust_id"]: a minutes row with no trust_id (or a stale one)
+    # would raise KeyError and 500 the entire CSV export. Skipping it only
+    # drops that row's trust label; the row itself still exports.
+    trust_ids = list(set(m.get("trust_id") for m in minutes if m.get("trust_id")))
     trusts = await db.trusts.find({"trust_id": {"$in": trust_ids}}, {"_id": 0}).to_list(100)
     trust_map = {t["trust_id"]: t["name"] for t in trusts}
     
     # Build CSV
     csv_lines = ["Trust Name,Minutes Type,Meeting Date,Participants,Decisions,Created At"]
     for m in minutes:
-        trust_name = trust_map.get(m["trust_id"], "Unknown").replace(",", ";")
+        trust_name = trust_map.get(m.get("trust_id"), "Unknown").replace(",", ";")
         minutes_type = m.get("minutes_type", "").replace("_", " ").title()
         meeting_date = m.get("meeting_date", "")[:10]
         participants = m.get("participants_text", "").replace(",", ";").replace("\n", " ")[:200]

@@ -13,6 +13,7 @@ import {
 import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
 import { showError } from '../utils/errors';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import {
   Car, Building, Home, FileText, Shield, Briefcase,
   ArrowLeft, Trash2, Download, CheckCircle2, AlertCircle,
@@ -53,6 +54,11 @@ export default function TrustAdminKitsPage() {
   const [kitsLoading, setKitsLoading] = useState(true);
   const [viewKitLoading, setViewKitLoading] = useState(false);
   const [pendingKitDelete, setPendingKitDelete] = useState(null);
+  // One guard for every trust-scoped read below (kits list, preview, kit
+  // detail). The page stays mounted across a trust switch, so a late
+  // response for trust A could otherwise render A's kits or A's prefilled
+  // document preview while the shell names trust B. (P2a record integrity.)
+  const beginRequest = useTrustScopedRequest(trustId);
 
   // Load kit types on mount
   useEffect(() => {
@@ -65,13 +71,22 @@ export default function TrustAdminKitsPage() {
   // Load existing kits when trust changes
   const loadKits = useCallback(() => {
     if (!trustId) return;
+    const isCurrent = beginRequest('kits');
     setKitsLoading(true);
     fetchWithAuth(`/trust-admin-kits?trust_id=${trustId}`)
       .then(res => res.json())
-      .then(data => { setExistingKits(data.kits || []); })
-      .catch(err => { console.error('Failed to load kits', err); })
-      .finally(() => setKitsLoading(false));
-  }, [trustId]);
+      .then(data => {
+        if (!isCurrent()) return;
+        setExistingKits(data.kits || []);
+      })
+      .catch(err => {
+        if (!isCurrent()) return;
+        console.error('Failed to load kits', err);
+      })
+      .finally(() => {
+        if (isCurrent()) setKitsLoading(false);
+      });
+  }, [trustId, beginRequest]);
 
   useEffect(() => { loadKits(); }, [loadKits]);
 
@@ -81,6 +96,7 @@ export default function TrustAdminKitsPage() {
       toast.error('Please select a trust first.');
       return;
     }
+    const isCurrent = beginRequest('preview');
     setSelectedKitType(kitType);
     setView('preview');
     setPreviewLoading(true);
@@ -90,11 +106,14 @@ export default function TrustAdminKitsPage() {
       const res = await fetchWithAuth(
         `/trust-admin-kits/preview/${kitType}?trust_id=${trustId}`
       );
+      if (!isCurrent()) return;
       if (!res.ok) {
         const err = await res.json();
+        if (!isCurrent()) return;
         throw new Error(err.detail || 'Failed to load preview');
       }
       const data = await res.json();
+      if (!isCurrent()) return;
       setPreviewData(data);
       // Pre-fill default_from fields
       const initialInputs = {};
@@ -103,10 +122,11 @@ export default function TrustAdminKitsPage() {
       });
       setFormInputs(initialInputs);
     } catch (err) {
+      if (!isCurrent()) return;
       showError(toast, err, { operation: 'load_kit_preview', page: 'TrustAdminKits' });
       setView('select');
     } finally {
-      setPreviewLoading(false);
+      if (isCurrent()) setPreviewLoading(false);
     }
   };
 
@@ -154,19 +174,25 @@ export default function TrustAdminKitsPage() {
     }
   };
 
-  // View an existing kit
+  // View an existing kit. The URL is by kit id, but the kit was chosen from
+  // the active trust's list and renders as this trust's document — a late
+  // response after a switch would show trust A's document under trust B.
   const viewKit = async (kitId) => {
+    const isCurrent = beginRequest('view');
     setViewKitLoading(true);
     try {
       const res = await fetchWithAuth(`/trust-admin-kits/${kitId}`);
+      if (!isCurrent()) return;
       if (!res.ok) throw new Error('Failed to load kit');
       const kit = await res.json();
+      if (!isCurrent()) return;
       setCurrentKit(kit);
       setView('detail');
     } catch (err) {
+      if (!isCurrent()) return;
       showError(toast, err, { operation: 'view_kit', page: 'TrustAdminKits' });
     } finally {
-      setViewKitLoading(false);
+      if (isCurrent()) setViewKitLoading(false);
     }
   };
 

@@ -428,7 +428,17 @@ async def get_governance_suggestions(
     """
     user_id = user["user_id"]
     endpoint = "governance-suggestions"
-    
+
+    # 1. PLATFORM CEILINGS FIRST. These are kill switches: if the platform has
+    # spent its budget, every AI call must refuse no matter what arguments were
+    # passed. They must run BEFORE trust resolution, otherwise an over-budget
+    # caller who omits trust_id gets a 400 and never learns the platform is
+    # dark — and can't tell "you forgot a param" from "we're out of money".
+    # test_ai_budget_boundary pins this order (expects 503, not 400).
+    await check_monthly_budget()
+    from ai_usage_meter import check_platform_daily_ceiling
+    await check_platform_daily_ceiling(db)
+
     # Get trust
     if trust_id:
         trust = await db.trusts.find_one(
@@ -438,13 +448,12 @@ async def get_governance_suggestions(
         if not trust:
             raise HTTPException(status_code=404, detail="Trust not found")
     else:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0},
-            sort=[("created_at", -1)]
+        # Suggestions are prose about a specific trust. Guessing the newest one
+        # means confidently describing the wrong trust; require a selection.
+        raise HTTPException(
+            status_code=400,
+            detail="trust_id is required for governance suggestions.",
         )
-        if not trust:
-            raise HTTPException(status_code=404, detail="No trust found")
     
     trust_id = trust["trust_id"]
     trust_name = trust.get("name", "Trust")
@@ -460,13 +469,8 @@ async def get_governance_suggestions(
     # 2. CHECK DAILY CAP (new)
     await check_daily_cap(user_id, endpoint)
     
-    # 3. CHECK MONTHLY BUDGET (new)
-    await check_monthly_budget()
+    # 3./4. Platform ceilings already checked at the top of this handler.
 
-    # 4. PLATFORM DAILY CEILING (2026-12-20) — see minutes-draft above.
-    from ai_usage_meter import check_platform_daily_ceiling
-    await check_platform_daily_ceiling(db)
-    
     # Calculate governance health score
     from routers.governance import calculate_health_score
     
@@ -772,12 +776,12 @@ async def get_weekly_briefing(
 
     from routers.trusts import resolve_granted_trust
     if not trust_id:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id}, {"_id": 0}, sort=[("created_at", -1)]
+        # Same reasoning as the suggestions endpoint: a briefing about the wrong
+        # trust reads as factually wrong, not merely unscoped.
+        raise HTTPException(
+            status_code=400,
+            detail="trust_id is required for the weekly briefing.",
         )
-        if not trust:
-            raise HTTPException(status_code=404, detail="No trust found")
-        trust_id = trust["trust_id"]
     else:
         trust = await db.trusts.find_one(
             {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}
@@ -868,13 +872,13 @@ async def auto_draft_quarterly_minutes(
     user_id = user["user_id"]
 
     if not trust_id:
-        trust = await _db.trusts.find_one(
-            {"user_id": user_id}, {"_id": 0}, sort=[("created_at", -1)]
+        # This endpoint CREATES a minutes draft. Auto-picking the newest trust
+        # would file that record into a trust the user may not be looking at,
+        # so require an explicit selection instead of guessing.
+        raise HTTPException(
+            status_code=400,
+            detail="trust_id is required to draft minutes.",
         )
-        if not trust:
-            raise HTTPException(status_code=404, detail="No trust found")
-        trust_id = trust["trust_id"]
-        trust_doc = trust
     else:
         trust_doc = await _db.trusts.find_one(
             {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}

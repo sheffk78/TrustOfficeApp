@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import PageHeader from '@/components/PageHeader';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import { 
   Wallet, 
   Plus, 
@@ -76,10 +77,21 @@ export default function CompensationPage() {
 
   const currentYear = new Date().getFullYear();
 
+  // This page stays mounted while the user switches trusts, so a plans/
+  // payments/YTD response issued for trust A can land after the switch and
+  // paint trust A's compensation figures under trust B's name — including
+  // "load more" appending trust A's payment rows into trust B's list. Guard
+  // each loader so only the newest request for the current trust may write.
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
+
   useEffect(() => {
     if (selectedTrust) {
       loadData();
     }
+    // A "load more" issued for the previous trust returns early without
+    // touching loadingMorePayments (see handleLoadMorePayments), so reset it
+    // here — otherwise the Load More button stays disabled on the new trust.
+    setLoadingMorePayments(false);
   }, [selectedTrust]);
 
   const loadData = async () => {
@@ -87,6 +99,8 @@ export default function CompensationPage() {
       setLoading(false);
       return;
     }
+    // Declared before `try` so catch/finally can see it.
+    const isCurrent = beginRequest('main');
     setLoading(true);
     try {
       const [plansRes, paymentsRes, ytdRes, contextRes] = await Promise.all([
@@ -95,45 +109,59 @@ export default function CompensationPage() {
         fetchWithAuth(`/compensation-ytd?trust_id=${selectedTrust.trust_id}`),
         fetchWithAuth(`/guided-minutes/context?trust_id=${selectedTrust.trust_id}`)
       ]);
+      if (!isCurrent()) return; // trust switched / superseded — drop late response
       
       if (plansRes.ok) {
         const plansData = await plansRes.json();
+        if (!isCurrent()) return;
         setPlans(plansData.items || plansData || []);
       }
       if (paymentsRes.ok) {
         const paymentsData = await paymentsRes.json();
+        if (!isCurrent()) return;
         setPayments(paymentsData.items || []);
         setPaymentsTotal(paymentsData.total || 0);
       }
-      if (ytdRes.ok) setYtdData(await ytdRes.json());
+      if (ytdRes.ok) {
+        const ytd = await ytdRes.json();
+        if (!isCurrent()) return;
+        setYtdData(ytd);
+      }
       
       // Get trustees list from context
       if (contextRes.ok) {
         const context = await contextRes.json();
+        if (!isCurrent()) return;
         setTrustees(context.trustees || []);
       }
     } catch (error) {
+      if (!isCurrent()) return; // stale — don't log another trust's failure
       console.error('Failed to load data:', error);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   const handleLoadMorePayments = async () => {
     if (!selectedTrust) return;
+    // Declared before `try` so catch/finally can see it.
+    const isCurrent = beginRequest('more-payments');
     setLoadingMorePayments(true);
     try {
       const skip = payments.length;
       const res = await fetchWithAuth(`/compensation-payments?trust_id=${selectedTrust.trust_id}&skip=${skip}&limit=${PAGE_SIZE}`);
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setPayments(prev => [...prev, ...(data.items || data || [])]);
         setPaymentsTotal(data.total || 0);
       }
     } catch (error) {
+      if (!isCurrent()) return; // stale — don't log another trust's failure
       console.error('Failed to load more payments:', error);
     } finally {
-      setLoadingMorePayments(false);
+      if (isCurrent()) setLoadingMorePayments(false);
     }
   };
 

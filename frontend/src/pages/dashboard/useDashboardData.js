@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchWithAuth } from '@/utils/api';
 import { toast } from 'sonner';
@@ -76,6 +76,9 @@ export function useDashboardData() {
 
   useEffect(() => {
     if (trustsLoading) return;
+    // P2a: invalidate every in-flight request that belonged to a previous
+    // trust BEFORE issuing this trust's requests (see beginRequest below).
+    trustSeq.current += 1;
     if (selectedTrust) {
       loadDashboardData();
       loadTaxDeadlines();
@@ -102,18 +105,43 @@ export function useDashboardData() {
     return false;
   };
 
+  // ─── P2a stale-RESPONSE guard ─────────────────────────────────────────
+  // Distinct from stale SELECTION above: here the selection is valid, but a
+  // slow response for trust A arrives AFTER the user switched to trust B.
+  // Without a guard, A's late payload overwrites B's dashboard/deadlines/
+  // briefing — the user sees another trust's numbers under B's name with no
+  // error (same class of record-integrity failure as a deed filed under the
+  // wrong trust). Pattern follows VaultPage's `cancelled` flag; a monotonic
+  // per-loader sequence is used instead of an effect cleanup because these
+  // loaders are ALSO invoked imperatively (e.g. dismissInsight -> reload), and
+  // only "the newest request wins" covers both call paths.
+  const reqSeq = useRef({ dashboard: 0, tax: 0, briefing: 0 });
+  // Trust the latest committed switch belongs to; bumped on every change so a
+  // response for a previous trust is dropped even if no new request was
+  // issued for the new one (e.g. trustsLoading short-circuits the loader).
+  const trustSeq = useRef(0);
+  const beginRequest = (kind) => {
+    const seq = ++reqSeq.current[kind];
+    const tSeq = trustSeq.current;
+    const isCurrent = () => seq === reqSeq.current[kind] && tSeq === trustSeq.current;
+    return isCurrent;
+  };
+
   const loadDashboardData = async () => {
     if (!selectedTrust) {
       setLoading(false);
       return;
     }
 
+    const isCurrent = beginRequest('dashboard');
     setLoading(true);
     try {
       // Single unified API call with trust_id parameter
       const response = await fetchWithAuth(`/dashboard?trust_id=${selectedTrust.trust_id}`);
+      if (!isCurrent()) return; // trust switched / superseded — drop late response
       if (response.ok) {
         const data = await response.json();
+        if (!isCurrent()) return;
         setDashboard(data);
       } else {
         // Stale-selection self-heal first (no-op unless 404 + trust gone from
@@ -122,9 +150,10 @@ export function useDashboardData() {
         console.error('Failed to load dashboard');
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load dashboard data:', error);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
@@ -136,33 +165,41 @@ export function useDashboardData() {
       setTaxDeadlinesLoading(false);
       return;
     }
+    const isCurrent = beginRequest('tax');
     setTaxDeadlinesLoading(true);
     try {
       const response = await fetchWithAuth(`/trusts/${selectedTrust.trust_id}/tax-calendar/upcoming?days=90`);
+      if (!isCurrent()) return;
       if (response.ok) {
         const data = await response.json();
+        if (!isCurrent()) return;
         setTaxDeadlines(data.upcoming || []);
       } else {
         reconcileStaleTrust(response.status);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Failed to load tax deadlines:', error);
     } finally {
-      setTaxDeadlinesLoading(false);
+      if (isCurrent()) setTaxDeadlinesLoading(false);
     }
   };
 
   const loadWeeklyBriefing = async () => {
     if (!selectedTrust) return;
+    const isCurrent = beginRequest('briefing');
     try {
       const response = await fetchWithAuth(`/ai/weekly-briefing?trust_id=${selectedTrust.trust_id}`);
+      if (!isCurrent()) return;
       if (response.ok) {
         const data = await response.json();
+        if (!isCurrent()) return;
         setWeeklyBriefing(data.briefing || []);
       } else {
         reconcileStaleTrust(response.status);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       // Silent fail — briefing is non-critical
       console.error('Failed to load weekly briefing:', error);
     }

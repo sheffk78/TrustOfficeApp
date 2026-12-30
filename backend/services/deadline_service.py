@@ -15,6 +15,7 @@ from models import (
     DeadlineCreate, DeadlineUpdate,
     DeadlineCategory, DeadlinePriority, DeadlineStatus,
 )
+from trust_ownership import get_owned_trust  # single definition (see trust_ownership.py)
 
 
 def _now() -> str:
@@ -70,13 +71,6 @@ def _derive_status(due_date, status: str) -> str:
     if remaining <= 7:
         return DeadlineStatus.due_soon.value
     return DeadlineStatus.upcoming.value
-
-
-async def get_owned_trust(trust_id: str, user_id: str) -> Optional[dict]:
-    """Fetch a trust only if owned by this user (mirrors meeting_service pattern)."""
-    return await db.trusts.find_one(
-        {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}
-    )
 
 
 def _enrich(doc: dict, trust_name: Optional[str] = None) -> dict:

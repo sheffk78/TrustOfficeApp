@@ -8,9 +8,10 @@ this service provides read-oriented operations over db.health_score_snapshots
 plus a thin wrapper to force fresh snapshots.
 """
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional
+from typing import List
 
 from database import db
+from trust_ownership import get_owned_trust  # single definition (see trust_ownership.py)
 
 # Action suggestions per health criterion (mirrors CRITERIA_CONFIG in governance.py)
 _ACTION_SUGGESTIONS = {
@@ -23,13 +24,6 @@ _ACTION_SUGGESTIONS = {
     "Transaction Classification": "Classify untagged trust transactions.",
     "Separation Alert Health": "Review and resolve active separation alerts.",
 }
-
-
-async def get_owned_trust(trust_id: str, user_id: str) -> Optional[dict]:
-    """Fetch a trust only if owned by this user (mirrors meeting_service pattern)."""
-    return await db.trusts.find_one(
-        {"trust_id": trust_id, "user_id": user_id}, {"_id": 0}
-    )
 
 
 async def get_health_trend(trust_id: str, user_id: str, days: int = 90) -> List[dict]:

@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import { showError } from '@/utils/errors';
 import {
   CheckCircle2, Loader2, AlertTriangle, XCircle, Link2, Pencil, Link as LinkIcon
@@ -61,16 +62,23 @@ export default function BankStatementBadge({ trustId, vaultDocId }) {
   const [reviewForm, setReviewForm] = useState({});
   const [saving, setSaving] = useState(false);
   const pollRef = useRef(null);
+  // This badge stays mounted across a trust switch, and its poll chain keeps
+  // firing every few seconds. Without this guard a poll started for trust A
+  // can land after the switch and show A's statement against B's documents.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const loadStatement = useCallback(async () => {
     if (!trustId || !vaultDocId) return;
+    const isCurrent = beginRequest('statement');
     try {
       // Backend exposes a lookup by vault_document_id via the trust's bank-statements list endpoint
       const res = await fetchWithAuth(
         `/trusts/${trustId}/bank-statements?vault_document_id=${vaultDocId}`
       );
+      if (!isCurrent()) return; // trust switched — drop this poll
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         // Endpoint returns { statements: [...], count: N } — take first match
         const stmt = Array.isArray(data.statements) ? data.statements[0] : data;
         if (stmt) {
@@ -86,20 +94,23 @@ export default function BankStatementBadge({ trustId, vaultDocId }) {
     } catch (e) {
       // Silent — vault page shouldn't error if statement endpoint is unavailable
     }
-  }, [trustId, vaultDocId]);
+  }, [trustId, vaultDocId, beginRequest]);
 
   const loadAccounts = useCallback(async () => {
     if (!trustId) return;
+    const isCurrent = beginRequest('accounts');
     try {
       const res = await fetchWithAuth(`/trusts/${trustId}/bank-accounts?include_archived=true`);
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         setAccounts(data || []);
       }
     } catch {
       // Silent
     }
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   useEffect(() => {
     loadStatement();

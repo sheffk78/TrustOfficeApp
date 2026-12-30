@@ -24,7 +24,7 @@ import {
  */
 export function useOnboardingWizard() {
   const navigate = useNavigate();
-  const { user, trusts, loadTrusts, setSelectedTrust, subscription } = useAuth();
+  const { user, trusts, loadTrusts, setSelectedTrust, switchActiveTrust, subscription } = useAuth();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [checkingTrusts, setCheckingTrusts] = useState(true);
@@ -74,7 +74,8 @@ export function useOnboardingWizard() {
     const existing = trusts && trusts.length > 0 ? trusts[0] : null;
     if (existing?.trust_id) {
       setCreatedTrustId(existing.trust_id);
-      setSelectedTrust(existing);
+      // P2a: canonical switch — adopt the existing trust into BOTH states.
+      if (switchActiveTrust) switchActiveTrust(existing); else setSelectedTrust(existing);
       return { trust: existing, created: false };
     }
     const payload = {
@@ -85,10 +86,16 @@ export function useOnboardingWizard() {
     };
     const newTrust = await xhrRequest('POST', `${API_URL}/api/trusts`, payload, getToken());
     setCreatedTrustId(newTrust.trust_id);
-    setSelectedTrust(newTrust);
+    // P2a ordered post-creation entry: (1) newTrust.trust_id received,
+    // (2)+(3) canonical switch (both states + both storage keys, one call)
+    // BEFORE the collection refresh, (4) loadTrusts() refreshes the
+    // collection so trust-scoped effects refetch for the NEW trust.
+    // Previously this wrote only selectedTrust, leaving activeTrustId on
+    // whatever trust (if any) was active before.
+    if (switchActiveTrust) switchActiveTrust(newTrust); else setSelectedTrust(newTrust);
     await loadTrusts();
     return { trust: newTrust, created: true };
-  }, [trusts, user, setSelectedTrust, loadTrusts]);
+  }, [trusts, user, setSelectedTrust, switchActiveTrust, loadTrusts]);
 
   /**
    * True when the backend refused because the account already has the maximum

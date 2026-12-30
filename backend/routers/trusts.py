@@ -13,7 +13,8 @@ from dependencies import (
     get_current_user, require_write_access, calculate_health_score,
     create_initial_governance_tasks, check_feature_access, Feature,
     PREMIUM_FEATURE_ERROR_MESSAGE, PREMIUM_FEATURE_ERROR_CODE,
-    get_trust_limit, PLAN_TRUST_LIMITS, auto_update_onboarding
+    get_trust_limit, PLAN_TRUST_LIMITS, auto_update_onboarding,
+    count_billable_trusts, get_plan_display_name
 )
 from trustee_utils import parse_trustees
 
@@ -103,6 +104,17 @@ async def _enforce_trust_creation_limits(user: dict, sub_state, existing_count: 
                 status_code=PREMIUM_FEATURE_ERROR_CODE,
                 detail="Multiple trusts require an Estate or Advisor plan. Trustee accounts are limited to 1 trust."
             )
+
+    # Zero-capacity plan (plan_type "none", limit 0) is NOT a quota problem — it
+    # is the WingPoint-provisioned-user state where the account exists but no
+    # plan has been activated yet. Telling them "your plan supports up to 0
+    # trusts" reads as a billing limit and sends them looking for an upgrade
+    # they can't select. Say what is actually required: activate a plan.
+    if trust_limit == 0:
+        raise HTTPException(
+            status_code=PREMIUM_FEATURE_ERROR_CODE,
+            detail="No plan is active on this account yet, so it can't hold a trust. Activate a plan to create your first trust."
+        )
 
     if existing_count >= trust_limit and trust_limit != float('inf'):
         raise HTTPException(
@@ -259,6 +271,104 @@ async def _sync_trustees_to_entity(trust_id: str, trustees):
 
 # ==================== TRUST CRUD ENDPOINTS ====================
 
+# Internal-only stand-in for an unlimited plan's capacity so the capacity
+# endpoint's arithmetic is pure int math (never int-vs-None). It is converted
+# to JSON null for `included`/`remaining` before the response leaves the
+# handler; it is never serialized.
+_UNLIMITED_SENTINEL = 1 << 62
+
+
+@router.get("/trusts/capacity")
+async def get_trust_capacity(user: dict = Depends(get_current_user)):
+    """Entitlement truth for "can this account create another trust?"
+
+    One read-only source for the frontend's capacity / upgrade UI. It resolves
+    the account's entitlement EXACTLY the way POST /api/trusts does — same
+    get_subscription_state, same get_trust_limit (including the grandfathered
+    legacy_trust_limit override), same count_billable_trusts — so this answer
+    and the gate that enforces it can never disagree. Demo trusts are never
+    counted: they are sample data, deleted on the first real trust, and never
+    consume plan capacity.
+
+    Response contract (stable — the frontend depends on these field names):
+        plan_name:     str   human display name, e.g. "Estate"
+        used:          int   billable (real) trusts
+        included:      int|null   null == unlimited (NEVER the string "unlimited")
+        remaining:     int|null   null when unlimited; 0 at capacity; NEGATIVE over
+        state:         "available" | "at_capacity" | "over_capacity" | "activation_required"
+        can_create:    bool
+        blocked_reason: null | "plan_excludes_multiple" | "all_included_used"
+                             | "over_capacity" | "activation_required"
+                             | "subscription_inactive"
+
+    `over_capacity` (used > included) is a legal, non-error state — reachable
+    via a grandfathered limit lowered later, or legacy data. It is reported,
+    not raised.
+    """
+    from dependencies import get_subscription_state
+    sub_state = await get_subscription_state(user["user_id"])
+    trust_limit = get_trust_limit(sub_state.plan_type, sub_state.legacy_trust_limit)
+    used = await count_billable_trusts(user["user_id"])
+    unlimited = trust_limit == float('inf')
+    # No Optional flows through the arithmetic: for an unlimited plan we use a
+    # sentinel int that no real count can reach, and convert to JSON null ONLY
+    # for the two response fields at the end (one explicit inf -> None step).
+    included_int = _UNLIMITED_SENTINEL if unlimited else int(trust_limit)
+
+    # Order mirrors _enforce_trust_creation_limits so the REASON the user is
+    # given is the same reason the write path would refuse them.
+    blocked_reason = None
+    if included_int == 0:
+        # plan_type "none": account exists, no plan activated (WingPoint case).
+        blocked_reason = "activation_required"
+    elif used >= 1:
+        # Literal mirror of the gate's feature check: the predicate is
+        # check_feature_access(), never a proxy for it. A lapsed subscription
+        # loses every premium feature, so this covers past_due/canceled without
+        # testing is_active directly — AND it does not over-block a grandfathered
+        # account (legacy_trust_limit > 1), which the gate lets through.
+        # Proxying on `is_active` failed exactly there: grandfathered + lapsed
+        # reported can_create=False while POST succeeded, hiding a legitimate
+        # create from a past-due customer we want to recover, not churn.
+        is_grandfathered = (
+            sub_state.legacy_trust_limit is not None and sub_state.legacy_trust_limit > 1
+        )
+        if not is_grandfathered and not await check_feature_access(
+            user["user_id"], Feature.MULTIPLE_TRUSTS
+        ):
+            # Same boolean the gate uses; only the LABEL differs. A lapsed payer
+            # does not lack a feature — telling them to upgrade sends them
+            # shopping when they should be updating a card. `is_active` is read
+            # here purely to choose honest copy, never to decide the outcome.
+            blocked_reason = (
+                "subscription_inactive" if not sub_state.is_active else "plan_excludes_multiple"
+            )
+    if blocked_reason is None and not unlimited:
+        if used > included_int:
+            blocked_reason = "over_capacity"
+        elif used == included_int:
+            blocked_reason = "all_included_used"
+
+    if blocked_reason == "activation_required":
+        state = "activation_required"
+    elif not unlimited and used > included_int:
+        state = "over_capacity"
+    elif not unlimited and used == included_int:
+        state = "at_capacity"
+    else:
+        state = "available"
+
+    return {
+        "plan_name": get_plan_display_name(sub_state.plan_type),
+        "used": used,
+        "included": None if unlimited else included_int,
+        "remaining": None if unlimited else included_int - used,
+        "state": state,
+        "can_create": blocked_reason is None,
+        "blocked_reason": blocked_reason,
+    }
+
+
 @router.post("/trusts", response_model=TrustResponse)
 async def create_trust(trust: TrustCreate, user: dict = Depends(get_current_user)):
     """
@@ -289,10 +399,10 @@ async def create_trust(trust: TrustCreate, user: dict = Depends(get_current_user
     sub_state = await get_subscription_state(user["user_id"])
     trust_limit = get_trust_limit(sub_state.plan_type, sub_state.legacy_trust_limit)
 
-    existing_count = await db.trusts.count_documents({
-        "user_id": user["user_id"],
-        "is_demo": {"$ne": True}
-    })
+    # One canonical billable count (demo trusts never consume capacity). This is
+    # the SAME truth GET /api/trusts/capacity reports, so the paywall the user
+    # sees and the gate that enforces it can never disagree.
+    existing_count = await count_billable_trusts(user["user_id"])
     await _enforce_trust_creation_limits(user, sub_state, existing_count, trust_limit)
 
     try:

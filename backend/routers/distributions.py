@@ -758,13 +758,13 @@ async def _resolve_trust_for_benevolence(trust_id, user_id):
         if not trust:
             raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")
     else:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0},
-            sort=[("created_at", -1)]
+        # No trust_id: refuse rather than describe whichever trust happens to
+        # be newest. The benevolence log totals are money figures; attributing
+        # them to the wrong trust is worse than asking for a selection.
+        raise HTTPException(
+            status_code=400,
+            detail="trust_id is required for the benevolence log.",
         )
-        if not trust:
-            raise HTTPException(status_code=404, detail="No trust found for your account. Please create a trust first.")
     return trust
 
 

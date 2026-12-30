@@ -13,11 +13,13 @@ import {
   rejectLegalFact,
   getLegalFact,
 } from '@/services/legalFacts';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 
 export function useLegalFacts(trustId) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const refresh = useCallback(async () => {
     if (!trustId) {
@@ -25,18 +27,25 @@ export function useLegalFacts(trustId) {
       setLoading(false);
       return;
     }
+    // Guarded: switching A → B fires a second load, and A's response may land
+    // last. Without this, A's facts paint under B's trust — the same race the
+    // pages fixed, one level up. This hook is the only trust-scoped read
+    // SettingsPage performs, so it carried the risk for that whole page.
+    const isCurrent = beginRequest('legal-facts');
     setLoading(true);
     setError(null);
     try {
       const result = await fetchLegalFacts(trustId);
+      if (!isCurrent()) return;
       setData(result);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e.message || 'Failed to load legal facts');
       setData(null);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   useEffect(() => {
     refresh();

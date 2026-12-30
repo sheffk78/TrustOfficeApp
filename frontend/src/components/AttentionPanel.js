@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import PageAgentErrorBoundary from '@/components/PageAgentErrorBoundary';
 import {
   Loader2,
@@ -30,6 +31,9 @@ function AttentionPanelInner() {
   const [dismissing, setDismissing] = useState({});
 
   const trustId = selectedTrust?.trust_id || activeTrustId;
+  // A late response for the previous trust must never paint the findings list
+  // for the current one: the user would read A's warnings under B's name.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const load = useCallback(async () => {
     if (!trustId) {
@@ -38,23 +42,29 @@ function AttentionPanelInner() {
     }
     setLoading(true);
     setError(false);
+    const isCurrent = beginRequest('attention');
     try {
       const response = await fetchWithAuth(`/attention?trust_id=${trustId}`);
+      if (!isCurrent()) return; // trust switched or a newer load superseded this
       if (!response.ok) {
         setError(true);
         setFindings([]);
         return;
       }
       const data = await response.json();
+      if (!isCurrent()) return; // trust switched while the body was streaming
       setFindings(Array.isArray(data?.findings) ? data.findings : []);
     } catch (e) {
+      // A failure from the previous trust must not surface as an error banner
+      // on the current one.
+      if (!isCurrent()) return;
       console.error('[AttentionPanel] failed to load attention:', e);
       setError(true);
       setFindings([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   useEffect(() => {
     load();

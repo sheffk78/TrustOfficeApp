@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import { CheckCircle2, Loader2, AlertTriangle, FileSearch, RotateCw } from 'lucide-react';
 
 const SAFE_ANALYSIS_ERRORS = new Set([
@@ -27,6 +28,11 @@ export default function AnalysisStatusBadge({ trustId, docId, category }) {
   const mountedRef = useRef(true);
   const retryingRef = useRef(false);
   const loadStatusRef = useRef(null);
+  // mountedRef covers unmount only. This badge stays mounted while the user
+  // switches trusts, so a poll or retry issued for trust A can otherwise land
+  // and label a document in trust B as "Analyzed"/"failed" — a status shown
+  // against the wrong trust's file.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   const schedulePoll = useCallback(() => {
     if (pollRef.current) clearTimeout(pollRef.current);
@@ -34,10 +40,11 @@ export default function AnalysisStatusBadge({ trustId, docId, category }) {
   }, []);
 
   const loadStatus = useCallback(async () => {
+    const isCurrent = beginRequest('status');
     try {
       const res = await fetchWithAuth(`/trusts/${trustId}/document-analysis/status?doc_id=${docId}`);
       const data = await res.json().catch(() => ({}));
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !isCurrent()) return;
       if (!res.ok) {
         setStatus('failed');
         setErrorMessage(RETRY_FAILURE);
@@ -47,12 +54,12 @@ export default function AnalysisStatusBadge({ trustId, docId, category }) {
       setErrorMessage(data.status === 'failed' ? safeAnalysisError(data.error_message) : null);
       if (data.status === 'pending' || data.status === 'analyzing') schedulePoll();
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && isCurrent()) {
         setStatus('failed');
         setErrorMessage('Analysis status could not be checked. Please retry.');
       }
     }
-  }, [trustId, docId, schedulePoll]);
+  }, [trustId, docId, schedulePoll, beginRequest]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -71,10 +78,11 @@ export default function AnalysisStatusBadge({ trustId, docId, category }) {
     if (retryingRef.current) return;
     retryingRef.current = true;
     setRetrying(true);
+    const isCurrent = beginRequest('retry');
     try {
       const res = await fetchWithAuth(`/trusts/${trustId}/document-analysis/reanalyze`, { method: 'POST' });
       await res.json().catch(() => ({}));
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || !isCurrent()) return;
       if (!res.ok) {
         setErrorMessage(RETRY_FAILURE);
         return;
@@ -83,10 +91,10 @@ export default function AnalysisStatusBadge({ trustId, docId, category }) {
       setErrorMessage(null);
       schedulePoll();
     } catch {
-      if (mountedRef.current) setErrorMessage(RETRY_FAILURE);
+      if (mountedRef.current && isCurrent()) setErrorMessage(RETRY_FAILURE);
     } finally {
       retryingRef.current = false;
-      if (mountedRef.current) setRetrying(false);
+      if (mountedRef.current && isCurrent()) setRetrying(false);
     }
   };
 

@@ -35,7 +35,7 @@ import re
 from database import db
 from email_service import email_service
 from routers.legal_facts import ingest_legal_fact_suggestion, auto_confirm_legal_fact
-from dependencies import get_subscription_state, get_trust_limit, PLAN_TRUST_LIMITS
+from dependencies import get_subscription_state, get_trust_limit, PLAN_TRUST_LIMITS, count_billable_trusts
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +296,9 @@ async def _determine_recommended_action(
     - needs_upgrade: bool
     - requires_payment: bool
     """
-    trust_count = await db.trusts.count_documents({"user_id": user_id})
+    # Billable trusts only: demo trusts never consume capacity, so a provisioned
+    # prospect holding only demo data is not reported as needing an upgrade.
+    trust_count = await count_billable_trusts(user_id)
     sub_state = await get_subscription_state(user_id)
     plan_type = sub_state.plan_type
     is_active = sub_state.is_active
@@ -1041,7 +1043,9 @@ async def _resolve_provision_plan(
     _prelim_plan = PACKAGE_TO_PLAN.get(source_package or "", "trustee")
     _prelim_limit = PLAN_TRUST_LIMITS.get(_prelim_plan, 1)
     if _prelim_limit != float('inf'):
-        _current_trust_count = await db.trusts.count_documents({"user_id": user_id})
+        # Billable trusts only — demo trusts must not bump a prospect's
+        # recommended tier (trustee -> estate -> advisor).
+        _current_trust_count = await count_billable_trusts(user_id)
         if _current_trust_count > _prelim_limit:
             _prelim_plan = "estate" if _current_trust_count <= 8 else "advisor"
     return _prelim_plan
@@ -1740,8 +1744,11 @@ async def lookup_user(
 
     user_id = user["user_id"]
 
-    # Trust count for this user
-    trust_count = await db.trusts.count_documents({"user_id": user_id})
+    # Trust count for this user — BILLABLE trusts only (demo trusts are sample
+    # data that never consume capacity). NOTE (P1, flagged): this value is part
+    # of the partner-facing lookup-user response; WingPoint previously received
+    # a count that included demo documents and now receives the real count.
+    trust_count = await count_billable_trusts(user_id)
 
     # Subscription state — has_subscription is true if they have a non-"none" plan
     has_subscription = False

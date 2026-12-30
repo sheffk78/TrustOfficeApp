@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import PageHelpButton from '@/components/PageHelpButton';
@@ -47,37 +48,52 @@ export default function HealthDashboard() {
   const [loading, setLoading] = useState(true);
   const [showAdvancedCriteria, setShowAdvancedCriteria] = useState(false);
   const [days, setDays] = useState(90);
+  // This page stays mounted while the user switches trusts, so a health/trend/
+  // alerts response issued for trust A can land after the switch and paint
+  // trust A's score and risk findings under trust B's name. Guard the loaders
+  // so only the newest request for the currently-selected trust may write.
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
 
   const loadHealth = useCallback(async () => {
     if (!selectedTrust) {
       setLoading(false);
       return;
     }
+    // Declared before `try` so catch/finally can see it.
+    const isCurrent = beginRequest('health');
     setLoading(true);
     try {
       // Current health — try dedicated endpoint, fall back to governance
       let healthData = null;
       const healthRes = await fetchWithAuth(`/health/${selectedTrust.trust_id}/current`);
+      if (!isCurrent()) return;
       if (healthRes.ok) {
         healthData = await healthRes.json();
+        if (!isCurrent()) return;
       } else {
         const govRes = await fetchWithAuth(`/governance/${selectedTrust.trust_id}`);
+        if (!isCurrent()) return;
         if (govRes.ok) {
           healthData = await govRes.json();
+          if (!isCurrent()) return;
         }
       }
       setHealth(healthData);
 
       // Trend
       const trendRes = await fetchWithAuth(`/health/${selectedTrust.trust_id}/trend?days=${days}`);
+      if (!isCurrent()) return;
       if (trendRes.ok) {
         const t = await trendRes.json();
+        if (!isCurrent()) return;
         setTrend(t.trend || t.history || []);
       } else {
         // Fall back to governance history
         const histRes = await fetchWithAuth(`/governance/${selectedTrust.trust_id}/history?days=${days}`);
+        if (!isCurrent()) return;
         if (histRes.ok) {
           const h = await histRes.json();
+          if (!isCurrent()) return;
           setTrend(h.history || []);
         } else {
           setTrend([]);
@@ -86,18 +102,21 @@ export default function HealthDashboard() {
 
       // Alerts / risk findings
       const alertsRes = await fetchWithAuth(`/health/${selectedTrust.trust_id}/alerts`);
+      if (!isCurrent()) return;
       if (alertsRes.ok) {
         const a = await alertsRes.json();
+        if (!isCurrent()) return;
         setAlerts(a.alerts || a.risk_findings || a || []);
       } else {
         setAlerts(healthData?.risk_findings || []);
       }
     } catch (error) {
+      if (!isCurrent()) return; // stale — don't surface another trust's failure
       showError(toast, error, { operation: 'load_health_dashboard', page: 'HealthDashboard', silent: true });
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedTrust, days]);
+  }, [selectedTrust, days, beginRequest]);
 
   useEffect(() => {
     loadHealth();

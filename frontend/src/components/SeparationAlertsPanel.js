@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { fetchWithAuth } from '@/utils/api';
+import useTrustScopedRequest from '@/hooks/useTrustScopedRequest';
 import {
   AlertTriangle, ShieldAlert, CheckCircle2, Loader2, ScanSearch,
   Filter, History, ChevronDown, FileText
@@ -54,8 +55,16 @@ export function SeparationAlertsPanel({ entityId = null, compact = false, onLink
   const [resolveNote, setResolveNote] = useState('');
   const [resolving, setResolving] = useState(false);
 
+  // This panel stays mounted while the user switches trusts, so any of its
+  // loaders (alerts, scan, history, resolve) issued for trust A can otherwise
+  // land last and paint A's commingling alerts — and let the user "resolve"
+  // A's alert — under trust B's name. The hook drops every response that is
+  // no longer the newest for this trust; one kind per independent loader.
+  const beginRequest = useTrustScopedRequest(selectedTrust?.trust_id);
+
   const loadAlerts = useCallback(async () => {
     if (!selectedTrust) return;
+    const isCurrent = beginRequest('alerts');
     setLoading(true);
     try {
       const params = new URLSearchParams({ trust_id: selectedTrust.trust_id });
@@ -65,32 +74,46 @@ export function SeparationAlertsPanel({ entityId = null, compact = false, onLink
         fetchWithAuth(`/alerts?${params}`),
         fetchWithAuth(`/alerts/count?trust_id=${selectedTrust.trust_id}`)
       ]);
+      if (!isCurrent()) return;
 
-      if (alertsRes.ok) setAlerts(await alertsRes.json());
-      if (countsRes.ok) setCounts(await countsRes.json());
+      if (alertsRes.ok) {
+        const data = await alertsRes.json();
+        if (!isCurrent()) return;
+        setAlerts(data);
+      }
+      if (countsRes.ok) {
+        const data = await countsRes.json();
+        if (!isCurrent()) return;
+        setCounts(data);
+      }
     } catch {
+      if (!isCurrent()) return;
       toast.error('Failed to load alerts');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedTrust, entityId]);
+  }, [selectedTrust, entityId, beginRequest]);
 
   useEffect(() => { loadAlerts(); }, [loadAlerts]);
 
   const handleScan = async () => {
     if (!selectedTrust) return;
+    const isCurrent = beginRequest('scan');
     setScanning(true);
     try {
       const res = await fetchWithAuth(`/alerts/scan?trust_id=${selectedTrust.trust_id}`, { method: 'POST' });
+      if (!isCurrent()) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isCurrent()) return;
         toast.success(`Scan complete — ${data.active_alerts} active alerts`);
         loadAlerts();
       }
     } catch {
+      if (!isCurrent()) return;
       toast.error('Scan failed');
     } finally {
-      setScanning(false);
+      if (isCurrent()) setScanning(false);
     }
   };
 
@@ -99,45 +122,68 @@ export function SeparationAlertsPanel({ entityId = null, compact = false, onLink
       toast.error('Both resolution type and note are required');
       return;
     }
+    const isCurrent = beginRequest('resolve');
     setResolving(true);
     try {
       const res = await fetchWithAuth(`/alerts/${resolveAlert.alert_id}/resolve`, {
         method: 'POST',
         body: JSON.stringify({ resolution_type: resolveType, resolution_note: resolveNote })
       });
-      if (!res.ok) throw new Error((await res.json()).detail || 'Failed');
+      if (!isCurrent()) return;
+      if (!res.ok) {
+        const body = await res.json();
+        if (!isCurrent()) return;
+        throw new Error(body.detail || 'Failed');
+      }
+      if (!isCurrent()) return;
       toast.success('Alert resolved');
       setResolveAlert(null);
       setResolveType('');
       setResolveNote('');
       loadAlerts();
     } catch (e) {
+      if (!isCurrent()) return;
       toast.error(e.message);
     } finally {
-      setResolving(false);
+      if (isCurrent()) setResolving(false);
     }
   };
 
   const loadHistory = async () => {
     if (!selectedTrust) return;
+    const isCurrent = beginRequest('history');
     setHistoryLoading(true);
     try {
       const res = await fetchWithAuth(`/alerts/history?trust_id=${selectedTrust.trust_id}`);
-      if (res.ok) setHistory(await res.json());
+      if (!isCurrent()) return;
+      if (res.ok) {
+        const data = await res.json();
+        if (!isCurrent()) return;
+        setHistory(data);
+      }
     } catch {
+      if (!isCurrent()) return;
       toast.error('Failed to load history');
     } finally {
-      setHistoryLoading(false);
+      if (isCurrent()) setHistoryLoading(false);
     }
   };
 
   const handleGenerateMinutes = async (alertId) => {
+    const isCurrent = beginRequest('minutes');
     try {
       const res = await fetchWithAuth(`/alerts/${alertId}/generate-resolution`, { method: 'POST' });
-      if (!res.ok) throw new Error((await res.json()).detail || 'Failed');
+      if (!isCurrent()) return;
+      if (!res.ok) {
+        const body = await res.json();
+        if (!isCurrent()) return;
+        throw new Error(body.detail || 'Failed');
+      }
       const data = await res.json();
+      if (!isCurrent()) return;
       toast.success('Resolution minutes generated', { description: `Minutes ID: ${data.minutes_id}` });
     } catch (e) {
+      if (!isCurrent()) return;
       toast.error(e.message);
     }
   };
@@ -338,14 +384,25 @@ function AlertCard({ alert, onResolve, onLinkMinutes = null }) {
 // Compact badge for sidebar/dashboard showing alert counts
 export function AlertCountBadge({ trustId }) {
   const [counts, setCounts] = useState(null);
+  // The badge stays mounted across a trust switch (it lives in the sidebar),
+  // so a count fetched for trust A can otherwise land last and label trust B
+  // with A's unresolved commingling alerts.
+  const beginRequest = useTrustScopedRequest(trustId);
 
   useEffect(() => {
     if (!trustId) return;
+    const isCurrent = beginRequest('count');
     fetchWithAuth(`/alerts/count?trust_id=${trustId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) setCounts(data); })
+      .then(r => {
+        if (!isCurrent()) return null;
+        return r.ok ? r.json() : null;
+      })
+      .then(data => {
+        if (!isCurrent() || !data) return;
+        setCounts(data);
+      })
       .catch(() => {});
-  }, [trustId]);
+  }, [trustId, beginRequest]);
 
   if (!counts || counts.total_active === 0) return null;
 
