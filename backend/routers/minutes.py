@@ -3903,7 +3903,11 @@ def generate_distribution_content(data: dict) -> str:
             try:
                 pct_val = _parse_money(pct)
                 if pct_val != 0:
-                    pct_txt = f" ({pct_val:g}% beneficial interest)"
+                    # "beneficial interest" is a legal entitlement in the trust;
+                    # this number is the share OF THIS DISTRIBUTION. Calling it a
+                    # beneficial interest asserts an entitlement the trustee did
+                    # not record (cross-family review 2026-12-30).
+                    pct_txt = f" ({pct_val:g}% of this distribution)"
             except (TypeError, ValueError):
                 pct_txt = ""
         # A newline in a beneficiary name would split the schedule row (M15).

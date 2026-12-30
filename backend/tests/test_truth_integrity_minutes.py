@@ -369,8 +369,15 @@ class TestH7BlankPercentageRendersNothing:
         assert "Sarah Chen" in doc and "$50,000.00" in doc
 
     def test_recorded_percentage_still_renders(self):
+        """The percentage is the share OF THIS DISTRIBUTION, not a trust entitlement.
+
+        It previously read "(100% beneficial interest)", which asserts a legal
+        interest in the trust that the trustee never recorded — the allocation
+        share is a different thing. Cross-family review 2026-12-30, rule 3.
+        """
         doc = gen_dist(_d(DIST))
-        assert "(100% beneficial interest)" in doc
+        assert "(100% of this distribution)" in doc
+        assert "beneficial interest" not in doc
         doc2 = gen_dist(_d(DIST, distribution_items=[{"beneficiary_name": "Sarah Chen", "amount": 50000, "percentage": 33.5}]))
         assert "33.5%" in doc2
 

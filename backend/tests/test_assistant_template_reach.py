@@ -200,7 +200,7 @@ def test_specced_template_declares_interviewable_fields(template):
 SILENT_HELP_BASELINE = {
     "annual_review", "assignment_of_personal_property", "beneficiary_distribution_notice",
     "beneficiary_loan", "beneficiary_receipt_release", "beneficiary_request_denial",
-    "bill_of_sale", "distribution_to_beneficiaries", "evaluate_distribution",
+    "bill_of_sale", "evaluate_distribution",
     "general_assignment", "grantor_trust_election", "hems_distribution",
     "initial_trustee_meeting", "loan_authorization", "real_estate_purchase",
     "reserve_account_resolution", "spending_authorization",

@@ -74,6 +74,28 @@ FIXTURES: dict[str, dict] = {
         "final_accounting_date": "June 30, 2026",
         "vote": "Unanimous written consent of both trustees",
     },
+    "distribution_to_beneficiaries": {
+        "trustees_present": ["Jeffrey Kohler", "Ann Kohler"],
+        "meeting_date": "2026-02-20",
+        "decision_method": "unanimous_written_consent",
+        "distribution_total": 50000,
+        "distribution_date": "2026-03-01",
+        "distribution_purpose": (
+            "The beneficiary is enrolled in a graduate program beginning March 2026 and "
+            "requested funds for tuition and fees. The trust's distribution standard permits "
+            "distributions for education, and the trustees determined this request meets it."
+        ),
+        "funding_source": "Trust brokerage account ...4471",
+        "available_balance_at": "2026-02-19",
+        "post_distribution_solvent": True,
+        "recipient_is_payee": "yes — paid directly to the beneficiary",
+        "distribution_characterization": "income",
+        "tax_status": "provisional — to be determined at tax closeout",
+        "conflict_determination": "none declared",
+        "distribution_items": [
+            {"beneficiary_name": "Sarah Chen", "amount": 50000, "percentage": 100},
+        ],
+    },
     "beneficiary_request_denial": {
         "trustees_present": ["Jeffrey Kohler", "Ann Kohler"],
         "meeting_date": "2026-02-20",

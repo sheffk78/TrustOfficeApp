@@ -714,32 +714,60 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "category": "distributions",
         # Spec: Kit/life/brands/TrustOffice/specs/distribution_to_beneficiaries.json
         "fields": [
-            {"name": "distribution_total", "label": "Total Distribution Amount", "type": "currency", "required": True},
-            {"name": "distribution_items", "label": "Allocation Schedule", "type": "allocation_list", "required": True},
-            {"name": "distribution_date", "label": "Payment Due By", "type": "date", "required": True},
+            {"name": "distribution_total", "label": "Total Distribution Amount", "type": "currency", "required": True,
+             "help": "The total you are authorizing. It must reconcile to the allocation schedule below; if the two "
+                     "do not match, the record states the difference rather than averaging them."},
+            {"name": "distribution_items", "label": "Allocation Schedule", "type": "allocation_list", "required": True,
+             "help": "Who receives what. Name every recipient — the record cannot be generated from unnamed "
+                     "amounts, because a distribution record that does not say who was paid proves nothing."},
+            {"name": "distribution_date", "label": "Payment Due By", "type": "date", "required": True,
+             "help": "The date by which payment is authorized. The record authorizes the payment; it does not "
+                     "state that money has moved, and this date is not proof that it did."},
             {"name": "distribution_purpose", "label": "Why This Distribution, In This Amount", "type": "textarea", "required": True,
              "help": "Reciting the trust's distribution standard shows the standard exists. This records that you applied it."},
             {"name": "funding_source", "label": "Source of Funds", "type": "text", "required": True,
-             "placeholder": "e.g., Trust checking account at First National Bank"},
-            {"name": "available_balance_at", "label": "Available Balance Confirmed On", "type": "date", "required": True},
-            {"name": "post_distribution_solvent", "label": "Trust Can Meet Remaining Obligations After This Distribution", "type": "boolean", "required": True},
+             "placeholder": "e.g., Trust checking account at First National Bank",
+             "help": "Which account or asset the money comes from. Naming it is what lets a successor trustee or "
+                     "a court trace the distribution later."},
+            {"name": "available_balance_at", "label": "Available Balance Confirmed On", "type": "date", "required": True,
+             "help": "The date you last confirmed the trust actually holds this money. Recorded because a balance "
+                     "that was never checked is the most common way a trust over-distributes."},
+            {"name": "post_distribution_solvent", "label": "Trust Can Meet Remaining Obligations After This Distribution", "type": "boolean", "required": True,
+             "help": "Answer honestly. If you record that the trust cannot meet its remaining obligations, the "
+                     "record states that finding prominently — it is never hidden or softened. Answering 'no' "
+                     "does not block the distribution; it documents your determination."},
             {"name": "recipient_is_payee", "label": "Is The Beneficiary Receiving The Funds Directly", "type": "select", "required": True,
-             "options": ["yes — paid directly to the beneficiary", "no — paid to an authorized representative"]},
+             "options": ["yes — paid directly to the beneficiary", "no — paid to an authorized representative"],
+             "help": "Whether the money goes to the beneficiary or to someone acting for them. If you choose an "
+                     "authorized representative, name them and the basis of their authority below."},
             {"name": "payee_name", "label": "Who Receives The Funds", "type": "text", "required": False,
-             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'"},
+             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'",
+             "help": "Required when the beneficiary is not paid directly. Without a name the record will not "
+                     "generate — it will not print a placeholder in a document you might sign."},
             {"name": "payee_authority", "label": "Basis Of That Authority", "type": "text", "required": False,
-             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'"},
+             "conditional_on": "recipient_is_payee == 'no — paid to an authorized representative'",
+             "help": "For example a power of attorney, guardianship, or court order. The record will not assert "
+                     "that someone is authorized to receive funds unless you record the basis here."},
             {"name": "distribution_characterization", "label": "Charged To (Fiduciary Accounting)", "type": "select", "required": True,
-             "options": ["income", "principal", "both", "return_of_corpus"]},
+             "options": ["income", "principal", "both", "return_of_corpus"],
+             "help": "Whether the distribution is charged to trust income or principal. This is a fiduciary "
+                     "accounting question and is separate from how it is taxed — the record keeps the two apart."},
             {"name": "tax_status", "label": "Tax Treatment Status", "type": "select", "required": True,
-             "options": ["provisional — to be determined at tax closeout", "final — determined for the tax year"]},
+             "options": ["provisional — to be determined at tax closeout", "final — determined for the tax year"],
+             "help": "Whether the tax character is settled yet. 'Provisional' is a legitimate answer and the "
+                     "record will say so — it will not imply the tax treatment was finalized."},
             {"name": "conflict_determination", "label": "Any Trustee With A Personal Interest", "type": "select", "required": True,
-             "options": ["none declared", "declared — see notes"]},
+             "options": ["none declared", "declared — see notes"],
+             "help": "Whether any trustee has a personal interest in this distribution. If you record a declared "
+                     "interest, note the details in the additional notes — the record will not point to notes "
+                     "that do not exist."},
             # Spec distribution_to_beneficiaries.json marks decision_method mandatory (tier A,
             # 'Must render truthfully or not at all. Never default'). Collected here so the
             # completeness gate can require it; a value is never assumed (defect H10).
             {"name": "decision_method", "label": "How The Decision Was Made", "type": "select", "required": True,
-             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"]},
+             "options": ["unanimous_written_consent", "majority_vote_at_meeting", "unanimous_vote_at_meeting", "sole_trustee"],
+             "help": "How this decision was actually reached. The record states exactly what you select — it never "
+                     "assumes a unanimous written consent that no trustee gave."},
         ],
         "ai_prompt_template": (
             "Generate the record of a distribution of trust funds to beneficiaries of {trust_name}. "
