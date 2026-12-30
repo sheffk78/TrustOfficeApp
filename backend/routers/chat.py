@@ -2240,6 +2240,15 @@ _MINUTES_TYPE_TO_TEMPLATE = {
     "appointment_additional_trustee": "appointment_additional_trustee",
     "appointment_successor_trustee": "appointment_successor_trustee",
     "successor_trustee_acceptance": "successor_trustee_acceptance",
+    # Trust termination. Absent from this map, so a member could tell the
+    # assistant "I want to wind up the trust" and the assistant had no template
+    # to prefill — it recognised the intent and then dropped the request. Found
+    # by SYSTEM/scripts/minutes-build-review.py, which compares this map to the
+    # registry: 35 of 45 templates were unreachable.
+    "trust_termination": "trust_termination",
+    "termination": "trust_termination",
+    "terminate_trust": "trust_termination",
+    "dissolution": "trust_termination",
 }
 
 
