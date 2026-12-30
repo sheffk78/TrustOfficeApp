@@ -252,6 +252,16 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("purpose_description", "Purpose Description"),
         ("amount", "Grant Amount"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/insurance_authorization.json
+    # A resolution that does not say which action was taken, or what kind of
+    # coverage it concerns, is not an authorization — it is a blank instrument.
+    # The old generator defaulted both to "obtain" and "property", so an
+    # untouched form silently authorized the purchase of a property policy
+    # the trustees never chose.
+    "insurance_authorization": [
+        ("policy_action", "Policy Action"),
+        ("insurance_type", "Insurance Type"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/evaluate_distribution.json
     # The record exists to put the request before the trustees; with no
     # beneficiary there is no request, and with no figure there is nothing to
@@ -5042,70 +5052,102 @@ Effective Date: Immediately upon adoption
 
 
 def generate_insurance_authorization_content(data: dict) -> str:
-    """Generate content for insurance authorization"""
-    insurance_type = data.get("insurance_type", "property")
-    policy_action = data.get("policy_action", "obtain")  # obtain, renew, cancel, modify
-    insurer_name = data.get("insurer_name", "[Insurance Company]")
-    coverage_amount = _parse_money(data.get("coverage_amount"))
-    premium_amount = _parse_money(data.get("premium_amount"))
-    coverage_description = data.get("coverage_description", "")
-    policy_number = data.get("policy_number", "")
-    
-    type_descriptions = {
+    """Generate content for insurance authorization.
+
+    Records the action the trustees took on a policy. It records what was
+    resolved and, where the form left something blank, says so plainly rather
+    than supplying a default an insurer would read as an instruction.
+    """
+    # An unrecorded action is not "obtain". The old code defaulted both of these,
+    # so a trustee who left the dropdowns untouched appeared to have resolved to
+    # buy a property policy they never chose.
+    _type_labels = {
         "property": "property and casualty insurance",
         "liability": "liability insurance",
         "life": "life insurance",
         "health": "health insurance",
         "umbrella": "umbrella/excess liability insurance",
         "professional": "professional liability insurance",
-        "other": "insurance coverage"
+        "other": "insurance coverage",
     }
-    type_text = type_descriptions.get(insurance_type, "insurance coverage")
-    
-    action_text = {
+    _action_labels = {
         "obtain": "obtain new",
         "renew": "renew existing",
         "cancel": "cancel",
-        "modify": "modify"
-    }.get(policy_action, "obtain")
-    
+        "modify": "modify",
+    }
+
+    insurance_type = str(data.get("insurance_type") or "").strip()
+    policy_action = str(data.get("policy_action") or "").strip()
+
+    type_text = _type_labels.get(insurance_type, "")
+    action_text = _action_labels.get(policy_action, "")
+
+    insurance_type_display = type_text or "type not recorded (insurance type)"
+    action_display = action_text or "action not recorded (policy action)"
+
+    insurer_name = str(data.get("insurer_name") or "").strip()
+    policy_number = str(data.get("policy_number") or "").strip()
+    coverage_description = str(data.get("coverage_description") or "").strip()
+
+    # The resolution's operative sentence. Where either the action or the type is
+    # unrecorded the sentence still parses, and it does not imply a default.
+    if action_text and type_text:
+        operative = f"{action_text} {type_text}"
+    elif action_text:
+        operative = f"{action_text} insurance of a type not recorded (insurance type)"
+    elif type_text:
+        operative = f"take an action not recorded (policy action) regarding {type_text}"
+    else:
+        operative = (
+            "take an action not recorded (policy action) regarding insurance of a "
+            "type not recorded (insurance type)"
+        )
+
+    details = [
+        f"    Insurance Type: {insurance_type.replace('_', ' ').title() if insurance_type else 'not recorded (insurance type)'}",
+        f"    Insurer: {insurer_name or 'not recorded (insurer)'}",
+        f"    Coverage Amount: {_money_or_absent(data.get('coverage_amount'), 'coverage amount')}",
+        f"    Annual Premium: {_money_or_absent(data.get('premium_amount'), 'annual premium')}",
+    ]
+    if policy_number:
+        details.append(f"    Policy Number: {policy_number}")
+    details.append(
+        f"    Coverage Description: {coverage_description or 'not recorded (coverage description)'}"
+    )
+    details_block = "\n".join(details)
+
     content = f"""Resolution 1: Insurance Policy Authorization
 
-WHEREAS, prudent Trust administration requires appropriate insurance coverage to protect Trust assets and mitigate risks;
-
-WHEREAS, the Board of Trustees has evaluated the need for {type_text};
-
-WHEREAS, the Trustees have reviewed available coverage options and determined the following action is appropriate;
+WHEREAS, the Board of Trustees has before it the question of insurance coverage for the Trust;
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
-• The Board of Trustees hereby authorizes the Trust to {action_text} {type_text} as follows:
+• The Board of Trustees hereby authorizes the Trust to {operative}, on the terms recorded below.
 
 INSURANCE DETAILS:
-    Insurance Type: {insurance_type.replace('_', ' ').title()}
-    Insurer: {insurer_name}
-    Coverage Amount: {_money_or_absent(data.get('coverage_amount'), 'coverage amount')}
-    Annual Premium: {_money_or_absent(data.get('premium_amount'), 'annual premium')}
-    {f'Policy Number: {policy_number}' if policy_number else ''}
-    Coverage Description: {coverage_description if coverage_description else 'Standard coverage for Trust assets and operations'}
+{details_block}
 
-• The Trustees are authorized to execute all necessary applications and policy documents.
+• The Trust may execute such applications, binders and policy documents as the
+  authorization above requires. Any document executed on the Trust's behalf must
+  be signed by trustees acting under the signature authority recorded elsewhere in
+  these records; this resolution does not itself confer a signing authority.
 
-• Premium payments shall be made from Trust assets as they become due.
+• Any premium is payable from Trust assets as it becomes due, in the amount
+  recorded above. Where no premium is recorded, this record authorizes no payment.
 
-• The insurance policy shall name the Trust as the insured party.
+• The policy, if placed, is to name the Trust as insured and is to be maintained
+  with the Trust records.
 
-• Policy documents shall be maintained with the Trust records.
+{_vote_or_absent(data)}
+Effective Date: {_field_or_absent(data, "effective_date", "effective date")}
 
-BE IT FURTHER RESOLVED that:
-
-• The Trustees shall review insurance coverage annually and make adjustments as needed.
-
-• Claims under this policy shall be handled in accordance with policy terms and fiduciary duties.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
+RECORD LIMITS: This record states the authorization the trustees resolved and the
+details entered on the form. It makes no finding that the coverage is adequate, that
+the premium is reasonable or competitive, that the insurer is solvent or admitted in
+any jurisdiction, or that the Trustees exercised any particular standard of care in
+reaching this decision. Those are determinations for the Trustees and their advisers,
+not for this record.
 """
     return content
 

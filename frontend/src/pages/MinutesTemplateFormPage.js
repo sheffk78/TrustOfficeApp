@@ -259,8 +259,11 @@ export default function MinutesTemplateFormPage() {
 
   // Insurance authorization fields
   const [insuranceData, setInsuranceData] = useState({
-    insurance_type: 'property',
-    policy_action: 'obtain',
+    // Empty by design. Pre-selecting "Property & Casualty" and "Obtain New
+    // Policy" meant a trustee who touched neither dropdown still produced a
+    // record authorizing the purchase of a property policy they never chose.
+    insurance_type: '',
+    policy_action: '',
     insurer_name: '',
     coverage_amount: '',
     premium_amount: '',

@@ -85,6 +85,7 @@ SPEC_TO_TEMPLATE = {
     "trustee_indemnification_release": "trustee_indemnification_release",
     "evaluate_distribution": "evaluate_distribution",
     "benevolence_approval": "benevolence_approval",
+    "insurance_authorization": "insurance_authorization",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

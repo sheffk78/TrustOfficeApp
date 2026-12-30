@@ -222,6 +222,30 @@ describe('every money field keeps a blank as blank', () => {
     expect(data.premium_amount).toBeNull();
   });
 
+  // The insurance authorization dropdowns used to START pre-selected:
+  // insurance_type='property', policy_action='obtain'. A trustee who touched
+  // neither signed a record authorizing the purchase of a property policy they
+  // never chose. The page initialises both empty now; these pin the payload.
+  it('test_insurance_action_and_type_are_never_defaulted', () => {
+    const data = buildTemplateData(
+      'insurance_authorization',
+      ctxWith('insuranceData', { insurance_type: '', policy_action: '' }),
+    );
+    expect(data.insurance_type).toBe('');
+    expect(data.policy_action).toBe('');
+    expect(data.insurance_type).not.toBe('property');
+    expect(data.policy_action).not.toBe('obtain');
+  });
+
+  it('test_insurance_recorded_choices_survive_the_builder', () => {
+    const data = buildTemplateData(
+      'insurance_authorization',
+      ctxWith('insuranceData', { insurance_type: 'umbrella', policy_action: 'cancel' }),
+    );
+    expect(data.insurance_type).toBe('umbrella');
+    expect(data.policy_action).toBe('cancel');
+  });
+
   it('test_blank_annual_review_totals_stay_blank', () => {
     const data = buildTemplateData(
       'annual_review',

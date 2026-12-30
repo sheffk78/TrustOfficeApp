@@ -115,7 +115,7 @@ export const InsuranceFields = ({ data, setData }) => (
       <div>
         <Label className="label-trust">Insurance Type</Label>
         <Select value={data.insurance_type} onValueChange={(v) => setData({ ...data, insurance_type: v })}>
-          <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select type" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="property">Property & Casualty</SelectItem>
             <SelectItem value="liability">Liability</SelectItem>
@@ -129,7 +129,7 @@ export const InsuranceFields = ({ data, setData }) => (
       <div>
         <Label className="label-trust">Action</Label>
         <Select value={data.policy_action} onValueChange={(v) => setData({ ...data, policy_action: v })}>
-          <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select action" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="obtain">Obtain New Policy</SelectItem>
             <SelectItem value="renew">Renew Existing</SelectItem>

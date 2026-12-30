@@ -674,7 +674,30 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Approve trust insurance policies and coverage",
         "icon": "shield-check",
         "category": "financial",
-        "fields": [],
+        "fields": [
+            # This template declared no fields either, so nothing described what
+            # the generator requires and the drift gate had nothing to check.
+            # The form in FormSections2.js (InsuranceFields) collects these.
+            {"name": "policy_action", "label": "Policy Action", "type": "select", "required": True,
+             "options": ["obtain", "renew", "modify", "cancel"],
+             "help": "What the trustees resolved to do. Never defaulted — an untouched "
+                     "dropdown was silently read as 'obtain new policy'."},
+            {"name": "insurance_type", "label": "Insurance Type", "type": "select", "required": True,
+             "options": ["property", "liability", "life", "health", "umbrella", "professional", "other"],
+             "help": "What coverage the resolution concerns. Never defaulted — an untouched "
+                     "dropdown was silently read as 'property and casualty'."},
+            {"name": "insurer_name", "label": "Insurance Company", "type": "text", "required": False,
+             "help": "The insurer named in the resolution; absent is stated, never bracketed."},
+            {"name": "coverage_amount", "label": "Coverage Amount", "type": "currency", "required": False,
+             "help": "Parsed once from whatever the trustee types. An absent figure is stated, never $0.00."},
+            {"name": "premium_amount", "label": "Annual Premium", "type": "currency", "required": False,
+             "help": "The premium the resolution authorizes. Absent means the record authorizes no payment."},
+            {"name": "policy_number", "label": "Policy Number", "type": "text", "required": False,
+             "help": "Existing policy reference; printed only when recorded."},
+            {"name": "coverage_description", "label": "Coverage Description", "type": "textarea", "required": False,
+             "help": "What the trustees recorded as covered. Previously replaced by an invented "
+                     "'Standard coverage for Trust assets and operations' when blank."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for insurance authorization for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "

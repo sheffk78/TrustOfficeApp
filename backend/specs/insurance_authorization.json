@@ -1,0 +1,184 @@
+{
+  "template": "insurance_authorization",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Insurance Authorization",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit, template 23 of 45",
+  "review": "Authored by Kit 2026-12-29. This generator's worst defect was invisible to the drift gate because the registry declared NO fields for the template, exactly as benevolence_approval did. Two SILENT DEFAULTS made an untouched form produce an operative resolution: ``data.get(\"policy_action\", \"obtain\")`` and ``data.get(\"insurance_type\", \"property\")``. A trustee who never opened either dropdown signed a record authorizing the Trust to 'obtain new property and casualty insurance' — an action and a coverage class nobody chose. That is the most consequential default found in the audit, because the resulting document authorizes spending and binds the Trust to a policy, and nothing on its face reveals it was defaulted. Second, it announced findings the trustees had recorded nowhere: 'prudent Trust administration requires appropriate insurance coverage to protect Trust assets and mitigate risks', 'the Board of Trustees has evaluated the need for {type}', 'the Trustees have reviewed available coverage options and determined the following action is appropriate'. Those assert an evaluation and a comparison of options that the template has no field for and never saw. Third, it FABRICATED a coverage description — 'Standard coverage for Trust assets and operations' — whenever the trustee left that box blank, so a blank became a positive statement about what the policy covers in a document an insurer may rely on. Fourth, it hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'. Fifth, it rendered '[Insurance Company]' into a signable resolution. Sixth, it directed that 'the insurance policy shall name the Trust as the insured party' and that premiums 'shall be made from Trust assets' unconditionally, asserting a premium obligation even where no premium was recorded. Finally it claimed the Trustees 'shall review insurance coverage annually', imposing a duty this record does not and cannot create. The registry now declares the fields the form actually collects, so the drift gate can see this template for the first time.",
+  "required_facts": [
+    {
+      "field": "policy_action",
+      "label": "Policy Action",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Silently defaulted to 'obtain' — an untouched form authorized the purchase of a new policy.",
+      "options": ["obtain", "renew", "modify", "cancel"],
+      "note": "What the trustees resolved to do. A resolution that does not say what action was taken is a blank instrument."
+    },
+    {
+      "field": "insurance_type",
+      "label": "Insurance Type",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Silently defaulted to 'property' — an untouched form authorized property and casualty coverage nobody selected.",
+      "options": ["property", "liability", "life", "health", "umbrella", "professional", "other"],
+      "note": "The coverage class the resolution concerns. Required: an authorization naming no coverage authorizes nothing."
+    },
+    {
+      "field": "insurer_name",
+      "label": "Insurance Company",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Rendered '[Insurance Company]' into a signable resolution when empty.",
+      "note": "The insurer named in the record; an absent insurer is a stated absence."
+    },
+    {
+      "field": "coverage_amount",
+      "label": "Coverage Amount",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Raw float cast crashed on typed amounts ('$1,000,000', '1,000,000'); blank rendered $0.00.",
+      "note": "Parsed once from whatever form the trustee types. A recorded zero stays $0.00; absent is a stated absence."
+    },
+    {
+      "field": "premium_amount",
+      "label": "Annual Premium",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Raw float cast crashed on typed amounts; and the resolution asserted premiums 'shall be made from Trust assets' even when no premium was recorded.",
+      "note": "The premium the resolution authorizes. Absent means the record authorizes no payment."
+    },
+    {
+      "field": "policy_number",
+      "label": "Policy Number",
+      "type": "text",
+      "mandatory": false,
+      "tier": "C",
+      "closes_defect": "Collected by the form; printed only when recorded.",
+      "note": "A reference to an existing policy. Not asserted to exist or be in force."
+    },
+    {
+      "field": "coverage_description",
+      "label": "Coverage Description",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "FABRICATED 'Standard coverage for Trust assets and operations' whenever the box was blank.",
+      "note": "What the trustees recorded as covered, reproduced verbatim. An empty box is a stated absence, never a default description."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "prudence_of_coverage_need",
+      "why_deferred": "'Prudent Trust administration requires appropriate insurance coverage' is a premise about the trustees' reasoning, supplied by the generator. The record now opens with the question before the trustees, not a justification for it."
+    },
+    {
+      "field": "need_evaluation",
+      "why_deferred": "'The Board of Trustees has evaluated the need for {type}' asserted an evaluation the template has no field for and never saw performed."
+    },
+    {
+      "field": "options_comparison",
+      "why_deferred": "'The Trustees have reviewed available coverage options and determined the following action is appropriate' asserted a comparison of options that appears nowhere in the record."
+    },
+    {
+      "field": "coverage_adequacy",
+      "why_deferred": "Whether coverage is adequate or the premium reasonable is a determination for the trustees and their advisers. The record states it makes no such finding."
+    },
+    {
+      "field": "insurer_solvency_and_admission",
+      "why_deferred": "The record cannot know whether the insurer is solvent or admitted in any jurisdiction; the RECORD LIMITS paragraph says so."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record now uses _vote_or_absent, which states plainly when none was recorded."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "The template collects no effective date. 'Immediately upon adoption' was hardcoded; the record now states the absence."
+    },
+    {
+      "field": "trust_named_as_insured",
+      "why_deferred": "Was a hardcoded instruction ('shall name the Trust as the insured party'). The record now expresses it as a requirement of placement rather than a fact already achieved, and does not assert a policy exists."
+    },
+    {
+      "field": "annual_review_duty",
+      "why_deferred": "Was a hardcoded imposition ('the Trustees shall review insurance coverage annually'). A minutes record cannot create a duty; the clause is removed."
+    },
+    {
+      "field": "signature_authority",
+      "why_deferred": "The old text authorized the Trustees to 'execute all necessary applications and policy documents' without reference to the signature authority recorded elsewhere. The record now points to that authority rather than conferring one."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "operative_action",
+      "source": "policy_action",
+      "status": "gap — silently defaulted to 'obtain'; now required and gated"
+    },
+    {
+      "element": "coverage_class",
+      "source": "insurance_type",
+      "status": "gap — silently defaulted to 'property'; now required and gated"
+    },
+    {
+      "element": "insurer_identity",
+      "source": "insurer_name",
+      "status": "gap — bracket placeholder when empty; now a stated absence"
+    },
+    {
+      "element": "coverage_amount",
+      "source": "coverage_amount",
+      "status": "gap — raw float crash on typed amounts, $0.00 on blank; now parsed once and stated when absent"
+    },
+    {
+      "element": "premium_amount",
+      "source": "premium_amount",
+      "status": "gap — raw float crash; premium obligation asserted unconditionally; now conditional on a recorded figure"
+    },
+    {
+      "element": "coverage_description",
+      "source": "coverage_description",
+      "status": "gap — fabricated 'Standard coverage for Trust assets and operations'; now a stated absence"
+    },
+    {
+      "element": "no_prudential_finding",
+      "source": "computed in code",
+      "status": "gap — three justification premises removed; record now states its limits"
+    },
+    {
+      "element": "vote",
+      "source": "generated statement, no field",
+      "status": "gap — 'Vote: Unanimous approval' hardcoded; now _vote_or_absent"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry and NO registry fields; both now exist"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Insurance Company], [Date], [Trust Name].",
+    "'N/A' or 'None' or 'Not specified' printed for a fact nobody recorded.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "Any default for the policy action, including 'obtain', and any default for the insurance type, including 'property'.",
+    "The former fabricated coverage description: 'Standard coverage for Trust assets and operations'.",
+    "'Prudent Trust administration requires appropriate insurance coverage to protect Trust assets and mitigate risks'.",
+    "'the Board of Trustees has evaluated the need for', and 'the Trustees have reviewed available coverage options and determined the following action is appropriate'.",
+    "Any statement that the coverage is adequate, that the premium is reasonable or competitive, or that the insurer is solvent or admitted.",
+    "A hardcoded vote ('Unanimous approval') or a hardcoded effective date ('Immediately upon adoption').",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A dollar amount rendered with a duplicated currency symbol.",
+    "Any assertion that a policy is in force, placed, or was bound.",
+    "Any imposition of a recurring duty on the Trustees, including an annual coverage review.",
+    "Any conferral of signing authority that the record does not itself grant."
+  ],
+  "generation_guidance": "Record the action the trustees resolved and the coverage class it concerns; where either is unrecorded, say so plainly rather than defaulting — an untouched form must never read as an authorization to buy a property policy. Render each amount once, parsed from whatever form it was entered; '$1,000,000' and '1,000,000' must both work, and a blank must never become $0.00. Name an absent insurer, policy number or coverage description as not recorded; never invent a coverage description and never bracket a party. State a premium obligation only where a premium figure was recorded. Do not assert that prudence required the coverage, that the trustees evaluated the need or compared options, that the coverage is adequate or the premium reasonable, or that the insurer is solvent or admitted — the record has not seen the instrument, the market or the insurer, and the RECORD LIMITS paragraph exists to say so. Never hardcode a vote or an effective date. Point to the signature authority recorded elsewhere rather than conferring one, and impose no recurring duty on the trustees."
+}
