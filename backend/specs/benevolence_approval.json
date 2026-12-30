@@ -1,0 +1,204 @@
+{
+  "template": "benevolence_approval",
+  "spec_version": "1.0",
+  "created": "2026-12-29",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Benevolence Assistance",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-29 fabrication audit: 37-of-40 generator review, tier-1 worst-case closure",
+  "review": "Authored by Kit 2026-12-29. This generator carried four assertion classes in one signable document, more than any other in the audit. First, it CRASHED: ``float(amount or 0)`` raises ValueError on '$5,000' and '12,500', so a trustee typing an amount the way any person types it got a 500 instead of a document; on a blank amount it rendered '$0.00', a grant of nothing. Second, it announced four findings of fact the trustees had recorded nowhere — 'The need is genuine and verified', 'The assistance aligns with the charitable purposes of this Trust', 'The recipient meets the criteria established for benevolence assistance', 'Providing this assistance is consistent with sound fiduciary principles' — three of which assert the content of instruments the template has never seen. Third, with no criteria supplied it FABRICATED four more, including 'No conflict of interest exists among the Trustees': a conflicts clearance nobody performed, in a document the trustees sign, in the section headed 'the Trustees have evaluated the request and determined'. Fourth, it had the trustees certify their own conduct ('have exercised due diligence ... and have acted in good faith') and hardcoded 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'. It also defaulted beneficiary_type to 'individual' and payment_method to 'check', put '[Beneficiary Name]' and '[Description of need]' in a signable page, and dropped both disbursement_date and add_to_benevolence_log, which the form collects — so a trustee entered a disbursement date and the document never carried it. The registry declared NO fields for this template at all, which is why none of this was visible to the drift gate. Two facts first drafted as collected were removed from required_facts because no form field and no shared shell field supplies them (criteria_met, payment_method) — the drift gate caught the overreach. Their truth limits remain binding: the generator may never fabricate criteria bullets and may never default a disbursement method, and both remain in banned_in_output and deferred_facts.",
+  "required_facts": [
+    {
+      "field": "beneficiary_name",
+      "label": "Beneficiary Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Beneficiary Name]' into a signable resolution when empty.",
+      "note": "Who receives the assistance. A grant to nobody is not a grant."
+    },
+    {
+      "field": "purpose_description",
+      "label": "Purpose Description",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Rendered '[Description of need]' when empty.",
+      "note": "The need as the trustees recorded it, reproduced verbatim — the record does not verify or characterize it."
+    },
+    {
+      "field": "amount",
+      "label": "Grant Amount",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "CRASHED with ValueError on '$5,000' and '12,500' (unhandled 500); rendered '$0.00' for a blank amount.",
+      "note": "Parsed once from whatever form the trustee types. A recorded zero stays $0.00; absent is a stated absence."
+    },
+    {
+      "field": "beneficiary_type",
+      "label": "Beneficiary Type",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'individual' when unrecorded — recording a fact nobody stated.",
+      "options": [
+        "individual",
+        "family",
+        "organization"
+      ],
+      "note": "Reproduced as recorded via a display map; an unknown value is reproduced raw, not mapped."
+    },
+    {
+      "field": "benevolence_purpose",
+      "label": "Purpose Category",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'assistance' when unrecorded.",
+      "options": [
+        "medical",
+        "housing",
+        "education",
+        "food_necessities",
+        "utilities",
+        "transportation",
+        "emergency",
+        "spiritual",
+        "assistance"
+      ],
+      "note": "Reproduced as recorded. The category is not treated as a finding that the grant qualifies under it."
+    },
+    {
+      "field": "disbursement_date",
+      "label": "Disbursement Date",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Collected by the form and silently dropped by the generator — the entered date never reached the document.",
+      "note": "Reproduced as entered. The record does not assert the disbursement occurred."
+    },
+    {
+      "field": "add_to_benevolence_log",
+      "label": "Add to Benevolence Log",
+      "type": "checkbox",
+      "mandatory": false,
+      "tier": "C",
+      "closes_defect": "Collected by the form and dropped by the generator.",
+      "note": "A logging preference, not a fact the resolution asserts — deliberately not printed into the resolution."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "need_verified",
+      "why_deferred": "The template collects no verification and the record cannot verify anything. 'The need is genuine and verified' asserted an inquiry nobody documented."
+    },
+    {
+      "field": "charitable_purpose_alignment",
+      "why_deferred": "The template has never seen the trust instrument. 'The assistance aligns with the charitable purposes of this Trust' asserted the content of a document it cannot read."
+    },
+    {
+      "field": "criteria_existence_and_satisfaction",
+      "why_deferred": "No field records any criteria beyond those the trustees list. The old generator asserted 'the criteria established for benevolence assistance' exist and were met."
+    },
+    {
+      "field": "fiduciary_consistency",
+      "why_deferred": "'Providing this assistance is consistent with sound fiduciary principles' is a legal conclusion about the trustees' own decision. A template may not reach it."
+    },
+    {
+      "field": "conflict_clearance",
+      "why_deferred": "'No conflict of interest exists among the Trustees' was fabricated wholesale when no criteria were supplied. Such a clearance is a finding, and it must be recorded, not generated."
+    },
+    {
+      "field": "due_diligence_and_good_faith",
+      "why_deferred": "The trustees certifying their own diligence and good faith is a conclusion for a court or the beneficiaries, never for the record that does the acting."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record now uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "The template collects no effective date. 'Immediately upon adoption' was hardcoded; the record now states no effective date."
+    },
+    {
+      "field": "tax_treatment",
+      "why_deferred": "The record explicitly states it does not determine the tax treatment of the grant to either party. That is for counsel."
+    },
+    {
+      "field": "disbursement_occurred",
+      "why_deferred": "The record carries a disbursement date if one was entered, but asserts nothing about whether the disbursement happened."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "beneficiary_identity",
+      "source": "beneficiary_name",
+      "status": "gap — bracket placeholder when empty; now gated"
+    },
+    {
+      "element": "beneficiary_type",
+      "source": "beneficiary_type",
+      "status": "gap — silently defaulted to 'individual'; now a stated absence"
+    },
+    {
+      "element": "purpose_category",
+      "source": "benevolence_purpose",
+      "status": "gap — silently defaulted to 'assistance'; now a stated absence"
+    },
+    {
+      "element": "need_description",
+      "source": "purpose_description",
+      "status": "gap — '[Description of need]' when empty; now gated"
+    },
+    {
+      "element": "grant_amount",
+      "source": "amount",
+      "status": "gap — unhandled ValueError on '$5,000'/'12,500', and '$0.00' for blank; now parsed once and gated"
+    },
+    {
+      "element": "disbursement_date",
+      "source": "disbursement_date",
+      "status": "gap — collected by the form, dropped by the generator; now reproduced"
+    },
+    {
+      "element": "no_self_certification",
+      "source": "computed in code",
+      "status": "gap — trustees certified their own diligence and good faith; removed"
+    },
+    {
+      "element": "no_eligibility_finding",
+      "source": "computed in code",
+      "status": "gap — four eligibility findings removed; record now states it makes none"
+    },
+    {
+      "element": "vote",
+      "source": "generated statement, no field",
+      "status": "gap — 'Vote: Unanimous approval' hardcoded; now _vote_or_absent"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — no _SPEC_GATES entry and NO registry fields; both now exist"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Beneficiary Name], [Description of need], [Amount], [Trust Name], [Date].",
+    "'N/A' printed for a fact nobody recorded.",
+    "An invented party name, date, amount or description, including any default supplied because the field was left blank.",
+    "A default beneficiary type of any kind, and a default purpose category of any kind.",
+    "A default disbursement method, including 'check'.",
+    "'None' or 'Not specified' substituted for an unrecorded fact.",
+    "A dollar figure where no amount was recorded — never $0.00, never a nominal $1.00.",
+    "A dollar amount rendered with a duplicated currency symbol.",
+    "Any of the four former determination phrases: 'The need is genuine and verified', 'The assistance aligns with the charitable purposes of this Trust', 'The recipient meets the criteria established for benevolence assistance', 'Providing this assistance is consistent with sound fiduciary principles'.",
+    "The four former fabricated criteria: 'Need has been verified through appropriate inquiry', 'Assistance is consistent with the Trust's charitable mission', 'Resources are available', 'No conflict of interest exists among the Trustees'.",
+    "Any certification of the trustees' own conduct: due diligence, good faith, prudence, loyalty, impartiality.",
+    "Any statement that the need was verified, that unnamed criteria exist or were satisfied, or that the grant is consistent with the trust instrument.",
+    "A hardcoded vote ('Unanimous approval') or a hardcoded effective date ('Immediately upon adoption').",
+    "Any determination of the tax treatment of the grant to the beneficiary or to the trust.",
+    "Any assertion that the disbursement occurred, or that it occurred on the recorded disbursement date."
+  ],
+  "generation_guidance": "Record the resolution the trustees adopted: who receives what, for which recorded purpose category, the need as the trustees described it, and the criteria they recorded as confirmed. Render the amount once, parsed from whatever form it was entered — '$5,000' and '12,500' must both work, and a blank must never become $0.00. Never default the beneficiary type, purpose category or disbursement method: an unrecorded value is named as not recorded, not filled in. List only criteria the trustees actually supplied; an empty list is a stated absence, never invented bullets, and never a conflicts clearance. Do not state that the need was verified, that the grant aligns with charitable purposes, that criteria established elsewhere were met, or that the decision was fiduciarily sound — the template has not seen the instrument and cannot reach those conclusions. Do not let the trustees certify their own diligence or good faith. Never hardcode a vote or an effective date. State plainly that the record does not determine tax treatment and does not assert the disbursement occurred."
+}

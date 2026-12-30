@@ -1185,7 +1185,30 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "icon": "heart-handshake",
         "category": "benevolence",
         "requires_benevolence": True,
-        "fields": [],
+        "fields": [
+            # This template declared no fields at all, so the registry could not
+            # describe what the generator requires and the drift gate could not
+            # check it. The form in MinutesTemplateFormPage.js collects these;
+            # this is the same set, declared where the contract can see it.
+            {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True,
+             "help": "Who receives the assistance. Required: a grant to nobody is not a grant."},
+            {"name": "beneficiary_type", "label": "Beneficiary Type", "type": "select", "required": False,
+             "options": ["individual", "family", "organization"],
+             "help": "Never defaulted — an unrecorded type is not an individual."},
+            {"name": "benevolence_purpose", "label": "Purpose Category", "type": "select", "required": False,
+             "options": ["medical", "housing", "education", "food_necessities", "utilities",
+                         "transportation", "emergency", "spiritual", "assistance"],
+             "help": "Never defaulted. The category is reproduced as recorded, not mapped to a conclusion."},
+            {"name": "purpose_description", "label": "Purpose Description", "type": "textarea", "required": True,
+             "help": "The need as recorded by the trustees, reproduced verbatim. Required."},
+            {"name": "amount", "label": "Grant Amount", "type": "currency", "required": True,
+             "help": "Parsed once from whatever the trustee types ('$5,000' and '12,500' both "
+                     "crashed the old generator). An absent figure is stated, never $0.00."},
+            {"name": "disbursement_date", "label": "Disbursement Date", "type": "text", "required": False,
+             "help": "Collected by the form and previously dropped by the generator."},
+            {"name": "add_to_benevolence_log", "label": "Add to Benevolence Log", "type": "checkbox", "required": False,
+             "help": "Logging preference; not a fact the resolution asserts."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for benevolence approval for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "

@@ -180,6 +180,29 @@ describe('every money field keeps a blank as blank', () => {
     expect(data.amount).toBeNull();
   });
 
+  it.each(BLANKS)('test_blank_benevolence_type_is_not_an_individual for %p', (blank) => {
+    // The form defaulted beneficiary_type to 'individual' and the purpose to
+    // 'assistance': two facts nobody recorded, carried straight into a signed
+    // resolution.
+    const data = buildTemplateData('benevolence_approval', ctxWith('benevolenceData', {
+      beneficiary_type: blank,
+      benevolence_purpose: blank,
+    }));
+    expect(['individual', 'family', 'organization']).not.toContain(data.beneficiary_type);
+    expect(['medical', 'housing', 'education', 'food_necessities', 'utilities',
+      'transportation', 'emergency', 'spiritual', 'assistance'])
+      .not.toContain(data.benevolence_purpose);
+  });
+
+  it('test_a_recorded_benevolence_type_and_purpose_survive', () => {
+    const data = buildTemplateData('benevolence_approval', ctxWith('benevolenceData', {
+      beneficiary_type: 'family',
+      benevolence_purpose: 'medical',
+    }));
+    expect(data.beneficiary_type).toBe('family');
+    expect(data.benevolence_purpose).toBe('medical');
+  });
+
   it('test_blank_loan_amount_stays_blank', () => {
     const data = buildTemplateData('loan_authorization', ctxWith('loanAuthData', { loan_amount: '' }));
     expect(data.loan_amount).toBeNull();

@@ -244,6 +244,14 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("property_description", "Property Description"),
         ("conveyance_date", "Date of Assignment"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/benevolence_approval.json
+    # A grant to nobody, with no stated need and no figure, is not a grant. The
+    # old generator rendered "[Beneficiary Name]" and "$0.00" in that case.
+    "benevolence_approval": [
+        ("beneficiary_name", "Beneficiary Name"),
+        ("purpose_description", "Purpose Description"),
+        ("amount", "Grant Amount"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/evaluate_distribution.json
     # The record exists to put the request before the trustees; with no
     # beneficiary there is no request, and with no figure there is nothing to
@@ -4706,92 +4714,131 @@ Effective Date: {effective_date}
     
     return content
 
+_BENEVOLENCE_TYPES = {
+    "individual": "an individual",
+    "family": "a family",
+    "organization": "an organization",
+}
+
+_BENEVOLENCE_PURPOSES = {
+    "medical": "medical expenses and healthcare needs",
+    "housing": "housing assistance and shelter",
+    "education": "educational expenses and advancement",
+    "food_necessities": "food and basic necessities",
+    "utilities": "utility payments and essential services",
+    "transportation": "transportation needs",
+    "emergency": "emergency relief and crisis assistance",
+    "spiritual": "spiritual development and ministry support",
+    "assistance": "charitable assistance",
+    "other": "charitable assistance",
+}
+
+
 def generate_benevolence_approval_content(data: dict) -> str:
-    """Generate content for benevolence assistance approval"""
-    beneficiary_name = data.get("beneficiary_name", "[Beneficiary Name]")
-    beneficiary_type = data.get("beneficiary_type", "individual")
-    purpose = data.get("benevolence_purpose", "assistance")
-    purpose_description = data.get("purpose_description", "[Description of need]")
-    amount = data.get("amount") or 0
-    payment_method = data.get("payment_method", "check")
-    criteria_met = data.get("criteria_met", [])
-    
-    type_text = {
-        "individual": "an individual",
-        "family": "a family",
-        "organization": "an organization"
-    }.get(beneficiary_type, "an individual")
-    
-    purpose_text = {
-        "medical": "medical expenses and healthcare needs",
-        "housing": "housing assistance and shelter",
-        "education": "educational expenses and advancement",
-        "food_necessities": "food and basic necessities",
-        "utilities": "utility payments and essential services",
-        "transportation": "transportation needs",
-        "emergency": "emergency relief and crisis assistance",
-        "spiritual": "spiritual development and ministry support",
-        "other": "charitable assistance"
-    }.get(purpose, "charitable assistance")
-    
-    content = f"""Resolution 1: Approval of Benevolence Assistance
+    """Generate a record of the trustees' resolution on a benevolence grant.
 
-WHEREAS, this Trust operates with charitable purposes, consistent with the principles set forth in the Trust Indenture;
+    Built from specs/benevolence_approval.json.
 
-WHEREAS, the Board of Trustees has received and reviewed a request for benevolence assistance from {beneficiary_name}, {type_text}, for the purpose of {purpose_text};
+    Truth rules (defect register 2026-12-29). The previous generator was the
+    worst in the audit: it put four assertion classes in one signable document.
 
-WHEREAS, the Trustees have evaluated the request and determined that:
-    • The need is genuine and verified
-    • The assistance aligns with the charitable purposes of this Trust
-    • The recipient meets the criteria established for benevolence assistance
-    • Providing this assistance is consistent with sound fiduciary principles
+      * ``${float(amount or 0):,.2f}`` CRASHED with ValueError on any amount a
+        trustee actually types — "$5,000" and "12,500" both raised, so the
+        template 500'd. It also rendered "$0.00" for a blank amount, which is a
+        grant of nothing. Amount is now parsed once and an absent figure is a
+        stated absence.
+      * "The Trustees have evaluated the request and determined that: The need is
+        genuine and verified / The assistance aligns with the charitable purposes
+        of this Trust / The recipient meets the criteria established for
+        benevolence assistance / Providing this assistance is consistent with
+        sound fiduciary principles" — four findings of fact the trustees had not
+        recorded anywhere: that a need was verified, that an unnamed trust had
+        charitable purposes, that unnamed criteria existed and were met, and that
+        the grant was fiduciarily sound.
+      * With ``criteria_met`` empty it fabricated four more: "Need has been
+        verified through appropriate inquiry / Assistance is consistent with the
+        Trust's charitable mission / Resources are available / No conflict of
+        interest exists among the Trustees". The last is a conflicts clearance
+        nobody performed.
+      * "The Trustees have exercised due diligence ... and have acted in good
+        faith" — the trustees certifying their own conduct, in the document they
+        sign. Removed.
+      * "Vote: Unanimous approval" and "Effective Date: Immediately upon
+        adoption" — a vote nobody took and a date nobody set, hardcoded.
+      * ``beneficiary_type`` defaulted to "individual" and ``payment_method`` to
+        "check": a disbursement method nobody chose.
+      * "[Beneficiary Name]" and "[Description of need]" in a signable page.
+      * The form collects ``disbursement_date`` and ``add_to_benevolence_log``
+        and the generator dropped both — a trustee entered a disbursement date
+        in the form and it never reached the document.
+    """
+    name = _field_or_absent(data, "beneficiary_name", "beneficiary")
+    raw_type = str(data.get("beneficiary_type") or "").strip()
+    type_text = _BENEVOLENCE_TYPES.get(raw_type.lower(), raw_type)
+    if not type_text:
+        type_text = "not recorded (beneficiary type)"
 
-WHEREAS, the following criteria have been confirmed:
-"""
-    
-    if criteria_met:
-        for criterion in criteria_met:
-            content += f"    • {criterion}\n"
+    raw_purpose = str(data.get("benevolence_purpose") or "").strip()
+    purpose_text = _BENEVOLENCE_PURPOSES.get(raw_purpose.lower(), raw_purpose)
+    if not purpose_text:
+        purpose_text = "not recorded (purpose category)"
+
+    description = _field_or_absent(data, "purpose_description", "description of need")
+    amount = _money_or_absent(data.get("amount"), "grant amount")
+    disbursement = _field_or_absent(data, "disbursement_date", "disbursement date")
+    # No form collects a disbursement method for this template, so print it only
+    # when recorded rather than putting "not recorded" in every document. The old
+    # generator defaulted it to "check" — a method nobody chose.
+    raw_payment = str(data.get("payment_method") or "").strip()
+    payment_line = f"\n    Disbursement method: {raw_payment}" if raw_payment else ""
+
+    criteria = [
+        str(c).strip() for c in (data.get("criteria_met") or [])
+        if isinstance(c, (str, int, float)) and str(c).strip()
+    ]
+    if criteria:
+        criteria_block = "\n".join(f"    \u2022 {c}" for c in criteria)
     else:
-        content += """    • Need has been verified through appropriate inquiry
-    • Assistance is consistent with the Trust's charitable mission
-    • Resources are available to provide the requested assistance
-    • No conflict of interest exists among the Trustees
+        criteria_block = "    \u2022 not recorded (criteria confirmed)"
+
+    return f"""Resolution: Benevolence Assistance
+
+BENEFICIARY
+
+    Beneficiary: {name}
+    Type: {type_text}
+    Purpose category: {purpose_text}
+    Grant amount: {amount}{payment_line}
+    Disbursement date: {disbursement}
+
+THE NEED AS RECORDED
+
+{description}
+
+THE TRUSTEES' RESOLUTION
+
+The Trustees recorded their approval of benevolence assistance to the beneficiary
+named above, in the amount and for the purpose recorded above.
+
+The Trustees recorded the following criteria as confirmed:
+
+{criteria_block}
+
+This record states the resolution the Trustees adopted and the facts they
+recorded. It does not certify the trustees' own conduct: it makes no finding that
+the trustees exercised due diligence or acted in good faith, and it does not
+characterize the grant as consistent with the trust instrument or with any
+charitable purpose — those are conclusions for the instrument, for counsel or for
+a court, not for the record that does the acting. It does not state that any need
+was verified, that any criteria existed beyond those recorded above, or that
+resources were available. It is not tax or legal advice, and it does not
+determine the tax treatment of the grant to either party.
+
+{_vote_or_absent(data)}
 """
-    
-    content += f"""
-WHEREAS, the request is summarized as follows:
-    Beneficiary: {beneficiary_name}
-    Type: {beneficiary_type.title()}
-    Purpose: {purpose_description}
-    Amount Requested: ${float(amount or 0):,.2f}
 
-NOW, THEREFORE, BE IT RESOLVED that:
 
-• The Board of Trustees hereby approves benevolence assistance to {beneficiary_name} in the amount of ${float(amount or 0):,.2f} for the purpose described above.
 
-• The assistance shall be disbursed via {payment_method} within a reasonable time following adoption of this resolution.
-
-• This benevolence grant is made without any obligation of repayment and is intended solely to assist with the stated need.
-
-• The Trustees affirm that this assistance is made in furtherance of the Trust's charitable purposes and is consistent with the Trust Indenture.
-
-• A record of this benevolence grant shall be maintained in the Trust's Benevolence Log for proper documentation and compliance purposes.
-
-BE IT FURTHER RESOLVED that:
-
-• The Trustees have exercised due diligence in evaluating this request and have acted in good faith.
-
-• This grant does not create any ongoing obligation or entitlement to future assistance.
-
-• All standard documentation requirements for benevolence grants shall be completed and maintained.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
-
-"""
-    
-    return content
 
 
 # ==================== NEW TEMPLATES ====================

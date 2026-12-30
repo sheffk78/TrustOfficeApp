@@ -213,13 +213,17 @@ export default function MinutesTemplateFormPage() {
   });
 
   // Benevolence approval fields
+  // No pre-selected type, purpose, or date. Defaulting beneficiary_type to
+  // 'individual' and disbursement_date to today recorded two decisions the
+  // trustee never made — and the date default would have been the day the form
+  // was opened, not the day the trustees chose.
   const [benevolenceData, setBenevolenceData] = useState({
     beneficiary_name: '',
-    beneficiary_type: 'individual',
-    benevolence_purpose: 'assistance',
+    beneficiary_type: '',
+    benevolence_purpose: '',
     purpose_description: '',
     amount: '',
-    disbursement_date: format(new Date(), 'MMMM d, yyyy'),
+    disbursement_date: '',
     add_to_benevolence_log: true
   });
 
