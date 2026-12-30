@@ -1299,6 +1299,11 @@ async def google_callback(request: Request, response: Response, code: str = None
                     "name": google_user.get("name", existing_user.get("name")),
                     "picture": google_user.get("picture", existing_user.get("picture")),
                     "google_id": google_user.get("id"),
+                    # Google reports email_verified on its userinfo response.
+                    # Store it explicitly so downstream branch decisions read a
+                    # recorded fact instead of inferring mailbox control.
+                    "google_email_verified": bool(google_user.get("verified_email",
+                                                                 google_user.get("email_verified", False))),
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }}
             )

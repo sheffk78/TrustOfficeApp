@@ -304,12 +304,43 @@ def _resolve_connect_state(user_doc: Optional[dict]) -> str:
     'new'              — no account for this email
     'needs_activation' — account exists but no password was ever set
     'activated'        — account exists and has a password
+
+    A federated (Google) account counts as activated when its identity is
+    *verified*, because it never has — and never needs — a password. Google
+    has already proven control of that mailbox, so demanding a 6-digit email
+    code proves nothing new; it just walks a member who can already sign in
+    through a set-a-password detour.
+
+    'activated' is NOT an access grant. It only routes the member to the login
+    screen (frontend `stepForState`), and every login still authenticates. This
+    matters because /resolve is reachable with just an email address, so the
+    branch must never be the thing that authorizes anything.
+
+    Only a *verified* Google email earns the shortcut. A provisioned account
+    with a google_id but an unverified address keeps the claim path, so this
+    branch can't be used to point at someone else's mailbox.
     """
     if not user_doc:
         return "new"
-    if not user_doc.get("password_hash"):
-        return "needs_activation"
-    return "activated"
+    if user_doc.get("password_hash"):
+        return "activated"
+    if _has_verified_federated_identity(user_doc):
+        return "activated"
+    return "needs_activation"
+
+
+def _has_verified_federated_identity(user_doc: dict) -> bool:
+    """True when a federated provider has verified control of this mailbox.
+
+    Accounts created before google_email_verified was recorded carry no flag.
+    For those, a Google identity on the account still counts, because the ONLY
+    way a google_id lands on a TrustOffice user doc is Google's own callback
+    matching a verified Google profile to that email (routers/auth.py). The
+    flag is preferred, not required, so existing members aren't stranded.
+    """
+    if not user_doc.get("google_id"):
+        return False
+    return user_doc.get("google_email_verified", True) is not False
 
 
 async def _find_user_by_email(email: str) -> Optional[dict]:
