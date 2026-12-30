@@ -41,6 +41,7 @@ const blankSlices = () => ({
   distributionNoticeData: {},
   beneficiaryLoanData: {},
   beneficiaryData: { beneficiaries: [] },
+  terminationData: {},
 });
 
 const ctxWith = (slice, values) => {
@@ -372,5 +373,70 @@ describe('a blank term, prong or schedule is not a fabricated default (2026-12-2
   it('test_a_recorded_evaluation_prong_survives', () => {
     const data = buildTemplateData('evaluate_distribution', ctxWith('evalData', { hems_category: 'health' }));
     expect(data.hems_category).toBe('health');
+  });
+});
+
+describe('a blank trust termination field never becomes an invented fact', () => {
+  // The generator supplied all four of these when the field was blank:
+  //   reason              -> "the Trust has accomplished its purposes"
+  //   distribution_plan   -> "pro rata to beneficiaries according to their interests"
+  //   final_accounting    -> "within 60 days"
+  //   obligations         -> "None known at this time"
+  // The distribution plan is the clause that moves the trust's remaining
+  // property, and the obligations default was an affirmative claim that no
+  // debts exist. Every one of them must now travel as an empty string.
+  const terminationCtx = (values) => ctxWith('terminationData', values);
+
+  it.each([
+    'termination_reason',
+    'distribution_plan',
+    'outstanding_obligations',
+    'final_accounting_date',
+  ])('test_%s_blank_stays_blank', (field) => {
+    const data = buildTemplateData('trust_termination', terminationCtx({ [field]: '' }));
+    expect(data[field]).toBe('');
+  });
+
+  it.each([
+    'termination_reason',
+    'distribution_plan',
+    'outstanding_obligations',
+    'final_accounting_date',
+  ])('test_%s_undefined_stays_blank', (field) => {
+    // An untouched field is undefined, never a string.
+    const data = buildTemplateData('trust_termination', terminationCtx({ [field]: undefined }));
+    expect(data[field]).toBe('');
+    expect(data[field]).not.toBeUndefined();
+  });
+
+  it('test_no_default_text_is_supplied_by_the_builder', () => {
+    const data = buildTemplateData('trust_termination', terminationCtx({}));
+    const serialized = JSON.stringify(data).toLowerCase();
+    expect(serialized).not.toContain('accomplished its purposes');
+    expect(serialized).not.toContain('pro rata');
+    expect(serialized).not.toContain('none known');
+    expect(serialized).not.toContain('within 60 days');
+  });
+
+  it('test_recorded_termination_facts_travel_verbatim', () => {
+    const values = {
+      termination_date: '2026-03-01',
+      termination_reason: 'All purposes accomplished.',
+      distribution_plan: 'Residue to Ann Kohler outright.',
+      outstanding_obligations: 'No debts known.',
+      final_accounting_date: 'June 30, 2026',
+    };
+    const data = buildTemplateData('trust_termination', terminationCtx(values));
+    expect(data.termination_reason).toBe(values.termination_reason);
+    expect(data.distribution_plan).toBe(values.distribution_plan);
+    expect(data.outstanding_obligations).toBe(values.outstanding_obligations);
+    expect(data.final_accounting_date).toBe(values.final_accounting_date);
+    expect(data.termination_date).toBe(values.termination_date);
+  });
+
+  it('test_trustee_roster_still_travels', () => {
+    const data = buildTemplateData('trust_termination', terminationCtx({}));
+    expect(data.trustees_present).toEqual(['Alice Wong', 'Bob Smith']);
+    expect(data.meeting_date).toBe('2026-02-20');
   });
 });

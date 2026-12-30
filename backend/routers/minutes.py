@@ -262,6 +262,21 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("policy_action", "Policy Action"),
         ("insurance_type", "Insurance Type"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trust_termination.json
+    # This template had NO gate and NO registry fields, so these four facts could
+    # all be blank while the record rendered. Each blank was then filled by the
+    # generator: a reason ("the Trust has accomplished its purposes"), a
+    # distribution scheme ("pro rata to beneficiaries according to their
+    # interests"), an accounting deadline ("within 60 days") and an affirmative
+    # statement that no obligations existed ("None known at this time"). The
+    # distribution plan is the clause that moves the trust's remaining property,
+    # so an invented default there is the most consequential defect in the sweep.
+    "trust_termination": [
+        ("termination_date", "Termination Date"),
+        ("termination_reason", "Reason for Termination"),
+        ("distribution_plan", "Distribution Plan"),
+        ("outstanding_obligations", "Outstanding Obligations"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/evaluate_distribution.json
     # The record exists to put the request before the trustees; with no
     # beneficiary there is no request, and with no figure there is nothing to
@@ -6755,73 +6770,137 @@ itself establish that any third party will accept the Agent's authority.
 
 
 def generate_trust_termination_content(data: dict) -> str:
-    """Generate content for trust termination/dissolution"""
-    termination_reason = data.get("termination_reason", "the Trust has accomplished its purposes")
-    termination_date = data.get("termination_date", "[Date]")
-    distribution_plan = data.get("distribution_plan", "pro rata to beneficiaries according to their interests")
-    final_accounting = data.get("final_accounting_date", "within 60 days")
-    outstanding_obligations = data.get("outstanding_obligations", "None known at this time")
-    
-    content = f"""
-TRUST TERMINATION AND DISSOLUTION
+    """Generate the resolution that terminates and winds up the trust.
 
-Termination Date: {termination_date}
-Reason: {termination_reason}
-Final Distribution: {distribution_plan}
+    Built from specs/trust_termination.json.
 
-═══════════════════════════════════════════════════════════════════════════════
+    Truth rules (defect register 2026-12-30):
+      * No fact is defaulted. The reason, the distribution plan, the accounting
+        deadline and the outstanding-obligations statement were all supplied by
+        the generator when the trustee left them blank — including "None known
+        at this time", an affirmative statement that no debts exist, and "pro
+        rata to beneficiaries according to their interests", a distribution
+        scheme nobody chose, printed in the clause that moves the money.
+      * No finding of fact is announced. The old text declared that all
+        conditions precedent had been satisfied, that termination was in
+        accordance with the Trust Indenture, and that proper notice had been
+        given to all beneficiaries. The template holds no condition, has never
+        read the instrument, and has no notice field. Those are conclusions for
+        the trustees and their counsel, and the record now says so.
+      * No duty is imposed and nobody is discharged. Liquidating assets,
+        filing final returns, obtaining tax clearance and discharging the
+        trustees are legal effects this record cannot declare.
+      * A recorded date is formatted for prose, never printed as a bare ISO
+        string, and the effective date appears once — the old text stated it
+        under both "Termination Date" and "Effective".
+      * No dangling clause: a blank field is a stated absence, never the empty
+        right-hand side of "WHEREAS ; and" or "shall be prepared .".
+    """
+    def _s(key: str) -> str:
+        # L3: a date or number arriving in a text field is rendered, never dropped.
+        v = data.get(key)
+        if v is None:
+            return ""
+        if isinstance(v, str):
+            return " ".join(v.split())
+        if isinstance(v, bool):
+            return "yes" if v else "no"
+        return " ".join(str(v).split())
 
-WHEREAS {termination_reason}; and
+    termination_date_raw = _s("termination_date")
+    termination_date = _fmt_iso_date(termination_date_raw) if termination_date_raw else ""
+    reason = _s("termination_reason")
+    distribution_plan = data.get("distribution_plan")
+    final_accounting = _s("final_accounting_date")
+    obligations = data.get("outstanding_obligations")
 
-WHEREAS all conditions precedent to termination have been satisfied; and
+    def _block(value, label: str) -> str:
+        """A recorded multi-line statement, or a stated absence naming it.
 
-WHEREAS the Trustees have determined that termination is appropriate and in accordance with the Trust Indenture; and
+        Blank lines are dropped and leading whitespace is normalized so the
+        trustees' paragraph structure survives without inheriting form indents.
+        """
+        if isinstance(value, str):
+            lines = [ln.rstrip() for ln in value.strip().splitlines() if ln.strip()]
+        elif value is None:
+            lines = []
+        else:
+            lines = [" ".join(str(value).split())]
+        if not lines:
+            return f"  [Not recorded ({label}) — this record states nothing about it.]\n"
+        out = ""
+        for ln in lines:
+            out += f"  {ln}\n"
+        return out
 
-WHEREAS proper notice has been provided to all beneficiaries and interested parties;
+    doc = ""
+    doc += "RESOLUTION TO TERMINATE AND WIND UP THE TRUST\n"
+    if termination_date:
+        doc += f"Termination Date: {termination_date}\n"
+    else:
+        doc += "Termination Date: not recorded (termination date)\n"
+    doc += "\n" + "=" * 79 + "\n\n"
 
-NOW, THEREFORE, BE IT RESOLVED that the Trust shall be terminated effective {termination_date}.
+    doc += "REASON RECORDED BY THE TRUSTEES\n\n"
+    if reason:
+        doc += f"  {reason}\n"
+    else:
+        doc += ("  [Not recorded (reason for termination) — this record states no "
+                "reason for terminating the trust.]\n")
+    doc += "\n"
 
-═══════════════════════════════════════════════════════════════════════════════
+    doc += "RESOLUTION\n\n"
+    if termination_date and reason:
+        doc += (
+            "  RESOLVED, that the Trust is terminated effective "
+            f"{termination_date}, on the reason recorded above.\n"
+        )
+    elif termination_date:
+        # No reason recorded: the resolution does not point at a reason block
+        # that states its own absence, which would read as a cross-reference.
+        doc += (
+            "  RESOLVED, that the Trust is terminated effective "
+            f"{termination_date}. No reason for the termination is recorded in "
+            "this record.\n"
+        )
+    else:
+        doc += (
+            "  [NO TERMINATION DATE RECORDED — do not execute this record. A "
+            "resolution to terminate must state the date the termination takes "
+            "effect.]\n"
+        )
+    doc += "\n"
 
-FINAL ACCOUNTING:
+    doc += "DISTRIBUTION OF REMAINING PROPERTY\n\n"
+    doc += _block(distribution_plan, "distribution plan")
+    doc += "\n"
 
-• A final accounting shall be prepared {final_accounting}.
-• The accounting shall include all assets, liabilities, income, and expenses.
-• Copies shall be provided to all beneficiaries prior to final distribution.
+    doc += "OUTSTANDING OBLIGATIONS AS RECORDED\n\n"
+    doc += _block(obligations, "outstanding obligations")
+    doc += "\n"
 
-═══════════════════════════════════════════════════════════════════════════════
+    doc += "FINAL ACCOUNTING\n\n"
+    if final_accounting:
+        doc += f"  A final accounting is due {final_accounting}, as recorded by the trustees.\n"
+    else:
+        doc += ("  [Not recorded (final accounting due) — this record sets no deadline "
+                "for a final accounting.]\n")
+    doc += "\n"
 
-OUTSTANDING OBLIGATIONS:
+    doc += _vote_or_absent(data) + "\n\n"
 
-{outstanding_obligations}
-
-═══════════════════════════════════════════════════════════════════════════════
-
-DISTRIBUTION PLAN:
-
-{distribution_plan}
-
-═══════════════════════════════════════════════════════════════════════════════
-
-BE IT FURTHER RESOLVED that:
-
-• All outstanding debts and obligations shall be paid prior to any distribution to beneficiaries.
-
-• The Trustees shall liquidate assets as necessary to make final distributions.
-
-• Each beneficiary shall execute a receipt and release upon receiving their final distribution.
-
-• The Trustees shall file all required final tax returns and obtain tax clearance.
-
-• Upon completion of distributions and administrative tasks, the Trustees shall be discharged from further duty.
-
-• All Trust records shall be retained for the period required by applicable law.
-
-Vote: Unanimous approval
-Effective: {termination_date}
-
-"""
-    return content
+    doc += (
+        "RECORD LIMITS: This record states the resolution the trustees adopted and "
+        "the facts they recorded, reproduced as recorded. It makes no finding that "
+        "any condition precedent to termination has been satisfied, that termination "
+        "is authorized by or consistent with the trust instrument, that notice has "
+        "been given to any beneficiary or interested party, that a final accounting "
+        "has been prepared or delivered, that any tax filing or tax clearance has "
+        "been obtained, or that the trustees are discharged from any duty. It imposes "
+        "no duty on any trustee or beneficiary. Those are determinations for the "
+        "trustees and their counsel, not for this record.\n"
+    )
+    return doc
 
 
 def generate_real_estate_purchase_content(data: dict) -> str:

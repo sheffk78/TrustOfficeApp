@@ -470,13 +470,19 @@ const buildPowerOfAttorney = (ctx) => {
 const buildTrustTermination = (ctx) => {
   const base = buildBaseData(ctx);
   const { terminationData } = ctx;
+  // Every fact travels as a string. A blank stays blank (never a default): the
+  // old generator supplied a reason, a distribution scheme, an accounting
+  // deadline and a "None known at this time" obligations statement whenever one
+  // of these arrived empty, and the distribution plan is the clause that moves
+  // the trust's remaining property.
+  const text = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
   return {
     ...base,
-    termination_reason: terminationData.termination_reason,
-    termination_date: terminationData.termination_date,
-    distribution_plan: terminationData.distribution_plan,
-    final_accounting_date: terminationData.final_accounting_date,
-    outstanding_obligations: terminationData.outstanding_obligations,
+    termination_reason: text(terminationData.termination_reason),
+    termination_date: text(terminationData.termination_date),
+    distribution_plan: text(terminationData.distribution_plan),
+    final_accounting_date: text(terminationData.final_accounting_date),
+    outstanding_obligations: text(terminationData.outstanding_obligations),
   };
 };
 

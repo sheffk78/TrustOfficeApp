@@ -1385,19 +1385,19 @@ export default function MinutesTemplateFormPage() {
                     </div>
                     <div>
                       <Label className="label-trust">Final Accounting Due</Label>
-                      <Input value={terminationData.final_accounting_date} onChange={(e) => setTerminationData({ ...terminationData, final_accounting_date: e.target.value })} className="mt-1 input-trust" placeholder="within 60 days" />
+                      <Input value={terminationData.final_accounting_date} onChange={(e) => setTerminationData({ ...terminationData, final_accounting_date: e.target.value })} className="mt-1 input-trust" placeholder="e.g. March 31, 2027, or 90 days after termination" />
                     </div>
                     <div className="md:col-span-2">
                       <Label className="label-trust">Reason for Termination *</Label>
-                      <Textarea value={terminationData.termination_reason} onChange={(e) => setTerminationData({ ...terminationData, termination_reason: e.target.value })} className="mt-1" placeholder="Trust has accomplished its purposes, all beneficiaries have received distributions, etc." rows={2} />
+                      <Textarea value={terminationData.termination_reason} onChange={(e) => setTerminationData({ ...terminationData, termination_reason: e.target.value })} className="mt-1" placeholder="State the reason in your own words" rows={2} />
                     </div>
                     <div className="md:col-span-2">
                       <Label className="label-trust">Distribution Plan *</Label>
-                      <Textarea value={terminationData.distribution_plan} onChange={(e) => setTerminationData({ ...terminationData, distribution_plan: e.target.value })} className="mt-1" placeholder="Describe how remaining assets will be distributed to beneficiaries" rows={3} />
+                      <Textarea value={terminationData.distribution_plan} onChange={(e) => setTerminationData({ ...terminationData, distribution_plan: e.target.value })} className="mt-1" placeholder="State how the remaining property is to be distributed, in your own words" rows={3} />
                     </div>
                     <div className="md:col-span-2">
-                      <Label className="label-trust">Outstanding Obligations</Label>
-                      <Textarea value={terminationData.outstanding_obligations} onChange={(e) => setTerminationData({ ...terminationData, outstanding_obligations: e.target.value })} className="mt-1" placeholder="List any debts, taxes, or obligations to be paid before distribution" rows={2} />
+                      <Label className="label-trust">Outstanding Obligations *</Label>
+                      <Textarea value={terminationData.outstanding_obligations} onChange={(e) => setTerminationData({ ...terminationData, outstanding_obligations: e.target.value })} className="mt-1" placeholder="List any debts, taxes, or obligations to be paid before distribution, or state that none are known" rows={2} />
                     </div>
                   </div>
                 </div>

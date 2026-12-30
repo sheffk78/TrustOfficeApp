@@ -957,7 +957,28 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Document trust dissolution and final distribution",
         "icon": "file-x",
         "category": "legal_governance",
-        "fields": [],
+        "fields": [
+            # This template declared NO fields, so nothing described what the
+            # generator required and the drift gate had nothing to check while
+            # the generator defaulted four facts — including a distribution
+            # scheme and a statement that no outstanding obligations existed.
+            # The form in MinutesTemplateFormPage.js collects these.
+            {"name": "termination_date", "label": "Termination Date", "type": "date", "required": True,
+             "help": "The date the resolution terminates the trust. Never defaulted — the old "
+                     "generator rendered '[Date]' into the effective-date clause."},
+            {"name": "termination_reason", "label": "Reason for Termination", "type": "textarea", "required": True,
+             "help": "The reason as the trustees record it. Never defaulted — the old generator "
+                     "asserted 'the Trust has accomplished its purposes' when the field was blank."},
+            {"name": "distribution_plan", "label": "Distribution Plan", "type": "textarea", "required": True,
+             "help": "How the remaining property is distributed. Never defaulted — the old "
+                     "generator supplied a pro rata scheme the trustees never chose."},
+            {"name": "outstanding_obligations", "label": "Outstanding Obligations", "type": "textarea", "required": True,
+             "help": "Required so the record carries a recorded answer. The old generator "
+                     "defaulted to 'None known at this time' — an affirmative claim that no debts exist."},
+            {"name": "final_accounting_date", "label": "Final Accounting Due", "type": "text", "required": False,
+             "help": "Date, period or condition as recorded. Never defaulted — the old generator "
+                     "imposed 'within 60 days'."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for trust termination of {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "

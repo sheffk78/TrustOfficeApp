@@ -1,0 +1,171 @@
+{
+  "template": "trust_termination",
+  "spec_version": "1.0",
+  "created": "2026-12-30",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trust Termination",
+  "assistant_mode": "record_of_action",
+  "council_source": "2026-12-30 PROVE-ALL-45 continuation: zero-field legal_governance template, four unrebuttable findings of fact",
+  "review": "Authored by Kit 2026-12-30. This generator declared no fields in the registry, so the drift gate was blind to it, and it produced a signable termination instrument containing four findings of fact the trustees recorded nowhere: that 'all conditions precedent to termination have been satisfied', that 'the Trustees have determined that termination is appropriate and in accordance with the Trust Indenture' (a document the template has never seen), and that 'proper notice has been provided to all beneficiaries and interested parties' (there is no notice field at all). Each of those is the kind of conclusion a beneficiary, a successor trustee or a court would read as the trustees' own determination, and each was emitted automatically. It also defaulted four blank facts: termination_reason became 'the Trust has accomplished its purposes', distribution_plan became 'pro rata to beneficiaries according to their interests' (a distribution scheme nobody chose, in the clause that actually distributes the money), final_accounting_date became 'within 60 days', and outstanding_obligations became 'None known at this time' — the last being an affirmative statement that no debts exist, when the trustee had said nothing. It hardcoded 'Vote: Unanimous approval' and printed the effective date twice under two labels, rendered a bare ISO date into signed prose, and produced dangling sentences ('WHEREAS ; and', 'A final accounting shall be prepared .') whenever a field was blank. It then imposed six duties the template has no authority to impose, including filing final tax returns and obtaining tax clearance, and declared the trustees discharged. All of that is removed. The record now states the resolution the trustees adopted, reproduces the facts they entered verbatim, and states in terms what it does not determine.",
+  "required_facts": [
+    {
+      "field": "termination_date",
+      "label": "Termination Date",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to the literal string '[Date]' and rendered it into the effective-date clause of a signable instrument.",
+      "note": "The date the resolution terminates the trust. Formatted for prose, never rendered as a bare ISO string."
+    },
+    {
+      "field": "termination_reason",
+      "label": "Reason for Termination",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'the Trust has accomplished its purposes' — a finding of fact nobody made.",
+      "note": "The reason as the trustees recorded it, reproduced verbatim. The record does not assess whether the reason is sufficient under the instrument."
+    },
+    {
+      "field": "distribution_plan",
+      "label": "Distribution Plan",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'pro rata to beneficiaries according to their interests' — a distribution scheme the trustees never chose, in the clause that distributes the assets.",
+      "note": "How the remaining property is to be distributed, in the trustees' own words. This is the operative distribution clause; an invented default here moves money."
+    },
+    {
+      "field": "outstanding_obligations",
+      "label": "Outstanding Obligations",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'None known at this time' — an affirmative statement that no debts exist, emitted when the trustee had recorded nothing.",
+      "note": "Required so the record carries a recorded answer rather than a default. A trustee with no known obligations states that; the record reproduces what they stated."
+    },
+    {
+      "field": "final_accounting_date",
+      "label": "Final Accounting Due",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'within 60 days', producing a deadline the trustees never set, and a dangling sentence when blank.",
+      "note": "Free text so a trustee can record a date, a period, or a condition. Reproduced as recorded; absent is a stated absence."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "conditions_precedent_satisfied",
+      "why_deferred": "'All conditions precedent to termination have been satisfied' asserted a legal conclusion about compliance with an instrument the template has never read. No field records any condition, let alone its satisfaction."
+    },
+    {
+      "field": "termination_consistent_with_instrument",
+      "why_deferred": "'The Trustees have determined that termination is appropriate and in accordance with the Trust Indenture' asserts both a determination and the content of the instrument. The template holds neither."
+    },
+    {
+      "field": "notice_given",
+      "why_deferred": "'Proper notice has been provided to all beneficiaries and interested parties' asserted a completed act with no notice field, no recipient list and no date. The record now states it does not determine whether notice was given."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record now uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "trustee_discharge",
+      "why_deferred": "'The Trustees shall be discharged from further duty' is a legal effect of completing the winding up, not something the resolution can declare. It depends on facts this record does not hold."
+    },
+    {
+      "field": "tax_clearance",
+      "why_deferred": "'The Trustees shall file all required final tax returns and obtain tax clearance' imposed a tax duty the template has no authority to impose and cannot verify. Tax obligations are stated nowhere in the collected facts."
+    },
+    {
+      "field": "asset_liquidation",
+      "why_deferred": "'The Trustees shall liquidate assets as necessary to make final distributions' directed a disposition the trustees did not resolve. The record now distributes in accordance with the recorded plan and says nothing further."
+    },
+    {
+      "field": "receipt_and_release",
+      "why_deferred": "'Each beneficiary shall execute a receipt and release upon receiving their final distribution' imposed an instrument and a condition on beneficiaries that no field records. That belongs to a separate receipt-and-release record."
+    },
+    {
+      "field": "final_accounting_prepared",
+      "why_deferred": "The record carries the date the accounting is due; it asserts nothing about whether an accounting was prepared or delivered."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "termination_date",
+      "source": "termination_date",
+      "status": "gap — defaulted to '[Date]' and rendered raw ISO; now gated and formatted"
+    },
+    {
+      "element": "termination_reason",
+      "source": "termination_reason",
+      "status": "gap — defaulted to 'the Trust has accomplished its purposes'; now gated and reproduced verbatim"
+    },
+    {
+      "element": "distribution_plan",
+      "source": "distribution_plan",
+      "status": "gap — defaulted to a pro rata scheme nobody chose; now gated and reproduced verbatim"
+    },
+    {
+      "element": "outstanding_obligations",
+      "source": "outstanding_obligations",
+      "status": "gap — defaulted to 'None known at this time'; now gated, so the record carries a recorded answer"
+    },
+    {
+      "element": "final_accounting_due",
+      "source": "final_accounting_date",
+      "status": "gap — defaulted to 'within 60 days' and produced a dangling sentence when blank; now a stated absence"
+    },
+    {
+      "element": "no_conditions_precedent_finding",
+      "source": "computed in code",
+      "status": "gap — 'all conditions precedent to termination have been satisfied' removed; the record states it makes no such determination"
+    },
+    {
+      "element": "no_instrument_conformity_finding",
+      "source": "computed in code",
+      "status": "gap — 'in accordance with the Trust Indenture' removed; the template has never seen the instrument"
+    },
+    {
+      "element": "no_notice_finding",
+      "source": "computed in code",
+      "status": "gap — 'proper notice has been provided to all beneficiaries' removed; no notice field exists"
+    },
+    {
+      "element": "no_imposed_duties",
+      "source": "computed in code",
+      "status": "gap — six imposed duties (liquidation, receipts, tax returns, clearance, discharge, record retention) removed"
+    },
+    {
+      "element": "vote",
+      "source": "generated statement, no field",
+      "status": "gap — 'Vote: Unanimous approval' hardcoded; now _vote_or_absent"
+    },
+    {
+      "element": "completeness_gate",
+      "source": "computed in code",
+      "status": "gap — NO registry fields and no _SPEC_GATES entry, so four defaults were invisible to the drift gate; both now exist"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any party, date or blank-fill slot: [Date], [Trust Name], [Trustee Name], [Beneficiary Name].",
+    "'N/A', 'None' or 'Not specified' substituted for an unrecorded fact.",
+    "An invented reason, date, distribution plan, accounting deadline or obligations statement, including any default supplied because the field was left blank.",
+    "A default distribution scheme of any kind, including 'pro rata to beneficiaries according to their interests'.",
+    "A default statement that no outstanding obligations exist, including 'None known at this time'.",
+    "'All conditions precedent to termination have been satisfied' or any equivalent finding of compliance with a condition the record does not hold.",
+    "'In accordance with the Trust Indenture' or any statement asserting the content of an instrument the template has not read.",
+    "'Proper notice has been provided to all beneficiaries and interested parties' or any assertion that notice was given.",
+    "Any imposed duty: liquidating assets, obtaining receipts and releases, filing final tax returns, obtaining tax clearance, retaining records for a period.",
+    "Any declaration that the trustees are discharged from further duty.",
+    "A hardcoded vote ('Unanimous approval').",
+    "The effective date printed under two different labels in one record.",
+    "A bare ISO date rendered into signed prose.",
+    "A dangling clause left by a blank field ('WHEREAS ; and', 'prepared .').",
+    "Any certification of the trustees' own conduct: diligence, good faith, prudence, loyalty."
+  ],
+  "generation_guidance": "Record the resolution the trustees adopted: the termination date, the reason as they stated it, the distribution plan as they stated it, the outstanding obligations as they stated it, and the final accounting timing if one was recorded. Reproduce every recorded fact verbatim — the record does not summarize, verify, or improve the trustees' words, and a recorded date is formatted for prose rather than printed as a bare ISO string. Never default any fact: no default reason, no default distribution scheme, no default accounting period, and above all no default statement that outstanding obligations are none. State plainly, in a closing paragraph, that the record does not determine that any condition precedent has been satisfied, that notice was given, that an accounting was prepared, that any tax filing or clearance was obtained, or that the trustees are discharged. Do not impose duties on the trustees or beneficiaries, do not assert the content of the trust instrument, and never hardcode a vote or print the effective date twice."
+}
