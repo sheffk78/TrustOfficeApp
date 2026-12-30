@@ -32,7 +32,37 @@ class Collection:
     @staticmethod
     def _matches(doc, query):
         for key, want in query.items():
-            if doc.get(key) != want:
+            got = doc.get(key)
+            if isinstance(want, dict):
+                # Minimal Mongo operator support so date-range, $ne and the
+                # name-resolution $regex behave like the real collection.
+                # An operator we have not modelled raises: a fake that silently
+                # "matches" unknown operators is how a green test stops meaning
+                # anything (this bit me on the $regex name lookup).
+                opts = want.get("$options", "")
+                for op, arg in want.items():
+                    if op == "$options":
+                        continue
+                    if op == "$ne":
+                        if got == arg:
+                            return False
+                    elif op == "$gte":
+                        if got is None or not got >= arg:
+                            return False
+                    elif op == "$lte":
+                        if got is None or not got <= arg:
+                            return False
+                    elif op == "$regex":
+                        import re
+                        flags = re.IGNORECASE if "i" in opts else 0
+                        if got is None or not re.search(arg, got, flags):
+                            return False
+                    else:
+                        raise AssertionError(
+                            f"fake Collection cannot model operator {op!r}; "
+                            "add it rather than letting the query silently match"
+                        )
+            elif got != want:
                 return False
         return True
 
@@ -47,6 +77,8 @@ class Collection:
         return dict(hits[0])
 
     def find(self, query, projection=None):
+        hits = [d for d in self.docs if self._matches(d, query)]
+
         class _Cur:
             def sort(self, *a, **k):
                 return self
@@ -55,17 +87,40 @@ class Collection:
                 return self
 
             async def to_list(self, n=None):
-                return []
+                return [dict(h) for h in (hits if n is None else hits[:n])]
 
         return _Cur()
 
+    async def insert_one(self, doc):
+        self.docs.append(dict(doc))
+        return doc
+
 
 class DB:
+    # Every collection the resolvers touch, under its REAL name in the handler.
+    # ``minutes`` is kept as an alias for minutes_records so older assertions
+    # still read naturally.
+    _COLLECTIONS = (
+        "trusts", "minutes_records", "distribution_records", "schedule_a_items",
+        "transactions", "compensation_payments", "benevolence_distributions",
+        "attention_dismissals", "vault_documents", "users",
+    )
+
     def __init__(self, trusts):
         self.trusts = Collection(trusts)
-        # collections the resolvers touch for side effects
-        for name in ("minutes", "benevolence_distributions", "attention_dismissals"):
-            setattr(self, name, Collection([]))
+        for name in self._COLLECTIONS:
+            if name != "trusts":
+                setattr(self, name, Collection([]))
+        self.minutes = self.minutes_records
+
+    def __getattr__(self, name):
+        # Handlers reach for collections lazily; an unknown one must not explode
+        # the test with AttributeError — it should look like empty data.
+        if name.startswith("_"):
+            raise AttributeError(name)
+        coll = Collection([])
+        object.__setattr__(self, name, coll)
+        return coll
 
 
 USER_A, USER_B = "u_a", "u_b"
@@ -133,20 +188,86 @@ def test_benevolence_log_still_resolves_explicit_trust(monkeypatch):
 
 # ── auto-draft minutes: the WRITE ───────────────────────────────────────────
 
+def install_database(monkeypatch):
+    """Patch ``database.db`` — the handle the minutes handler ACTUALLY uses.
+
+    The previous version of this test patched ``routers.ai.db``, but the handler
+    does ``from database import db as _db`` inside the function body. So the
+    patch never applied, ``_db`` was the real (unseeded, unreachable) database,
+    and the 400 assertion passed purely because the guard fires before any DB
+    access. Reintroducing the auto-pick bug left the test green — a mutation-
+    proof fake. Patching the module the handler imports from is the fix.
+    """
+    import database
+    fake = DB(TRUSTS)
+    monkeypatch.setattr(database, "db", fake)
+    return fake
+
+
 def test_auto_draft_minutes_requires_trust_id(monkeypatch):
     """The dangerous one: omitting trust_id used to WRITE into the newest trust."""
     from fastapi import HTTPException
 
-    mod, fake = install(monkeypatch, "routers.ai")
-    before = len(fake.minutes.docs)
+    import routers.ai as ai_mod
+
+    fake = install_database(monkeypatch)
     with pytest.raises(HTTPException) as exc:
-        run(mod.auto_draft_quarterly_minutes(
+        run(ai_mod.auto_draft_quarterly_minutes(
             trust_id=None, quarter="2026-Q1", user={"user_id": USER_A}
         ))
     assert exc.value.status_code == 400
     assert "trust_id is required" in exc.value.detail
-    # Nothing was written.
-    assert len(fake.minutes.docs) == before
+    # Nothing was written — specifically not into A2, the newest trust.
+    assert fake.minutes_records.docs == []
+
+
+def test_auto_draft_minutes_writes_into_the_selected_trust_not_the_newest(monkeypatch):
+    """End-to-end on the real handler: the draft lands in the trust we named.
+
+    With the auto-pick bug restored this test fails on ``trust_id`` — the draft
+    is filed under A2 (newest) instead of A1 (selected) — which is exactly the
+    misfile the fix exists to prevent. This is the assertion the old test was
+    missing.
+    """
+    import routers.ai as ai_mod
+
+    fake = install_database(monkeypatch)
+    # Activity in BOTH trusts so either resolution succeeds and the only thing
+    # under test is WHICH trust receives the draft.
+    for tid in ("A1", "A2"):
+        fake.distribution_records.docs.append({
+            "trust_id": tid,
+            "user_id": USER_A,
+            "amount": 1000,
+            "beneficiary_name": "Red Cross",
+            "date": "2026-02-15",
+        })
+
+    result = run(ai_mod.auto_draft_quarterly_minutes(
+        trust_id="A1", quarter="2026-Q1", user={"user_id": USER_A}
+    ))
+
+    assert result["quarter"] == "2026-Q1"
+    assert len(fake.minutes_records.docs) == 1
+    written = fake.minutes_records.docs[0]
+    assert written["trust_id"] == "A1", "draft was filed into the wrong trust"
+    assert written["user_id"] == USER_A
+    assert written["status"] == "draft"
+
+
+def test_auto_draft_minutes_rejects_a_foreign_trust(monkeypatch):
+    """Explicit trust_id belonging to someone else must 404, not write."""
+    from fastapi import HTTPException
+
+    import routers.ai as ai_mod
+
+    fake = install_database(monkeypatch)
+    with pytest.raises(HTTPException) as exc:
+        run(ai_mod.auto_draft_quarterly_minutes(
+            trust_id="B1", quarter="2026-Q1", user={"user_id": USER_A}
+        ))
+    assert exc.value.status_code == 404
+    assert fake.minutes_records.docs == []
 
 
 # ── attention: advisory, still falls back BY DESIGN ─────────────────────────
@@ -163,3 +284,66 @@ def test_attention_never_falls_back_to_another_account(monkeypatch):
     mod, _ = install(monkeypatch, "routers.attention")
     trust_id, _ = run(mod._get_active_trust(USER_A, None))
     assert trust_id != "B1"
+
+
+# ── external document delivery: the OTHER write path ────────────────────────
+
+def install_external(monkeypatch, trusts=None):
+    """Patch the handle ``external_trust_docs`` imported at module scope."""
+    import routers.external_trust_docs as ext
+
+    fake = DB(trusts or TRUSTS)
+    monkeypatch.setattr(ext, "db", fake)
+    return ext, fake
+
+
+def _payload(trust_name, trust_id=None, ein=None):
+    import routers.external_trust_docs as ext
+
+    return ext.DeliverDocumentsRequest(
+        wingpoint_ref="WP-1",
+        customer_email="a@example.com",
+        trust_name=trust_name,
+        trust_id=trust_id,
+        ein=ein,
+        documents=[],
+    )
+
+
+def test_external_delivery_never_writes_into_an_arbitrary_trust(monkeypatch):
+    """The hole: unmatched payload used to resolve to ANY trust the user owned.
+
+    That silently stored vault documents and overwrote the EIN on a trust the
+    caller never named — the single worst write in the auto-pick family.
+    """
+    from fastapi import HTTPException
+
+    ext, _ = install_external(monkeypatch)
+    with pytest.raises(HTTPException) as exc:
+        run(ext._resolve_trust(USER_A, _payload("Some Other Trust Name")))
+    assert exc.value.status_code == 404
+    assert "not delivered" in exc.value.detail
+
+
+def test_external_delivery_still_resolves_an_exact_name_match(monkeypatch):
+    ext, _ = install_external(monkeypatch)
+    trust = run(ext._resolve_trust(USER_A, _payload("Newest Trust")))
+    assert trust["trust_id"] == "A2"
+    assert trust["user_id"] == USER_A
+
+
+def test_external_delivery_still_resolves_an_explicit_trust_id(monkeypatch):
+    ext, _ = install_external(monkeypatch)
+    trust = run(ext._resolve_trust(USER_A, _payload("irrelevant name", trust_id="A1")))
+    assert trust["trust_id"] == "A1"
+
+
+def test_external_delivery_rejects_another_accounts_trust_id(monkeypatch):
+    """User A sending user B's trust_id must not resolve, even by name fallback."""
+    from fastapi import HTTPException
+
+    ext, _ = install_external(monkeypatch)
+    with pytest.raises(HTTPException) as exc:
+        run(ext._resolve_trust(USER_A, _payload("Other Account Trust", trust_id="B1")))
+    # Name match is scoped to USER_A, so B1's name cannot rescue the payload.
+    assert exc.value.status_code == 404

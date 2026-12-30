@@ -247,12 +247,26 @@ async def _get_or_create_conversation(
     return new_id, True
 
 
-async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, raise_on_explicit_missing: bool = False) -> tuple[Optional[str], str]:
+async def _get_active_trust(
+    user_id: str,
+    trust_id: Optional[str] = None,
+    *,
+    raise_on_explicit_missing: bool = False,
+    write_path: bool = False,
+) -> tuple[Optional[str], str]:
     """Get the active trust ID and name. Uses specified trust or user's most recent.
 
     If ``raise_on_explicit_missing`` is True and the caller passed an explicit
     trust_id that the user does NOT own, raise HTTPException(403). When False,
     the legacy silent fallback to the user's most recent trust is preserved.
+
+    ``write_path=True`` sets the fallback policy for callers whose resolved trust
+    ends up receiving a WRITE (a transaction, a document, a ledger row, a
+    minutes record). On those paths an ambiguous auto-pick is not a convenience,
+    it is a misfile into the wrong trust — so the fallback is limited to the
+    unambiguous case: the user owns exactly one trust. With two or more trusts
+    and no explicit selection we raise 400 rather than guess. Advisory/read
+    paths keep the newest-created fallback below.
     """
     trust = None
     explicit = bool(trust_id)
@@ -264,17 +278,27 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, rai
         if not trust and raise_on_explicit_missing:
             raise HTTPException(status_code=403, detail="Trust not found in your account.")
     if not trust:
-        # Deliberate: a conversation with no trust_id must still answer, so it
-        # falls back to the most recently created trust. This is pinned by
-        # test_multitrust_be.py::test_missing_trust_id_still_falls_back.
-        # This is NOT the only auto-pick: routers/attention.py and
+        # A conversation with no trust_id must still answer, so it falls back to
+        # the most recently created trust — but ONLY when that is unambiguous.
+        # Pinned by test_multitrust_be.py::test_missing_trust_id_still_falls_back
+        # (single trust) and test_trust_autopick.py write-path tests (2+ trusts
+        # → 400). This is NOT the only auto-pick: routers/attention.py and
         # routers/page_agent.py still fall back the same way, and ai.py's
         # governance-suggestion and weekly-briefing endpoints do too. All are
         # advisory/read paths. The money, document, dashboard and WRITE paths
         # (governance dashboard, benevolence log, beneficiaries dashboard,
-        # auto-draft minutes) now require an explicit trust_id instead.
+        # auto-draft minutes) require an explicit trust_id instead.
         # If multi-trust launches, revisit: chat should take the trust id the
         # client is actually displaying, not the newest-created row.
+        if write_path:
+            others = await db.trusts.find(
+                {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+            ).to_list(2)
+            if len(others) > 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="trust_id is required: this account has more than one trust.",
+                )
         trust = await db.trusts.find_one(
             {"user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1},
@@ -680,7 +704,9 @@ async def chat(
     user_id = user["user_id"]
     start_time = datetime.now(timezone.utc)
 
-    trust_id, trust_name = await _get_active_trust(user_id, request.trust_id, raise_on_explicit_missing=True)
+    trust_id, trust_name = await _get_active_trust(
+        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=True
+    )
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
 
@@ -4770,7 +4796,9 @@ async def _chat_stream_generator(
     try:
         # 1. Get active trust
         try:
-            trust_id_resolved, trust_name = await _get_active_trust(user_id, trust_id, raise_on_explicit_missing=True)
+            trust_id_resolved, trust_name = await _get_active_trust(
+                user_id, trust_id, raise_on_explicit_missing=True, write_path=True
+            )
         except HTTPException as exc:
             yield await _sse_event("error", {"message": exc.detail, "status_code": exc.status_code})
             return

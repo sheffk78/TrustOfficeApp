@@ -375,12 +375,70 @@ async def test_explicit_foreign_trust_id_raises_403(seeded):
 
 
 @pytest.mark.asyncio
-async def test_missing_trust_id_still_falls_back(seeded):
+async def test_missing_trust_id_refuses_on_write_path_when_multiple_trusts(seeded, mongo_client):
+    """A chat turn can end in a real write, so an ambiguous pick must refuse.
+
+    user_mt owns four trusts. Before this gate, a request that omitted trust_id
+    resolved to the newest-created row and everything downstream — including
+    ``_execute_approved_action`` on approval — used it. That is a misfile, not a
+    convenience.
+    """
+    import routers.chat as chat_router
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        await chat_router._get_active_trust(
+            "user_mt", None, raise_on_explicit_missing=True, write_path=True
+        )
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+@pytest.mark.asyncio
+async def test_chat_endpoint_refuses_when_trust_ambiguous(seeded, user_principal):
+    """The /chat route (not just the helper) rejects an unselected multi-trust account."""
     import routers.chat as chat_router
 
-    trust_id, trust_name = await chat_router._get_active_trust("user_mt", None, raise_on_explicit_missing=True)
-    assert trust_id == "trust_active"
-    assert trust_name == "Alpha Trust"
+    with pytest.raises(Exception) as exc:
+        await chat_router.chat(
+            chat_router.ChatRequest(message="pay the trustee"),
+            user=user_principal,
+        )
+    assert "400" in str(exc.value) or "trust_id is required" in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_missing_trust_id_still_falls_back_for_single_trust_account(seeded, mongo_client):
+    """The only case where auto-pick is safe: there is nothing to pick.
+
+    A brand-new member owns exactly one trust and the client may not send
+    trust_id at all. Refusing there would break first-run chat for every user,
+    so the single-trust fallback is preserved deliberately.
+    """
+    import routers.chat as chat_router
+
+    client_db = mongo_client["test_multitrust_be"]
+    client_db.users.insert_one({
+        "user_id": "user_one_trust",
+        "email": "one@example.com",
+        "name": "Single Trust Test",
+        "is_admin": False,
+        "created_at": "2026-12-01T00:00:00+00:00",
+    })
+    client_db.trusts.insert_one({
+        "trust_id": "trust_only",
+        "user_id": "user_one_trust",
+        "name": "Only Trust",
+        "trust_type": "revocable",
+        "status": "active",
+        "created_at": "2026-12-01T00:00:00+00:00",
+    })
+
+    trust_id, trust_name = await chat_router._get_active_trust(
+        "user_one_trust", None, raise_on_explicit_missing=True, write_path=True
+    )
+    assert trust_id == "trust_only"
+    assert trust_name == "Only Trust"
 
 
 @pytest.mark.asyncio

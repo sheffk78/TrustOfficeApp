@@ -150,7 +150,15 @@ def _format_file_size(num_bytes: int) -> str:
 
 
 async def _resolve_trust(user_id: str, payload: DeliverDocumentsRequest):
-    """Find the trust record, preferring explicit trust_id → name match → any."""
+    """Find the trust record: explicit trust_id → exact name match → refuse.
+
+    Never falls back to "any trust the user owns". This endpoint WRITES: it
+    stores vault documents and sets the trust's EIN. Writing into an arbitrary
+    trust is the worst kind of wrong — a second trust's EIN overwritten with a
+    first trust's confirmation letter, silently. If the payload identifies no
+    trust we can match, we refuse and name the trusts we did find so the caller
+    can correct the payload.
+    """
     if payload.trust_id:
         trust = await db.trusts.find_one({"trust_id": payload.trust_id, "user_id": user_id})
         if trust:
@@ -162,7 +170,14 @@ async def _resolve_trust(user_id: str, payload: DeliverDocumentsRequest):
     if trust:
         return trust
 
-    return await db.trusts.find_one({"user_id": user_id})
+    raise HTTPException(
+        status_code=404,
+        detail=(
+            f"No trust named '{payload.trust_name}' found for this account"
+            + (f" (trust_id '{payload.trust_id}' is not yours)" if payload.trust_id else "")
+            + ". Documents were not delivered. Send an exact trust_name or trust_id."
+        ),
+    )
 
 
 def _all_types_already_stored(incoming_types: set, existing_by_type: dict) -> bool:
