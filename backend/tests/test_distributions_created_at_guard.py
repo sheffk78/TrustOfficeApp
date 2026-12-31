@@ -11,12 +11,20 @@ GET /api/distributions builds [DistributionResponse(**d) for d in dists] in a
 single comprehension, so ONE legacy document with no created_at took down the
 member's entire distribution history — including the rows that were fine.
 
-Every writer today sets created_at (distributions.py:238, guided_minutes.py:450,
-demo.py insert_many), and no row in the live database lacks it now, so the rows
-that triggered this have since been deleted and their provenance is not
-recoverable. That makes the model itself the right place to guard: the field is
-required by the UI, but a missing value must degrade to a usable row rather than
-an exception.
+The first version of this fix backfilled created_at from `date`. A pre-deploy
+security review BLOCKED it, and was right: in a fiduciary record created_at is the
+audit timestamp written once at insert (routers/distributions.py:238), while `date`
+is the business date the member chose and can still edit. Copying one onto the other
+would put a member-supplied value where an auditor reads a system timestamp — silent
+misrepresentation in the one place the product must be exact.
+
+So the contract these tests pin is:
+  * a legacy row must not 500 the list                 (the original bug)
+  * created_at must NOT be fabricated from `date`      (the review's block)
+  * a real created_at must pass through untouched
+  * other required fields must still fail loudly
+The audit trail compensates by rendering the distribution's business date, which is
+a real date, rather than inventing a creation timestamp.
 """
 import os
 import sys
@@ -50,13 +58,23 @@ def _record(**overrides):
 def test_missing_created_at_does_not_raise():
     """The exact production failure: created_at is None."""
     row = DistributionResponse(**_record(created_at=None))
-    assert row.created_at is not None
+    assert row.created_at is None
 
 
-def test_missing_created_at_falls_back_to_the_record_date():
-    """`date` is the date the member actually chose — the honest fallback."""
-    row = DistributionResponse(**_record(created_at=None, date="2026-11-02T00:00:00+00:00"))
-    assert row.created_at == "2026-11-02T00:00:00+00:00"
+def test_missing_created_at_is_not_fabricated_from_the_business_date():
+    """THE review finding, pinned.
+
+    created_at is an audit timestamp; `date` is member-editable. Deriving the former
+    from the latter would make an auditor read a member-supplied date as a system
+    record of when the row was created. Absent must stay absent.
+    """
+    row = DistributionResponse(
+        **_record(created_at=None, date="2026-11-02T00:00:00+00:00")
+    )
+    assert row.created_at is None, (
+        "created_at was backfilled from the member-editable `date` — that "
+        "misrepresents a fiduciary record's provenance"
+    )
 
 
 def test_absent_key_is_treated_like_null():
@@ -64,12 +82,13 @@ def test_absent_key_is_treated_like_null():
     payload = _record()
     del payload["created_at"]
     row = DistributionResponse(**payload)
-    assert row.created_at == "2026-11-02T00:00:00+00:00" or row.created_at
+    assert row.created_at is None
 
 
-def test_empty_string_is_backfilled_too():
+def test_empty_string_is_treated_as_absent_not_kept():
+    """An empty string must not survive as a fake timestamp."""
     row = DistributionResponse(**_record(created_at=""))
-    assert row.created_at
+    assert row.created_at is None
 
 
 def test_one_bad_row_no_longer_breaks_the_list_comprehension():
@@ -88,9 +107,11 @@ def test_one_bad_row_no_longer_breaks_the_list_comprehension():
 
 
 def test_real_created_at_is_never_overwritten():
-    """The fallback must not touch rows that already have a value."""
-    row = DistributionResponse(**_record(created_at="2026-01-01T00:00:00+00:00",
-                                         date="2026-12-20T00:00:00+00:00"))
+    """Rows that already have a value must be untouched."""
+    row = DistributionResponse(
+        **_record(created_at="2026-01-01T00:00:00+00:00",
+                  date="2026-12-20T00:00:00+00:00")
+    )
     assert row.created_at == "2026-01-01T00:00:00+00:00"
 
 
@@ -103,10 +124,9 @@ def test_other_required_fields_still_fail_loudly():
 
 
 def test_response_still_serializes_for_the_api():
-    row = DistributionResponse(**_record(created_at=None))
-    dumped = row.model_dump()
-    assert isinstance(dumped["created_at"], str)
-    assert dumped["created_at"] != "None"
+    """None must serialize as null, not the string 'None'."""
+    dumped = DistributionResponse(**_record(created_at=None)).model_dump()
+    assert dumped["created_at"] is None
 
 
 def test_benevolence_log_list_comprehension_is_covered_too():
@@ -131,4 +151,4 @@ def test_benevolence_log_list_comprehension_is_covered_too():
     except ValidationError as exc:
         pytest.fail(f"benevolence-log list still 500s on a null created_at: {exc}")
     assert len(distributions) == 2
-    assert all(d.created_at for d in distributions)
+    assert distributions[1].created_at is None

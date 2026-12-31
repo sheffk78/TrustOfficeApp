@@ -94,7 +94,11 @@ const distributionsMapper = (d) => ({
   type: 'distribution_created',
   title: `Distribution: $${d.amount?.toLocaleString() || 'N/A'}`,
   description: `Distribution to ${d.recipient_name || d.recipient || 'beneficiary'}`,
-  date: d.created_at || d.distribution_date,
+  // created_at is the system audit timestamp and is NULL for a legacy row that
+  // never got one — absent provenance stays absent, it is never derived from the
+  // member-editable business date. fall back to `date`, the date the distribution
+  // was actually made, so the entry shows a real date rather than "Invalid Date".
+  date: d.created_at || d.distribution_date || d.date,
   source: 'distributions',
 });
 

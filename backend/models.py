@@ -1142,7 +1142,13 @@ class DistributionResponse(BaseModel):
     approved_at: Optional[str] = None
     trustee_name: str = ""
     minutes_record_id: Optional[str] = None
-    created_at: str
+    # Optional, NOT backfilled from `date`. created_at is the audit timestamp
+    # written once at insert (routers/distributions.py:238); `date` is the
+    # business date the member chose and can still edit. Deriving one from the
+    # other would put a member-supplied date where an auditor reads a system
+    # timestamp — in a fiduciary record, absent provenance must read as absent.
+    # A pre-deploy review blocked the original backfill on exactly this ground.
+    created_at: Optional[str] = None
     is_benevolence: bool = False
     benevolence_recipient_name: Optional[str] = None
     benevolence_need_description: Optional[str] = None
@@ -1155,24 +1161,32 @@ class DistributionResponse(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _default_missing_created_at(cls, data):
-        """A legacy record with no created_at must not 500 the whole list.
+        """Normalise an absent created_at — WITHOUT inventing one.
 
         Production, 2 occurrences on 2026-12-26 (GET /api/distributions):
           DistributionResponse.created_at
             Input should be a valid string [input_value=None, input_type=NoneType]
         The list endpoint builds DistributionResponse(**d) for every row in one
         comprehension, so a single incomplete document took down the member's
-        entire distribution history. Every writer today sets the field; this
-        guards the rows already in the database, whose provenance is no longer
-        recoverable. `date` (the business date the member actually chose) is the
-        most honest fallback; "" rather than a fabricated timestamp after that.
+        entire distribution history.
 
-        Runs in "before" mode on purpose: pydantic rejects None for a `str` field
-        during field validation, so a "after" validator would never be reached.
+        This validator originally backfilled `created_at` from `date`. A pre-deploy
+        security review blocked that, correctly: created_at is the audit timestamp
+        written once at insert, while `date` is the business date the member chose
+        and can still edit. Copying one into the other puts a member-supplied value
+        where an auditor reads a system timestamp — in a trust distribution record
+        that is evidence, and the misrepresentation is silent.
+
+        So: absent stays absent (None), which the field now allows, and the audit
+        trail renders the distribution's actual business date instead. Nothing is
+        fabricated and nothing claims to be a creation timestamp that isn't one.
+
+        Runs in "before" mode because `**d` is what arrives; normalising here keeps
+        the guarantee independent of which caller built the dict.
         """
         if isinstance(data, dict):
             if not data.get("created_at"):
-                data = {**data, "created_at": data.get("date") or ""}
+                data = {**data, "created_at": None}
         return data
 
 
