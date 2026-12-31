@@ -131,19 +131,29 @@ def _resolve_effective_plan_type(sub: dict, is_forever_free: bool) -> str:
     """Map legacy/trial/free plan types based on forever-free eligibility.
 
     is_forever_free is an ELIGIBILITY fact (a forever-free email, an admin, or a
-    forever_free plan) and it must win over the subscription row. A user with no
-    billing record gets a placeholder row with plan_type="none" (see
-    _ensure_subscription_exists), and the previous version returned "none" for
-    those users — silently discarding the forever-free grant. Reproduced
-    2026-12-30: an admin whose row was "none"/"expired" was refused every GET
-    with 403, because the admin/forever-free check above had already decided
-    true and then been thrown away here.
+    forever_free plan). A user with no billing record gets a placeholder row with
+    plan_type="none" (see _ensure_subscription_exists); the previous version
+    returned "none" for those users, silently discarding the grant. Reproduced
+    2026-12-30: an admin whose row was "none"/"expired" was refused every GET with
+    403, because the admin/forever-free check above had already decided true and
+    then been thrown away here.
+
+    Eligibility must NOT override a live paid plan (Sonnet review, defect M4). An
+    earlier version returned "forever_free" before ever reading plan_type, so an
+    admin or forever-free email holding trustee/estate/advisor would have silently
+    dropped to the forever-free tier and lost paid entitlements and billing
+    controls. The parent commit kept the paid plan; this preserves that. So the
+    grant only replaces the placeholder values a user cannot actually be billed
+    for — "none", "expired", or nothing at all.
     """
-    if is_forever_free:
-        return "forever_free"
     raw_plan = sub.get("plan_type")
     if raw_plan in ("trial", "forever_free", "free"):
-        return "free"
+        # Legacy/trial labels: the grant decides, exactly as before.
+        return "forever_free" if is_forever_free else "free"
+    if is_forever_free and raw_plan in (None, "", "none", "expired", "canceled"):
+        # The placeholder case this fix exists for — no live plan to protect. A
+        # canceled plan is not a live entitlement, so eligibility still wins.
+        return "forever_free"
     return raw_plan or "trial"
 
 

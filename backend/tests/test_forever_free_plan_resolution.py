@@ -52,3 +52,24 @@ class TestNonEligibleUsersUnchanged:
 
     def test_missing_plan_defaults_to_trial(self):
         assert _resolve_effective_plan_type({}, is_forever_free=False) == "trial"
+
+
+class TestEligibilityDoesNotDowngradeALivePaidPlan:
+    """Defect M4 (Sonnet review, 2026-12-30).
+
+    The first version of this fix returned "forever_free" before ever reading
+    plan_type, so an admin or forever-free email holding a paid tier silently
+    dropped to the forever-free state and lost paid entitlements and billing
+    controls. The pre-fix behaviour kept the paid plan; eligibility is only meant
+    to rescue the placeholder row a user cannot actually be billed for.
+    """
+
+    @pytest.mark.parametrize("plan", ["trustee", "estate", "advisor", "premium", "wingpoint"])
+    def test_paid_tier_survives_eligibility(self, plan):
+        sub = {"plan_type": plan, "status": "active"}
+        assert _resolve_effective_plan_type(sub, is_forever_free=True) == plan
+
+    def test_paid_tier_survives_primary_admin_eligibility(self):
+        """The primary admin is the most likely to also hold a real plan."""
+        sub = {"plan_type": "trustee", "status": "active"}
+        assert _resolve_effective_plan_type(sub, is_forever_free=True) != "forever_free"
