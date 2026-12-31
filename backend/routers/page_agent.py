@@ -280,15 +280,17 @@ async def page_agent_llm_proxy(
         )
 
     # --- Resolve active trust_id for the audit record (best-effort) ---
+    # Only tag the row when the account has exactly ONE trust. This is metadata
+    # on an audit line, not a guess worth refusing the request over — but with
+    # two trusts the newest-created row was labelled as the trust the user was
+    # "on", which mis-files the audit trail. Untagged is honest; wrong is not.
     trust_id = None
     try:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0, "trust_id": 1},
-            sort=[("created_at", -1)],
-        )
-        if trust:
-            trust_id = trust.get("trust_id")
+        owned = await db.trusts.find(
+            {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if len(owned) == 1:
+            trust_id = owned[0].get("trust_id")
     except Exception as e:
         logger.warning(f"page_agent: could not resolve trust_id for audit: {e}")
 

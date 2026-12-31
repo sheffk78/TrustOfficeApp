@@ -1,19 +1,24 @@
 """
-Trust auto-pick tests (audit R4, second pass).
+Trust auto-pick tests.
 
-An adversarial review found that the first pass fixed four endpoints and
-declared the rest clean. It wasn't: six more places still fell back to
-``sort=[("created_at", -1)]`` — i.e. "whichever trust was created most
-recently" — when ``trust_id`` was omitted. The worst was a WRITE: the
-auto-draft-minutes endpoint would file a minutes draft into the newest trust
-rather than the one the user was looking at, with no error.
+Every path that WRITES or DISCLOSES trust-specific data now either takes an
+explicit trust, resolves a single unambiguous one, or refuses. The bug class was
+a bare ``find_one({"user_id": ...})`` — no sort, no trust_id — silently taking
+whichever trust Mongo returned first: an EIN overwritten on the wrong trust, a
+confirmation letter delivered for it, a minutes draft naming trust B while the
+trustee worked on trust A, an approval card flipped to "approved" that executed
+nothing.
 
-These tests pin the three money/document-bearing resolvers to refuse instead of
-guessing, and confirm none of them ever reads a *different* user's trust.
+Each test here is paired with a mutation in ``mutation_check_trust_autopick.py``
+that reverts exactly ONE fix; the suite must go red. A test that stays green
+with its bug restored is worthless, and two of these were exactly that until an
+independent reviewer proved it by scratch mutation — they exercised a shared
+helper rather than the route call site that actually carried the fix.
 
-The advisory paths (attention badges, page-agent audit attribution) still fall
-back deliberately; they are asserted here to KEEP falling back, so that a future
-change is a conscious decision rather than an accident.
+What still falls back, deliberately: attention GET/badge/brief counts (count-only,
+trust-agnostic in effect) and page_agent's audit tag, which is left NULL on a
+multi-trust account rather than guessed — asserted here so a future change is
+conscious.
 """
 
 import asyncio
@@ -370,6 +375,282 @@ def test_governance_activity_works_for_single_trust_account(monkeypatch):
     mod, fake = install(monkeypatch, "routers.governance")
     out = run(mod.get_activity(trust_id=None, limit=20, user={"user_id": USER_C}))
     assert "activities" in out
+
+
+def test_onboarding_refuses_when_trust_is_ambiguous(monkeypatch):
+    """Onboarding steps are per-trust; no sort meant ANY trust could be reported."""
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.governance")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_onboarding(trust_id=None, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_minutes_context_refuses_when_trust_is_ambiguous(monkeypatch):
+    """The wizard context prefills a minutes record that then gets written."""
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.minutes")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_minutes_context(trust_id=None, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_guided_minutes_context_refuses_when_trust_is_ambiguous(monkeypatch):
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.guided_minutes")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_guided_minutes_context(trust_id=None, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_confirm_action_refuses_approval_without_a_trust(monkeypatch):
+    """Approving an action on a trust-less conversation wrote nothing but reported success.
+
+    The card was flipped to "approved" before the `if trust_id:` gate, so the
+    member saw "Action approved" while no ledger row, asset or minute existed.
+    """
+    from fastapi import HTTPException
+
+    mod, fake = install(monkeypatch, "routers.chat")
+    # conversation with NO trust_id, holding one assistant action card
+    fake.chat_conversations.docs[:] = [{
+        "conversation_id": "c1",
+        "user_id": USER_A,
+        "trust_id": None,
+        "messages": [{"role": "assistant", "action_card": {"type": "contribute_asset", "data": {}}}],
+    }]
+
+    class _Req:
+        action = "approve"
+        edited_data = None
+
+    with pytest.raises(HTTPException) as exc:
+        run(mod.confirm_action("c1", 0, _Req(), user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "no trust" in exc.value.detail.lower()
+
+
+def test_attention_dismiss_route_refuses_when_trust_is_ambiguous(monkeypatch):
+    """Route-level: drop write_path=True at the call site and this must go red.
+
+    The resolver test alone passes even if /dismiss forgets to pass
+    write_path=True — proven by the reviewer with a scratch mutation. So the
+    call site itself is asserted here.
+    """
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.attention")
+
+    class _Req:
+        check_id = "missing_ein"
+        trust_id = None
+
+    with pytest.raises(HTTPException) as exc:
+        run(mod.dismiss_attention(_Req(), user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_external_delivery_refuses_when_two_trusts_share_a_name(monkeypatch):
+    """A name match must be unique — find_one silently took whichever came first.
+
+    This path WRITES the confirmation letter and overwrites EIN, so an ambiguous
+    name is a mis-filed legal document, not a cosmetic pick.
+    """
+    from fastapi import HTTPException
+
+    mod, fake = install_external(monkeypatch, trusts=[
+        {"trust_id": "S1", "user_id": USER_A, "name": "The Smith Family Trust", "ein": "11-1111111"},
+        {"trust_id": "S2", "user_id": USER_A, "name": "The Smith Family Trust", "ein": "22-2222222"},
+    ])
+    with pytest.raises(HTTPException) as exc:
+        run(mod._resolve_trust(USER_A, _payload(trust_id=None, trust_name="The Smith Family Trust")))
+    assert exc.value.status_code == 400
+    assert "Smith Family Trust" in exc.value.detail
+
+
+def _collect_events(agen):
+    """Drain an SSE generator into [(event, payload), ...] in one place."""
+    import json as _json
+
+    async def _drain():
+        out = []
+        async for frame in agen:
+            line = frame.strip()
+            if not line.startswith("event:"):
+                continue
+            head, _, body = line.partition("\n")
+            payload = body[len("data:"):].strip() if body.startswith("data:") else "{}"
+            out.append((head.split(":", 1)[1].strip(), _json.loads(payload or "{}")))
+        return out
+
+    return _drain()
+
+
+def test_chat_stream_refuses_when_trust_is_ambiguous(monkeypatch):
+    """The SSE route swallows the 400 into an `error` event — assert that event.
+
+    /chat/stream resolves through the same write_path gate as /chat, but it can
+    never raise: the HTTPException is converted to an SSE frame. So a test that
+    looks for a raised 400 finds nothing and silently passes. Dropping
+    write_path=True here (proven by the reviewer) leaves every test green.
+    """
+    import json as _json
+
+    mod, _ = install(monkeypatch, "routers.chat")
+    events = run(_collect_events(mod._chat_stream_generator(
+        user_id=USER_A, message="hello", conversation_id=None, trust_id=None,
+    )))
+    errs = [e for e in events if e[0] == "error"]
+    assert errs, f"expected an error SSE event, got {[e[0] for e in events]}"
+    assert errs[0][1]["status_code"] == 400
+    assert "trust_id is required" in errs[0][1]["message"]
+
+
+def test_chat_resolves_trust_from_a_pinned_conversation(monkeypatch):
+    """Continuing an existing thread must not require re-stating trust_id.
+
+    Resolving the request before reading the conversation's pin made every
+    multi-trust follow-up turn a 400 — the frontend only sends trust_id when a
+    trust is active, so ordinary replies would break. The pin is the answer.
+    """
+    mod, fake = install(monkeypatch, "routers.chat")
+    fake.chat_conversations.docs[:] = [{
+        "conversation_id": "cA1", "user_id": USER_A, "trust_id": "A1",
+    }]
+    resolved, _name = run(mod._resolve_chat_trust(USER_A, None, "cA1"))
+    assert resolved == "A1", "a pinned conversation must resolve to its own trust"
+
+
+def test_chat_still_refuses_an_unpinned_multi_trust_request(monkeypatch):
+    """The pin must not become a way around the gate: no conversation, no trust."""
+    from fastapi import HTTPException
+
+    mod, fake = install(monkeypatch, "routers.chat")
+    with pytest.raises(HTTPException) as exc:
+        run(mod._resolve_chat_trust(USER_A, None, None))
+    assert exc.value.status_code == 400
+
+
+def test_chat_resolves_trust_from_a_foreign_pin(monkeypatch):
+    """A pin pointing at someone else's trust must be refused, not honoured.
+
+    The pin is read straight from the conversation doc, so it has to pass the
+    same ownership check as an explicit trust_id. Trusting it blindly would let
+    a corrupted or migrated conversation write into another account's trust.
+    """
+    from fastapi import HTTPException
+
+    mod, fake = install(monkeypatch, "routers.chat")
+    fake.chat_conversations.docs[:] = [{
+        "conversation_id": "cB1", "user_id": USER_A, "trust_id": "B1",
+    }]
+    with pytest.raises(HTTPException) as exc:
+        run(mod._resolve_chat_trust(USER_A, None, "cB1"))
+    assert exc.value.status_code in (403, 404), "a foreign pin must not resolve"
+
+
+def _async_none():
+    """A metering/budget stub that always passes."""
+    async def _inner(*a, **k):
+        return None
+
+    return _inner
+
+
+def test_ai_minutes_draft_refuses_to_name_an_arbitrary_trust(monkeypatch):
+    """ai.py's draft names the trust + jurisdiction, so a guess is a wrong document.
+
+    It used find_one with no sort and no trust_id: on a multi-trust account the
+    draft could describe trust B while the trustee was working on trust A, and
+    the AI call was logged under that same wrong id.
+    """
+    from fastapi import HTTPException
+    import ai_service
+
+    mod, _ = install(monkeypatch, "routers.ai")
+    # Neutralise the metering layers so only the trust resolution is exercised.
+    for name in ("check_rate_limit", "check_daily_cap", "check_monthly_budget"):
+        monkeypatch.setattr(mod, name, _async_none(), raising=False)
+
+    req = ai_service.MinutesDraftRequest(
+        minutes_type="annual", meeting_date="2026-12-30",
+        participants=["A"], decisions_outline=["d"], trust_name="",
+    )
+    with pytest.raises(HTTPException) as exc:
+        run(mod.create_minutes_draft(req, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_name is required" in exc.value.detail
+
+
+def test_ai_minutes_draft_still_resolves_a_single_trust_account(monkeypatch):
+    """One trust is unambiguous, so the convenience path must keep working."""
+    import ai_service
+
+    mod, _ = install(monkeypatch, "routers.ai")
+    for name in ("check_rate_limit", "check_daily_cap", "check_monthly_budget"):
+        monkeypatch.setattr(mod, name, _async_none(), raising=False)
+    monkeypatch.setattr(mod, "check_platform_daily_ceiling", _async_none(), raising=False)
+    monkeypatch.setattr(mod, "log_ai_call", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(mod, "record_daily_usage", _async_none(), raising=False)
+
+    async def _draft(request):
+        # The resolution we care about has already happened by now.
+        assert request.trust_name == "Only Trust"
+        return {"ok": True}
+
+    monkeypatch.setattr(mod, "draft_minutes_from_structured_input", _draft, raising=False)
+
+    req = ai_service.MinutesDraftRequest(
+        minutes_type="annual", meeting_date="2026-12-30",
+        participants=["A"], decisions_outline=["d"], trust_name="",
+    )
+    assert run(mod.create_minutes_draft(req, user={"user_id": USER_C})) == {"ok": True}
+
+
+def test_page_agent_audit_leaves_trust_untagged_when_ambiguous(monkeypatch):
+    """Audit attribution: tag the row when one trust, leave it NULL when unsure.
+
+    Not worth refusing a request over — but the old code took the newest trust
+    and filed the row as if the member had been working on it. NULL is honest.
+    """
+    from fastapi import HTTPException
+
+    mod, fake = install(monkeypatch, "routers.page_agent")
+    captured = {}
+
+    async def _audit(**kw):
+        captured.update(kw)
+
+    class _Sub:
+        is_read_only = False
+        is_active = True
+        status = "active"
+
+    async def _sub(*a, **k):
+        return _Sub()
+
+    def _boom(*a, **k):
+        raise HTTPException(status_code=502, detail="upstream down")
+
+    monkeypatch.setattr(mod, "_audit_log", _audit, raising=False)
+    monkeypatch.setattr(mod, "get_subscription_state", _sub, raising=False)
+    monkeypatch.setattr(mod, "_call_openrouter", _boom, raising=False)
+
+    class _Req:
+        headers = {}
+
+    body = mod.LLMProxyRequest(model="m", messages=[{"role": "user", "content": "hi"}])
+    with pytest.raises(HTTPException):
+        run(mod.page_agent_llm_proxy(_Req(), body, user={"user_id": USER_A}))
+    assert "trust_id" in captured, "the failure path must still audit"
+    assert captured["trust_id"] is None, "an ambiguous account must not be tagged"
 
 
 # ── external document delivery: the OTHER write path ────────────────────────

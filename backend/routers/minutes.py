@@ -1370,17 +1370,31 @@ async def get_minutes_context(
     """
     user_id = user["user_id"]
     
-    # If trust_id not provided, get the first/default trust
+    # Trust must never be guessed: this context prefills the minutes wizard that
+    # then writes a minutes record. Picking an arbitrary trust here means the
+    # operator drafts a minute against the wrong trust and saves it there. An
+    # omitted trust_id therefore resolves only for a single-trust account; with
+    # two or more we refuse and name the choices.
     if not trust_id:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0}
-        )
-    else:
-        trust = await db.trusts.find_one(
-            {"trust_id": trust_id, "user_id": user_id},
-            {"_id": 0}
-        )
+        owned = await db.trusts.find(
+            {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
+            raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]
+
+    trust = await db.trusts.find_one(
+        {"trust_id": trust_id, "user_id": user_id},
+        {"_id": 0}
+    )
     
     if not trust:
         raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")

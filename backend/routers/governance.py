@@ -1429,9 +1429,37 @@ async def get_governance_history(trust_id: str, days: int = 30, user: dict = Dep
 # ==================== ONBOARDING ENDPOINTS ====================
 
 @router.get("/onboarding", response_model=OnboardingState)
-async def get_onboarding(user: dict = Depends(get_current_user)):
-    """Get user's onboarding state"""
-    trust = await db.trusts.find_one({"user_id": user["user_id"]}, {"_id": 0})
+async def get_onboarding(
+    trust_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+):
+    """Get the onboarding checklist state.
+
+    The checklist is per-trust ("ein_entered", "beneficiaries_added", ...). This
+    used to take whichever trust Mongo returned first with no sort at all, so on
+    a two-trust account it could silently report the OTHER trust's progress.
+    An omitted trust_id now resolves only for a single-trust account; with two
+    or more we refuse and name the choices. No caller relied on the guess.
+    """
+    if trust_id:
+        trust = await db.trusts.find_one(
+            {"trust_id": trust_id, "user_id": user["user_id"]}, {"_id": 0, "trust_id": 1}
+        )
+        if not trust:
+            raise HTTPException(status_code=404, detail="Trust not found")
+    else:
+        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust = owned[0] if owned else None
     trust_id = trust["trust_id"] if trust else None
     return await get_onboarding_state(user["user_id"], trust_id)
 

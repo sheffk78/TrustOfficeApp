@@ -164,11 +164,24 @@ async def _resolve_trust(user_id: str, payload: DeliverDocumentsRequest):
         if trust:
             return trust
 
-    trust = await db.trusts.find_one(
+    # Name match must be UNIQUE. Two trusts can share a name ("The Smith Family
+    # Trust" for a husband and wife, a renamed successor, a demo clone), and a
+    # bare find_one silently takes whichever Mongo returns first — which here
+    # means writing the confirmation letter and EIN into the wrong trust.
+    matches = await db.trusts.find(
         {"user_id": user_id, "name": {"$regex": f"^{re.escape(payload.trust_name)}$", "$options": "i"}}
-    )
-    if trust:
-        return trust
+    ).to_list(2)
+    if len(matches) > 1:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{len(matches)}+ trusts are named '{payload.trust_name}'. "
+                "Documents were not delivered — send trust_id to pick one: "
+                + ", ".join(m.get("trust_id", "?") for m in matches)
+            ),
+        )
+    if matches:
+        return matches[0]
 
     raise HTTPException(
         status_code=404,

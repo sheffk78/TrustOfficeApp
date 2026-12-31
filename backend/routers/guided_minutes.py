@@ -44,17 +44,29 @@ async def get_guided_minutes_context(
     """
     user_id = user["user_id"]
     
-    # If trust_id not provided, get the first/default trust
+    # Same rule as /minutes/context: this prefills the guided minutes wizard that
+    # writes a minutes record, so the trust is never guessed. Single-trust
+    # accounts resolve; two or more must name the trust (400 naming the choices).
     if not trust_id:
-        trust = await db.trusts.find_one(
-            {"user_id": user_id},
-            {"_id": 0}
-        )
-    else:
-        trust = await db.trusts.find_one(
-            {"trust_id": trust_id, "user_id": user_id},
-            {"_id": 0}
-        )
+        owned = await db.trusts.find(
+            {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
+            raise HTTPException(status_code=404, detail="Trust not found")
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]
+
+    trust = await db.trusts.find_one(
+        {"trust_id": trust_id, "user_id": user_id},
+        {"_id": 0}
+    )
     
     if not trust:
         raise HTTPException(status_code=404, detail="Trust not found")

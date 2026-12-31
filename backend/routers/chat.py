@@ -282,12 +282,13 @@ async def _get_active_trust(
         # the most recently created trust — but ONLY when that is unambiguous.
         # Pinned by test_multitrust_be.py::test_missing_trust_id_still_falls_back
         # (single trust) and test_trust_autopick.py write-path tests (2+ trusts
-        # → 400). This is NOT the only auto-pick: routers/attention.py and
-        # routers/page_agent.py still fall back the same way, and ai.py's
-        # governance-suggestion and weekly-briefing endpoints do too. All are
-        # advisory/read paths. The money, document, dashboard and WRITE paths
-        # (governance dashboard, benevolence log, beneficiaries dashboard,
-        # auto-draft minutes) require an explicit trust_id instead.
+        # → 400). Every WRITE and DISCLOSURE path (chat + stream, attention
+        # dismiss, binder cover sheet, governance activity/onboarding, minutes
+        # and guided-minutes context, external document delivery, AI minutes
+        # draft) now passes write_path or refuses explicitly. What legitimately
+        # remains: attention GET/badge/brief newest-trust counts (count-only,
+        # trust-agnostic in effect) and page_agent's audit tag, which is left
+        # NULL rather than guessed on multi-trust accounts.
         # If multi-trust launches, revisit: chat should take the trust id the
         # client is actually displaying, not the newest-created row.
         if write_path:
@@ -690,6 +691,29 @@ async def _load_conversation_documents(db, conv_id: str, user_id: str, trust_id:
     return out
 
 
+async def _resolve_chat_trust(
+    user_id: str, trust_id: Optional[str], conversation_id: Optional[str]
+) -> tuple[Optional[str], str]:
+    """Resolve the trust for a chat turn, honouring an existing conversation's pin.
+
+    Precedence: explicit ``trust_id`` → the conversation's pinned trust → the
+    write-path gate. Continuing an existing thread must not require the caller
+    to re-state the trust it already chose, and ``_get_or_create_conversation``
+    threads a new conversation whenever the resolved trust differs from the pin.
+    Only a genuinely unpinned request reaches the gate, which refuses on a
+    multi-trust account rather than guessing.
+    """
+    if not trust_id and conversation_id:
+        pinned = await db.chat_conversations.find_one(
+            {"conversation_id": conversation_id, "user_id": user_id},
+            {"_id": 0, "trust_id": 1},
+        )
+        trust_id = (pinned or {}).get("trust_id")
+    return await _get_active_trust(
+        user_id, trust_id, raise_on_explicit_missing=True, write_path=True
+    )
+
+
 @router.post("/chat")
 async def chat(
     request: ChatRequest,
@@ -704,8 +728,8 @@ async def chat(
     user_id = user["user_id"]
     start_time = datetime.now(timezone.utc)
 
-    trust_id, trust_name = await _get_active_trust(
-        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=True
+    trust_id, trust_name = await _resolve_chat_trust(
+        user_id, request.trust_id, request.conversation_id
     )
     if not trust_id:
         raise HTTPException(status_code=404, detail="No trust found. Create a trust first to use the Trust Assistant.")
@@ -4511,6 +4535,20 @@ async def confirm_action(
 
     action_card = msg["action_card"]
 
+    # An approval WRITES against a specific trust, so it cannot proceed without
+    # one. This check used to sit after the status update below: with no pinned
+    # trust the card was flipped to "approved", nothing was executed, and the
+    # response still said "Action approved" — a silent no-op that looks like a
+    # saved record. Refuse before touching the card instead.
+    if request.action == "approve" and not conv.get("trust_id"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This conversation has no trust associated with it, so the action "
+                "cannot be executed. Start a new conversation from a trust to approve it."
+            ),
+        )
+
     # Update the action card status
     status_map = {"approve": "approved", "reject": "rejected", "edit": "pending"}
     new_status = status_map.get(request.action, "pending")
@@ -4796,8 +4834,8 @@ async def _chat_stream_generator(
     try:
         # 1. Get active trust
         try:
-            trust_id_resolved, trust_name = await _get_active_trust(
-                user_id, trust_id, raise_on_explicit_missing=True, write_path=True
+            trust_id_resolved, trust_name = await _resolve_chat_trust(
+                user_id, trust_id, conversation_id
             )
         except HTTPException as exc:
             yield await _sse_event("error", {"message": exc.detail, "status_code": exc.status_code})

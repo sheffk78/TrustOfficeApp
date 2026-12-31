@@ -112,30 +112,31 @@ MUTATIONS = [
          "test_auto_draft_minutes_rejects_a_foreign_trust"},
     ),
     (
-        "M5 chat stops requiring an explicit trust on write (falls back always)",
+        "M5 the shared chat resolver drops the write-path gate (both routes)",
         "backend/routers/chat.py",
-        """    trust_id, trust_name = await _get_active_trust(
-        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=True
+        """    return await _get_active_trust(
+        user_id, trust_id, raise_on_explicit_missing=True, write_path=True
     )""",
-        """    trust_id, trust_name = await _get_active_trust(
-        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=False
+        """    return await _get_active_trust(
+        user_id, trust_id, raise_on_explicit_missing=True, write_path=False
     )""",
-        {"test_chat_endpoint_refuses_when_trust_ambiguous"},
+        {"test_chat_endpoint_refuses_when_trust_ambiguous",
+         "test_chat_stream_refuses_when_trust_is_ambiguous"},
     ),
     (
         "M6 attention/dismiss writes into an auto-picked trust again",
         "backend/routers/attention.py",
-        """        if write_path:
-            owned = await db.trusts.find(
-                {"user_id": user_id}, {"_id": 0, "trust_id": 1}
-            ).to_list(2)
-            if len(owned) > 1:
-                raise HTTPException(
-                    status_code=400,
-                    detail="trust_id is required: this account has more than one trust.",
-                )""",
-        "        if False:\n            pass",
-        {"test_attention_dismiss_write_path_refuses_when_trust_is_ambiguous"},
+        # Mutate the CALL SITE, not the resolver: dropping write_path=True from
+        # /dismiss is the actual regression (the resolver's own guard stays
+        # covered by the unit test). This kills the endpoint test too.
+        """    resolved_trust_id, _trust_name = await _get_active_trust(
+        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=True
+    )""",
+        """    resolved_trust_id, _trust_name = await _get_active_trust(
+        user_id, request.trust_id, raise_on_explicit_missing=True
+    )""",
+        {"test_attention_dismiss_write_path_refuses_when_trust_is_ambiguous",
+         "test_attention_dismiss_route_refuses_when_trust_is_ambiguous"},
     ),
     (
         "M7 binder cover sheet picks an arbitrary trust again",
@@ -183,6 +184,131 @@ MUTATIONS = [
             return {"activities": []}
         trust_id = trust["trust_id"]""",
         {"test_governance_activity_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M9 minutes wizard context auto-picks an arbitrary trust again",
+        "backend/routers/minutes.py",
+        """    if not trust_id:
+        owned = await db.trusts.find(
+            {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
+            raise HTTPException(status_code=404, detail="Trust not found. Please refresh the page or check your trust selection.")
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]""",
+        """    if not trust_id:
+        _t = await db.trusts.find_one({"user_id": user_id}, {"_id": 0})
+        trust_id = _t["trust_id"] if _t else None""",
+        {"test_minutes_context_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M10 guided-minutes context auto-picks an arbitrary trust again",
+        "backend/routers/guided_minutes.py",
+        """    if not trust_id:
+        owned = await db.trusts.find(
+            {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
+            raise HTTPException(status_code=404, detail="Trust not found")
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]""",
+        """    if not trust_id:
+        _t = await db.trusts.find_one({"user_id": user_id}, {"_id": 0})
+        trust_id = _t["trust_id"] if _t else None""",
+        {"test_guided_minutes_context_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M11 onboarding checklist reports an arbitrary trust again",
+        "backend/routers/governance.py",
+        """        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust = owned[0] if owned else None""",
+        """        trust = await db.trusts.find_one({"user_id": user["user_id"]}, {"_id": 0, "trust_id": 1})""",
+        {"test_onboarding_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M12 approval on a trust-less conversation silently reports success again",
+        "backend/routers/chat.py",
+        """    if request.action == "approve" and not conv.get("trust_id"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This conversation has no trust associated with it, so the action "
+                "cannot be executed. Start a new conversation from a trust to approve it."
+            ),
+        )""",
+        "    pass",
+        {"test_confirm_action_refuses_approval_without_a_trust"},
+    ),
+    (
+        "M13 the conversation pin bypasses the gate (foreign trust accepted)",
+        "backend/routers/chat.py",
+        # A pin must not become a way around ownership: the resolver still hands
+        # the pinned id to _get_active_trust, which rejects a trust that is not
+        # the caller's. Bypassing that call accepts a foreign pin outright.
+        """    return await _get_active_trust(
+        user_id, trust_id, raise_on_explicit_missing=True, write_path=True
+    )""",
+        """    return (trust_id, "")""",
+        {"test_chat_resolves_trust_from_a_foreign_pin"},
+    ),
+    (
+        "M14 chat ignores the conversation pin (follow-up turns 400)",
+        "backend/routers/chat.py",
+        """    if not trust_id and conversation_id:
+        pinned = await db.chat_conversations.find_one(
+            {"conversation_id": conversation_id, "user_id": user_id},
+            {"_id": 0, "trust_id": 1},
+        )
+        trust_id = (pinned or {}).get("trust_id")""",
+        "    pass",
+        {"test_chat_resolves_trust_from_a_pinned_conversation"},
+    ),
+    (
+        "M15 AI minutes draft names an arbitrary trust again",
+        "backend/routers/ai.py",
+        """        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_name is required: this account has more than one trust. "
+                    "The draft would otherwise name an arbitrary trust."
+                ),
+            )""",
+        "        pass",
+        {"test_ai_minutes_draft_refuses_to_name_an_arbitrary_trust"},
+    ),
+    (
+        "M16 page_agent files its audit row against a guessed trust again",
+        "backend/routers/page_agent.py",
+        """        if len(owned) == 1:
+            trust_id = owned[0].get("trust_id")""",
+        """        if owned:
+            trust_id = owned[0].get("trust_id")""",
+        {"test_page_agent_audit_leaves_trust_untagged_when_ambiguous"},
     ),
 ]
 

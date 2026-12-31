@@ -377,10 +377,23 @@ async def create_minutes_draft(
     # Get trust info if not provided
     trust_id = "unknown"
     if not request.trust_name:
-        trust = await db.trusts.find_one(
+        # The draft names the trust and its jurisdiction, so this must never
+        # guess: find_one without a sort returned an arbitrary trust and the
+        # drafted minutes then described the wrong one. Resolve only when the
+        # account has exactly one trust; otherwise leave it to the caller.
+        owned = await db.trusts.find(
             {"user_id": user_id},
-            {"_id": 0, "name": 1, "jurisdiction": 1, "trust_id": 1}
-        )
+            {"_id": 0, "name": 1, "jurisdiction": 1, "trust_id": 1},
+        ).to_list(2)
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_name is required: this account has more than one trust. "
+                    "The draft would otherwise name an arbitrary trust."
+                ),
+            )
+        trust = owned[0] if owned else None
         if trust:
             request.trust_name = trust.get("name", "Trust")
             trust_id = trust.get("trust_id", "unknown")
