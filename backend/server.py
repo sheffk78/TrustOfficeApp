@@ -51,6 +51,7 @@ from dependencies import (
     _toggle_institution,
     _toggle_trust_parties,
 )
+from routers.trust_admin_service import _user_has_tas_status_access
 
 # Import all routers
 from routers.distributions import router as distributions_router
@@ -428,6 +429,10 @@ class SubscriptionMiddleware(BaseHTTPMiddleware):
         # previously paid (churned customers keep read access to their records).
         if method == "GET":
             if path in READ_EXEMPT_PATHS or state.is_active:
+                return await call_next(request)
+            if path == "/api/trust-admin-service/scheduling" and await _user_has_tas_status_access(user_id):
+                # Only the current member's service status is exempt. The expired
+                # base subscription still protects all other reads and every write.
                 return await call_next(request)
             if await _user_has_payment_history(user_id):
                 return await call_next(request)  # churned payer — read-only by design

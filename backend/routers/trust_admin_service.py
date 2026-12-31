@@ -4,8 +4,8 @@
 # to Kenneth. Admin endpoints: grant the gifted free quarter, list whose
 # free quarter has elapsed (purchase invites — drafts only, nothing auto-sends).
 #
-# Invite clock: anchor = earliest trusts.created_at per user, + 3 months
-# (Kenneth directive 2026-09-12).
+# Invite clock: explicit TAS anchor when supplied, otherwise earliest
+# trusts.created_at, + 3 months (Kenneth directive 2026-09-12).
 
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
@@ -46,6 +46,35 @@ async def _first_trust_created_at(user_id: str) -> Optional[str]:
     return (doc or {}).get("created_at")
 
 
+def _tas_status_read_allowed(sub: dict, now=None) -> bool:
+    """Allow the TAS status endpoint for a currently entitled member.
+
+    This deliberately does NOT change the base subscription's read/write access.
+    An expired base plan still blocks all other protected data and every write.
+    """
+    today = _as_date(now) if now is not None else datetime.now(timezone.utc).date()
+    tas = (sub or {}).get("trust_admin_service") or {}
+    if tas.get("source") == "purchased":
+        return tas.get("status") != "cancelled"
+    if tas.get("source") != "gifted" or tas.get("status") != "active":
+        return False
+    # Admin grants may be created before the first trust/clock anchor exists.
+    # If an anchor is supplied, the live gift must still be within its quarter.
+    anchor = tas.get("anchor_first_trust_at")
+    if anchor is None:
+        return True
+    past = days_past_quarter(anchor, now=today)
+    return past is not None and past < 0
+
+
+async def _user_has_tas_status_access(user_id: str, now=None) -> bool:
+    """Read one subscription and evaluate only its TAS status-read permission."""
+    sub = await db.subscriptions.find_one(
+        {"user_id": user_id}, {"_id": 0, "trust_admin_service": 1}
+    )
+    return _tas_status_read_allowed(sub, now=now)
+
+
 @router.get("/trust-admin-service/scheduling")
 async def get_scheduling_availability(user: dict = Depends(get_current_user)):
     """Dashboard card source of truth: is this user entitled to schedule with Kenneth."""
@@ -69,8 +98,8 @@ async def get_scheduling_availability(user: dict = Depends(get_current_user)):
 async def list_invites_due(user: dict = Depends(get_current_user)):
     """Gifted users whose free quarter has fully elapsed — the purchase-invite list.
 
-    Computed, never stored: anchor is always the live earliest trusts.created_at.
-    No email is sent from this endpoint.
+    Computed, never stored: explicit entitlement anchors take precedence over
+    earliest trusts.created_at. No email is sent from this endpoint.
     """
     if not _is_admin(user):
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -83,11 +112,13 @@ async def list_invites_due(user: dict = Depends(get_current_user)):
         user_doc = await db.users.find_one(
             {"user_id": sub["user_id"]}, {"_id": 0, "name": 1, "email": 1}
         )
-        anchor = await _first_trust_created_at(sub["user_id"])
+        granted = sub.get("trust_admin_service") or {}
+        # WP-completed-trust anchors override the legacy earliest-TO-trust clock.
+        # Read from the same entitlement dict used by scheduling resolution.
+        anchor = granted.get("anchor_first_trust_at") or await _first_trust_created_at(sub["user_id"])
         past = days_past_quarter(anchor, now=today)
         if past is None or past < 0:
             continue
-        granted = (sub.get("trust_admin_service") or {})
         results.append({
             "user_id": sub["user_id"],
             "name": (user_doc or {}).get("name") or "Unknown",
