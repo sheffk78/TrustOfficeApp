@@ -1502,12 +1502,28 @@ async def get_activity(
     limit: int = 20, 
     user: dict = Depends(get_current_user)
 ):
-    """Get recent activity timeline for a trust"""
+    """Get recent activity timeline for a trust.
+
+    The timeline is member-visible audit history — it shows who changed the
+    trust and when. Reading the wrong trust's timeline is a disclosure bug, so
+    an omitted trust_id resolves only when the user owns exactly one trust; with
+    two or more we refuse rather than pick.
+    """
     if not trust_id:
-        trust = await db.trusts.find_one({"user_id": user["user_id"]}, {"_id": 0})
-        if not trust:
+        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
             return {"activities": []}
-        trust_id = trust["trust_id"]
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]
     else:
         trust = await db.trusts.find_one({"trust_id": trust_id, "user_id": user["user_id"]}, {"_id": 0})
         if not trust:

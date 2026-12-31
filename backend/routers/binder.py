@@ -1,5 +1,5 @@
 # Binder router — cover sheet data endpoint
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -96,22 +96,43 @@ def parse_trustees_legacy(raw: Optional[str]) -> List[str]:
 
 
 @router.get("/binder/cover-sheet-data", response_model=BinderCoverSheetResponse)
-async def get_binder_cover_sheet_data(user: dict = Depends(get_current_user)):
+async def get_binder_cover_sheet_data(
+    trust_id: Optional[str] = Query(None),
+    user: dict = Depends(get_current_user),
+):
     """
-    Return the primary trust's data formatted for the binder cover sheet.
-    Returns empty strings/arrays if no trust exists, so the frontend can
-    display placeholder text.
-    """
-    # Fetch the user's first (primary) trust
-    trust = await db.trusts.find_one(
-        {"user_id": user["user_id"]},
-        {"_id": 0}
-        # Default MongoDB sort is natural order ≈ insertion order,
-        # so first document = the user's first/primary trust
-    )
+    Return a trust's data formatted for the binder cover sheet.
 
-    if not trust:
-        return BinderCoverSheetResponse()
+    This prints a legal document — name, EIN, formation date, trustees. A wrong
+    trust here is a wrong printed binder, so the trust is never guessed. An
+    explicit ``trust_id`` wins; otherwise the single-trust case resolves; with
+    two or more trusts we refuse and name them so the caller can pick.
+
+    (Previously this took the "first" trust by natural order and the comment
+    claimed that was insertion order. MongoDB does not guarantee natural order
+    without a sort, so it could return any of the user's trusts.)
+    """
+    if trust_id:
+        trust = await db.trusts.find_one(
+            {"trust_id": trust_id, "user_id": user["user_id"]}, {"_id": 0}
+        )
+        if not trust:
+            raise HTTPException(status_code=404, detail="Trust not found")
+    else:
+        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0}
+        ).to_list(2)
+        if not owned:
+            return BinderCoverSheetResponse()
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust = owned[0]
 
     return BinderCoverSheetResponse(
         trust_name=trust.get("name", ""),

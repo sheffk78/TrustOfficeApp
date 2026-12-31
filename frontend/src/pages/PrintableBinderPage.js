@@ -143,10 +143,16 @@ const PrintableBinderPage = () => {
     const fetchCoverData = async () => {
       if (!selectedTrust) { setLoading(false); return; }
       try {
-        const response = await fetchWithAuth('/binder/cover-sheet-data');
+        const coverParams = `?trust_id=${encodeURIComponent(selectedTrust.trust_id)}`;
+        const response = await fetchWithAuth(`/binder/cover-sheet-data${coverParams}`);
         if (response.ok) {
           const data = await response.json();
           setCoverData(data);
+        } else if (response.status === 400 || response.status === 404) {
+          // Multi-trust account without a resolved selection, or a trust that
+          // is not ours. Leave coverData null so the page shows placeholders
+          // instead of printing another trust's EIN and trustees.
+          setCoverData(null);
         }
       } catch (e) {
         console.error('Failed to load binder data:', e);

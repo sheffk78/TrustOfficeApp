@@ -122,6 +122,68 @@ MUTATIONS = [
     )""",
         {"test_chat_endpoint_refuses_when_trust_ambiguous"},
     ),
+    (
+        "M6 attention/dismiss writes into an auto-picked trust again",
+        "backend/routers/attention.py",
+        """        if write_path:
+            owned = await db.trusts.find(
+                {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+            ).to_list(2)
+            if len(owned) > 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="trust_id is required: this account has more than one trust.",
+                )""",
+        "        if False:\n            pass",
+        {"test_attention_dismiss_write_path_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M7 binder cover sheet picks an arbitrary trust again",
+        "backend/routers/binder.py",
+        """        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0}
+        ).to_list(2)
+        if not owned:
+            return BinderCoverSheetResponse()
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust = owned[0]""",
+        """        trust = await db.trusts.find_one(
+            {"user_id": user["user_id"]}, {"_id": 0}
+        )
+        if not trust:
+            return BinderCoverSheetResponse()""",
+        {"test_binder_cover_sheet_refuses_when_trust_is_ambiguous"},
+    ),
+    (
+        "M8 governance activity timeline picks an arbitrary trust again",
+        "backend/routers/governance.py",
+        """        owned = await db.trusts.find(
+            {"user_id": user["user_id"]}, {"_id": 0, "trust_id": 1}
+        ).to_list(2)
+        if not owned:
+            return {"activities": []}
+        if len(owned) > 1:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "trust_id is required: this account has more than one trust. "
+                    f"Pass one of: {', '.join(t['trust_id'] for t in owned)}"
+                ),
+            )
+        trust_id = owned[0]["trust_id"]""",
+        """        trust = await db.trusts.find_one({"user_id": user["user_id"]}, {"_id": 0})
+        if not trust:
+            return {"activities": []}
+        trust_id = trust["trust_id"]""",
+        {"test_governance_activity_refuses_when_trust_is_ambiguous"},
+    ),
 ]
 
 

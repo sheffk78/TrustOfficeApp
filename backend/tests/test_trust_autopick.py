@@ -124,12 +124,14 @@ class DB:
 
 
 USER_A, USER_B = "u_a", "u_b"
+USER_C = "u_c"  # owns exactly ONE trust: the only case where auto-pick is safe
 
 TRUSTS = [
     # A2 is newest for user_a: the old fallback would pick exactly this one.
     {"trust_id": "A1", "user_id": USER_A, "name": "Older Trust", "created_at": "2026-01-01"},
     {"trust_id": "A2", "user_id": USER_A, "name": "Newest Trust", "created_at": "2026-09-01"},
     {"trust_id": "B1", "user_id": USER_B, "name": "Other Account Trust", "created_at": "2026-09-01"},
+    {"trust_id": "C1", "user_id": USER_C, "name": "Only Trust", "created_at": "2026-09-01"},
 ]
 
 
@@ -286,8 +288,91 @@ def test_attention_never_falls_back_to_another_account(monkeypatch):
     assert trust_id != "B1"
 
 
-# ── external document delivery: the OTHER write path ────────────────────────
+def test_attention_dismiss_write_path_refuses_when_trust_is_ambiguous(monkeypatch):
+    """POST /attention/dismiss UPSERTS a dismissal — it must not guess the trust.
 
+    A dismissal filed against the wrong trust silently hides a real compliance
+    alert on the trust the user was actually looking at, for 30 days. The GET
+    paths keep the advisory fallback on purpose; the write does not.
+    """
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.attention")
+    with pytest.raises(HTTPException) as exc:
+        run(mod._get_active_trust(
+            USER_A, None, raise_on_explicit_missing=True, write_path=True
+        ))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_attention_dismiss_still_works_for_single_trust_account(monkeypatch):
+    """The single-trust case must keep working — nothing to disambiguate."""
+    mod, _ = install(monkeypatch, "routers.attention")
+    trust_id, name = run(mod._get_active_trust(
+        USER_C, None, raise_on_explicit_missing=True, write_path=True
+    ))
+    assert trust_id == "C1"
+    assert name == "Only Trust"
+
+
+# ── binder cover sheet + governance activity: disclosure surfaces ───────────
+
+def test_binder_cover_sheet_refuses_when_trust_is_ambiguous(monkeypatch):
+    """The cover sheet prints EIN + trustees. It must not print the wrong trust's.
+
+    Previously it took whichever trust Mongo returned first and the comment
+    claimed that was insertion order. MongoDB does not guarantee natural order
+    without a sort, so the printed legal document could belong to either trust.
+    """
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.binder")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_binder_cover_sheet_data(trust_id=None, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_binder_cover_sheet_resolves_explicit_trust(monkeypatch):
+    mod, _ = install(monkeypatch, "routers.binder")
+    resp = run(mod.get_binder_cover_sheet_data(trust_id="A1", user={"user_id": USER_A}))
+    assert resp.trust_name == "Older Trust"
+
+
+def test_binder_cover_sheet_works_for_single_trust_account(monkeypatch):
+    mod, _ = install(monkeypatch, "routers.binder")
+    resp = run(mod.get_binder_cover_sheet_data(trust_id=None, user={"user_id": USER_C}))
+    assert resp.trust_name == "Only Trust"
+
+
+def test_binder_cover_sheet_rejects_another_accounts_trust(monkeypatch):
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.binder")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_binder_cover_sheet_data(trust_id="B1", user={"user_id": USER_A}))
+    assert exc.value.status_code == 404
+
+
+def test_governance_activity_refuses_when_trust_is_ambiguous(monkeypatch):
+    """The activity timeline is member-visible audit history."""
+    from fastapi import HTTPException
+
+    mod, _ = install(monkeypatch, "routers.governance")
+    with pytest.raises(HTTPException) as exc:
+        run(mod.get_activity(trust_id=None, limit=20, user={"user_id": USER_A}))
+    assert exc.value.status_code == 400
+    assert "trust_id is required" in exc.value.detail
+
+
+def test_governance_activity_works_for_single_trust_account(monkeypatch):
+    mod, fake = install(monkeypatch, "routers.governance")
+    out = run(mod.get_activity(trust_id=None, limit=20, user={"user_id": USER_C}))
+    assert "activities" in out
+
+
+# ── external document delivery: the OTHER write path ────────────────────────
 def install_external(monkeypatch, trusts=None):
     """Patch the handle ``external_trust_docs`` imported at module scope."""
     import routers.external_trust_docs as ext

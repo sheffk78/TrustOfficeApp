@@ -17,8 +17,20 @@ from routers.auth import validate_email_format
 router = APIRouter(prefix="/attention", tags=["attention"])
 
 
-async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, raise_on_explicit_missing: bool = False):
-    """Mirror of routers.chat._get_active_trust for trust-scoped endpoints."""
+async def _get_active_trust(
+    user_id: str,
+    trust_id: Optional[str] = None,
+    *,
+    raise_on_explicit_missing: bool = False,
+    write_path: bool = False,
+):
+    """Mirror of routers.chat._get_active_trust for trust-scoped endpoints.
+
+    ``write_path=True`` is for callers that store something against the resolved
+    trust (e.g. POST /attention/dismiss upserts a dismissal record). There the
+    newest-created fallback is a misfile rather than a convenience, so it is
+    restricted to the unambiguous single-trust case and raises 400 otherwise.
+    """
     trust = None
     explicit = bool(trust_id)
     if explicit:
@@ -31,8 +43,18 @@ async def _get_active_trust(user_id: str, trust_id: Optional[str] = None, *, rai
     if not trust:
         # Fallback kept for parity with chat (_get_active_trust): attention
         # items are advisory badges, not money or documents, so answering is
-        # better than failing. Still an auto-pick — see the audit note in
-        # chat.py; both should eventually require a client-supplied trust id.
+        # better than failing. This default is deliberate — GET /attention and
+        # the change-brief / digest reads resolve the newest trust on purpose.
+        # Callers that WRITE pass write_path=True and must name their trust.
+        if write_path:
+            owned = await db.trusts.find(
+                {"user_id": user_id}, {"_id": 0, "trust_id": 1}
+            ).to_list(2)
+            if len(owned) > 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="trust_id is required: this account has more than one trust.",
+                )
         trust = await db.trusts.find_one(
             {"user_id": user_id},
             {"_id": 0, "trust_id": 1, "name": 1},
@@ -71,7 +93,7 @@ async def dismiss_attention(
 ):
     user_id = user["user_id"]
     resolved_trust_id, _trust_name = await _get_active_trust(
-        user_id, request.trust_id, raise_on_explicit_missing=True
+        user_id, request.trust_id, raise_on_explicit_missing=True, write_path=True
     )
     if not resolved_trust_id:
         raise HTTPException(status_code=404, detail="No trust found.")
