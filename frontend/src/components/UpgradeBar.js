@@ -179,7 +179,7 @@ function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
     subscription.trust_limit !== undefined &&
     subscription.trust_count !== null &&
     subscription.trust_count !== undefined &&
-    subscription.trust_count > subscription.trust_limit
+    subscription.trust_count >= subscription.trust_limit
   ) {
     return {
       key: 'trust-limit',

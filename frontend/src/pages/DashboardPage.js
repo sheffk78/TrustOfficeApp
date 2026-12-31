@@ -223,6 +223,61 @@ export default function DashboardPage() {
             }}
           />
 
+          {/* Add-Trust affordance — single-trust accounts (council fix 2026-12-30).
+              Failure this prevents: Trust Manager renders only at trusts.length >= 2
+              and the empty state only at 0, so a user with EXACTLY 1 trust saw no
+              add-trust control anywhere in the app (Settings' dialog open-handler is
+              dead code). Every single-trust plan — Trustee, free, forever_free — was
+              a dead end the moment they wanted a second trust. */}
+          {trusts.length === 1 && !loading && !orgView && (
+            <div className="mb-8" data-testid="add-trust-affordance">
+              {(() => {
+                const limit = subscription?.trust_limit;
+                const count = subscription?.trust_count ?? trusts.length;
+                const unlimited = limit === 'unlimited' || limit === null || limit === undefined;
+                const atLimit = !unlimited && typeof limit === 'number' && count >= limit;
+                // Below limit: go create. At limit: the wizard is a hard stop, so
+                // send them to billing instead of a form that will 402.
+                return atLimit ? (
+                  <div className="card-trust flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                      <h3 className="font-serif text-lg text-navy">Manage multiple trusts</h3>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Your plan supports {limit} {limit === 1 ? 'trust' : 'trusts'} and you're using {count}.
+                        Upgrade to add more.
+                      </p>
+                    </div>
+                    <Button
+                      className="btn-primary shrink-0"
+                      onClick={() => navigate('/settings/billing?wp=1&action=upgrade')}
+                      data-testid="add-trust-upgrade-cta"
+                    >
+                      Upgrade to add trusts
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="card-trust flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                      <h3 className="font-serif text-lg text-navy">Add another trust</h3>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {unlimited
+                          ? 'Your plan supports unlimited trusts.'
+                          : `Your plan supports ${limit} ${limit === 1 ? 'trust' : 'trusts'} · ${count} in use.`}
+                      </p>
+                    </div>
+                    <Button
+                      className="btn-primary shrink-0"
+                      onClick={() => navigate('/onboarding')}
+                      data-testid="add-trust-create-cta"
+                    >
+                      Add Trust
+                    </Button>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           {/* Trust Manager Section — shown when user has 2+ trusts.
               NEVER during an org-view session (council R3, 2026-10-09): inside a
               client's workspace the dashboard reflects THEIR account only — the
