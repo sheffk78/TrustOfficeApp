@@ -4778,6 +4778,118 @@ def trust_type_descriptor(trust: dict | None) -> str:
     return _TRUST_TYPE_DESCRIPTOR.get(t, "")
 
 
+# Values that LOOK like a recorded fact but are not one. The frontend seeds
+# unfilled fields with a bracket sentinel (see the trustee_name handling below),
+# and a hard completeness gate gives users an incentive to type "TBD" or "N/A"
+# to unlock a document. None of these is a fact, so every one is treated as
+# absent — and absence is stated, never rendered.
+_NON_FACTS = {
+    "", "n/a", "na", "none", "null", "nil", "tbd", "tba", "unknown", "?", "-",
+    "--", "...", "not recorded", "not specified", "not applicable", "pending",
+}
+
+
+def _fact_text(v) -> str:
+    """A recorded value, or "" when the value is not actually a fact.
+
+    Treats whitespace, bracket sentinels of any shape ('[Bank Name]',
+    '[bank name]', '[Institution Name]', a sentinel embedded in a longer string)
+    and content-free placeholders as absent. A bracket in a signable document
+    asserts that a party nobody identified is a party; this is the single
+    predicate that keeps that from happening field by field.
+    """
+    if v is None:
+        return ""
+    txt = str(v).strip()
+    if not txt:
+        return ""
+    if "\n" in txt:
+        txt = txt.split("\n", 1)[0].strip()
+        if not txt:
+            return ""
+    # Any placeholder bracket anywhere in the value. A value that still carries
+    # "[Trust Name]" is not a name: it is a form that was never filled in, and
+    # rendering it puts an unfilled slot on the line the bank opens the account on.
+    if re.search(
+        r"\[[^\]]*\b(bank|trust|amount|date|name|institution|purpose|title|"
+        r"address|email|company|entity|account|signer|trustee)s?\b[^\]]*\]",
+        txt, re.I,
+    ):
+        return ""
+    if re.fullmatch(r"\[[^\]]*\]", txt):
+        return ""
+    if txt.lower() in _NON_FACTS:
+        return ""
+    return txt
+
+
+def _fmt_date_or_absent(raw) -> str:
+    """A recorded date formatted for prose, or "" when there is no real date.
+
+    _fmt_iso_date deliberately returns unparseable input unchanged (it must never
+    substitute a different date). That means a caller cannot tell a formatted
+    date from garbage by looking at the string. This wrapper decides: only a
+    value that actually parses becomes a date; anything else — '[Effective
+    Date]', '2027-02-30', 'not a date', 0 — is absent, and the caller states
+    the absence.
+    """
+    if raw is None or isinstance(raw, bool):
+        return ""
+    if isinstance(raw, str) and not _fact_text(raw):
+        return ""
+    if not isinstance(raw, str):
+        # datetime/date objects format directly; anything else is not a date.
+        if hasattr(raw, "strftime"):
+            return _fmt_iso_date(raw)
+        return ""
+    txt = raw.strip()
+    for fmt in _DATE_FORMATS:
+        try:
+            datetime.strptime(txt, fmt)
+            return _fmt_iso_date(txt)
+        except (ValueError, TypeError):
+            continue
+    # datetime.fromisoformat accepts '2027-01-15T00:00:00'
+    try:
+        datetime.fromisoformat(txt.replace("Z", "+00:00"))
+        return _fmt_iso_date(txt)
+    except (ValueError, TypeError):
+        return ""
+
+
+def _signer_list(v) -> list[str]:
+    """Authorized signers as a list of names, from a list OR a comma string.
+
+    A string was previously iterated character by character, so
+    authorized_signers="Jeff Kohler" produced ten signatories named 'J', 'e',
+    'f', ... — people who do not exist, printed as trustees of a bank account.
+    """
+    if v is None or isinstance(v, bool):
+        return []
+    if isinstance(v, str):
+        # parse_trustees already returns a list of names; str()-ing it here was
+        # the bug that produced "['Jeff Kohler'" as a signatory.
+        parsed = parse_trustees(v)
+        if isinstance(parsed, str):
+            parsed = [parsed]
+        return [n for n in (_fact_text(x) for x in (parsed or [])) if n]
+    if isinstance(v, (list, tuple, set)):
+        out = []
+        for item in v:
+            if isinstance(item, dict):
+                for key in ("name", "trustee_name", "full_name"):
+                    name = _fact_text(item.get(key))
+                    if name:
+                        out.append(name)
+                        break
+            else:
+                name = _fact_text(item)
+                if name:
+                    out.append(name)
+        return out
+    return []
+
+
 def generate_bank_account_content(data: dict, trust: dict | None = None) -> str:
     """Generate content for bank account authorization.
 
@@ -4787,50 +4899,95 @@ def generate_bank_account_content(data: dict, trust: dict | None = None) -> str:
     account on, so it must be the trust's own form of words or nothing — this
     record used to hardcode ", a Private Irrevocable Trust" on every trust,
     which made a revocable trust's banking document describe itself as
-    irrevocable. The signatories are the record's snapshot; the trust's live
-    trustee list is only consulted when the record carries no trustee fact at
-    all, because falling back whenever the list was empty re-appointed trustees
-    the form had deliberately removed.
+    irrevocable.
+
+    Every field below passes through _fact_text first, so a bracket sentinel or
+    a "TBD" is an ABSENCE (stated) rather than a fact (rendered). That single
+    predicate is what stops '[Bank Name]' — the exact defect this template was
+    rewritten to close — from reaching the signature line via a legacy record or
+    a direct API call.
+
+    The threshold path uses _parse_money, not int(): the field is declared
+    'currency' in the registry, so the value arriving is '$10,000.00', which
+    int() raised on. A signing limit is also never defaulted — a bank reading
+    '$10,000.00' would be applying a rule no trustee recorded.
     """
     trust = trust if isinstance(trust, dict) else {}
-    account_type = str(data.get("account_type") or "").strip().lower()
 
-    def _absent(label: str) -> str:
-        return f"[Not recorded ({label}) — this record states nothing about it]"
+    bank_name = _fact_text(data.get("bank_name"))
+    purpose = _fact_text(data.get("purpose"))
+    effective_date = _fmt_date_or_absent(data.get("effective_date"))
 
-    bank_name = str(data.get("bank_name") or "").strip()
-    purpose = str(data.get("purpose") or "").strip()
-    effective_date = _fmt_iso_date(data.get("effective_date"))
-
-    # The registry offers "investment"; the generator only ever mapped
-    # "brokerage", so the UI's own option rendered the ungrammatical "a account".
-    account_type_text = {
+    # Recorded account type. A value the map does not know is still a recorded
+    # fact and is reproduced by name; only an absent type is an absence. (The
+    # earlier fall-through discarded 'cd' and claimed nothing was recorded.)
+    account_type = _fact_text(data.get("account_type"))
+    _known_types = {
         "checking": "a checking account",
+        "chequing": "a checking account",
         "savings": "a savings account",
         "brokerage": "a brokerage or investment account",
         "investment": "a brokerage or investment account",
         "money_market": "a money market account",
-    }.get(account_type, "")
+        "money market": "a money market account",
+    }
+    account_type_text = _known_types.get(account_type.lower(), "")
+    if not account_type_text and account_type:
+        account_type_text = f'an account of the type recorded as "{account_type}"'
+    if not account_type_text:
+        account_type_text = "an account whose type is not recorded"
 
-    signature_requirement = str(data.get("signature_requirement") or "").strip()
+    # Signature authority. Normalised like its sibling fields: 'ANY_ONE' and
+    # ' any one ' are the same recorded choice, and reporting a recorded choice
+    # as unrecorded is the same defect as inventing one.
+    sig_key = re.sub(r"[\s-]+", "_", _fact_text(data.get("signature_requirement")).lower())
     sig_text = {
         "any_one": "Any one authorized Trustee may sign individually for all transactions.",
+        "one": "Any one authorized Trustee may sign individually for all transactions.",
         "any_two": "Any two authorized Trustees must sign jointly for all transactions.",
-        "threshold": (
-            f"Any one Trustee may sign for transactions up to "
-            f"${int(data.get('signature_threshold') or 10000):,.2f}; two signatures "
-            f"required above that amount."
-        ),
-    }.get(signature_requirement, "")
+        "two": "Any two authorized Trustees must sign jointly for all transactions.",
+    }.get(sig_key, "")
 
-    initial_deposit = data.get("initial_deposit") or 0
-    deposit_text = f"${_parse_asset_amount(initial_deposit, label='Initial deposit'):,.2f}" if initial_deposit else ""
+    if sig_key == "threshold":
+        threshold = _parse_money(data.get("signature_threshold"))
+        if threshold is None:
+            sig_text = (
+                "A threshold-based signature requirement is recorded, but the "
+                "dollar threshold is not recorded in this resolution, so the "
+                "two-signature limit is not stated here."
+            )
+        elif threshold < 0:
+            sig_text = (
+                "A negative dollar threshold was recorded for this account, which "
+                "cannot describe a signing limit. The threshold is not stated here."
+            )
+        else:
+            sig_text = (
+                f"Any one Trustee may sign for transactions up to "
+                f"${threshold:,.2f}; two signatures required above that amount."
+            )
+    if not sig_text and _fact_text(data.get("signature_requirement")):
+        sig_text = (
+            f'A signature requirement recorded as "{_fact_text(data.get("signature_requirement"))}" '
+            f"is not one this resolution can state as a signing rule."
+        )
+    if not sig_text:
+        sig_text = "The signature authority for this account is not recorded in this resolution."
+
+    # Initial deposit. A recorded zero renders as $0.00; only an absent value is
+    # a stated absence. (The old truthiness test made int 0 an absence and the
+    # string "0" a recorded zero — the same input decided by Python type.)
+    deposit_text = ""
+    if _fact_text(data.get("initial_deposit")) not in ("", ) or isinstance(data.get("initial_deposit"), (int, float)):
+        _dep = _parse_money(data.get("initial_deposit"))
+        if _dep is not None and _dep >= 0:
+            deposit_text = f"${_dep:,.2f}"
 
     # The account title is the trust's own name and, when its type is recorded,
     # its own descriptor. An unnamed trust gets a generic title rather than a
     # bracket a bank would reject.
-    _tn = str(trust.get("name") or "").strip()
-    _acct_title = _tn if _tn and not (_tn.startswith("[") and _tn.endswith("]")) else "this Trust"
+    _tn = _fact_text(trust.get("name"))
+    _acct_title = _tn or "this Trust"
     _descriptor = trust_type_descriptor(trust)
     title_text = f"{_acct_title}, a {_descriptor}" if _descriptor else _acct_title
 
@@ -4839,29 +4996,44 @@ def generate_bank_account_content(data: dict, trust: dict | None = None) -> str:
     # sends the attendees as a snapshot, and silently adding the trust's list back
     # re-appoints someone who was deleted. Fall back only when the record carries
     # no trustee fact at all.
-    _signers = [str(x).strip() for x in (data.get("authorized_signers") or []) if str(x).strip()]
-    if not _signers and "trustees_present" not in data:
-        _raw = trust.get("trustees") or trust.get("trustee_names") or ""
-        _signers = parse_trustees(_raw) if isinstance(_raw, str) else [
-            str(x).strip() for x in (_raw if isinstance(_raw, list) else []) if str(x).strip()
-        ]
+    # An EXPLICIT list — even an empty one — is the record's own snapshot and is
+    # final. Falling back to the trust's live list because the snapshot happened
+    # to be empty is what resurrects a trustee the form deliberately removed, so
+    # the fallback is gated on the KEY being absent, not on the list being empty.
+    if "authorized_signers" in data:
+        _signers = _signer_list(data.get("authorized_signers"))
+    elif "trustees_present" in data:
+        _signers = _signer_list(data.get("trustees_present"))
+    else:
+        _signers = _signer_list(trust.get("trustees") or trust.get("trustee_names") or "")
 
-    # A resolution that names no account type or no bank is not one a bank can
-    # act on. Say so in the document rather than rendering a blank.
-    gates = [lbl for lbl, val in (("bank name", bank_name), ("account type", account_type)) if not val]
-    gate_block = (
-        f"[NOT READY TO EXECUTE — {' and '.join(gates)} not recorded. A resolution "
-        f"authorizing an account must name the institution and its type.]\n\n"
-        if gates else ""
-    )
+    # A resolution that names no institution, no account type, or no signatory is
+    # not one a bank can act on. This is a REFUSAL, not a banner: the caller must
+    # not treat the output as an executable instrument. _SPEC_GATES blocks the
+    # product path before this point; this guards direct callers.
+    gates = [
+        lbl for lbl, ok in (
+            ("Bank Name", bool(bank_name)),
+            ("Account Type", bool(account_type)),
+            ("Authorized Signers", bool(_signers)),
+        ) if not ok
+    ]
+    if gates:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Missing required facts — the record cannot be generated until "
+                "these are recorded: " + "; ".join(gates) + "."
+            ),
+        )
 
-    content = f"""{gate_block}Resolution 1: Authorization to Open Bank Account
+    content = f"""Resolution 1: Authorization to Open Bank Account
 
-WHEREAS, the Trustees deem it necessary and appropriate to establish {account_type_text or "an account whose type is not recorded"}{f" for the purpose of {purpose}" if purpose else ", no purpose for the account being recorded in this resolution"};
+WHEREAS, the Trustees deem it necessary and appropriate to establish {account_type_text}{f" for the purpose of {purpose}" if purpose else ", no purpose for the account being recorded in this resolution"};
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
-• The Trustees are hereby authorized to open {account_type_text or "an account whose type is not recorded"} at {bank_name or "an institution not recorded in this resolution"} in the name of this Trust.
+• The Trustees are hereby authorized to open {account_type_text} at {bank_name} in the name of this Trust.
 
 • The account shall be titled in substantially the following form:
   "{title_text}"
@@ -4869,14 +5041,11 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 • The following Trustees are designated as authorized signatories on the account:
 """
-    if _signers:
-        for signer in _signers:
-            content += f"    • {signer}, Trustee\n"
-    else:
-        content += "    • No trustee is recorded in this resolution.\n"
+    for signer in _signers:
+        content += f"    • {signer}, Trustee\n"
 
     content += f"""
-• Signature Authority: {sig_text or "The signature authority for this account is not recorded in this resolution."}
+• Signature Authority: {sig_text}
 
 • {f"The Trustees are authorized to deposit an initial amount of {deposit_text} from existing Trust funds or from new contributions to the Trust." if deposit_text else "No initial deposit is recorded in this resolution. The Trustees are authorized to fund the account from existing Trust funds or from new contributions to the Trust, in an amount not recorded here."}
 
