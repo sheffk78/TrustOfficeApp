@@ -883,7 +883,9 @@ class MinutesTemplateData(BaseModel):
     meeting_date: str = ""
     meeting_time: str = ""
     meeting_location: str = ""
-    meeting_type: str = "unanimous_written_consent"
+    meeting_type: str = ""  # unrecorded until the trustee chooses (defect M1: this
+    # defaulted to "unanimous_written_consent", silently asserting that every
+    # trustee signed a unanimous written consent on documents presented to banks)
     trustees_present: List[str] = []
     protector_present: Optional[str] = None
     quorum_met: bool = True

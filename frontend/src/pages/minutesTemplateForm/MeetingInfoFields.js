@@ -78,7 +78,7 @@ export const MeetingInfoFields = ({
           <Label className="label-trust">Meeting Type</Label>
           <Select value={formData.meeting_type} onValueChange={(v) => setFormData({ ...formData, meeting_type: v })}>
             <SelectTrigger className="mt-1 h-10">
-              <SelectValue />
+              <SelectValue placeholder="Select how the trustees acted" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="unanimous_written_consent">Unanimous Written Consent</SelectItem>
@@ -86,6 +86,12 @@ export const MeetingInfoFields = ({
               <SelectItem value="video_conference">Video/Phone Conference</SelectItem>
             </SelectContent>
           </Select>
+          {!formData.meeting_type && (
+            <p className="text-xs text-amber-700 mt-1">
+              Not recorded. The document will not state how the trustees acted until
+              this is chosen.
+            </p>
+          )}
         </div>
         {isInPerson && (
           <div className="md:col-span-2">

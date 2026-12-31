@@ -29,10 +29,41 @@ const parseNumberOrBlank = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+/**
+ * Map the form's `meeting_type` to the backend's `decision_method` vocabulary.
+ *
+ * ONLY "unanimous_written_consent" carries through. A meeting FORMAT (in person,
+ * video) does not establish who attended or how anyone voted, and the backend
+ * renders the mapped `all_present` value as "Approved by all Trustees present" —
+ * false the moment a trustee is absent. So the mapping stays narrow and every
+ * other value returns '' (unrecorded), which the generator prints as a stated
+ * absence instead of asserting a vote nobody recorded.
+ */
+const decisionMethodFromMeetingType = (meetingType) =>
+  meetingType === 'unanimous_written_consent' ? 'unanimous_written_consent' : '';
+
 const buildBaseData = (ctx) => {
   const { formData, trustEntity } = ctx;
   return {
     ...formData,
+    // The shared form collects HOW the trustees acted as `meeting_type`
+    // (MeetingInfoFields.js). The backend completeness gate asks for
+    // `decision_method` — a spec field only the resignation and denial builders
+    // set — so distribution_to_beneficiaries was refused 422 "How the decision
+    // was made" and could not generate at all.
+    //
+    // The mapping is deliberately NARROW. A first attempt also mapped in_person
+    // and video_conference to `all_present`, which renders "Approved by all
+    // Trustees present" — but a meeting FORMAT does not establish who attended or
+    // how anyone voted, so with an absent trustee that sentence is false (Sonnet
+    // review 2026-12-30, defect M2). Only a recorded unanimous written consent
+    // maps: that is the one case where the form's own selection states the method
+    // outright.
+    //
+    // In person, video, and unrecorded are all left unset, so the backend prints
+    // its stated absence rather than asserting a vote. An explicit
+    // decision_method (resignation/denial) always wins.
+    decision_method: formData.decision_method || decisionMethodFromMeetingType(formData.meeting_type),
     trustees_present: formData.trustees_present.filter((t) => t.trim()),
     article_ref_distribution: trustEntity?.article_ref_distribution || '',
     article_ref_compensation: trustEntity?.article_ref_compensation || '',

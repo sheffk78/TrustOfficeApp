@@ -109,7 +109,16 @@ export default function MinutesTemplateFormPage() {
     minute_number: '',
     meeting_date: format(new Date(), 'yyyy-MM-dd'),
     meeting_time: '10:00',
-    meeting_type: 'unanimous_written_consent',
+    // Meeting Type starts UNRECORDED on purpose.
+    //
+    // This used to default to 'unanimous_written_consent', which silently
+    // asserted that every trustee signed a unanimous written consent — in the
+    // page header of documents that go to banks (defect M1, found by Sonnet
+    // review 2026-12-30). A trustee who never touched the dropdown got a
+    // document claiming they all signed. The vote the trustees actually recorded
+    // must be chosen, never assumed; the backend renders an unrecorded method as
+    // a stated absence and the distribution gate refuses until one is chosen.
+    meeting_type: '',
     meeting_location: '',
     trustees_present: [],
     trust_formation_date: '',
