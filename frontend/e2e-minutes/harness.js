@@ -222,6 +222,68 @@ class MinutesHarness {
     await this.selectByLabel('Any trustee with a personal interest in this distribution?', f.conflict_determination_label);
   }
 
+  /**
+   * bank_account_authorization. Labels are read off the template's OWN form card
+   * (FormSections1.js "Bank Account Details"), not the initial_trustee_meeting
+   * card that also renders on this page. That distinction matters: the other
+   * card labels its field "Bank Name", this one says "Bank/Institution Name",
+   * and getByText(...).first() resolves to whichever appears first in the DOM —
+   * which is how the first version of this fill timed out on a field that was
+   * on screen the whole time.
+   *
+   * Account Type and Signature Requirement are Radix selects; Authorized Signers
+   * is a repeating list of placeholder-only inputs, so neither can go through
+   * inputByLabel. This form has no Effective Date field — that belongs to the
+   * trust-amendment card — so the document's stated absence is the real output.
+   */
+  async fillBankAccountAuthorization(fixture) {
+    const f = fixture;
+    await this.fillByLabel('Minute Number', f.minute_number ?? '');
+    await this.fillDateByLabel('Meeting Date', f.meeting_date);
+    await this.selectByLabel('Meeting Type', 'Unanimous Written Consent');
+
+    // Trustees acting — repeating rows, same pattern as distribution.
+    for (let i = 0; i < f.trustees_present.length; i += 1) {
+      if (i > 0) {
+        await this.page.getByRole('button', { name: /^add trustee$/i }).click();
+      }
+      const input = this.page.getByLabel(`Trustee ${i + 1} name`);
+      await input.fill(f.trustees_present[i]);
+      await expect(input).toHaveValue(f.trustees_present[i]);
+    }
+
+    // Bank Account Details card.
+    await this.fillByLabel('Bank/Institution Name', f.bank_name);
+    await this.fillByLabel('Account Number (last 4)', f.account_number);
+    await this.selectByLabel('Account Type', f.account_type_label);
+    await this.fillByLabel('Purpose', f.purpose);
+    await this.selectByLabel('Signature Requirement', f.signature_requirement_label);
+    await this.fillByLabel('Initial Deposit ($)', f.initial_deposit, { currency: true });
+
+    // Authorized Signers is PRE-FILLED from the trust's trustees
+    // (useTrustEntityData.js:48 sets authorized_signers from the trust entity),
+    // so the rows already exist — clicking "Add Signer" first is what produced a
+    // third row and failed the count. Fill what is there; only add when the
+    // fixture names MORE signers than the form seeded. The placeholder
+    // "Trustee name" is also used by the Trustees-acting rows, so every lookup
+    // is scoped to this card.
+    const bankCard = this.page
+      .locator('div.card-trust')
+      .filter({ hasText: 'Bank Account Details' })
+      .first();
+    const signerRow = bankCard.getByPlaceholder('Trustee name');
+    const seeded = await signerRow.count();
+    for (let i = seeded; i < f.authorized_signers.length; i += 1) {
+      await bankCard.getByRole('button', { name: /^add signer$/i }).click();
+      await expect(signerRow).toHaveCount(i + 1);
+    }
+    for (let i = 0; i < f.authorized_signers.length; i += 1) {
+      const input = signerRow.nth(i);
+      await input.fill(f.authorized_signers[i]);
+      await expect(input).toHaveValue(f.authorized_signers[i]);
+    }
+  }
+
   /** Click Generate Preview and wait for the preview textarea to be populated. */
   async generate() {
     const btn = this.page.getByRole('button', { name: /generate preview/i });

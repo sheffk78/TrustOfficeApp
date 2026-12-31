@@ -1,0 +1,58 @@
+{
+  "_comment": "Form fixture for bank_account_authorization (gate 4/6). Labels and field set were read from this template's OWN form card (FormSections1.js 'Bank Account Details'), not the initial_trustee_meeting card that also renders on the page and labels its field 'Bank Name'. Note this form has NO Effective Date field, so the document's stated absence of an effective date is the correct output and is asserted as such.",
+  "template_type": "bank_account_authorization",
+  "trust_id": "trust_gate4_alpha",
+  "expected_trust_descriptor": "Private Revocable Living Trust",
+  "forbidden_trust_descriptor": "Private Irrevocable Trust",
+  "minute_number": "2026-011",
+  "meeting_date": "2026-12-29",
+  "trustees_present": ["Jeffrey Kohler", "Maren Kohler"],
+
+  "bank_name": "Zions First National Bank",
+  "account_type": "checking",
+  "account_type_label": "Checking Account",
+  "account_number": "4417",
+  "purpose": "operating account for trust expenses",
+  "signature_requirement": "any_two",
+  "signature_requirement_label": "Any Two Trustees",
+  "initial_deposit": "25000",
+  "effective_date": "2027-01-15",
+  "decision_method_label": "Unanimous",
+  "authorized_signers": ["Jeffrey Kohler", "Maren Kohler"],
+
+  "expected_text": {
+    "trust_descriptor": "Private Revocable Living Trust",
+    "trust_name": "Kohler Family Trust",
+    "minute_number_line": "Minute Number: 2026-011",
+    "decision_date_human": "December 29, 2026",
+    "account_number": "4417",
+    "bank_name": "Zions First National Bank",
+    "account_type_phrase": "a checking account",
+    "account_title": "Kohler Family Trust, a Private Revocable Living Trust",
+    "signers": ["Jeffrey Kohler", "Maren Kohler"],
+    "signature_authority": "Any two authorized Trustees must sign jointly for all transactions.",
+    "initial_deposit": "$25,000.00",
+    "purpose": "operating account for trust expenses",
+    "record_limits": "RECORD LIMITS",
+    "record_limit_finding": "makes no finding",
+    "effective_date_absence": "Not recorded"
+  },
+
+  "banned_text": [
+    "Private Irrevocable Trust",
+    "Vote: Unanimous approval",
+    "[Bank Name]",
+    "[Institution Name]",
+    "[Amount]",
+    "[Trust Name]",
+    "[Effective Date]",
+    "[Purpose]",
+    "general trust administration",
+    "a account",
+    "a investment",
+    "$-",
+    "Trust Indenture authorizes",
+    "the Trust Indenture authorizes the Trustees",
+    "Minute Number: \n"
+  ]
+}
