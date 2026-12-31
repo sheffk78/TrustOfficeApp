@@ -2454,7 +2454,7 @@ def _dispatch_template_content(template_type: str, trust: dict, template_data: d
         "appointment_additional_trustee": lambda d: generate_trustee_appointment_content(d, "additional"),
         "appointment_successor_trustee": lambda d: generate_trustee_appointment_content(d, "successor"),
         "designation_of_beneficiaries": lambda d: generate_beneficiary_designation_content(d),
-        "bank_account_authorization": lambda d: generate_bank_account_content(d),
+        "bank_account_authorization": lambda d: generate_bank_account_content(d, trust),
         "change_of_situs": lambda d: generate_change_of_situs_content(d),
         "benevolence_approval": lambda d: generate_benevolence_approval_content(d),
         "investment_policy": lambda d: generate_investment_policy_content(d),
@@ -4722,8 +4722,17 @@ Effective Date: Immediately upon adoption
     
     return content
 
-def generate_bank_account_content(data: dict) -> str:
-    """Generate content for bank account authorization"""
+def generate_bank_account_content(data: dict, trust: dict | None = None) -> str:
+    """Generate content for bank account authorization.
+
+    Takes the trust because two facts in this record belong to the trust, not the
+    form: the account title (the trust's name) and the signatories (its trustees).
+    Without the trust it printed "[Trust Name], a Private Irrevocable Trust" as the
+    account title and "[Trustee Names], Trustee" as a signatory — slots for facts
+    the trust already held. The ban layer refused them, which turned a filled-in
+    trust into a 422; the defect was here, not in the ban.
+    """
+    trust = trust if isinstance(trust, dict) else {}
     bank_name = data.get("bank_name", "[Bank Name]")
     account_type = data.get("account_type", "checking")  # checking, savings, brokerage, money_market
     purpose = data.get("purpose", "general trust administration")
@@ -4745,6 +4754,11 @@ def generate_bank_account_content(data: dict) -> str:
     }.get(signature_requirement, "Any one authorized Trustee may sign individually.")
     
     deposit_text = f"${_parse_asset_amount(initial_deposit, label='Initial deposit'):,.2f}" if initial_deposit else "[Amount]"
+
+    # The account title is the trust's own name. An unnamed trust gets a generic
+    # title rather than a bracket a bank would reject.
+    _tn = str(trust.get("name") or "").strip()
+    _acct_title = _tn if _tn and not (_tn.startswith("[") and _tn.endswith("]")) else "this Trust"
     
     content = f"""Resolution 1: Authorization to Open Bank Account
 
@@ -4757,17 +4771,29 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • The Trustees are hereby authorized to open a {account_type_text} at {bank_name} in the name of this Trust.
 
 • The account shall be titled in substantially the following form:
-  "[Trust Name], a Private Irrevocable Trust"
+  "{_acct_title}, a Private Irrevocable Trust"
   or such similar title as the financial institution may require.
 
 • The following Trustees are designated as authorized signatories on the account:
 """
     
-    if authorized_signers:
-        for signer in authorized_signers:
+    # The record's own snapshot wins. A trustee removed from the trust must NOT be
+    # resurrected by falling back to the trust's current trustee list: the form
+    # sends the attendees as a snapshot, and silently adding the trust's list back
+    # re-appoints someone who was deleted. Fall back only when the record carries
+    # no trustee fact at all.
+    _signers = [str(x).strip() for x in authorized_signers if str(x).strip()]
+    if not _signers and "trustees_present" not in data:
+        _raw = trust.get("trustees") or trust.get("trustee_names") or ""
+        _signers = parse_trustees(_raw) if isinstance(_raw, str) else [
+            str(x).strip() for x in (_raw if isinstance(_raw, list) else []) if str(x).strip()
+        ]
+    if _signers:
+        for signer in _signers:
             content += f"    • {signer}, Trustee\n"
     else:
-        content += "    • [Trustee Names], Trustee\n"
+        # No trustee recorded anywhere. Say so rather than printing a slot.
+        content += "    • No trustee is named in this record.\n"
     
     content += f"""
 • Signature Authority: {sig_text}
