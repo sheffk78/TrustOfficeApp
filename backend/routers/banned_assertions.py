@@ -89,6 +89,8 @@ _UNIVERSAL = [
         re.compile(
             r"\[(Borrower Name|Lender Name|Agent Name|Beneficiary Name|"
             r"Insurance Company|Trustee Name|Amount|Purpose|Date|"
+            r"Trust Name|Assignor Name|Assignee Name|Recipient Name|"
+            r"Trustee contact information|Trustee Address|Trustee Email|"
             r"State the [^\]]*|Title(?:/Subject)?)\]",
             re.I,
         ),

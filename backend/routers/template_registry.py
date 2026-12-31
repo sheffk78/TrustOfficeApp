@@ -1233,29 +1233,40 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
 
     "beneficiary_periodic_notice": {
         "display_name": "Beneficiary Periodic Notice",
-        "description": "Send the periodic beneficiary notice your state requires and record it against the compliance deadline",
+        "description": "Write the periodic notice to your beneficiaries as a letter, and record it against the compliance deadline",
         "icon": "mail-check",
         "category": "distributions",
         "fields": [
             {"name": "notice_date", "label": "Notice Date", "type": "date", "required": False,
-             "placeholder": "YYYY-MM-DD"},
-            {"name": "trustee_name", "label": "Trustee Name(s)", "type": "text", "required": False,
-             "placeholder": "Defaults to the trustees on the trust"},
-            {"name": "trustee_contact", "label": "Trustee Contact (phone/email/address)", "type": "text", "required": False,
-             "placeholder": "How beneficiaries can reach you with questions"},
-            {"name": "additional_context", "label": "Additional Context", "type": "textarea", "required": False,
-             "placeholder": "Any extra information to include in the notice"},
+             "placeholder": "YYYY-MM-DD",
+             "help": "The date the trustee signs and sends it. Left blank, the letter says no "
+                     "date was recorded rather than stamping today's date."},
+            {"name": "trustee_name", "label": "Trustee Signing", "type": "text", "required": True,
+             "placeholder": "Defaults to the trustees on the trust",
+             "help": "The trustee who gives this notice. The letter carries one signature block, "
+                     "for this name only — not every trustee on the trust."},
+            {"name": "trustee_contact", "label": "Where Questions and Objections Go", "type": "text", "required": True,
+             "placeholder": "Email, phone, or mailing address",
+             "help": "The letter invites beneficiaries to write with questions or objections. "
+                     "Without an address there is nowhere to write, so the record refuses."},
+            {"name": "additional_context", "label": "Additional Information", "type": "textarea", "required": False,
+             "placeholder": "Anything else the trustee wants the beneficiaries to receive",
+             "help": "Printed as the trustee's own paragraph, under 'Additional Information'."},
         ],
+        # The interval is not a form field: the trustee does not type their own
+        # compliance deadline, and an unrecorded state is stated as unrecorded.
         "ai_prompt_template": (
-            "Generate a formal periodic beneficiary notice letter for {trust_name}. "
-            "Notice date: {notice_date}. Trustee: {trustee_name}. "
-            "Trustee contact: {trustee_contact}. Additional context: {additional_context}. "
-            "This letter informs beneficiaries that the trustee is providing the periodic "
-            "notice required by the trust's state law, states the notice window, and invites "
-            "beneficiaries to submit questions or objections to the trustee. Format as a professional letter."
+            "Write a letter from the trustee to the beneficiaries of {trust_name}, giving the "
+            "periodic notice. Notice date: {notice_date}. Trustee signing: {trustee_name}. "
+            "Where questions go: {trustee_contact}. Additional information: {additional_context}. "
+            "State the interval the trust's record holds. Do not say the notice satisfies any "
+            "legal requirement, do not say it was provided in accordance with any law or "
+            "instrument, do not say the Trustee is required to give notice, do not state what a "
+            "beneficiary is entitled to, and do not call the letter fiduciary — those are "
+            "conclusions for someone other than the template. Do not say it has been sent. "
+            "Format as a formal letter."
         ),
     },
-
     "evaluate_distribution": {
         "display_name": "Evaluate Distribution Request",
         "description": "Structure the facts the trustees should consider when evaluating a distribution request — a record-keeping aid, not legal advice",

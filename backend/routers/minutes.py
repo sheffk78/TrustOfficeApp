@@ -238,6 +238,14 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("distribution_amount", "Amount of the distribution to be notified"),
         ("distribution_purpose", "Purpose the trustees recorded for the distribution"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_periodic_notice.json
+    # The interval and the state name are auto facts (from the trust's state
+    # profile), so they are deliberately not gated: a trust with no seeded state
+    # must still be able to write its notice, with the absence stated.
+    "beneficiary_periodic_notice": [
+        ("trustee_name", "Trustee signing the notice"),
+        ("trustee_contact", "Where questions and objections go"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/assignment_of_personal_property.json
     "assignment_of_personal_property": [
         ("grantor_name", "Grantor/Assignor Name"),
@@ -423,6 +431,13 @@ def _fact_absent(v) -> bool:
     return False
 
 
+# Templates whose document is a letter rather than a record of an action or a
+# meeting. They have no attending trustees, no quorum, and no vote, so the shared
+# "trustees acting" gate does not apply. Keep this list to documents that carry
+# their own single signature block.
+_LETTER_TEMPLATES = frozenset({"beneficiary_periodic_notice"})
+
+
 def missing_spec_facts(template_type: str, template_data: dict | None) -> list[str]:
     """Human labels of every required fact the trustee has not recorded.
 
@@ -437,12 +452,17 @@ def missing_spec_facts(template_type: str, template_data: dict | None) -> list[s
     for field, label in gates:
         if _fact_absent(td.get(field)):
             missing.append(label)
-    acting = td.get("trustees_present") or []
-    if isinstance(acting, str):
-        acting = [part.strip() for part in acting.split(",") if part.strip()]
-    acting = [t for t in acting if isinstance(t, str) and t.strip()] if isinstance(acting, list) else []
-    if not acting:
-        missing.append("At least one trustee acting (named)")
+    # "Trustees acting" is a meeting fact — attendance at an action. A letter has
+    # no meeting and no acting body: it is given by the one trustee in its
+    # signature block, which is gated separately above. Requiring a present-trustee
+    # list here would refuse the letter over a field it never renders.
+    if template_type not in _LETTER_TEMPLATES:
+        acting = td.get("trustees_present") or []
+        if isinstance(acting, str):
+            acting = [part.strip() for part in acting.split(",") if part.strip()]
+        acting = [t for t in acting if isinstance(t, str) and t.strip()] if isinstance(acting, list) else []
+        if not acting:
+            missing.append("At least one trustee acting (named)")
     return missing
 
 
@@ -2553,7 +2573,10 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     trustees = parse_trustees(trustees_raw) if isinstance(trustees_raw, str) else (trustees_raw if isinstance(trustees_raw, list) else [])
     # Never use the generic "Trustee" role string as a person's name — it renders
     # "Trustee, Trustee" in the TRUSTEES PRESENT block. Use a fill-in placeholder.
-    trustee_names = trustees if trustees else ["[Trustee Name]"]
+    # No sentinel: this list feeds mandatory-fact gates, and a bracket is not a
+    # trustee. A trust with no recorded trustees now fails the gate honestly
+    # instead of passing it with "[Trustee Name]" as the acting party.
+    trustee_names = trustees if trustees else []
 
     # ── Trustee departure is its own instrument, not a meeting ───────────────
     # A trustee leaving office is evidenced by an instrument the remaining
@@ -2779,13 +2802,44 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
     # Enrich template_data with trust context for the periodic notice letter
     # (state name + notice window come from the trust's state profile)
     if template_type == "beneficiary_periodic_notice":
-        # Do not inject the "[Trust Name]" fill-in sentinel. An unnamed trust is
-        # named generically in the instrument ("the Trust"); a bracket here would
-        # render into a document a trustee could sign.
+        # State name + interval come from the trust's state profile; they are not
+        # form fields. An unseeded state is stated as unrecorded downstream.
         _tn = str(trust_name or "").strip()
         if _tn and not (_tn.startswith("[") and _tn.endswith("]")):
             template_data.setdefault("trust_name", _tn)
-        template_data.setdefault("trustee_name", ", ".join(trustee_names))
+        # The frontend seeds unfilled fields with a bracket sentinel. Replace it
+        # with the trustees actually on the trust: a sentinel is an unrecorded
+        # fact, and the letter must not be signed by nobody or by a bracket.
+        _cur = str(template_data.get("trustee_name") or "").strip()
+        if (not _cur) or (_cur.startswith("[") and _cur.endswith("]")):
+            if trustee_names:
+                template_data["trustee_name"] = ", ".join(trustee_names)
+        # The shared gate requires a named trustee for every gated template. On
+        # the product path the frontend always sends trustees_present; supply it
+        # from the trust for a direct call so a letter is not refused over a
+        # meeting-shaped field it does not use.
+        if not template_data.get("trustees_present") and trustee_names:
+            template_data["trustees_present"] = list(trustee_names)
+    # ── A periodic notice is a letter, not minutes of a meeting ─────────────
+    # Same defect class as trustee_resignation and beneficiary_distribution_notice,
+    # and the worst instance: the shell headered a letter TRUST MINUTES, added a
+    # "Date of Action" for an action nobody took, filed the body under "MATTERS
+    # CONSIDERED AND RESOLUTIONS ADOPTED" where nothing was resolved, closed with a
+    # CERTIFICATION that "the undersigned Trustees certify that the foregoing is a
+    # true and complete record of the action recorded herein", and signed it with
+    # every trustee though the generator names one sender. It also stamped the
+    # letter "not to be disclosed to any third party" — onto the one document whose
+    # entire purpose is disclosure to the beneficiaries.
+    #
+    # The generator emits a complete letter (date, TO/FROM, RE, body, one signature
+    # block), so return it untouched.
+    # Spec: Kit/life/brands/TrustOffice/specs/beneficiary_periodic_notice.json
+    if template_type == "beneficiary_periodic_notice":
+        return _enforced(
+            generate_beneficiary_periodic_notice_content(template_data),
+            template_type,
+            template_data,
+        )
 
     # ─── Initial trustee meeting: self-contained document ──────────────
     # The initial trustee meeting generator produces its own header, call to order,
@@ -7902,78 +7956,170 @@ From: {from_line}
 """
 
 def generate_beneficiary_periodic_notice_content(data: dict) -> str:
-    """Generate content for the state-required periodic beneficiary notice (formal letter).
+    """Generate the trustee's periodic notice to the beneficiaries (a letter).
 
-    Letter form (not resolution form): from the trustee(s), to the beneficiaries
-    of the trust, stating that the trustee is providing the periodic notice
-    required by the trust's state, referencing the notice window, inviting
-    questions/objections, and closing with a professional signature block.
+    Letter form — not a resolution, not minutes of a meeting. From a named
+    trustee, to the beneficiaries, dated when the trustee says it is dated,
+    stating the interval the trust's record holds, naming where questions and
+    objections go, and closing with one signature block.
+
+    Truth rules (spec: specs/beneficiary_periodic_notice.json, 2026-12-30):
+
+      * Four bracket slots reached a signable letter: ``[Trust Name]``,
+        ``[State]``, ``[Trustee Name]``, ``[Trustee contact information]``. An
+        unrecorded fact is now stated as unrecorded; no slot is printed. The
+        frontend seeds unfilled fields with those exact brackets, so a sentinel
+        is treated as absent here, not carried through as a value.
+      * ``notice_date`` silently became ``datetime.now()`` in two places: the
+        letter asserted a date nobody entered. Absent now means the letter says
+        so and leaves the signature date blank.
+      * ``"every {notice_window}"`` rendered "at least once every the period
+        required by applicable law" — a noun phrase where a duration belongs.
+      * Four legal conclusions the trustee never entered: that the letter
+        "satisfies that requirement", that it was "provided in accordance with
+        the periodic notice requirements of {state} and the terms of the Trust
+        Indenture", that beneficiaries "are entitled to be informed regarding
+        the administration of the Trust", and that "this notice is a fiduciary
+        communication". Adequacy of notice is for the beneficiaries, a court, or
+        counsel — the same self-certification struck from evaluate_distribution.
+      * It also recited that "The Trustee is required to provide written notice",
+        asserting the existence of a legal duty. The interval is a recorded fact;
+        the duty is not the letter's to declare.
+      * Nothing is said about delivery, in either direction. Creating this record
+        does not send it, and the letter does not claim it was sent.
+      * ``additional_context`` is the trustee's own text. It is indented so a
+        pasted block cannot close the letter and forge a signature block or a
+        certification at column zero.
     """
-    trust_name = data.get("trust_name", "[Trust Name]")
-    notice_date = data.get("notice_date") or datetime.now().strftime("%B %d, %Y")
-    notice_date = _fmt_iso_date(notice_date)
-    trustee_name = data.get("trustee_name", "[Trustee Name]")
-    state_name = data.get("state_name") or "[State]"
-    notice_days = data.get("notice_days")
-    notice_window = (
-        f"{notice_days} days" if notice_days else "the period required by applicable law"
-    )
-    trustee_contact = data.get("trustee_contact") or "[Trustee contact information]"
-    additional_context = data.get("additional_context") or ""
+    def _real(value) -> str:
+        """A bracket sentinel is an unrecorded fact, never a value."""
+        txt = str(value or "").strip()
+        return "" if (txt.startswith("[") and txt.endswith("]")) else txt
 
-    content = f"""Beneficiary Periodic Notice
+    def _squash(value) -> str:
+        """One line, so a value cannot forge document structure."""
+        return " ".join(str(value or "").split())
 
-{trust_name}
+    trust_name = _squash(_real(data.get("trust_name")))
+    trustee_name = _squash(_real(data.get("trustee_name")))
+    trustee_contact = _real(data.get("trustee_contact"))
+    state_name = _squash(_real(data.get("state_name")))
 
-Date: {notice_date}
+    trust_ref = trust_name or "the Trust"
+    trust_in_sentence = trust_name or "the trust"
 
-TO: All Beneficiaries of {trust_name}
+    # Interval: a positive integer number of days, or nothing. A negative,
+    # zero, boolean, or unparseable value is not an interval and must not be
+    # printed as though the record held one.
+    raw_days = data.get("notice_days")
+    notice_days = None
+    if isinstance(raw_days, int) and not isinstance(raw_days, bool) and raw_days > 0:
+        notice_days = raw_days
+    elif isinstance(raw_days, str) and raw_days.strip().isdigit():
+        notice_days = int(raw_days.strip()) or None
 
-FROM: {trustee_name}, Trustee of {trust_name}
+    # Date: a recorded date is rendered. Something that is not a date is not
+    # printed as the notice date. Never today's date.
+    raw_date = _real(data.get("notice_date"))
+    notice_date = ""
+    if raw_date:
+        parsed = _fmt_iso_date(raw_date)
+        if parsed and (parsed != raw_date or any(c.isdigit() for c in parsed)):
+            notice_date = parsed
 
-RE: Periodic Notice to Beneficiaries — {state_name}
+    if notice_date:
+        date_line = f"Date: {notice_date}"
+    else:
+        date_line = ("Date: not recorded — enter the date of this notice before "
+                     "sending it.")
+
+    if state_name:
+        re_line = f"RE: Periodic Notice to Beneficiaries \u2014 {state_name}"
+        state_sentence = (
+            f"The trust's record names {state_name} as the state whose periodic\n"
+            "notice interval applies."
+        )
+    else:
+        re_line = "RE: Periodic Notice to Beneficiaries"
+        state_sentence = (
+            "The trust's record names no state, so this letter cites no state\n"
+            "notice interval."
+        )
+
+    if notice_days:
+        interval_sentence = (
+            f"The notice interval recorded for this trust is {notice_days} days.\n"
+            "This is the notice for the current period."
+        )
+    elif state_name:
+        interval_sentence = (
+            "No notice interval is recorded for this trust, so this letter states\n"
+            "none."
+        )
+    else:
+        # The no-state sentence above already says no interval is cited; repeating
+        # it here produced two consecutive sentences saying the same nothing.
+        interval_sentence = ""
+
+    _interval_block = f"\n{interval_sentence}\n" if interval_sentence else ""
+
+    if trustee_contact:
+        contact_block = (
+            "If you have questions about the trust, its administration, or your\n"
+            "interest in it, or if you wish to raise an objection about its\n"
+            "administration, please write to the Trustee at:\n\n"
+            + "\n".join("    " + line for line in trustee_contact.splitlines() if line.strip())
+            + "\n"
+        )
+    else:
+        contact_block = (
+            "No address for the Trustee is recorded, so this letter does not invite\n"
+            "a reply. Record the Trustee's contact information and regenerate.\n"
+        )
+
+    from_line = (f"FROM: {trustee_name}, Trustee" if trustee_name
+                 else "FROM: not recorded")
+
+    addendum = ""
+    raw_ctx = str(data.get("additional_context") or "").strip()
+    if raw_ctx:
+        # Indent every line: at column zero the trustee's text could pass for the
+        # document's own structure — a pasted "Sincerely," plus a name would forge
+        # a second signature block under a letter one trustee signs.
+        body = "\n".join(
+            ("    " + line) if line.strip() else "" for line in raw_ctx.splitlines()
+        )
+        addendum = f"\nAdditional Information\n\n{body}\n"
+
+    signature = ""
+    if trustee_name:
+        signature = (
+            "\nSincerely,\n\n\n_______________________________\n"
+            f"{trustee_name}\n"
+            f"Trustee, {trust_ref}\n"
+            "Date: ______________________\n"
+        )
+
+    return f"""Beneficiary Periodic Notice
+
+{trust_ref}
+
+{date_line}
+
+TO: All Beneficiaries
+
+{from_line}
+
+{re_line}
 
 Dear Beneficiaries:
 
-This letter constitutes the periodic written notice to the beneficiaries of
-{trust_name}, provided in accordance with the periodic notice requirements of
-{state_name} and the terms of the Trust Indenture.
+This letter is the periodic notice to the beneficiaries of
+{trust_in_sentence}.
 
-The Trustee is required to provide written notice to beneficiaries at least once
-every {notice_window}. This letter satisfies that requirement for the current
-notice period.
-
-As beneficiaries of the Trust, you are entitled to be informed regarding the
-administration of the Trust. If you have any questions concerning the Trust, its
-administration, or your interest in the Trust, or if you wish to raise any
-objection regarding the administration of the Trust, please submit your questions
-or objections in writing to the Trustee at:
-
-    {trustee_contact}
-
-The Trustee will respond to any questions or objections received within a
-reasonable time.
-"""
-    if additional_context:
-        content += f"""
-Additional Information:
-
-{additional_context}
-"""
-    content += f"""
-Sincerely,
-
-
-_______________________________
-{trustee_name}
-Trustee, {trust_name}
-Date: {notice_date}
-
-This notice is a fiduciary communication from the Trustee of {trust_name}.
-Please retain this letter for your records.
-
-"""
-    return content
+{state_sentence}
+{_interval_block}
+{contact_block}{addendum}{signature}"""
 
 
 def generate_evaluate_distribution_content(data: dict) -> str:
@@ -8307,16 +8453,23 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     except Exception:
         pass
     
-    # Auto-record the compliance act: creating a periodic beneficiary notice IS
-    # sending the notice — mark notice_last_sent/notice_next_due on the trust's
-    # state-compliance record (no-op for states without a seeded profile).
+    # NOT recorded here: notice_last_sent / notice_next_due.
+    #
+    # The old code called record_compliance_act(trust, "notice") with the comment
+    # "creating a periodic beneficiary notice IS sending the notice". It is not.
+    # This endpoint writes status "draft", performs no delivery (the only email in
+    # this module is in create_minutes, and it notifies the signed-in user), and
+    # the UI treats the PDF download and "Mark as sent" as separate later acts.
+    #
+    # Advancing notice_last_sent on generation told the compliance tracker a letter
+    # had been sent that the trustee might never send: it flipped the deadline row
+    # from "Not scheduled" to "Last: today / Due: <date>", suppressed the critical
+    # "beneficiary notice not yet sent" risk, and pushed the real deadline out a
+    # full period — so the trustee could miss a statutory window with the dashboard
+    # reading "On track". Every regeneration re-stamped it, moving the due date
+    # again. The single writer of those two fields is now the explicit mark_sent
+    # action in state_compliance.py, which is the trustee's actual act.
     if template.template_type.value == "beneficiary_periodic_notice":
-        try:
-            await record_compliance_act(trust, "notice")
-        except Exception:
-            logging.getLogger(__name__).warning(
-                "state-compliance auto-record failed for trust %s", template.trust_id, exc_info=True
-            )
         # Track the generated notice in the delivery log (Generated status).
         try:
             await log_compliance_document(

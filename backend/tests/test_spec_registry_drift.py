@@ -69,6 +69,7 @@ SPEC_TO_TEMPLATE = {
     "spending_authorization": "spending_authorization",
     "real_estate_purchase": "real_estate_purchase",
     "beneficiary_distribution_notice": "beneficiary_distribution_notice",
+    "beneficiary_periodic_notice": "beneficiary_periodic_notice",
     "assignment_of_personal_property": "assignment_of_personal_property",
     "beneficiary_loan": "beneficiary_loan",
     "hems_distribution": "hems_distribution",

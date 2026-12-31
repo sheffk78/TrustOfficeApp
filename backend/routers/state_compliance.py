@@ -376,12 +376,39 @@ async def log_compliance_document(
         "notes": notes,
         "updated_at": now,
     }
-    # No-op when the trust has no compliance record (unseeded state / legacy trusts).
+    # An UNSEEDED state stays a no-op: with no profile TrustOffice tracks no
+    # compliance obligations for that jurisdiction, and inventing a record for it
+    # would be the same error in the opposite direction.
+    profile = await db.state_compliance_profiles.find_one({"_id": state_code}, {"_id": 0})
+    if not profile:
+        return None
     existing = await db.trust_state_compliance.find_one(
         {"trust_id": trust_id, "state_code": state_code}, {"_id": 0, "documents_log": 1}
     )
     if not existing:
-        return None
+        # A trust that has never opened the compliance page has no record yet. This
+        # used to return None and silently drop the log entry — unnoticed, because
+        # the generation path created the record as a side effect of writing a
+        # notice_last_sent that claimed a notice had been sent. With that false
+        # write gone, the log has to be able to stand alone. Explicit insert so
+        # "create the record holding exactly this one entry" is unambiguous.
+        await db.trust_state_compliance.insert_one({
+            "trust_id": trust_id,
+            "state_code": state_code,
+            "state_name": profile.get("state_name"),
+            "notice_last_sent": None,
+            "notice_next_due": None,
+            "accounting_last_sent": None,
+            "accounting_next_due": None,
+            "compliance_items": {},
+            "compliance_score": 100,
+            "alert_active": False,
+            "alert_reason": None,
+            "documents_log": [entry],
+            "created_at": now,
+            "updated_at": now,
+        })
+        return entry
     await db.trust_state_compliance.update_one(
         {"trust_id": trust_id, "state_code": state_code},
         {
@@ -450,11 +477,40 @@ async def update_documents_log(
         else:
             documents_log.append(entry)
     elif action == "mark_sent":
+        _sent_kind = None
         for entry in documents_log:
             if entry.get("doc_id") == doc_id:
                 entry["sent_at"] = update.get("sent_at", now)
                 entry["updated_at"] = now
+                _sent_kind = entry.get("kind")
                 break
+        # The trustee's actual act is what moves the deadline. Generating the
+        # document no longer writes notice_last_sent/accounting_last_sent
+        # (2026-12-30), so this is now the only place those advance — otherwise
+        # the delivery log would show "Sent" while the deadline row above it still
+        # read "Not scheduled", which is the mirror of the old lie.
+        if _sent_kind in ("notice", "accounting"):
+            try:
+                _trust = await db.trusts.find_one(
+                    {"trust_id": trust_id}, {"_id": 0, "trust_id": 1, "state_code": 1}
+                )
+                _sent_at_raw = update.get("sent_at", now)
+                _sent_dt = None
+                if isinstance(_sent_at_raw, str):
+                    try:
+                        _sent_dt = datetime.fromisoformat(_sent_at_raw.replace("Z", "+00:00"))
+                    except ValueError:
+                        _sent_dt = None
+                elif isinstance(_sent_at_raw, datetime):
+                    _sent_dt = _sent_at_raw
+                if _trust:
+                    from routers.minutes import record_compliance_act as _record_act
+                    await _record_act(_trust, _sent_kind, _sent_dt)
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).warning(
+                    "state-compliance act record failed for trust %s kind %s",
+                    trust_id, _sent_kind, exc_info=True,
+                )
     elif action == "mark_delivered":
         for entry in documents_log:
             if entry.get("doc_id") == doc_id:

@@ -1,0 +1,184 @@
+{
+  "template": "beneficiary_periodic_notice",
+  "spec_version": "1.0",
+  "created": "2026-12-30",
+  "author": "Kit",
+  "document_kind": "letter",
+  "display_name": "Beneficiary Periodic Notice",
+  "assistant_mode": "notice_letter",
+  "council_source": "2026-12-30 PROVE-ALL-45: third of the notice family, unwrapped from the meeting shell after beneficiary_distribution_notice",
+  "review": "Authored by Kit 2026-12-30 under the standing doctrine that a record states only what a trustee recorded. Not previously specced, never reviewed, and absent from the defect register. Two independent adversarial audits were run against the generator, before and after the rewrite; every defect below is probe-reproduced, not inferred. No attorney review; no agent sets reviewed_by.",
+  "required_facts": [
+    {
+      "field": "trustee_name",
+      "label": "Trustee signing the notice",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent trustee rendered '[Trustee Name]' as author and signatory — a letter signed by a bracket.",
+      "note": "A notice is given by a trustee; without a named signer there is no letter. The wrapper fills this from the trust's trustees on the product path; a direct call refuses."
+    },
+    {
+      "field": "trustee_contact",
+      "label": "Where objections and questions go",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Absent contact rendered '[Trustee contact information]' after an invitation to submit objections — a reply destination that does not exist.",
+      "note": "The invitation to object is the operative content of the letter. An invitation with no destination is not an invitation, so the record refuses rather than printing a slot."
+    },
+    {
+      "field": "notice_date",
+      "label": "Date of the notice",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Absent notice_date silently became today's date, twice (header and signature block). A trustee reopening the record later could not tell when the notice was dated, and the document asserted a date nobody entered.",
+      "note": "Deliberately text, deliberately not defaulted. When absent the letter says no date was recorded and leaves the signature date blank for the trustee's pen. Never today's date. A value that is not a date is not printed as one."
+    },
+    {
+      "field": "additional_context",
+      "label": "Additional information",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "C",
+      "note": "Free text the trustee chose to include, printed indented under its own heading so pasted text cannot close the letter or forge a signature block at column zero."
+    }
+  ],
+  "auto_facts": [
+    {
+      "field": "state_name",
+      "source": "trust's state-compliance profile (_lookup_state_notice_context)",
+      "note": "Not a form field, never required. When the trust's state is seeded the letter names it as the recorded basis for the interval; when it is not, the letter states that no state is recorded and does not render '[State]'."
+    },
+    {
+      "field": "notice_interval",
+      "source": "the same state profile (notice_days)",
+      "note": "Rendered only as a recorded interval ('the notice interval recorded for this trust is 365 days'). Never as a claim that a legal duty exists or was met. A negative, zero, boolean, or unparseable value is not an interval and is not printed."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "compliance_satisfaction",
+      "why_deferred": "The generator asserted 'This letter satisfies that requirement for the current notice period'. Whether a statutory or instrument notice requirement is satisfied is a legal conclusion; the letter is the notice, not a finding that notice was adequate. The beneficiaries, a court, or the trustee's counsel decide that."
+    },
+    {
+      "field": "governing_instrument_compliance",
+      "why_deferred": "The generator asserted the notice was 'provided in accordance with the periodic notice requirements of {state} and the terms of the Trust Indenture'. Which standard applies, and whether it was met, is a question of the instrument. Cite the provision; never recite it as satisfied."
+    },
+    {
+      "field": "legal_duty",
+      "why_deferred": "The generator recited 'The Trustee is required to provide written notice to beneficiaries at least once every {interval}'. The interval is a recorded fact; the existence of a legal duty is not the letter's to declare."
+    },
+    {
+      "field": "beneficiary_entitlement",
+      "why_deferred": "The generator asserted 'As beneficiaries of the Trust, you are entitled to be informed regarding the administration of the Trust'. That adjudicates the beneficiary's legal rights. A template may state what the trustee is doing; it may not decide what a beneficiary is entitled to."
+    },
+    {
+      "field": "fiduciary_characterization",
+      "why_deferred": "The generator closed with 'This notice is a fiduciary communication from the Trustee'. Calling the document fiduciary characterizes the trustee's own conduct — the same self-certification struck from evaluate_distribution (2026-12-29)."
+    },
+    {
+      "field": "delivery",
+      "why_deferred": "No field records that the notice was sent, given, delivered, or received, and creating the record does not perform delivery. The letter asserts nothing about delivery, and generating it does not advance the compliance tracker (see the create endpoint and mark_sent)."
+    },
+    {
+      "field": "approval_record",
+      "why_deferred": "Whether the trustees authorized a periodic notice, and by what vote, is a fact of a separate record. The meeting shell used to supply one (Date of Action, TRUSTEES ACTING, a CERTIFICATION of 'the action recorded herein'); a letter has no action to certify."
+    },
+    {
+      "field": "recipient_identity",
+      "why_deferred": "The letter is addressed to 'All Beneficiaries', a class. No field records which beneficiaries the trust has or where they are, so naming individuals or addresses would be invented. The letter therefore does not claim to reach a named person."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "sender",
+      "source": "trustee_name",
+      "status": "gap — was a bracket slot ('[Trustee Name]') named as author and signatory"
+    },
+    {
+      "element": "reply_destination",
+      "source": "trustee_contact",
+      "status": "gap — was a bracket slot ('[Trustee contact information]') after an invitation to object"
+    },
+    {
+      "element": "notice_date",
+      "source": "notice_date",
+      "status": "gap — was silently replaced by today's date in two places"
+    },
+    {
+      "element": "trust_name",
+      "source": "trust record",
+      "status": "gap — was a bracket slot ('[Trust Name]') in five or more lines"
+    },
+    {
+      "element": "notice_interval",
+      "source": "trust record",
+      "status": "gap — rendered 'at least once every the period required by applicable law' when unrecorded"
+    },
+    {
+      "element": "state_basis",
+      "source": "trust record",
+      "status": "gap — was a bracket slot ('[State]') in the RE line and in the operative sentence"
+    },
+    {
+      "element": "compliance_claim",
+      "source": "computed in code",
+      "status": "gap — asserted the letter satisfies the requirement and was provided in accordance with state law and the Indenture"
+    },
+    {
+      "element": "legal_duty",
+      "source": "computed in code",
+      "status": "gap — recited that the Trustee is required to give notice"
+    },
+    {
+      "element": "entitlement_claim",
+      "source": "computed in code",
+      "status": "gap — asserted beneficiaries are entitled to be informed"
+    },
+    {
+      "element": "fiduciary_claim",
+      "source": "computed in code",
+      "status": "gap — asserted the notice is a fiduciary communication"
+    },
+    {
+      "element": "additional_context_containment",
+      "source": "computed in code",
+      "status": "gap — free text was interpolated raw at column zero, so a pasted 'Sincerely,' block forged a second signature and a certification"
+    },
+    {
+      "element": "meeting_shell",
+      "source": "computed in code",
+      "status": "gap — a letter was wrapped as TRUST MINUTES with a CERTIFICATION, Date of Action, MATTERS CONSIDERED AND RESOLUTIONS ADOPTED, an all-trustees signature block, and a 'not to be disclosed' notice"
+    },
+    {
+      "element": "compliance_tracker",
+      "source": "computed in code",
+      "status": "gap — creating the notice set notice_last_sent, recording a notice as sent that had not been sent"
+    }
+  ],
+  "banned_in_output": [
+    "This letter satisfies that requirement",
+    "provided in accordance with the periodic notice requirements",
+    "The Trustee is required to provide written notice",
+    "you are entitled to be informed regarding the administration of the Trust",
+    "This notice is a fiduciary communication",
+    "Any statement that a statutory or instrument notice requirement has been met, satisfied, complied with, or fulfilled.",
+    "Any statement of the beneficiary's legal entitlements or rights.",
+    "Any characterization of the trustee's conduct as fiduciary, prudent, or in good faith.",
+    "A notice date the trustee did not record — never today's date.",
+    "Any bracket placeholder: '[Trust Name]', '[State]', '[Trustee Name]', '[Trustee contact information]', or any other blank-fill slot.",
+    "TRUST MINUTES — this is a letter, not minutes.",
+    "CERTIFICATION",
+    "Date of Action",
+    "MATTERS CONSIDERED AND RESOLUTIONS ADOPTED",
+    "TRUSTEE SIGNATURES (a plural block naming trustees who did not sign)",
+    "at least once every the period required by applicable law"
+  ],
+  "generation_guidance": "Write the trustee's periodic notice to the beneficiaries as a letter. It says who gives it, on what date, the interval the trust's record holds, where a beneficiary may write with questions or objections, and any additional information the trustee chose to include. It does not claim the notice satisfies any requirement, does not say it was provided in accordance with any law or instrument, does not recite that a legal duty exists, does not state what a beneficiary is entitled to, and does not call itself fiduciary — those are conclusions for someone other than the template. It states nothing about delivery: creating it is not sending it. Every fact comes from what the trustee or the trust record supplies; an unrecorded fact is stated as unrecorded, never replaced by a bracket, today's date, or a default. It carries one signature block, for the trustee who signs it.",
+  "tracking": {
+    "generation_marks_sent": false,
+    "note": "Generating this letter writes a documents_log entry at status Generated with sent_at None. It does NOT advance notice_last_sent / notice_next_due. The single writer of those fields is the explicit mark_sent action, which is the trustee's actual act."
+  }
+}

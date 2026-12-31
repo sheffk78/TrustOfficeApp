@@ -497,10 +497,25 @@ class TestPeriodicNoticeTemplate:
         assert "September 16, 2026" in out  # ISO date formatted for the letter
         assert "objection" in out
 
-    def test_generator_defaults_without_state_context(self):
+    def test_generator_states_absence_instead_of_placeholders(self):
+        """An empty record must state what is missing, never print a slot.
+
+        This test previously pinned the defects themselves — it asserted the
+        output contained "[Trust Name]" and the ungrammatical "the period
+        required by applicable law". Both are now correct: the letter names the
+        trust generically, says no date and no interval were recorded, and prints
+        no bracket a trustee could sign over.
+        """
         out = minutes_router.generate_beneficiary_periodic_notice_content({})
-        assert "the period required by applicable law" in out
-        assert "[Trust Name]" in out
+        assert "[" not in out, "no bracket slot may reach the letter"
+        assert "] " not in out or "[" not in out
+        assert "the period required by applicable law" not in out
+        assert "fiduciary communication" not in out
+        assert "entitled to be informed" not in out
+        assert "satisfies that requirement" not in out
+        # Honest absence, stated plainly.
+        assert "not recorded" in out
+        assert "the Trust" in out
 
     def test_compute_helpers_deterministic(self):
         sent = datetime(2026, 9, 16, tzinfo=timezone.utc)
@@ -511,17 +526,31 @@ class TestPeriodicNoticeTemplate:
 
 
 class TestCreateMinutesAutoRecord:
-    """POST /minutes-templates with beneficiary_periodic_notice records the notice."""
+    """POST /minutes-templates logs the notice as GENERATED — never as sent.
+
+    This class used to assert the opposite: that creating the template set
+    notice_last_sent and notice_next_due, on the reasoning (in a code comment) that
+    "creating a periodic beneficiary notice IS sending the notice". It is not. The
+    create endpoint writes status "draft", performs no delivery, and the UI treats
+    PDF download and "Mark as sent" as separate later acts. Advancing the deadline
+    on generation turned off the critical "notice not yet sent" risk, pushed the
+    real deadline a full period out, and re-stamped itself on every regeneration.
+    """
 
     @pytest.mark.asyncio
-    async def test_creating_notice_marks_notice_last_sent(self, fake_db):
+    async def test_creating_notice_does_not_mark_it_sent(self, fake_db):
         await _seed_full_ca_state(fake_db)
         await fake_db.trusts.insert_one(dict(_seed_trust_obj("trust_ca")))
 
         template = MagicMock()
         template.trust_id = "trust_ca"
         template.template_type.value = "beneficiary_periodic_notice"
-        template.template_data = {"notice_date": "2026-09-16"}
+        template.template_data = {
+            "notice_date": "2026-09-16",
+            "trustee_name": "John Smith",
+            "trustee_contact": "john@smith.example",
+            "trustees_present": ["John Smith"],
+        }
 
         result = await minutes_router.create_minutes_from_template(
             template, {"user_id": "user_1"}
@@ -532,17 +561,41 @@ class TestCreateMinutesAutoRecord:
         assert "California" in result["generated_document"]
 
         stored = await fake_db.trust_state_compliance.find_one({"trust_id": "trust_ca", "state_code": "CA"})
-        assert stored is not None
+        assert stored is not None, "the document must still be logged"
+        # Generating is preparation. It must not claim the letter was sent.
+        assert stored["notice_last_sent"] is None
+        assert stored["notice_next_due"] is None
+
+        # The letter IS in the delivery log, honestly: generated, not sent.
+        log = stored["documents_log"]
+        assert len(log) == 1
+        assert log[0]["sent_at"] is None
+        assert log[0]["delivered_at"] is None
+        assert log[0]["generated_at"]
+
+    @pytest.mark.asyncio
+    async def test_mark_sent_advances_the_deadline(self, fake_db):
+        """The trustee's explicit act — not generation — owns the deadline."""
+        await _seed_full_ca_state(fake_db)
+        await fake_db.trusts.insert_one(dict(_seed_trust_obj("trust_ca")))
+
+        entry = await sc.log_compliance_document(
+            trust_id="trust_ca", user_id="user_1", doc_id="doc_1", kind="notice",
+            method="minutes-templates", notes="Periodic notice",
+        )
+        stored = await fake_db.trust_state_compliance.find_one({"trust_id": "trust_ca", "state_code": "CA"})
+        assert stored["notice_last_sent"] is None
+
+        await sc.update_documents_log(
+            "trust_ca",
+            {"doc_id": entry["doc_id"], "action": "mark_sent"},
+            {"user_id": "user_1"},
+        )
+        stored = await fake_db.trust_state_compliance.find_one({"trust_id": "trust_ca", "state_code": "CA"})
+        assert stored["documents_log"][0]["sent_at"] is not None
+        # Now, and only now, the deadline moves.
         assert stored["notice_last_sent"] is not None
         assert stored["notice_next_due"] is not None
-        # Deterministic: next_due is last_sent + 60 days
-        sent = datetime.fromisoformat(stored["notice_last_sent"])
-        if sent.tzinfo is None:
-            sent = sent.replace(tzinfo=timezone.utc)
-        else:
-            sent = sent.astimezone(timezone.utc).replace(tzinfo=None)
-        due = datetime.fromisoformat(stored["notice_next_due"])
-        assert 59 <= (due - sent).days <= 60
 
     @pytest.mark.asyncio
     async def test_prior_minutes_advance_the_minute_number(self, fake_db):
