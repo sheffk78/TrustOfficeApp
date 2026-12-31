@@ -107,3 +107,28 @@ def test_response_still_serializes_for_the_api():
     dumped = row.model_dump()
     assert isinstance(dumped["created_at"], str)
     assert dumped["created_at"] != "None"
+
+
+def test_benevolence_log_list_comprehension_is_covered_too():
+    """Second 500 site: routers/distributions.py:865 builds the benevolence log
+    with the same `[DistributionResponse(**d) for d in ...]` shape.
+
+    An independent review flagged that a router-level guard (patching the list in
+    get_distributions) would fix only that one caller and leave this one 500'ing.
+    Guarding the MODEL instead covers all nine construction sites at once —
+    distributions.py 285/346/416/511/577/613/678/865, none of which can now raise
+    on a null created_at. This pins the second site explicitly so a future
+    "optimisation" that moves the guard back into a router breaks here.
+    """
+    benevolence_dists = [
+        _record(distribution_id="dist_b1", is_benevolence=True,
+                benevolence_recipient_name="Local Food Bank"),
+        _record(distribution_id="dist_b2", is_benevolence=True,
+                benevolence_recipient_name="Animal Rescue", created_at=None),
+    ]
+    try:
+        distributions = [DistributionResponse(**d) for d in benevolence_dists]
+    except ValidationError as exc:
+        pytest.fail(f"benevolence-log list still 500s on a null created_at: {exc}")
+    assert len(distributions) == 2
+    assert all(d.created_at for d in distributions)
