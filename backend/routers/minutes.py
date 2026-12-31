@@ -2691,25 +2691,7 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # irrevocable distinction is carried by the descriptor for the types whose
     # name states it, and is otherwise not asserted. A type not in the enum is
     # not described at all — never guessed.
-    _trust_type = str(trust.get("trust_type") or "").strip().lower()
-    _trust_descriptor = {
-        "revocable": "Private Revocable Trust",
-        "revocable_living": "Private Revocable Living Trust",
-        "irrevocable": "Private Irrevocable Trust",
-        "irrevocable_family": "Private Irrevocable Family Trust",
-        "family": "Private Family Trust",
-        "institutional": "Institutional Trust",
-        "charitable": "Private Charitable Trust",
-        "charitable_remainder": "Charitable Remainder Trust",
-        "testamentary": "Private Testamentary Trust",
-        "business": "Business Trust",
-        "ecclesiastical": "Ecclesiastical Trust",
-        "special_needs": "Special Needs Trust",
-        "spendthrift": "Spendthrift Trust",
-        "life_insurance": "Life Insurance Trust",
-        "land": "Land Trust",
-        "other": "Private Trust",
-    }.get(_trust_type, "")
+    _trust_descriptor = trust_type_descriptor(trust)
     _descriptor_line = f"{_trust_descriptor}\n" if _trust_descriptor else ""
 
     if is_written_consent:
@@ -4736,94 +4718,179 @@ Effective Date: Immediately upon adoption
     
     return content
 
+# The trust's own form of words for its type — never an invented one. Every
+# TrustType enum value in models.py is mapped (M4). The revocable / irrevocable
+# distinction is carried only for the types whose name states it; a type not in
+# the enum returns "" and is not described at all, never guessed.
+_TRUST_TYPE_DESCRIPTOR = {
+    "revocable": "Private Revocable Trust",
+    "revocable_living": "Private Revocable Living Trust",
+    "irrevocable": "Private Irrevocable Trust",
+    "irrevocable_family": "Private Irrevocable Family Trust",
+    "family": "Private Family Trust",
+    "institutional": "Institutional Trust",
+    "charitable": "Private Charitable Trust",
+    "charitable_remainder": "Charitable Remainder Trust",
+    "testamentary": "Private Testamentary Trust",
+    "business": "Business Trust",
+    "ecclesiastical": "Ecclesiastical Trust",
+    "special_needs": "Special Needs Trust",
+    "spendthrift": "Spendthrift Trust",
+    "life_insurance": "Life Insurance Trust",
+    "land": "Land Trust",
+    "other": "Private Trust",
+}
+
+
+_VOTE_TEXT = {
+    "unanimous": "Unanimous approval",
+    "unanimous_written_consent": "Unanimous written consent",
+    "majority": "Approved by majority vote",
+    "all_present": "Approved by all Trustees present",
+    "by_consent": "Approved by written consent",
+}
+
+
+def _fmt_recorded_vote(data: dict) -> str:
+    """The vote the trustees actually recorded, never an assumed one.
+
+    This template hardcoded "Unanimous approval" on every record, which asserts
+    a unanimous vote on a resolution adopted by one trustee and read by a bank.
+    A recorded method is reproduced; an unrecorded one is a stated absence.
+    """
+    m = str((data or {}).get("decision_method") or "").strip().lower()
+    return _VOTE_TEXT.get(m, "[Not recorded (vote) — this resolution does not state how it was adopted]")
+
+
+def trust_type_descriptor(trust: dict | None) -> str:
+    """The trust's descriptor from its recorded type, or "" when unrecorded.
+
+    Returning "" rather than a default is deliberate: a document that must
+    describe the trust says so in its own words, and one that would merely be
+    describing it omits the descriptor. Either way nothing is guessed.
+    """
+    t = str((trust or {}).get("trust_type") or "").strip().lower()
+    return _TRUST_TYPE_DESCRIPTOR.get(t, "")
+
+
 def generate_bank_account_content(data: dict, trust: dict | None = None) -> str:
     """Generate content for bank account authorization.
 
-    Takes the trust because two facts in this record belong to the trust, not the
-    form: the account title (the trust's name) and the signatories (its trustees).
-    Without the trust it printed "[Trust Name], a Private Irrevocable Trust" as the
-    account title and "[Trustee Names], Trustee" as a signatory — slots for facts
-    the trust already held. The ban layer refused them, which turned a filled-in
-    trust into a 422; the defect was here, not in the ban.
+    Takes the trust because three facts in this record belong to the trust, not
+    the form: the account title (its name and its type), and the fallback
+    signatories (its trustees). The account title is the line a bank opens the
+    account on, so it must be the trust's own form of words or nothing — this
+    record used to hardcode ", a Private Irrevocable Trust" on every trust,
+    which made a revocable trust's banking document describe itself as
+    irrevocable. The signatories are the record's snapshot; the trust's live
+    trustee list is only consulted when the record carries no trustee fact at
+    all, because falling back whenever the list was empty re-appointed trustees
+    the form had deliberately removed.
     """
     trust = trust if isinstance(trust, dict) else {}
-    bank_name = data.get("bank_name", "[Bank Name]")
-    account_type = data.get("account_type", "checking")  # checking, savings, brokerage, money_market
-    purpose = data.get("purpose", "general trust administration")
-    authorized_signers = data.get("authorized_signers", [])
-    signature_requirement = data.get("signature_requirement", "any_one")
-    initial_deposit = data.get("initial_deposit") or 0
-    
+    account_type = str(data.get("account_type") or "").strip().lower()
+
+    def _absent(label: str) -> str:
+        return f"[Not recorded ({label}) — this record states nothing about it]"
+
+    bank_name = str(data.get("bank_name") or "").strip()
+    purpose = str(data.get("purpose") or "").strip()
+    effective_date = _fmt_iso_date(data.get("effective_date"))
+
+    # The registry offers "investment"; the generator only ever mapped
+    # "brokerage", so the UI's own option rendered the ungrammatical "a account".
     account_type_text = {
-        "checking": "checking account",
-        "savings": "savings account",
-        "brokerage": "brokerage/investment account",
-        "money_market": "money market account"
-    }.get(account_type, "account")
-    
+        "checking": "a checking account",
+        "savings": "a savings account",
+        "brokerage": "a brokerage or investment account",
+        "investment": "a brokerage or investment account",
+        "money_market": "a money market account",
+    }.get(account_type, "")
+
+    signature_requirement = str(data.get("signature_requirement") or "").strip()
     sig_text = {
         "any_one": "Any one authorized Trustee may sign individually for all transactions.",
         "any_two": "Any two authorized Trustees must sign jointly for all transactions.",
-        "threshold": f"Any one Trustee may sign for transactions up to ${int(data.get('signature_threshold') or 10000):,.2f}; two signatures required above that amount."
-    }.get(signature_requirement, "Any one authorized Trustee may sign individually.")
-    
-    deposit_text = f"${_parse_asset_amount(initial_deposit, label='Initial deposit'):,.2f}" if initial_deposit else "[Amount]"
+        "threshold": (
+            f"Any one Trustee may sign for transactions up to "
+            f"${int(data.get('signature_threshold') or 10000):,.2f}; two signatures "
+            f"required above that amount."
+        ),
+    }.get(signature_requirement, "")
 
-    # The account title is the trust's own name. An unnamed trust gets a generic
-    # title rather than a bracket a bank would reject.
+    initial_deposit = data.get("initial_deposit") or 0
+    deposit_text = f"${_parse_asset_amount(initial_deposit, label='Initial deposit'):,.2f}" if initial_deposit else ""
+
+    # The account title is the trust's own name and, when its type is recorded,
+    # its own descriptor. An unnamed trust gets a generic title rather than a
+    # bracket a bank would reject.
     _tn = str(trust.get("name") or "").strip()
     _acct_title = _tn if _tn and not (_tn.startswith("[") and _tn.endswith("]")) else "this Trust"
-    
-    content = f"""Resolution 1: Authorization to Open Bank Account
+    _descriptor = trust_type_descriptor(trust)
+    title_text = f"{_acct_title}, a {_descriptor}" if _descriptor else _acct_title
 
-WHEREAS, the Trustees deem it necessary and appropriate to establish a {account_type_text} for the purpose of {purpose};
-
-WHEREAS, the Trust Indenture authorizes the Trustees to open and maintain bank accounts in the name of the Trust;
-
-NOW, THEREFORE, BE IT RESOLVED that:
-
-• The Trustees are hereby authorized to open a {account_type_text} at {bank_name} in the name of this Trust.
-
-• The account shall be titled in substantially the following form:
-  "{_acct_title}, a Private Irrevocable Trust"
-  or such similar title as the financial institution may require.
-
-• The following Trustees are designated as authorized signatories on the account:
-"""
-    
     # The record's own snapshot wins. A trustee removed from the trust must NOT be
     # resurrected by falling back to the trust's current trustee list: the form
     # sends the attendees as a snapshot, and silently adding the trust's list back
     # re-appoints someone who was deleted. Fall back only when the record carries
     # no trustee fact at all.
-    _signers = [str(x).strip() for x in authorized_signers if str(x).strip()]
+    _signers = [str(x).strip() for x in (data.get("authorized_signers") or []) if str(x).strip()]
     if not _signers and "trustees_present" not in data:
         _raw = trust.get("trustees") or trust.get("trustee_names") or ""
         _signers = parse_trustees(_raw) if isinstance(_raw, str) else [
             str(x).strip() for x in (_raw if isinstance(_raw, list) else []) if str(x).strip()
         ]
+
+    # A resolution that names no account type or no bank is not one a bank can
+    # act on. Say so in the document rather than rendering a blank.
+    gates = [lbl for lbl, val in (("bank name", bank_name), ("account type", account_type)) if not val]
+    gate_block = (
+        f"[NOT READY TO EXECUTE — {' and '.join(gates)} not recorded. A resolution "
+        f"authorizing an account must name the institution and its type.]\n\n"
+        if gates else ""
+    )
+
+    content = f"""{gate_block}Resolution 1: Authorization to Open Bank Account
+
+WHEREAS, the Trustees deem it necessary and appropriate to establish {account_type_text or "an account whose type is not recorded"}{f" for the purpose of {purpose}" if purpose else ", no purpose for the account being recorded in this resolution"};
+
+NOW, THEREFORE, BE IT RESOLVED that:
+
+• The Trustees are hereby authorized to open {account_type_text or "an account whose type is not recorded"} at {bank_name or "an institution not recorded in this resolution"} in the name of this Trust.
+
+• The account shall be titled in substantially the following form:
+  "{title_text}"
+  or such similar title as the financial institution may require.
+
+• The following Trustees are designated as authorized signatories on the account:
+"""
     if _signers:
         for signer in _signers:
             content += f"    • {signer}, Trustee\n"
     else:
-        # No trustee recorded anywhere. Say so rather than printing a slot.
-        content += "    • No trustee is named in this record.\n"
-    
-    content += f"""
-• Signature Authority: {sig_text}
+        content += "    • No trustee is recorded in this resolution.\n"
 
-• The Trustees are authorized to deposit an initial amount of {deposit_text} from existing Trust funds or from new contributions to the Trust.
+    content += f"""
+• Signature Authority: {sig_text or "The signature authority for this account is not recorded in this resolution."}
+
+• {f"The Trustees are authorized to deposit an initial amount of {deposit_text} from existing Trust funds or from new contributions to the Trust." if deposit_text else "No initial deposit is recorded in this resolution. The Trustees are authorized to fund the account from existing Trust funds or from new contributions to the Trust, in an amount not recorded here."}
 
 • The Trustees are authorized to execute any and all documents, agreements, signature cards, resolutions, or certifications required by the financial institution to open and maintain the account.
 
 • Online banking and electronic transfer capabilities may be established as deemed appropriate by the Trustees.
 
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
+Vote: {_fmt_recorded_vote(data)}
 
+Effective Date: {effective_date or "[Not recorded (effective date) — this resolution states no date on which it takes effect]"}
+
+RECORD LIMITS
+This resolution records an action the Trustees took. It is not the trust
+instrument, it does not amend it, and it makes no finding about whether the
+instrument permits the account or the signature authority described. It states
+nothing about the account's treatment for tax or reporting purposes.
 """
-    
     return content
+
 
 def generate_change_of_situs_content(data: dict) -> str:
     """Generate content for change of situs"""
