@@ -1152,6 +1152,29 @@ class DistributionResponse(BaseModel):
     policy_version_id: Optional[str] = None
     policy_limit_warning: Optional[str] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _default_missing_created_at(cls, data):
+        """A legacy record with no created_at must not 500 the whole list.
+
+        Production, 2 occurrences on 2026-12-26 (GET /api/distributions):
+          DistributionResponse.created_at
+            Input should be a valid string [input_value=None, input_type=NoneType]
+        The list endpoint builds DistributionResponse(**d) for every row in one
+        comprehension, so a single incomplete document took down the member's
+        entire distribution history. Every writer today sets the field; this
+        guards the rows already in the database, whose provenance is no longer
+        recoverable. `date` (the business date the member actually chose) is the
+        most honest fallback; "" rather than a fabricated timestamp after that.
+
+        Runs in "before" mode on purpose: pydantic rejects None for a `str` field
+        during field validation, so a "after" validator would never be reached.
+        """
+        if isinstance(data, dict):
+            if not data.get("created_at"):
+                data = {**data, "created_at": data.get("date") or ""}
+        return data
+
 
 class DistributionUpdate(BaseModel):
     beneficiary_name: Optional[str] = None
