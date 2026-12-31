@@ -29,41 +29,10 @@ const parseNumberOrBlank = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-/**
- * Map the form's `meeting_type` to the backend's `decision_method` vocabulary.
- *
- * These are two names for the same recorded fact, and the backend's vote
- * formatter (_VOTE_TEXT) only recognises the decision_method spellings. An
- * unknown value is passed through unchanged rather than coerced to a guess: the
- * generator then states the recorded method in its own words instead of the
- * document asserting a vote nobody recorded.
- */
-const decisionMethodFromMeetingType = (meetingType) => {
-  if (!meetingType) return '';
-  const MAP = {
-    unanimous_written_consent: 'unanimous_written_consent',
-    in_person: 'all_present',
-    video_conference: 'all_present',
-  };
-  return MAP[meetingType] || meetingType;
-};
-
 const buildBaseData = (ctx) => {
   const { formData, trustEntity } = ctx;
   return {
     ...formData,
-    // The shared form collects how the trustees acted as `meeting_type`
-    // (MeetingInfoFields.js). The backend completeness gate asks for
-    // `decision_method` — a spec field only the resignation and denial builders
-    // ever set — so every other template was refused with 422 "How the decision
-    // was made" and could not generate AT ALL through the UI. Reproduced
-    // 2026-12-30 on distribution_to_beneficiaries.
-    //
-    // Derive it here, in the base every builder spreads, so one fix covers every
-    // template. An explicit decision_method (resignation/denial) still wins.
-    // When meeting_type was never chosen the value stays "" — unrecorded, not
-    // guessed — and the gate names the fact rather than the document inventing one.
-    decision_method: formData.decision_method || decisionMethodFromMeetingType(formData.meeting_type),
     trustees_present: formData.trustees_present.filter((t) => t.trim()),
     article_ref_distribution: trustEntity?.article_ref_distribution || '',
     article_ref_compensation: trustEntity?.article_ref_compensation || '',
