@@ -295,7 +295,10 @@ describe('StateCompliancePage compliance actions (doc generation)', () => {
     });
 
     // Confirmation that notice_last_sent was recorded
-    expect(await screen.findByText(/Notice recorded/)).toBeInTheDocument();
+    // Generation must not report the notice as sent; the deadline moves only on
+    // the explicit 'Mark as sent' action.
+    expect(await screen.findByText(/Notice generated/)).toBeInTheDocument();
+    expect(screen.queryByText(/recorded as sent/)).not.toBeInTheDocument();
     expect(screen.getByText('Download PDF')).toBeInTheDocument();
     // Page refetched the compliance record after the action (initial GET + refetch)
     const complianceGets = fetchWithAuth.mock.calls.filter(

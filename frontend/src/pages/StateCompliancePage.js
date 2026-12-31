@@ -281,7 +281,8 @@ export default function StateCompliancePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to generate notice');
       setNoticeResult({ minutesId: data.minutes_id, pdfReady: false });
-      toast.success('Beneficiary notice generated — notice recorded as sent');
+      // Generating is not sending: the deadline only moves on 'Mark as sent'.
+      toast.success('Beneficiary notice generated — mark it as sent once you dispatch it');
       loadData();
     } catch (e) {
       showError(toast, e, { operation: 'generate_beneficiary_notice', page: 'StateCompliance' });
@@ -530,7 +531,7 @@ export default function StateCompliancePage() {
                             <div className="flex items-center justify-between gap-2 p-2 bg-success/5 border border-success/20">
                               <span className="text-xs text-success flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3" />
-                                Notice recorded — last sent updated
+                                Notice generated — mark it sent when dispatched
                               </span>
                               <Button variant="ghost" onClick={downloadNoticePdf} className="text-xs text-gold hover:underline h-auto p-0 flex items-center gap-1">
                                 <Download className="w-3 h-3" />
