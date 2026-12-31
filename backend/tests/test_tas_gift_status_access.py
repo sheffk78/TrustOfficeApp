@@ -26,6 +26,14 @@ from server import SubscriptionMiddleware
 TEST_SECRET = server.JWT_SECRET or "tas-test-only-secret-not-for-production-123"
 assert server.JWT_SECRET, "JWT_SECRET must be set before importing this module"
 
+# The middleware verifies with the module-level server.JWT_SECRET captured at
+# import, while other test modules in this suite rewrite os.environ["JWT_SECRET"].
+# Under the canonical runner's fixed ordering (pytest -p no:randomly) a sibling
+# module's rewrite lands between import and this test, so a token signed with
+# TEST_SECRET stops verifying — the middleware takes its invalid-token early
+# return and both the allowed AND blocked cases report 200. Re-pin the secret on
+# the module for the duration of each test, so the test depends on its own state
+# and not on which module happened to run first.
 
 class AsyncCursor:
     def __init__(self, docs):
@@ -86,7 +94,8 @@ def test_status_exemption_does_not_open_other_reads(path, expected):
         return False
     with patch.object(server, "get_subscription_state", inactive_state), \
          patch.object(server, "_user_has_tas_status_access", gift_allowed), \
-         patch.object(server, "_user_has_payment_history", no_payment):
+         patch.object(server, "_user_has_payment_history", no_payment), \
+         patch.object(server, "JWT_SECRET", TEST_SECRET):
         response = asyncio.run(run())
     actual = response.json().get("result") if response.status_code == 200 else "blocked"
     assert actual == expected

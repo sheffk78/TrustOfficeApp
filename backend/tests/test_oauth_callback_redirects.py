@@ -91,7 +91,21 @@ class FakeAsyncClient:
 
 
 TOKEN_RESULTS: list = []
-cb.httpx.AsyncClient = FakeAsyncClient
+
+
+@pytest.fixture(autouse=True)
+def _patch_async_client(monkeypatch):
+    """Replace httpx.AsyncClient ONLY for the duration of each test in this module.
+
+    This used to be a module-level assignment (`cb.httpx.AsyncClient =
+    FakeAsyncClient`), which was never restored: it corrupted the global httpx
+    module for every test file collected afterwards. The visible damage was
+    tests/test_tas_gift_status_access.py failing in the full run with
+    `'FakeAsyncClient' object has no attribute 'get'` while passing standalone
+    (found 2026-12-31). monkeypatch reverts it automatically at teardown, so this
+    module's stub can no longer leak into anyone else's run.
+    """
+    monkeypatch.setattr(cb.httpx, "AsyncClient", FakeAsyncClient)
 
 
 @pytest.fixture(autouse=True)
