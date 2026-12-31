@@ -72,6 +72,10 @@ def _seed_bank(db, minutes_id="minutes_ui", user_id="owner_ui"):
             "participants_text": "Alice Trustee, Deleted Trustee",
             "other_attendees_text": "", "bank_name": "Fixture Bank",
             "account_number": "9876", "account_type": "checking", "initial_deposit": "$2,560.00",
+            # bank_account_authorization is now spec-gated: the resolution must name its
+            # signatories explicitly rather than inherit them, so a fixture that omits them
+            # would fail the completeness gate before reaching the validation under test.
+            "authorized_signers": ["Alice Trustee"],
         },
     }
     asyncio.run(db.minutes_templates.insert_one(doc))
@@ -221,8 +225,17 @@ def test_viewer_denial_precedes_any_write_on_both_routes(app_db, monkeypatch):
 
 
 def test_delegated_preparer_can_edit_owner_record_without_cross_tenant_match(app_db, monkeypatch):
+    """This test is about tenant isolation, not about any one template's
+    completeness. It clears trustees_present and asserts the clear stuck, so it
+    needs a template that has no spec gate — otherwise the completeness gate
+    refuses the save before the isolation path is exercised. general_meeting is
+    spec-ungated and meeting-shaped, which keeps the assertion meaningful.
+    """
     app, db = app_db
     record = _seed_bank(db, "delegated_minutes")
+    asyncio.run(db.minutes_templates.update_one(
+        {"minutes_id": "delegated_minutes"}, {"$set": {"template_type": "general_meeting"}},
+    ))
 
     async def preparer():
         return DELEGATE

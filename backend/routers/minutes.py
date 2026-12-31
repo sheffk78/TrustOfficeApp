@@ -202,6 +202,11 @@ async def ensure_minute_number(trust_id: str, template_data: dict) -> dict:
 # record at all — while the ungated paths rendered a document hiding the same
 # fact. Only None/blank-string/empty-list is "absent".
 _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
+    "bank_account_authorization": [
+        ("bank_name", "Bank Name"),
+        ("account_type", "Account Type"),
+        ("authorized_signers", "Authorized Signers"),
+    ],
     "distribution_to_beneficiaries": [
         ("distribution_total", "Total distribution amount"),
         ("distribution_date", "Payment due date"),

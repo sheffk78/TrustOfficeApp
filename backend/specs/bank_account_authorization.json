@@ -8,82 +8,170 @@
   "assistant_mode": "record_of_action",
   "council_source": "TEMPLATE-LEDGER.md #42",
   "review": "defect register written from the shipped generator at 16e3b2f4; 9 defects, all reproduced before being closed",
-
   "required_facts": [
-    "bank_name",
-    "account_type",
-    "authorized_signers"
+    {
+      "field": "bank_name",
+      "label": "Bank Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to the literal '[Bank Name]' and rendered it into a resolution a bank acts on.",
+      "note": "The institution as it holds its own name. Printed in the resolution and in the account's description."
+    },
+    {
+      "field": "account_type",
+      "label": "Account Type",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "checking",
+        "savings",
+        "investment"
+      ],
+      "closes_defect": "The registry offers 'investment' but the generator only mapped 'brokerage', so the UI's own option rendered the ungrammatical 'a account'.",
+      "note": "The kind of account the bank will open. Every registry option must render its own noun phrase."
+    },
+    {
+      "field": "authorized_signers",
+      "label": "Authorized Signers",
+      "type": "trusteelist",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Fell back to the trust's live trustee list whenever the form's list was empty, re-appointing a trustee the record had removed.",
+      "note": "A snapshot. A trustee removed here is not restored from the trust."
+    },
+    {
+      "field": "purpose",
+      "label": "Purpose",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'general trust administration', inventing the trustees' reason for the account.",
+      "note": "Why the trustees want the account, as they recorded it. Omitted when unrecorded."
+    },
+    {
+      "field": "initial_deposit",
+      "label": "Initial Deposit",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Defaulted to the literal '[Amount]'.",
+      "note": "Optional funding amount. A blank states no deposit is recorded."
+    },
+    {
+      "field": "signature_requirement",
+      "label": "Signature Requirement",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "any_one",
+        "any_two",
+        "threshold"
+      ],
+      "closes_defect": "An unrecognised value fell through to a bare 'Any one authorized Trustee may sign individually' with no recorded basis.",
+      "note": "How many signatures the account requires. Unrecorded means the resolution says so."
+    },
+    {
+      "field": "decision_method",
+      "label": "Decision Method",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "unanimous",
+        "majority",
+        "unanimous_written_consent"
+      ],
+      "closes_defect": "Hardcoded 'Vote: Unanimous approval' on every record regardless of how the trustees acted.",
+      "note": "How the resolution was adopted. Reproduced or stated absent."
+    },
+    {
+      "field": "effective_date",
+      "label": "Effective Date",
+      "type": "date",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Hardcoded 'Immediately upon adoption'.",
+      "note": "When the resolution takes effect. Formatted for prose."
+    }
   ],
   "deferred_facts": [
-    "purpose",
-    "initial_deposit",
-    "signature_requirement",
-    "signature_threshold",
-    "decision_method",
-    "effective_date",
-    "trust.name",
-    "trust.trustees",
-    "trust.trust_type"
+    {
+      "field": "signature_threshold",
+      "why_deferred": "Only meaningful when signature_requirement is 'threshold'. A threshold defaulted for other requirements would state a signing limit nobody set."
+    },
+    {
+      "field": "trust.name",
+      "why_deferred": "Belongs to the trust record, not the form. Used for the account title; an unnamed trust gets 'this Trust', never a bracket."
+    },
+    {
+      "field": "trust.trust_type",
+      "why_deferred": "Belongs to the trust record. Drives the descriptor in the account title; unrecorded means no descriptor is asserted."
+    },
+    {
+      "field": "trust.trustees",
+      "why_deferred": "Belongs to the trust record. Used only as a signatory fallback when the record carries no trustee fact at all, so a removed trustee is never restored."
+    }
   ],
-
   "required_elements": [
     {
       "element": "bank_name",
       "source": "bank_name",
-      "status": "gap \u2014 defaulted to '[Bank Name]', a slot in a document a bank reads; now a stated absence"
+      "status": "gap — defaulted to '[Bank Name]', a slot in a document a bank reads; now a stated absence"
     },
     {
       "element": "account_type",
       "source": "account_type",
-      "status": "gap \u2014 the registry offers 'investment' but the generator only mapped 'brokerage', so the UI's own option rendered 'a account'; now mapped, and article agrees with the noun"
+      "status": "gap — the registry offers 'investment' but the generator only mapped 'brokerage', so the UI's own option rendered 'a account'; now mapped, and article agrees with the noun"
     },
     {
       "element": "account_title",
-      "source": "trust.name + trust.trust_type",
-      "status": "gap \u2014 hardcoded ', a Private Irrevocable Trust' on every record, so a revocable trust produced a banking document describing itself as irrevocable; now derived from the trust, absent when unknown"
+      "source": "trust record",
+      "status": "gap — hardcoded ', a Private Irrevocable Trust' on every record, so a revocable trust produced a banking document describing itself as irrevocable; the title now takes the trust's own name and its own type descriptor, and an unrecorded type asserts no descriptor at all"
     },
     {
       "element": "authorized_signers",
       "source": "authorized_signers, then trust.trustees as fallback",
-      "status": "gap \u2014 fell back to the trust's current trustee list whenever the form's list was empty, reappointing a trustee the form had deliberately removed; the record's trustees_present snapshot now wins"
+      "status": "gap — fell back to the trust's current trustee list whenever the form's list was empty, reappointing a trustee the form had deliberately removed; the record's trustees_present snapshot now wins"
     },
     {
       "element": "signature_authority",
       "source": "signature_requirement + signature_threshold",
-      "status": "gap \u2014 an unrecognised value fell through to a bare 'Any one authorized Trustee may sign individually' with no period and no recorded basis; now states the absence"
+      "status": "gap — an unrecognised value fell through to a bare 'Any one authorized Trustee may sign individually' with no period and no recorded basis; now states the absence"
     },
     {
       "element": "initial_deposit",
       "source": "initial_deposit",
-      "status": "gap \u2014 defaulted to '[Amount]'; now a stated absence"
+      "status": "gap — defaulted to '[Amount]'; now a stated absence"
     },
     {
       "element": "purpose",
       "source": "purpose",
-      "status": "gap \u2014 defaulted to 'general trust administration', an invented statement of why the trustees want the account; now omitted when unrecorded"
+      "status": "gap — defaulted to 'general trust administration', an invented statement of why the trustees want the account; now omitted when unrecorded"
     },
     {
       "element": "vote",
       "source": "decision_method",
-      "status": "gap \u2014 hardcoded 'Vote: Unanimous approval' on every record regardless of how the trustees acted; now reproduced or stated absent"
+      "status": "gap — hardcoded 'Vote: Unanimous approval' on every record regardless of how the trustees acted; now reproduced or stated absent"
     },
     {
       "element": "effective_date",
       "source": "effective_date",
-      "status": "gap \u2014 hardcoded 'Immediately upon adoption'; now reproduced or stated absent"
+      "status": "gap — hardcoded 'Immediately upon adoption'; now reproduced or stated absent"
     },
     {
       "element": "record_limits",
-      "source": "generator",
-      "status": "gap \u2014 no limits block, so the record read as a legal determination; now carried"
+      "source": "generated statement, no field",
+      "status": "gap — no limits block, so the record read as a legal determination; now carried"
     },
     {
       "element": "authority_for_opening",
-      "source": "generator",
-      "status": "gap \u2014 asserted 'the Trust Indenture authorizes the Trustees to open and maintain bank accounts', a claim about an instrument this template has never read; now removed"
+      "source": "generated statement, no field",
+      "status": "gap — asserted 'the Trust Indenture authorizes the Trustees to open and maintain bank accounts', a claim about an instrument this template has never read; now removed"
     }
   ],
-
   "banned_in_output": [
     "bracket placeholders of any kind ('[Bank Name]', '[Amount]', '[Trust Name]', '[Trustee Names]')",
     "'N/A', 'None', 'Not specified', 'TBD' used as a substitute for an unrecorded fact",
@@ -98,6 +186,5 @@
     "a signature-authority clause that is not one of the recorded options",
     "a certification of the trustees' own conduct or prudence"
   ],
-
-  "generation_guidance": "This is a resolution the trustees adopt and hand to a bank. Every fact it states must come from the form or the trust record; every fact it lacks must be a stated absence naming what is missing. The account title is the single most consequential line \u2014 a bank uses it to open the account, and a wrong descriptor (irrevocable when the trust is revocable) is a materially false statement about the instrument. The signatory list must be the record's snapshot, never the trust's live list, because a removed trustee restored by a fallback is a re-appointment nobody voted for."
+  "generation_guidance": "This is a resolution the trustees adopt and hand to a bank. Every fact it states must come from the form or the trust record; every fact it lacks must be a stated absence naming what is missing. The account title is the single most consequential line — a bank uses it to open the account, and a wrong descriptor (irrevocable when the trust is revocable) is a materially false statement about the instrument. The signatory list must be the record's snapshot, never the trust's live list, because a removed trustee restored by a fallback is a re-appointment nobody voted for."
 }

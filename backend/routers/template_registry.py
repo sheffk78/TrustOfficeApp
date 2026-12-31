@@ -596,11 +596,41 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "icon": "landmark",
         "category": "financial",
         "fields": [
-            {"name": "bank_name", "label": "Bank Name", "type": "text", "required": True},
+            {"name": "bank_name", "label": "Bank Name", "type": "text", "required": True,
+             "help": "The institution where the account will be opened. It is printed in the "
+                     "resolution and is the line the bank acts on, so it must be the name as the "
+                     "institution holds it, not a nickname."},
             {"name": "account_type", "label": "Account Type", "type": "select", "required": True,
-             "options": ["checking", "savings", "investment"]},
-            {"name": "initial_deposit", "label": "Initial Deposit", "type": "currency", "required": False},
-            {"name": "authorized_signers", "label": "Authorized Signers", "type": "trusteelist", "required": True},
+             "options": ["checking", "savings", "investment"],
+             "help": "The kind of account. This appears in the resolution and in the account's "
+                     "description; choose the type the bank will actually open."},
+            {"name": "initial_deposit", "label": "Initial Deposit", "type": "currency", "required": False,
+             "help": "Optional. The amount funding the account when it opens. If you leave it "
+                     "blank the resolution states that no initial deposit is recorded, rather "
+                     "than showing a placeholder."},
+            {"name": "authorized_signers", "label": "Authorized Signers", "type": "trusteelist", "required": True,
+             "help": "The trustees who may sign on this account. This is taken as a snapshot: a "
+                     "trustee you remove here is not re-added from the trust's current trustee "
+                     "list, so check the list before generating."},
+            {"name": "purpose", "label": "Purpose of the Account", "type": "text", "required": False,
+             "help": "Optional. Why the trust needs this account, in your own words. It is "
+                     "recorded in the resolution. Leave it blank and the resolution says no purpose "
+                     "was recorded rather than inventing one."},
+            {"name": "signature_requirement", "label": "Signature Requirement", "type": "select",
+             "required": False, "options": ["any_one", "any_two", "threshold"],
+             "help": "How many trustees must sign on this account. Leave it blank if the bank will "
+                     "set this separately; the resolution will say the authority is not recorded."},
+            {"name": "signature_threshold", "label": "Threshold Amount", "type": "currency", "required": False,
+             "help": "Only used when the requirement above is 'threshold'. The amount one trustee "
+                     "may sign for before a second signature is needed. Defaults to $10,000.00 if "
+                     "you choose 'threshold' and leave this blank."},
+            {"name": "decision_method", "label": "How Adopted", "type": "select", "required": False,
+             "options": ["unanimous", "majority", "unanimous_written_consent"],
+             "help": "How the trustees adopted this resolution. It is recorded as the vote. If you "
+                     "leave it blank the resolution states it does not record how it was adopted."},
+            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": False,
+             "help": "Optional. When the authorization takes effect. Leave it blank and the "
+                     "resolution states no effective date was recorded."},
         ],
         "ai_prompt_template": (
             "Generate minutes authorizing a bank account for {trust_name}. "

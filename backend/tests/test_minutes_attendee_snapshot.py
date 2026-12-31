@@ -177,6 +177,10 @@ async def test_deleted_attendee_stays_excluded_and_deposit_creates_one_schedule_
             "account_number": "9876",
             "account_type": "checking",
             "initial_deposit": "$2,560.00",
+            # bank_account_authorization is spec-gated: the resolution must name its
+            # signatories. Without them the completeness gate refuses the save before
+            # the attendee-snapshot behaviour under test is reached.
+            "authorized_signers": ["Alice Trustee"],
         },
     )
     created = await minutes_router.create_minutes_from_template(request, USER)
