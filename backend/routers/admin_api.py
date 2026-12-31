@@ -28,6 +28,7 @@ import os
 import logging
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 import time
 
 import stripe
@@ -1095,29 +1096,104 @@ def _subscription_status_from_stripe(stripe_sub) -> str:
 
 
 def _stripe_sub_to_dict(stripe_sub):
-    """Best-effort conversion of Stripe subscription object to plain dict."""
+    """Best-effort conversion of Stripe subscription object to plain dict.
+
+    MUST return a dict or None — never the raw resource. Callers do
+    `sub_dict.get(...)`, and stripe 17+ raises
+    "AttributeError: 'get' is a dict method, but a Subscription is not a dict"
+    instead of returning None. That took the whole renewals card down as a 500
+    (6 occurrences, first seen 2026-11-23). Any future SDK that offers none of
+    these converters degrades to an attribute-by-attribute copy rather than
+    handing back an object the caller cannot use.
+    """
     if stripe_sub is None:
         return None
     if isinstance(stripe_sub, dict):
         return stripe_sub
     # Stripe SDK 9-16 exposes stripe.util; 17+ moved helpers to stripe._util and
-    # added to_dict() on resources. Use whatever works — never return the raw
-    # Stripe object because newer SDKs block .get() on it.
+    # added to_dict() on resources.
+    for getter in (lambda: __import__("stripe._util", fromlist=["convert_to_dict"]).convert_to_dict(stripe_sub),
+                   lambda: __import__("stripe.util", fromlist=["convert_to_dict"]).convert_to_dict(stripe_sub),
+                   lambda: stripe_sub.to_dict()):
+        try:
+            converted = getter()
+        except Exception:
+            continue
+        if isinstance(converted, dict):
+            return converted
+    # Last resort: the SDK offered no converter at all. Copy recursively, because a
+    # SHALLOW copy is not enough — `items` would survive as a raw Stripe object and
+    # `items.get("data")` raises the very same AttributeError one level deeper.
+    # Two call sites read into items: _resolve_period_end_ts() and the plan_type /
+    # billing_period derivation in _build_renewal_row(). An independent review
+    # reproduced both AttributeErrors with a shallow copy before this was fixed.
+    return _deep_plain(stripe_sub)
+
+
+def _deep_plain(obj, _depth=0, _seen=None):
+    """Convert a Stripe resource (or anything nested in one) into plain dicts/lists.
+
+    Never returns a raw API resource, and never raises on a weird attribute — an
+    unreadable field is simply omitted, because a partially-populated renewal row
+    the member can see beats a 500 they cannot.
+    """
+    if _depth > 6:  # Stripe nesting is shallow; refuse to spiral on cycle/oddity
+        return None
+    if _seen is None:
+        _seen = set()
+    if obj is None or isinstance(obj, (str, bytes, int, float, bool)):
+        return obj
+    oid = id(obj)
+    if oid in _seen:
+        return None
+    _seen.add(oid)
+
+    if isinstance(obj, Mapping):
+        out = {}
+        try:
+            items = list(obj.items())
+        except Exception:
+            items = [(k, _safe_get(obj, k)) for k in _safe_keys(obj)]
+        for k, v in items:
+            conv = _deep_plain(v, _depth + 1, _seen)
+            if conv is not None or v is None:
+                out[k] = conv
+        return out
+
+    if isinstance(obj, (list, tuple, set)):
+        return [_deep_plain(v, _depth + 1, _seen) for v in obj]
+
+    # A Stripe resource: it supports __getitem__/keys() but blocks .get().
+    if hasattr(obj, "keys") and hasattr(obj, "__getitem__"):
+        out = {}
+        keys = _safe_keys(obj)
+        for k in keys:
+            raw = _safe_get(obj, k)
+            conv = _deep_plain(raw, _depth + 1, _seen)
+            if conv is not None or raw is None:
+                out[k] = conv
+        # Nothing readable at all -> None, so callers' `or {}` guard applies and a
+        # blank row is not mistaken for a populated one.
+        return out or None
+
+    return None
+
+
+def _safe_keys(obj):
     try:
-        import stripe._util as _stripe_util
-        return _stripe_util.convert_to_dict(stripe_sub)
+        return [k for k in obj.keys() if isinstance(k, str)]
     except Exception:
-        pass
+        return []
+
+
+def _safe_get(obj, key):
     try:
-        import stripe.util as _stripe_util_legacy
-        return _stripe_util_legacy.convert_to_dict(stripe_sub)
+        return obj[key]
     except Exception:
-        pass
-    try:
-        return stripe_sub.to_dict()
-    except Exception:
-        pass
-    return stripe_sub
+        try:
+            return getattr(obj, key)
+        except Exception:
+            return None
 
 
 def _first_item_price_unit_amount(stripe_sub) -> Optional[int]:
