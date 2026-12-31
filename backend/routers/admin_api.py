@@ -1139,6 +1139,13 @@ def _deep_plain(obj, _depth=0, _seen=None):
     Never returns a raw API resource, and never raises on a weird attribute — an
     unreadable field is simply omitted, because a partially-populated renewal row
     the member can see beats a 500 they cannot.
+
+    `_seen` holds the ids on the CURRENT descent path, not every object ever
+    visited. That distinction is load-bearing: Stripe routinely expands one object
+    under two sibling keys (customer and customer_details are the same Customer), so
+    a globally-shared seen-set silently dropped the second one — data loss in the
+    exact function written to prevent it. Ids are removed on the way back up, so
+    only a genuine cycle is cut, and a recycled id() from the GC cannot fake one.
     """
     if _depth > 6:  # Stripe nesting is shallow; refuse to spiral on cycle/oddity
         return None
@@ -1150,7 +1157,13 @@ def _deep_plain(obj, _depth=0, _seen=None):
     if oid in _seen:
         return None
     _seen.add(oid)
+    try:
+        return _deep_plain_body(obj, _depth, _seen)
+    finally:
+        _seen.discard(oid)
 
+
+def _deep_plain_body(obj, _depth, _seen):
     if isinstance(obj, Mapping):
         out = {}
         try:
@@ -1176,8 +1189,7 @@ def _deep_plain(obj, _depth=0, _seen=None):
     # A Stripe resource: it supports __getitem__/keys() but blocks .get().
     if hasattr(obj, "keys") and hasattr(obj, "__getitem__"):
         out = {}
-        keys = _safe_keys(obj)
-        for k in keys:
+        for k in _safe_keys(obj):
             raw = _safe_get(obj, k)
             conv = _deep_plain(raw, _depth + 1, _seen)
             if conv is not None or raw is None:

@@ -227,6 +227,32 @@ def test_junk_items_falls_back_to_keyed_access():
     assert out.get("id") == "sub_recovered"
 
 
+def test_same_object_under_two_sibling_keys_is_not_dropped():
+    """Stripe expands one object under several keys (customer + customer_details).
+
+    A globally-shared seen-set silently dropped the second occurrence — data loss
+    inside the function written to prevent data loss. Independence of siblings is
+    the contract.
+    """
+    customer = Stripe17Subscription({"id": "cus_shared", "email": "a@b.c"})
+    sub = Stripe17Subscription({
+        "id": "sub_sib", "customer": customer, "customer_details": customer,
+    })
+    out = _stripe_sub_to_dict(sub)
+    assert out["customer"]["id"] == "cus_shared"
+    assert out["customer_details"]["id"] == "cus_shared", \
+        "second reference to the same object was dropped as if it were a cycle"
+
+
+def test_a_real_cycle_is_still_cut():
+    """Path-tracking must not weaken the cycle guard it replaced."""
+    payload = {"id": "sub_cycle2"}
+    sub = Stripe17Subscription(payload)
+    payload["self"] = sub
+    out = _stripe_sub_to_dict(sub)
+    assert isinstance(out, dict) and out["id"] == "sub_cycle2"
+
+
 def test_renewal_row_fields_survive_a_deep_stripe_shaped_resource():
     """Every field _build_renewal_row reads must come through the conversion."""
     sub = Stripe17Subscription({
