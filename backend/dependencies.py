@@ -128,10 +128,22 @@ def _parse_iso_datetime(date_str: Optional[str]) -> Optional[datetime]:
 
 
 def _resolve_effective_plan_type(sub: dict, is_forever_free: bool) -> str:
-    """Map legacy/trial/free plan types based on forever-free eligibility."""
+    """Map legacy/trial/free plan types based on forever-free eligibility.
+
+    is_forever_free is an ELIGIBILITY fact (a forever-free email, an admin, or a
+    forever_free plan) and it must win over the subscription row. A user with no
+    billing record gets a placeholder row with plan_type="none" (see
+    _ensure_subscription_exists), and the previous version returned "none" for
+    those users — silently discarding the forever-free grant. Reproduced
+    2026-12-30: an admin whose row was "none"/"expired" was refused every GET
+    with 403, because the admin/forever-free check above had already decided
+    true and then been thrown away here.
+    """
+    if is_forever_free:
+        return "forever_free"
     raw_plan = sub.get("plan_type")
     if raw_plan in ("trial", "forever_free", "free"):
-        return "forever_free" if is_forever_free else "free"
+        return "free"
     return raw_plan or "trial"
 
 
