@@ -43,7 +43,7 @@ const isAdminUser = (user) =>
  * Returns the single highest-priority message descriptor, or null if no
  * message should be shown.
  */
-function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
+export function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
   // No subscription loaded yet → nothing to show
   if (!subscription) return null;
 
@@ -172,21 +172,32 @@ function pickMessage({ user, subscription, subscriptionExpired, isReadOnly }) {
     };
   }
 
-  // Priority 5 — trust limit exceeded (dismissible)
+  // Priority 5 — trust limit reached or exceeded (dismissible)
+  //
+  // needs_upgrade is only true when the backend sees count > limit, so gating on
+  // it alone kept this banner silent for a user sitting AT their cap — the exact
+  // moment they'd want to upgrade. Fire on at-or-over instead, but keep the
+  // wording honest: "at your limit" and "you have more than your plan allows"
+  // are different facts and must not be blurred into one sentence.
   if (
-    subscription.needs_upgrade &&
     subscription.trust_limit !== null &&
     subscription.trust_limit !== undefined &&
     subscription.trust_count !== null &&
     subscription.trust_count !== undefined &&
-    subscription.trust_count >= subscription.trust_limit
+    (subscription.needs_upgrade ||
+      subscription.trust_count >= subscription.trust_limit)
   ) {
+    const over = subscription.trust_count > subscription.trust_limit;
     return {
       key: 'trust-limit',
       critical: false,
       severity: 'warning',
       icon: Zap,
-      title: `Your plan supports ${subscription.trust_limit} trusts but you have ${subscription.trust_count} — upgrade to manage all`,
+      title: over
+        ? `Your plan supports ${subscription.trust_limit} trusts but you have ${subscription.trust_count} — upgrade to manage all`
+        : `Your plan supports ${subscription.trust_limit} ${
+            subscription.trust_limit === 1 ? 'trust' : 'trusts'
+          } — you've reached your limit`,
       subtitle: 'Upgrade your plan to manage all of your trusts.',
       ctaLabel: 'Upgrade',
       ctaLink: '/settings/billing?wp=1&action=upgrade',
