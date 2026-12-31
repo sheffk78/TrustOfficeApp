@@ -232,18 +232,24 @@ export default function DashboardPage() {
           {trusts.length === 1 && !loading && !orgView && (
             <div className="mb-8" data-testid="add-trust-affordance">
               {(() => {
-                const limit = subscription?.trust_limit;
-                const count = subscription?.trust_count ?? trusts.length;
-                const unlimited = limit === 'unlimited' || limit === null || limit === undefined;
-                const atLimit = !unlimited && typeof limit === 'number' && count >= limit;
-                // Below limit: go create. At limit: the wizard is a hard stop, so
-                // send them to billing instead of a form that will 402.
+                const rawLimit = subscription?.trust_limit;
+                // 999 is a frontend placeholder (buildAdminSubscriptionState), NOT a
+                // real entitlement, so it cannot be rendered as a number OR as
+                // "unlimited" — the app doesn't actually know the limit here. Only
+                // a real server value or an explicit 'unlimited' counts as known.
+                const limitKnown =
+                  rawLimit !== null && rawLimit !== undefined && rawLimit !== 999;
+                const unlimited = limitKnown && rawLimit === 'unlimited';
+                // Prefer the real loaded trust list over the placeholder counter.
+                const count = trusts.length;
+                const atLimit =
+                  limitKnown && !unlimited && Number(rawLimit) > 0 && count >= Number(rawLimit);
                 return atLimit ? (
                   <div className="card-trust flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                       <h3 className="font-serif text-lg text-navy">Manage multiple trusts</h3>
                       <p className="text-sm text-muted-foreground mt-1">
-                        Your plan supports {limit} {limit === 1 ? 'trust' : 'trusts'} and you're using {count}.
+                        Your plan supports {rawLimit} {Number(rawLimit) === 1 ? 'trust' : 'trusts'} and you're using {count}.
                         Upgrade to add more.
                       </p>
                     </div>
@@ -262,7 +268,9 @@ export default function DashboardPage() {
                       <p className="text-sm text-muted-foreground mt-1">
                         {unlimited
                           ? 'Your plan supports unlimited trusts.'
-                          : `Your plan supports ${limit} ${limit === 1 ? 'trust' : 'trusts'} · ${count} in use.`}
+                          : limitKnown
+                            ? `Your plan supports ${rawLimit} ${Number(rawLimit) === 1 ? 'trust' : 'trusts'} · ${count} in use.`
+                            : 'Add another trust to your account.'}
                       </p>
                     </div>
                     <Button

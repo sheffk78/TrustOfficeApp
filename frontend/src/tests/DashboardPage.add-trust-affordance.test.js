@@ -132,6 +132,23 @@ describe('Dashboard — add-trust affordance for single-trust accounts', () => {
     expect(screen.getByText(/unlimited trusts/i)).toBeInTheDocument();
   });
 
+  test('placeholder subscription (limit 999, count 0) never renders "999 trusts"', () => {
+    // Regression: buildAdminSubscriptionState hardcodes trust_limit 999 /
+    // trust_count 0. The first shipped version printed "supports 999 trusts ·
+    // 0 in use" on an account holding one trust.
+    renderWith({
+      trusts: [{ trust_id: 'trust_1', name: 'First Trust' }],
+      subscription: { plan_type: 'forever_free', trust_limit: 999, trust_count: 0 },
+    });
+
+    const affordance = screen.getByTestId('add-trust-affordance');
+    expect(affordance.textContent).not.toMatch(/999/);
+    expect(affordance.textContent).not.toMatch(/0 in use/);
+    // Must not claim a limit it doesn't know — "unlimited" would be a guess too.
+    expect(affordance.textContent).not.toMatch(/unlimited/i);
+    expect(affordance.textContent).toMatch(/Add another trust/i);
+  });
+
   test('two or more trusts use Trust Manager instead of the affordance', () => {
     renderWith({
       trusts: [
