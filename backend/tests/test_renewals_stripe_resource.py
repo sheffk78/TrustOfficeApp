@@ -74,9 +74,28 @@ def test_converter_is_preferred_when_available():
     assert _stripe_sub_to_dict(Convertible()) == {"id": "sub_ok", "customer": "cus_ok"}
 
 
-def test_plain_dict_passes_through_untouched():
+def test_plain_dict_is_copied_faithfully():
+    """A dict input must come back equal — with the same values, no field loss.
+
+    Identity is deliberately NOT asserted: input is re-walked by _deep_plain so any
+    Stripe resource nested inside it gets converted too. Callers only read the
+    result, so a faithful copy is the contract; returning the caller's own object
+    was how the raw-resource leak got in.
+    """
     payload = {"id": "sub_dict", "customer": "cus_dict"}
-    assert _stripe_sub_to_dict(payload) is payload
+    out = _stripe_sub_to_dict(payload)
+    assert out == payload
+    assert out is not payload
+
+
+def test_a_dict_holding_a_nested_resource_is_still_converted():
+    """The concrete leak: a plain dict wrapping a raw Stripe resource."""
+    sub = {"id": "sub_wrap", "items": Stripe17Subscription({
+        "data": [Stripe17Subscription({"id": "si_1", "current_period_end": 1798761600})],
+    })}
+    out = _stripe_sub_to_dict(sub)
+    assert isinstance(out["items"], dict)
+    assert out["items"]["data"][0].get("current_period_end") == 1798761600
 
 
 def test_none_stays_none():
@@ -156,4 +175,78 @@ def test_deep_conversion_does_not_recurse_forever():
     out = _stripe_sub_to_dict(sub)
     assert isinstance(out, dict)
     assert out["id"] == "sub_cycle"
+
+
+# --------------------------------------------------------------------------- #
+# Hostile Mappings. An independent review of the first deep-conversion version
+# found `for k, v in list(obj.items())` unpacked OUTSIDE the try, so a Mapping
+# whose items() yields junk let ValueError escape to the endpoint — i.e. the
+# recursion meant to stop 500s could itself 500. These pin the closed hole.
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("junk", [
+    [(1, 2, 3)],              # 3-tuple -> "too many values to unpack"
+    [(1,)],                   # 1-tuple -> "not enough values"
+    ["ab"],                   # a bare string unpacks into two chars
+    [None],                   # not iterable
+    [42],                     # not iterable
+])
+def test_junk_items_never_escape_as_an_exception(junk):
+    class JunkMapping(dict):
+        def items(self):
+            return iter(junk)
+
+        # keep keyed access meaningful so the guard's fallback is exercisable
+        def keys(self):
+            return ["id"]
+
+        def __getitem__(self, k):
+            return "sub_fallback" if k == "id" else None
+
+    out = _stripe_sub_to_dict(JunkMapping())
+    # Whatever it decides, it must not raise. A dict or None are both acceptable;
+    # the caller guards with `or {}`.
+    assert out is None or isinstance(out, dict)
+
+
+def test_junk_items_falls_back_to_keyed_access():
+    """The guard must still recover usable data when items() is unusable."""
+
+    class JunkMapping(dict):
+        def items(self):
+            return iter([object()])
+
+        def keys(self):
+            return ["id", "customer"]
+
+        def __getitem__(self, k):
+            return {"id": "sub_recovered", "customer": "cus_1"}.get(k)
+
+    out = _stripe_sub_to_dict(JunkMapping())
+    assert isinstance(out, dict)
+    assert out.get("id") == "sub_recovered"
+
+
+def test_renewal_row_fields_survive_a_deep_stripe_shaped_resource():
+    """Every field _build_renewal_row reads must come through the conversion."""
+    sub = Stripe17Subscription({
+        "id": "sub_live", "customer": "cus_live", "status": "active",
+        "trial_end": 1798761600, "cancel_at_period_end": True,
+        "current_period_end": 1798761600,
+        "items": Stripe17Subscription({
+            "data": [Stripe17Subscription({
+                "id": "si_1",
+                "price": Stripe17Subscription({
+                    "id": "price_x", "unit_amount": 1900,
+                    "recurring": Stripe17Subscription({"interval": "month"}),
+                }),
+            })],
+        }),
+    })
+    out = _stripe_sub_to_dict(sub)
+    for field in ("id", "customer", "status", "trial_end",
+                  "current_period_end", "cancel_at_period_end"):
+        assert field in out, f"{field} lost by conversion"
+    # 4 levels of nesting: sub -> items -> data[] -> price -> recurring
+    assert out["items"]["data"][0]["price"]["recurring"]["interval"] == "month"
 

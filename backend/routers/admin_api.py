@@ -1109,7 +1109,10 @@ def _stripe_sub_to_dict(stripe_sub):
     if stripe_sub is None:
         return None
     if isinstance(stripe_sub, dict):
-        return stripe_sub
+        # Still goes through _deep_plain: a plain dict can hold nested Stripe
+        # resources (e.g. {"items": <Subscription>}), and returning it raw would
+        # leak those to callers exactly as the original bug did.
+        return _deep_plain(stripe_sub)
     # Stripe SDK 9-16 exposes stripe.util; 17+ moved helpers to stripe._util and
     # added to_dict() on resources.
     for getter in (lambda: __import__("stripe._util", fromlist=["convert_to_dict"]).convert_to_dict(stripe_sub),
@@ -1151,10 +1154,17 @@ def _deep_plain(obj, _depth=0, _seen=None):
     if isinstance(obj, Mapping):
         out = {}
         try:
-            items = list(obj.items())
+            # Unpack INSIDE the guard: a Mapping whose items() yields junk (3-tuples,
+            # bare strings, a generator of ints) raises ValueError/TypeError on
+            # unpacking, not on the call — an independent review reproduced exactly
+            # that ValueError escaping to the caller. Fall back to keyed access.
+            pairs = []
+            for entry in obj.items():
+                k, v = entry
+                pairs.append((k, v))
         except Exception:
-            items = [(k, _safe_get(obj, k)) for k in _safe_keys(obj)]
-        for k, v in items:
+            pairs = [(k, _safe_get(obj, k)) for k in _safe_keys(obj)]
+        for k, v in pairs:
             conv = _deep_plain(v, _depth + 1, _seen)
             if conv is not None or v is None:
                 out[k] = conv
