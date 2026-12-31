@@ -244,6 +244,27 @@ def test_same_object_under_two_sibling_keys_is_not_dropped():
         "second reference to the same object was dropped as if it were a cycle"
 
 
+def test_deeply_expanded_stripe_object_is_not_truncated():
+    """The depth cap is a stack guard, not a shaping tool.
+
+    An adversarial review showed a cap of 6 silently dropped
+    product.default_price.recurring.interval — depth 8 on a real expansion chain.
+    Losing the billing interval off a renewal row is exactly the kind of quiet
+    wrongness this endpoint cannot afford.
+    """
+    interval = Stripe17Subscription({"interval": "year"})
+    default_price = Stripe17Subscription({"id": "dp", "recurring": interval})
+    product = Stripe17Subscription({"id": "prod", "default_price": default_price})
+    price = Stripe17Subscription({"id": "price_d", "product": product})
+    item = Stripe17Subscription({"id": "si_d", "price": price})
+    sub = Stripe17Subscription({
+        "id": "sub_dep", "items": Stripe17Subscription({"data": [item]}),
+    })
+    out = _stripe_sub_to_dict(sub)
+    assert out["items"]["data"][0]["price"]["product"]["default_price"][
+        "recurring"]["interval"] == "year"
+
+
 def test_a_real_cycle_is_still_cut():
     """Path-tracking must not weaken the cycle guard it replaced."""
     payload = {"id": "sub_cycle2"}

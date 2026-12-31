@@ -1147,7 +1147,13 @@ def _deep_plain(obj, _depth=0, _seen=None):
     exact function written to prevent it. Ids are removed on the way back up, so
     only a genuine cycle is cut, and a recycled id() from the GC cannot fake one.
     """
-    if _depth > 6:  # Stripe nesting is shallow; refuse to spiral on cycle/oddity
+    # Cap is a safety valve, not a shaping tool. Stripe's deepest realistic
+    # expansion (sub -> items -> data[] -> price -> product -> default_price ->
+    # recurring -> interval) is depth 8, and a reviewer showed the old cap of 6
+    # silently DROPPED product.default_price.recurring.interval. Cycles are cut by
+    # the path set below, so this only exists to stop a pathological non-cyclic
+    # structure from exhausting the C stack.
+    if _depth > 24:
         return None
     if _seen is None:
         _seen = set()
