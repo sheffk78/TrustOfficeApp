@@ -230,7 +230,7 @@ async def get_trust_state_compliance(trust_id: str, user: dict = Depends(get_cur
 
     if not compliance:
         now = datetime.now(timezone.utc).isoformat()
-        compliance = {
+        _new = {
             "compliance_id": f"sc_{uuid.uuid4().hex[:10]}",
             "trust_id": trust_id,
             "state_code": state_code.upper(),
@@ -246,8 +246,21 @@ async def get_trust_state_compliance(trust_id: str, user: dict = Depends(get_cur
             "created_at": now,
             "updated_at": now,
         }
-        await db.trust_state_compliance.insert_one(compliance)
-        compliance.pop("_id", None)  # ObjectId not JSON-serializable
+        # Upsert, not insert: two concurrent GETs (or a GET racing the document
+        # logger) both used to see no record and both insert, producing two rows
+        # for one trust+state. Every deadline read then depended on which row
+        # MongoDB returned first, and a generated document could be visible in
+        # one row's documents_log and invisible in the other. $setOnInsert makes
+        # the second writer a no-op. Backed by a unique index on
+        # (trust_id, state_code) created at startup.
+        await db.trust_state_compliance.update_one(
+            {"trust_id": trust_id, "state_code": state_code.upper()},
+            {"$setOnInsert": _new},
+            upsert=True,
+        )
+        compliance = await db.trust_state_compliance.find_one(
+            {"trust_id": trust_id, "state_code": state_code.upper()}, {"_id": 0}
+        )
 
     return {
         "trust_id": trust_id,
@@ -382,33 +395,44 @@ async def log_compliance_document(
     profile = await db.state_compliance_profiles.find_one({"_id": state_code}, {"_id": 0})
     if not profile:
         return None
-    existing = await db.trust_state_compliance.find_one(
-        {"trust_id": trust_id, "state_code": state_code}, {"_id": 0, "documents_log": 1}
+    # A trust that has never opened the compliance page has no record yet. This
+    # used to return None and silently drop the log entry — unnoticed, because the
+    # generation path created the record as a side effect of writing a
+    # notice_last_sent that claimed a notice had been sent. With that false write
+    # gone, the log has to be able to stand alone.
+    #
+    # One upsert, not find-then-insert: the find/insert pair let two concurrent
+    # calls both see no record and both insert, so one document landed in a row
+    # nothing read. $setOnInsert creates the row with the entry already in
+    # documents_log and $push appends it in the same atomic write, so a racing
+    # caller appends rather than creating a second row. The unique index on
+    # (trust_id, state_code) is what makes this a guarantee rather than a hope.
+    await db.trust_state_compliance.update_one(
+        {"trust_id": trust_id, "state_code": state_code},
+        {
+            "$setOnInsert": {
+                "trust_id": trust_id,
+                "state_code": state_code,
+                "state_name": profile.get("state_name"),
+                "notice_last_sent": None,
+                "notice_next_due": None,
+                "accounting_last_sent": None,
+                "accounting_next_due": None,
+                "compliance_items": {},
+                "compliance_score": 100,
+                "alert_active": False,
+                "alert_reason": None,
+                # documents_log is created by $push below. Naming it here as well
+                # is a conflict in one update ("would create a conflict at
+                # 'documents_log'"), and $push creates the array when absent.
+                "created_at": now,
+            },
+            "$set": {"updated_at": now},
+            "$push": {"documents_log": entry},
+        },
+        upsert=True,
     )
-    if not existing:
-        # A trust that has never opened the compliance page has no record yet. This
-        # used to return None and silently drop the log entry — unnoticed, because
-        # the generation path created the record as a side effect of writing a
-        # notice_last_sent that claimed a notice had been sent. With that false
-        # write gone, the log has to be able to stand alone. Explicit insert so
-        # "create the record holding exactly this one entry" is unambiguous.
-        await db.trust_state_compliance.insert_one({
-            "trust_id": trust_id,
-            "state_code": state_code,
-            "state_name": profile.get("state_name"),
-            "notice_last_sent": None,
-            "notice_next_due": None,
-            "accounting_last_sent": None,
-            "accounting_next_due": None,
-            "compliance_items": {},
-            "compliance_score": 100,
-            "alert_active": False,
-            "alert_reason": None,
-            "documents_log": [entry],
-            "created_at": now,
-            "updated_at": now,
-        })
-        return entry
+    return entry
     await db.trust_state_compliance.update_one(
         {"trust_id": trust_id, "state_code": state_code},
         {

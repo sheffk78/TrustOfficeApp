@@ -94,19 +94,32 @@ class FakeCollection:
         return MagicMock()
 
     async def update_one(self, query, update, upsert=False):
+        """Emulate the operators the production code actually uses.
+
+        $setOnInsert + $push in one upsert is how the compliance record is
+        created atomically (upsert-on-conflict, append the log entry). The old
+        double ignored $push entirely, so a correct upsert looked like it created
+        a record with no documents_log — the double was wrong, not the code.
+        """
         doc = await self.find_one(query)
         if doc is None:
             if upsert:
                 new_doc = dict(query)
-                for k, v in update.get("$set", {}).items():
-                    new_doc[k] = v
                 for k, v in update.get("$setOnInsert", {}).items():
                     new_doc[k] = v
-                self.docs[new_doc.get("_id", self._next_id())] = new_doc
-                return MagicMock(upserted_id=new_doc.get("_id"))
+                for k, v in update.get("$set", {}).items():
+                    new_doc[k] = v
+                for k, v in update.get("$push", {}).items():
+                    new_doc.setdefault(k, []).append(v)
+                new_doc.setdefault("_id", self._next_id())
+                self.docs[new_doc["_id"]] = new_doc
+                return MagicMock(upserted_id=new_doc["_id"])
             return MagicMock()
+        doc.setdefault("_id", self._next_id())
         for k, v in update.get("$set", {}).items():
             doc[k] = v
+        for k, v in update.get("$push", {}).items():
+            doc.setdefault(k, []).append(v)
         self.docs[doc["_id"]] = dict(doc)
         m = MagicMock()
         m.upserted_id = None

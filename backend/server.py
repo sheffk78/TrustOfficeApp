@@ -824,6 +824,27 @@ async def startup_event():
         await db.resolution_executions.create_index("resolution_id", unique=True)
         await db.resolution_executions.create_index([("item_id", 1), ("created_at", -1)])
         await db.resolution_executions.create_index([("item_id", 1), ("state", 1)])
+
+        # One compliance record per trust+state. Without this, the read path and
+        # the document logger could each create a row for the same trust (they
+        # did: find-then-insert races), and every deadline read then depended on
+        # which row MongoDB returned first — a generated notice visible in one
+        # row's documents_log and invisible in the other. Both writers now upsert
+        # on this key, so the index is what makes "one row" a guarantee.
+        try:
+            await db.trust_state_compliance.create_index(
+                [("trust_id", 1), ("state_code", 1)], unique=True
+            )
+        except Exception as e:  # noqa: BLE001
+            # Pre-existing duplicate rows block a unique index. Report loudly and
+            # keep booting: the upsert still converges on one row for new writes,
+            # and this must not take down every index created after it.
+            logger.error(
+                "trust_state_compliance unique index NOT created "
+                "(duplicate rows likely present — dedupe, then restart): %s", e
+            )
+            startup_errors.append(f"trust_state_compliance unique index: {e}")
+
         await db.trust_legal_facts.create_index([("trust_id", 1), ("field_key", 1)])
         await db.trust_legal_facts.create_index("fact_id", unique=True)
 
