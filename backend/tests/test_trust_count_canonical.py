@@ -68,9 +68,9 @@ ALLOWED_RAW_USER_COUNTS = {
     # Admin "Customers" list: per-customer trust_count shown to staff. Display only.
     ("admin.py", 380): "admin customer-list telemetry (display only, not a gate)",
     # Admin API user list enrichment: trust_count shown to staff. Display only.
-    ("admin_api.py", 487): "admin user-list telemetry (display only, not a gate)",
+    ("admin_api.py", 488): "admin user-list telemetry (display only, not a gate)",
     # Admin API get-user detail: trust_count shown to staff. Display only.
-    ("admin_api.py", 542): "admin user-detail telemetry (display only, not a gate)",
+    ("admin_api.py", 543): "admin user-detail telemetry (display only, not a gate)",
     # Demo-data report: deliberately counts TOTAL records, then (line ~1385)
     # counts DEMO-ONLY records, to show how much storage is demo data. The total
     # is the correct meaning here — billable-only would corrupt the report.
