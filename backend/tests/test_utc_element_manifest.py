@@ -29,15 +29,17 @@ BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 APP_REPO_DIR = os.path.abspath(os.path.join(BACKEND_DIR, ".."))
 BRAND_DIR = os.path.abspath(os.path.join(APP_REPO_DIR, "..", ".."))
 AUTHORED_MANIFEST = os.path.join(BRAND_DIR, "specs", "utc-element-manifest.json")
-VENDORED_MANIFEST = os.path.join(BACKEND_DIR, "specs", "utc-element-manifest.json")
+# Deliberately NOT backend/specs/: that folder is for template specs and
+# test_spec_vendoring_sync forbids data artifacts there (this manifest is not a
+# record — it has no "template" key). Vendored under tests/fixtures/ instead.
+VENDORED_MANIFEST = os.path.join(BACKEND_DIR, "tests", "fixtures", "utc-element-manifest.json")
 
-# The manifest is authored in the brand tree and vendored into backend/specs/,
-# like the other 29 template specs. CI checks out TrustOfficeApp alone, so
-# BRAND_DIR/specs resolves to /home/runner/work/specs and does not exist — all
-# 9 tests in this module failed with "manifest missing" (2027-01-01) after the
-# earlier spec-path fixes stopped masking this one. Resolve authored-then-
-# vendored; test_vendored_manifest_matches_authored below keeps them identical
-# wherever both copies exist.
+# The manifest is authored in the brand tree. CI checks out TrustOfficeApp
+# alone, so BRAND_DIR/specs resolves to /home/runner/work/specs and does not
+# exist — all 9 tests in this module failed with "manifest missing" (2027-01-01)
+# once the earlier spec-path fixes stopped masking this one. Resolve authored-
+# then-vendored; test_vendored_manifest_matches_authored_copy below keeps the two
+# identical wherever both copies exist.
 MANIFEST_PATH = AUTHORED_MANIFEST if os.path.isfile(AUTHORED_MANIFEST) else VENDORED_MANIFEST
 
 REQUIRED_ENTRY_KEYS = {"template_id", "utc_concepts", "must_not_contradict", "review_status", "reviewed_by"}
