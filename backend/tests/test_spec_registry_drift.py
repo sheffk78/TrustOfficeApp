@@ -58,7 +58,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 APP_REPO_DIR = os.path.abspath(os.path.join(BACKEND_DIR, ".."))
 BRAND_DIR = os.path.abspath(os.path.join(APP_REPO_DIR, "..", ".."))
-SPECS_DIR = os.path.join(BRAND_DIR, "specs")
+AUTHORED_SPECS_DIR = os.path.join(BRAND_DIR, "specs")
+VENDORED_SPECS_DIR = os.path.join(BACKEND_DIR, "specs")
+
+# Read the authored tree when this checkout has one, else the vendored copy
+# that ships inside backend/. CI checks out TrustOfficeApp alone, so BRAND_DIR
+# resolves to the GitHub Actions workspace and "specs" does not exist there —
+# every spec test in this module failed on /home/runner/work/specs (all 33
+# cases, 2027-01-01). Same resolution and same reasoning as tests/spec_paths.py;
+# byte-identity between the two trees is asserted separately, so reading either
+# copy here tests the same content.
+SPECS_DIR = AUTHORED_SPECS_DIR if os.path.isdir(AUTHORED_SPECS_DIR) else VENDORED_SPECS_DIR
 
 # One line per template that has a spec. Adding template #3 = one entry here
 # plus specs/<template_id>.json.

@@ -22,6 +22,7 @@ SYSTEM/scripts/minutes-build-review.py: a gap someone has decided to accept is
 recorded with a reason. An unrecorded gap fails here and there.
 """
 import ast
+import json
 import os
 import sys
 from pathlib import Path
@@ -68,7 +69,22 @@ def _ta_map() -> dict[str, str]:
 
 
 def _script_known_unreachable() -> dict[str, str]:
-    """Gaps deliberately accepted, read from the review script."""
+    """Gaps deliberately accepted, read from the review script.
+
+    Source of truth is SYSTEM/scripts/minutes-build-review.py, which lives in the
+    workspace repo — not in TrustOfficeApp. CI checks out this app alone, so the
+    walk-up below finds nothing there and the guard aborted with
+
+        review script not found at /nonexistent/minutes-build-review.py
+
+    (3 tests, 2027-01-01). The script itself is deliberately not vendored into
+    the app repo (it is a workspace-level tool), so the allowlist it defines is
+    vendored as data in tests/fixtures/known_unreachable.json instead. That is a
+    real risk of divergence, so test_vendored_allowlist_matches_the_review_script
+    below re-derives the dict from the script and fails on drift whenever the
+    script is reachable — which keeps the copy honest without importing a
+    workspace-repo dependency into the app repo's CI.
+    """
     # Walk up until the workspace root is in sight, rather than counting
     # parent directories. A hardcoded depth broke twice while writing this
     # (once landing in Kit/, once in Kit/life/), and a brittle path in a guard
@@ -79,15 +95,19 @@ def _script_known_unreachable() -> dict[str, str]:
         if candidate.exists():
             path = candidate
             break
+
     if path is None:
-        path = Path("/nonexistent/minutes-build-review.py")
-    # Fail loudly rather than returning {}. A guard that silently degrades to an
-    # empty allowlist when it cannot find its own config is worse than no guard:
-    # it keeps passing while the thing it checks has moved out from under it.
-    assert path.exists(), (
-        f"review script not found at {path}. The reach gate cannot verify known "
-        "gaps without it. Fix this path, do not delete the assertion."
-    )
+        fixture = Path(BACKEND) / "tests" / "fixtures" / "known_unreachable.json"
+        if not fixture.is_file():
+            pytest.fail(
+                f"neither the review script nor its vendored allowlist is "
+                f"reachable (script walk-up from {BACKEND} found nothing; "
+                f"fixture {fixture} missing). The reach gate cannot verify "
+                f"known gaps without one of them. Fix this path, do not delete "
+                f"the assertion."
+            )
+        return json.loads(fixture.read_text(encoding="utf-8"))
+
     tree = ast.parse(open(path, encoding="utf-8").read())
     for node in ast.walk(tree):
         if isinstance(node, ast.AnnAssign):
@@ -108,6 +128,59 @@ def _script_known_unreachable() -> dict[str, str]:
                         if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
                     }
     return {}
+
+
+def test_vendored_allowlist_matches_the_review_script():
+    """The vendored copy must not silently drift from the real script.
+
+    CI reads tests/fixtures/known_unreachable.json because the review script
+    lives in the workspace repo and is not present in this app's checkout. A
+    vendored copy is a snapshot, and a stale snapshot would quietly widen the
+    escape hatch: gaps deleted from the script (because they shipped) would
+    never come back and the reach gate would keep excusing them. So whenever the
+    script IS reachable — locally, and in any checkout that has the workspace —
+    re-derive the dict and require an exact match. Skips only where the script
+    cannot be found at all.
+    """
+    path = None
+    for parent in Path(BACKEND).resolve().parents:
+        candidate = parent / "SYSTEM" / "scripts" / "minutes-build-review.py"
+        if candidate.exists():
+            path = candidate
+            break
+    if path is None:
+        pytest.skip("review script not reachable from here; nothing to compare")
+
+    tree = ast.parse(open(path, encoding="utf-8").read())
+    live = None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.AnnAssign, ast.Assign)):
+            target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0]
+            if getattr(target, "id", None) == "KNOWN_UNREACHABLE" and isinstance(node.value, ast.Dict):
+                live = {
+                    k.value: v.value
+                    for k, v in zip(node.value.keys, node.value.values)
+                    if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
+                }
+                break
+    assert live is not None, f"KNOWN_UNREACHABLE not found in {path}"
+
+    fixture = Path(BACKEND) / "tests" / "fixtures" / "known_unreachable.json"
+    vendored = json.loads(fixture.read_text(encoding="utf-8"))
+
+    added = sorted(set(live) - set(vendored))
+    removed = sorted(set(vendored) - set(live))
+    changed = sorted(k for k in set(live) & set(vendored) if live[k] != vendored[k])
+    assert not (added or removed or changed), (
+        f"tests/fixtures/known_unreachable.json is out of date with {path}\n"
+        f"  in script but not vendored: {added}\n"
+        f"  vendored but not in script: {removed}\n"
+        f"  reason text changed: {changed}\n"
+        f"Regenerate: python3 -c \"import ast,json;t=ast.parse(open('{path}').read());"
+        f"d=[n for n in ast.walk(t) if isinstance(n,ast.AnnAssign) and getattr(n.target,'id',None)=='KNOWN_UNREACHABLE'][0];"
+        f"json.dump(dict(sorted({{k.value:v.value for k,v in zip(d.value.keys,d.value.values)}})),"
+        f"open('{fixture}','w'),indent=2)\""
+    )
 
 
 def test_ta_map_targets_exist_in_registry():
