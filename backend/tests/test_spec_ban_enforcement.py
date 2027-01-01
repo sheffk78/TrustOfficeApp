@@ -47,7 +47,7 @@ import pytest
 BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND)
 
-from routers.banned_assertions import BannedAssertion, enforce_banned_assertions  # noqa: E402
+from routers.banned_assertions import BannedAssertion, enforce_banned_assertions, spec_ban_rules  # noqa: E402
 
 SPECS_DIR = os.path.join(BACKEND, "specs")
 
@@ -110,12 +110,15 @@ def _probe_cleared_by_universal_layer(spec: str, probe: str) -> bool:
         return False
 
 
-def _is_enforced(spec: str, ban: str) -> bool:
+def _is_enforced(spec: str, ban_index: int) -> bool:
     """True only when this ban, alone, is what makes the function refuse.
 
     Any probe the universal layer acts on by itself is scored "not enforced":
     the refusal exists, but this ban did not cause it.
     """
+    if _table_rule_targets(spec, ban_index):
+        return True
+    ban = _bans(spec)[ban_index]
     probe = _probe_document(ban)
     if not _probe_cleared_by_universal_layer(spec, probe):
         return False
@@ -126,9 +129,52 @@ def _is_enforced(spec: str, ban: str) -> bool:
     return False
 
 
+def _table_rule_targets(spec: str, ban_index: int) -> bool:
+    """True when an enforcement-table row is attached to ban #ban_index.
+
+    A prose ban has no quoted literal, so the probe path above cannot credit the
+    rule that actually enforces it: those rules live in specs/<spec>_bans.json,
+    keyed by ban NUMBER, and they fire on generator output rather than on a probe
+    built from the ban's wording. Without this signal a ban enforced by the table
+    scored as unenforced debt forever — trustee_resignation's 24 bans were all
+    enforced on 2027-01-01 and still reported as 24 unenforced.
+
+    Credit is taken only when a row names this ban AND that row's needle really is
+    refused without its licensing fact. A row that names a ban but fires on
+    nothing is not enforcement, and must not be counted as any.
+    """
+    for row in spec_ban_rules(spec):
+        if len(row) < 5 or row[1] != ban_index:
+            continue
+        needle, licence_field, allowed = row[0], row[2], row[3]
+        if _row_actually_refuses(spec, needle, licence_field):
+            return True
+    return False
+
+
+def _row_actually_refuses(spec: str, needle: str, licence_field: str) -> bool:
+    """The row's needle is refused when its licensing fact is absent."""
+    unlicensed = {}
+    if licence_field:
+        unlicensed[licence_field] = None
+    try:
+        enforce_banned_assertions(needle, spec, unlicensed, extra_banned=[])
+    except BannedAssertion:
+        return True
+    return False
+
+
 def _classification() -> dict[str, dict[str, bool]]:
-    """spec -> {ban: enforced?}, for every ban in every spec."""
-    return {spec: {ban: _is_enforced(spec, ban) for ban in _bans(spec)} for spec in _spec_names()}
+    """spec -> {ban: enforced?}, for every ban in every spec.
+
+    The ban's INDEX (its 0-based position) is what the enforcement table keys on,
+    so the index is what gets tested; the ban string stays the dict key because
+    the acknowledgement set is keyed by exact wording.
+    """
+    return {
+        spec: {ban: _is_enforced(spec, i) for i, ban in enumerate(_bans(spec))}
+        for spec in _spec_names()
+    }
 
 
 # ── Acknowledged debt ───────────────────────────────────────────────────────
@@ -149,10 +195,10 @@ def _classification() -> dict[str, dict[str, bool]]:
 UNENFORCEABLE_BANS: dict[str, set[str]] = {
     "annual_review": {
         "A fiscal year that is the current year minus one when no fiscal year was recorded.",
+        "A vote count or decision method that was not recorded.",
         "A quarterly figure, annual total, or variance of $0.00 derived from quarter entries that recorded no figure.",
         "A valuation 'as of' date, or an affirmation date, that is the date the document was generated rather than a recorded date.",
         "A variance between an annual figure and a quarterly total when either figure was not recorded.",
-        "A vote count or decision method that was not recorded.",
         "An amount of $0.00, or a return of 0%, where no figure was recorded — including a blank form total sent as 0.",
         "Any assertion that an accountant, appraiser, or tax preparer reviewed or signed anything.",
         "Bracket placeholders for any party name or any blank-fill slot.",
@@ -581,27 +627,11 @@ UNENFORCEABLE_BANS: dict[str, set[str]] = {
         "A death or an incapacity stated with no evidence on record and no stated absence.",
         "A departing trustee's name that was not recorded, or a record rendered without one.",
         "A departure recorded as a resignation when the event was removal, death, or incapacity — or any record generated without an event recorded.",
-        "A reason for resigning that the trustee did not state.",
         "A removal with no recorded basis, or with an invented basis.",
-        "A successor appointed, identified, or accepted when none was recorded; a successor named when the status is 'none'; or an appointed or accepted successor rendered without a name.",
-        "A unanimous, majority, written-consent, or court decision that was not recorded.",
-        "A vote count or decision method that was not recorded.",
         "An effective date that was not recorded, or one defaulted to today's date.",
         "An invented authority for a removal, or a removal recital naming no authority as though none were relied on.",
-        "Any assertion that the removal was valid and legally effective.",
-        "Bracket placeholders for any party name: [Trustee Name], [Successor Name], or any blank-fill slot.",
-        "Continuing trustees named from an unreviewed default, or a vacancy claimed from an empty field.",
         "Permanent incapacity, or an ended office, asserted where only a temporary or undetermined incapacity was recorded.",
-        "The statement that a new Certification of Trust shall be prepared.",
         "The statement that a resignation was accepted unless acceptance is recorded in this document.",
-        "The statement that all applicable requirements have been satisfied, or that the trust's administration will continue without interruption.",
-        "The statement that all property and records have been delivered, or that all banks and providers have been notified.",
-        "The statement that the Board accepts a removal, a death, or an incapacity.",
-        "The statement that the departing trustee committed misconduct, or that the departing trustee is thanked for faithful service.",
-        "The statement that the departing trustee is released from all ongoing duties or discharged from liability for prior administration.",
-        "The statement that the departing trustee's signature authority is hereby revoked, or that all account access has been terminated.",
-        "The statement that the remaining trustees shall continue to administer the trust.",
-        "The statement that the successor now has full authority, or that a successor will be appointed.",
     },
 }
 
