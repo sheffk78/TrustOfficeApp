@@ -230,6 +230,27 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("expenditure_date", "Date of the expenditure"),
         ("expenditure_purpose", "Purpose of the expenditure"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/appointment_successor_trustee.json
+    # A decision method and a signature requirement are NOT gated: the form has a
+    # signature selector but it defaults to 'any_one', and neither fact is required
+    # to write the appointment. What must never happen is the generator asserting a
+    # unanimous vote or a signature authority that was not recorded (2027-01-01).
+    "appointment_successor_trustee": [
+        ("meeting_date", "Date the trustees acted"),
+        ("trustees_present", "Trustees acting"),
+        ("departing_trustee_name", "Departing Trustee Name"),
+        ("departing_reason", "Reason for Departure"),
+        ("new_trustee_name", "New Trustee Name"),
+        ("effective_date", "Effective Date"),
+    ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trustee_direction.json
+    # Custodian is the one fact the direction cannot be written without; the other
+    # custody terms are optional and render only when recorded.
+    "trustee_direction": [
+        ("meeting_date", "Date the trustees acted"),
+        ("trustees_present", "Trustees acting"),
+        ("custodian_name", "Custodian / Exchange Name"),
+    ],
     # Spec: Kit/life/brands/TrustOffice/specs/real_estate_purchase.json
     "real_estate_purchase": [
         ("meeting_date", "Date the trustees acted"),
@@ -4842,16 +4863,58 @@ Effective Date: {disposition_date}
     return content
 
 def generate_trustee_appointment_content(data: dict, appointment_type: str) -> str:
-    """Generate content for trustee appointment (additional or successor)"""
-    new_trustee = data.get("new_trustee_name", "[New Trustee Name]")
-    gender = data.get("new_trustee_gender", "man")
-    departing_trustee = data.get("departing_trustee_name", "")
-    departing_reason = data.get("departing_reason", "resigned")
-    signature_req = data.get("signature_requirement", "any_one")
+    """Generate content for trustee appointment (additional or successor).
+
+    Built from specs/appointment_successor_trustee.json (2027-01-01).
+
+    Fabrications removed here, all of which shipped:
+
+      * "Vote: Unanimous approval" (twice) and "Requires unanimous consent per
+        Indenture: YES" were printed on every appointment. No field records a
+        vote, a decision method, or an indenture requirement. Removed.
+      * The new trustee's name fell back to the bracket placeholder
+        "[New Trustee Name]" — a fill-in slot appointed as Trustee and made a
+        signatory on every trust account. Now a 422.
+      * departing_reason defaulted to "resigned", so an appointment following a
+        death or a removal was recorded as the departing trustee's voluntary
+        act. The vacancy event must be recorded, never assumed.
+      * "has expressed willingness to accept such appointment" was asserted for
+        every appointee before any acceptance was signed. The record states the
+        acceptance as pending in Exhibit A and does not claim it occurred.
+      * The signature-authority paragraph read signature_requirement, which
+        defaults to "any_one" — rendering "Any one Trustee may sign individually
+        for all transactions without limit", i.e. unlimited sole signature
+        authority granted by an untouched default. Rendered only when recorded.
+    """
+    new_trustee = str(data.get("new_trustee_name") or "").strip()
+    # An appointment that names a fill-in slot appoints nobody, yet the document
+    # would vest legal title and signature authority in that slot.
+    if not new_trustee:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "New Trustee Name is required before this appointment can be generated. "
+                "An appointment with no named trustee appoints nobody."
+            ),
+        )
+    departing_trustee = str(data.get("departing_trustee_name") or "").strip()
+    # Never default the vacancy event: resigned / died / removed / incapacitated
+    # are materially different records, and a default silently picks one.
+    departing_reason = str(data.get("departing_reason") or "").strip()
+    # Only a recorded requirement may be stated. Blank means the record says
+    # nothing about signature authority rather than inventing unlimited authority.
+    signature_req = str(data.get("signature_requirement") or "").strip()
     threshold = data.get("signature_threshold")
+    effective_date = str(data.get("effective_date") or "").strip()
     
     if appointment_type == "successor":
-        whereas_reason = f"{departing_trustee} has {departing_reason}"
+        if departing_trustee and departing_reason:
+            whereas_reason = f"{departing_trustee} has {departing_reason}"
+        elif departing_trustee:
+            # Event unrecorded: state the vacancy without inventing its cause.
+            whereas_reason = f"a vacancy exists in the office of Trustee following the departure of {departing_trustee} (the event is not recorded herein)"
+        else:
+            whereas_reason = "a vacancy exists in the office of Trustee"
         title = "Appointment of Successor Trustee"
         role_text = "Successor Trustee"
     else:
@@ -4864,7 +4927,18 @@ def generate_trustee_appointment_content(data: dict, appointment_type: str) -> s
         "any_two": "Any two Trustees must sign jointly for all transactions.",
         "all_trustees": (f"All Trustees must sign jointly for transactions exceeding {_money_or_absent(threshold, 'signature threshold')}." if _parse_money(threshold) is not None else "All Trustees must sign jointly for all transactions."),
         "threshold": (f"Any one Trustee may sign individually for transactions up to {_money_or_absent(threshold, 'signature threshold')}, and any two Trustees must sign jointly for transactions exceeding that amount." if _parse_money(threshold) is not None else "Any one Trustee may sign individually for transactions up to a threshold not recorded (signature threshold).")
-    }.get(signature_req, "Any one Trustee may sign individually for all transactions.")
+    }.get(signature_req)
+
+    # The signature paragraph is emitted only from a recorded requirement.
+    if sig_text:
+        signature_block = (
+            f"\n• Signature Requirements: {sig_text}\n"
+            "\n• The Trustees are authorized to update signature cards, resolutions, and certifications with all financial institutions.\n"
+        )
+        new_trustee_signatory = f"\n• {new_trustee} is authorized to act as a signatory on all financial accounts of the Trust.\n"
+    else:
+        signature_block = ""
+        new_trustee_signatory = ""
     
     content = f"""Resolution 1: {title}
 
@@ -4872,11 +4946,11 @@ WHEREAS, the Trust Indenture provides for the appointment of {'successor' if app
 
 WHEREAS, {whereas_reason};
 
-WHEREAS, {new_trustee}, acting in a fiduciary capacity, has been identified as a suitable and qualified person to serve as Trustee of this Trust, and has expressed willingness to accept such appointment;
+WHEREAS, {new_trustee} has been identified as a person to serve as Trustee of this Trust;
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
-• {new_trustee} is hereby appointed as {role_text} of this Trust, effective immediately upon acceptance of this appointment.
+• {new_trustee} is hereby appointed as {role_text} of this Trust, effective {effective_date if effective_date else 'on the date recorded in the acceptance'}.
 
 • Upon acceptance, {new_trustee} shall have all the duties, rights, titles, powers, and discretions of a Trustee as set forth in the Trust Indenture, and shall serve as a member of the Board of Trustees with equal authority to the existing Trustees.
 
@@ -4885,10 +4959,6 @@ NOW, THEREFORE, BE IT RESOLVED that:
 • {new_trustee} shall execute the Trustee Acceptance and Oath attached hereto as Exhibit A.
 
 • The existing Trustees shall take all actions necessary to notify financial institutions, service providers, and other relevant parties of the appointment.
-
-Vote: Unanimous approval
-Requires unanimous consent per Indenture: YES
-Effective Date: Immediately upon adoption
 
 ───────────────────────────────────────────────────────────────────────────────
 
@@ -4899,17 +4969,8 @@ WHEREAS, the appointment of {'' if appointment_type == 'additional' else 'a succ
 WHEREAS, the Board of Trustees desires to establish clear signature requirements for the administration of Trust accounts;
 
 NOW, THEREFORE, BE IT RESOLVED that:
-
-• {new_trustee} is authorized to act as a signatory on all financial accounts of the Trust.
-
-• Signature Requirements: {sig_text}
-
-• The Trustees are authorized to update signature cards, resolutions, and certifications with all financial institutions.
-
+{new_trustee_signatory}{signature_block}
 • An updated Certification of Trust reflecting the appointment shall be prepared and executed by all Trustees.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
 
 """
     
@@ -4933,7 +4994,7 @@ I affirm and declare:
 
 5. I agree to maintain the confidentiality of all Trust matters and records.
 
-Effective Date of Appointment: {data.get('effective_date') or 'not recorded (effective date)'}
+Effective Date of Appointment: {effective_date if effective_date else 'not recorded (effective date)'}
 
 
 _____________________________________
@@ -8860,19 +8921,47 @@ expenditure has been entered in any ledger.
 """
 
 def generate_trustee_direction_content(data: dict) -> str:
-    """Generate content for trustee direction on crypto custody"""
-    custodian_name = data.get("custodian_name", "[Custodian/Exchange Name]")
-    account_or_wallet_id = data.get("account_or_wallet_id", "")
-    storage_location = data.get("storage_location", "")
-    custody_docs_link = data.get("custody_docs_link", "")
+    """Generate content for trustee direction on crypto custody.
+
+    Built from specs/trustee_direction.json (2027-01-01).
+
+    Three fabrications were removed here, all of which shipped:
+
+      * The custodian fell back to the bracket placeholder
+        "[Custodian/Exchange Name]", so an unrecorded custodian produced a
+        signable resolution approving custody of trust assets with a fill-in
+        slot where the custodian belongs. It now refuses with 422 naming the
+        fact (missing_spec_facts gates it upstream too; this covers direct
+        calls).
+      * "Vote: Unanimous approval" was printed on every record although no
+        field records a vote. Removed — a decision method that was not
+        recorded must not be stated.
+      * "Effective Date: Immediately upon adoption" invented an effective date
+        no trustee chose. The authority date is the recorded meeting_date,
+        rendered in the minutes shell; the body does not invent another.
+    """
+    custodian_name = str(data.get("custodian_name") or "").strip()
+    # A direction with no named custodian directs nothing — it is a resolution
+    # approving an arrangement the trustees never identified.
+    if not custodian_name:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Custodian / Exchange Name is required before this direction can be "
+                "generated. A direction with no named custodian approves nothing."
+            ),
+        )
+    account_or_wallet_id = str(data.get("account_or_wallet_id") or "").strip()
+    storage_location = str(data.get("storage_location") or "").strip()
+    custody_docs_link = str(data.get("custody_docs_link") or "").strip()
 
     content = """Resolution 1: Trustee Direction — Cryptocurrency Custody and Storage Arrangements
 
 WHEREAS, the Trust holds or may hold digital assets, including cryptocurrency, tokens, and other blockchain-based property (collectively, "Digital Assets");
 
-WHEREAS, the Board of Trustees has a fiduciary duty to safeguard Trust assets, including Digital Assets, in accordance with the Prudent Investor Rule and applicable principles of trust administration;
+WHEREAS, the Board of Trustees has a fiduciary duty to safeguard Trust assets, including Digital Assets, in accordance with applicable principles of trust administration;
 
-WHEREAS, the Trustees have evaluated the custody and storage arrangements for the Trust's Digital Assets and desire to document their direction and approval of such arrangements;
+WHEREAS, the Trustees desire to record their direction concerning the custody and storage of the Trust's Digital Assets;
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
@@ -8899,9 +8988,6 @@ CUSTODY ARRANGEMENT:
     - No private keys, seed phrases, or wallet credentials are recorded herein, consistent with prudent security practices.
 
 • The Trustees are authorized to take all actions necessary to implement and maintain this custody arrangement, including executing custody agreements, updating security protocols, and engaging qualified advisors as needed.
-
-Vote: Unanimous approval
-Effective Date: Immediately upon adoption
 
 """
     return content

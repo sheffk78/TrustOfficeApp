@@ -1,0 +1,133 @@
+{
+  "template": "trustee_direction",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trustee Direction — Crypto Custody",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-templates lane (Jeff-approved item 2); fabrication audit of generate_trustee_direction_content",
+  "review": "Registry template with a live generator and no spec anywhere — not authored, not vendored — so there was no banned_in_output layer, no required-fact gate, and no drift protection. The audit found three defects in the shipped generator: the custodian's name fell back to the bracket placeholder [Custodian/Exchange Name], and 'Vote: Unanimous approval' plus 'Effective Date: Immediately upon adoption' were printed on every record although no field records a vote or an effective date. This spec names each one and gates the one fact the record cannot be written without.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A direction with no date cannot establish when the trustees adopted it or which arrangement it relates to."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who directed the custody arrangement, which is the whole content of the document."
+    },
+    {
+      "field": "custodian_name",
+      "label": "Custodian / Exchange Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The generator's fallback was the bracket placeholder [Custodian/Exchange Name], so an unrecorded custodian produced a resolution approving custody with a fill-in slot, in a document the trustees could sign."
+    },
+    {
+      "field": "account_or_wallet_id",
+      "label": "Account or Wallet Identifier",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Rendered only when recorded; a blank field must state nothing rather than point at an identifier the record does not contain.",
+      "note": "Public addresses and account labels only. The registry already warns against private keys and seed phrases; that warning is a security boundary, not a formatting hint."
+    },
+    {
+      "field": "storage_location",
+      "label": "Storage Location",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Rendered only when recorded. The trustees may direct a custodian without describing the storage medium."
+    },
+    {
+      "field": "custody_docs_link",
+      "label": "Link to Custody Documentation",
+      "type": "text",
+      "mandatory": false,
+      "tier": "C",
+      "closes_defect": "Rendered only when recorded. When absent the record must not assert that a custody agreement exists."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "decision_method",
+      "why_deferred": "Not collected by any field. The generator nevertheless printed 'Vote: Unanimous approval' on every direction, asserting a unanimous decision that nothing recorded and no other template in the minutes family claims without a gate. The line is removed rather than gated; the fact stays deferred until the form collects it."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "Not collected by any field, yet the generator printed 'Effective Date: Immediately upon adoption'. The adoption date is the meeting_date the trustees recorded; a separate 'immediately upon adoption' line adds an effective date nobody chose. Removed."
+    },
+    {
+      "field": "custody_evaluation",
+      "why_deferred": "The WHEREAS recital states the trustees 'have evaluated the custody and storage arrangements'. No field records an evaluation, a comparison, or the alternatives considered, so the recital asserts a deliberative process the record does not document."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "custodian_identity",
+      "source": "custodian_name",
+      "status": "fix — bracket placeholder [Custodian/Exchange Name] was the fallback; now refuses with 422"
+    },
+    {
+      "element": "custody_terms",
+      "source": "account_or_wallet_id + storage_location + custody_docs_link",
+      "status": "have — each rendered only when recorded"
+    },
+    {
+      "element": "credential_exclusion",
+      "source": "generated statement, no field",
+      "status": "have — the record states that no private keys, seed phrases, or wallet credentials are recorded herein"
+    },
+    {
+      "element": "fiduciary_duty_recital",
+      "source": "generated statement, no field",
+      "status": "have — states the trustees' continuing duty, not a finding of compliance"
+    },
+    {
+      "element": "decision_basis",
+      "source": "generated statement, no field",
+      "status": "gap — 'Vote: Unanimous approval' was fabricated on every record"
+    },
+    {
+      "element": "effective_date_recital",
+      "source": "generated statement, no field",
+      "status": "gap — 'Effective Date: Immediately upon adoption' was fabricated on every record"
+    },
+    {
+      "element": "evaluation_recital",
+      "source": "generated statement, no field",
+      "status": "gap — recites an evaluation of custody arrangements that no field documents"
+    },
+    {
+      "element": "amendment_reservation",
+      "source": "generated statement, no field",
+      "status": "have — states the direction may be amended by later resolution, a reservation rather than a fact"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded — including 'Vote: Unanimous approval'.",
+    "An effective date that was not recorded, including the line 'Effective Date: Immediately upon adoption'.",
+    "Bracket placeholders for any party name: [Custodian/Exchange Name], [Trustee Name], or any blank-fill slot.",
+    "A custody direction rendered without a named custodian.",
+    "Any private key, seed phrase, recovery phrase, password, or wallet credential appearing in the record.",
+    "An account or wallet identifier, or a storage location, that was not recorded.",
+    "The statement that a custody agreement exists, has been executed, or has been reviewed, where no documentation is recorded.",
+    "The statement that the Trustees evaluated, compared, or considered alternative custody arrangements.",
+    "Any assertion that the custody arrangement is prudent, compliant, insured, audited, or satisfies the Prudent Investor Rule.",
+    "The statement that the Trust's digital assets have been transferred, secured, or verified on-chain.",
+    "The statement that all applicable legal or regulatory requirements have been satisfied.",
+    "An assertion that the custodian is qualified, regulated, or solvent."
+  ],
+  "generation_guidance": "Record the trustees' direction on where and how the trust's digital assets are held, and only the facts the trustees recorded. The custodian is the one fact the document cannot be written without: if it is missing, refuse with 422 naming it rather than rendering a placeholder slot where a custodian belongs. Every other custody term is optional and is rendered only when recorded — a blank identifier or location states nothing, and the record never points at a detail it does not contain. Never assert a vote, a decision method, unanimity, or an effective date: the date the trustees acted is the record's authority date, and no other is invented. The recitals describe the trustees' duty and the document's own scope; they must not claim that an evaluation occurred, that a custody agreement exists, or that the arrangement is prudent or compliant. Private keys, seed phrases, and wallet credentials are never recorded."
+}

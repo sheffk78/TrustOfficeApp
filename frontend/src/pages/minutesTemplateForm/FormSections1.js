@@ -712,7 +712,7 @@ export const TrusteeAppointmentFields = ({ data, setData, templateType }) => {
             <div>
               <Label className="label-trust">Reason for Departure</Label>
               <Select value={data.departing_reason} onValueChange={(v) => setData({ ...data, departing_reason: v })}>
-                <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select what happened" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="resigned">Resigned</SelectItem>
                   <SelectItem value="died">Died</SelectItem>
@@ -735,7 +735,7 @@ export const TrusteeAppointmentFields = ({ data, setData, templateType }) => {
         <div>
           <Label className="label-trust">Signature Requirement</Label>
           <Select value={data.signature_requirement} onValueChange={(v) => setData({ ...data, signature_requirement: v })}>
-            <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select if the trustees recorded one" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="any_one">Any One Trustee (no limit)</SelectItem>
               <SelectItem value="any_two">Any Two Trustees (all transactions)</SelectItem>

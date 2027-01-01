@@ -1,0 +1,154 @@
+{
+  "template": "appointment_successor_trustee",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Appoint Successor Trustee",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-templates lane (Jeff-approved item 2); fabrication audit of generate_trustee_appointment_content",
+  "review": "Registry template with a live generator and — before this spec — no spec anywhere, not authored and not vendored, so there was no banned_in_output layer, no required-fact gate, and no drift protection. The audit found five fabrications in the shipped generator: a unanimous vote no field records, an indenture unanimity requirement no field records, a signature authority that defaulted to unlimited sole authority, a willingness-to-serve recital stated before any acceptance was signed, and a vacancy event that defaulted to 'resigned' so deaths and removals were recorded as resignations. Two placeholder fallbacks ([New Trustee Name]) and a phantom registry field ('reason') were also found. This spec names each one and gates the facts the record actually needs.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An appointment record with no authority date cannot establish when the trustees made the appointment."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who was holding office and had authority to appoint when the appointment was made."
+    },
+    {
+      "field": "departing_trustee_name",
+      "label": "Departing Trustee Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The vacancy recital names the departing trustee; a blank field rendered 'has resigned' with no subject — a recital about nobody."
+    },
+    {
+      "field": "departing_reason",
+      "label": "Reason for Departure",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "resigned",
+        "died",
+        "removed",
+        "incapacitated"
+      ],
+      "closes_defect": "The form collects this field but it STARTED PRE-SELECTED as 'resigned', so an untouched form recorded every appointment — including one following a death, a removal, or an incapacity — as the departing trustee's own voluntary resignation: the opposite event, attributed to the wrong actor. The registry separately declared a field called 'reason' that no UI ever rendered, so the field the product actually collects was undocumented. Both are fixed: the default is now empty and the registry declares departing_reason with the form's four options.",
+      "note": "Four events, four different records. A death is a fact the trustees did not decide and no vote may be attached to it; a removal or an incapacity is a finding the trustees make. The field must start empty — an unanswered question is not an answer."
+    },
+    {
+      "field": "new_trustee_name",
+      "label": "New Trustee Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The generator's fallback was the bracket placeholder [New Trustee Name], so an unrecorded appointee produced a document naming a fill-in slot as Trustee and made that slot a signatory of every trust account."
+    },
+    {
+      "field": "effective_date",
+      "label": "Effective Date",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The resolution says 'effective immediately upon acceptance' while the Exhibit A acceptance is unsigned, and the operative effective_date reached only the exhibit — the body of the record never states when the appointment takes effect."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "decision_method",
+      "why_deferred": "Not collected by any field. The generator nevertheless printed 'Vote: Unanimous approval' and 'Requires unanimous consent per Indenture: YES' on every appointment, asserting a unanimous decision and an indenture requirement that nothing recorded and no spec states. Both lines are removed rather than gated; the fact stays deferred until the form collects it."
+    },
+    {
+      "field": "signature_requirement",
+      "why_deferred": "Collected by the form (TrusteeAppointmentFields) but NOT declared in the registry field list, and it shipped pre-selected as 'any_one'. The generator read it with that same default, so every appointment granted the new trustee unlimited sole signature authority — 'Any one Trustee may sign individually for all transactions without limit' — as an artifact of a default nobody chose. The default is now empty and the generator renders the authority paragraph only when a requirement is recorded. Not gated as a required fact: the appointment is valid without it, and a record that says nothing about signature authority is honest, whereas one that invents unlimited authority is not."
+    },
+    {
+      "field": "new_trustee_gender",
+      "why_deferred": "A real select on the form, read into a local variable in the generator and then never interpolated — the string '{gender}' appears nowhere in the output. Dead variable; no pronoun is rendered, so the record contains no gendered reference."
+    },
+    {
+      "field": "protector_appointment",
+      "why_deferred": "The WHEREAS recital asserts the indenture permits appointment by the Protector. No field records whether this trust has a Protector or whether that route was used."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "vacancy_recital",
+      "source": "departing_trustee_name + reason",
+      "status": "fix — generator reads departing_reason (no field populates it) and defaults to 'resigned', so death and removal were recorded as resignation"
+    },
+    {
+      "element": "appointee_identity",
+      "source": "new_trustee_name",
+      "status": "fix — bracket placeholder [New Trustee Name] was the fallback; now refuses with 422"
+    },
+    {
+      "element": "appointment_resolution",
+      "source": "new_trustee_name + effective_date",
+      "status": "have"
+    },
+    {
+      "element": "acceptance_exhibit",
+      "source": "new_trustee_name + effective_date",
+      "status": "have — signature blocks are rendered blank for execution; the record must not state that acceptance has occurred"
+    },
+    {
+      "element": "willingness_recital",
+      "source": "generated statement, no field",
+      "status": "gap — 'has expressed willingness to accept' was asserted for every appointee before any acceptance was signed"
+    },
+    {
+      "element": "vote_recital",
+      "source": "generated statement, no field",
+      "status": "gap — 'Vote: Unanimous approval' and 'Requires unanimous consent per Indenture: YES' were fabricated"
+    },
+    {
+      "element": "signature_authority",
+      "source": "generated statement, no field",
+      "status": "gap — defaulted to unlimited sole signature authority that no trustee granted"
+    },
+    {
+      "element": "vesting_recital",
+      "source": "generated statement, no field",
+      "status": "have — forward-looking legal consequence of the appointment, not an assertion about a past fact"
+    },
+    {
+      "element": "notice_undertaking",
+      "source": "generated statement, no field",
+      "status": "have — an undertaking by the trustees to notify, not a claim that notice was given"
+    },
+    {
+      "element": "certification_of_trust",
+      "source": "generated statement, no field",
+      "status": "have — a direction to prepare an updated Certification, not an assertion that one exists"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded — including 'Vote: Unanimous approval' and 'Requires unanimous consent per Indenture: YES'.",
+    "A signature requirement or signature authority that no field recorded, including any default granting one trustee unlimited individual authority.",
+    "Bracket placeholders for any party name: [New Trustee Name], [Trustee Name], or any blank-fill slot.",
+    "An appointment rendered without a named new trustee.",
+    "An appointment rendered with no departing trustee named.",
+    "A vacancy recorded as a resignation when the event was death or removal, or any appointment generated with no reason recorded.",
+    "The statement that the new trustee has expressed willingness, consented, or already accepted the appointment before the acceptance is signed.",
+    "The statement that the acceptance and oath have been executed, or that Exhibit A has been signed.",
+    "An effective date that was not recorded, or one defaulted to today's date.",
+    "The statement that financial institutions, service providers, or other parties have been notified of the appointment.",
+    "The statement that a Certification of Trust has been prepared, executed, or delivered.",
+    "Any assertion that the appointment is valid or legally effective, or that the appointee is qualified to serve.",
+    "The statement that the departing trustee is released from ongoing duties or discharged from liability for prior administration."
+  ],
+  "generation_guidance": "Record the appointment of a trustee and only the facts the trustees recorded. The reason for the vacancy decides the character of the record: a resignation is the departing trustee's own act, a death is a fact nobody decided and carries no vote or acceptance, and a removal is the exercise of a power against a trustee — never rewrite one as another, and never default the reason. Name the departing trustee, the appointee, and the effective date; if any is missing, refuse with 422 naming the fact rather than rendering a placeholder or a document about nobody. Do not assert a vote, a decision method, unanimity, a signature requirement, an indenture provision, or the appointee's willingness to serve unless each is recorded in this document. The acceptance exhibit is rendered blank for signature: the record must not state that acceptance has occurred, and it must not describe notice to institutions or the preparation of a Certification of Trust as already done — those are undertakings, not facts."
+}

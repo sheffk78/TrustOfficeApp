@@ -184,11 +184,31 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "icon": "user-check",
         "category": "trustee_changes",
         "fields": [
-            {"name": "departing_trustee_name", "label": "Departing Trustee Name", "type": "text", "required": True},
-            {"name": "reason", "label": "Reason for Departure", "type": "select", "required": True,
-             "options": ["resignation", "death", "removal"]},
-            {"name": "new_trustee_name", "label": "New Trustee Name", "type": "text", "required": True},
-            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": True},
+            {"name": "departing_trustee_name", "label": "Departing Trustee Name", "type": "text", "required": True,
+             "help": "The trustee whose office is being filled. This is the person the vacancy is about — name them as the trust records do."},
+            # Was declared as "reason" — a field no UI renders. The form collects
+            # departing_reason (FormSections1.TrusteeAppointmentFields) and the
+            # generator reads departing_reason, so the registry advertised a field
+            # the product could never populate while the real one went undocumented
+            # (drift found 2027-01-01). Options now match the form's select exactly.
+            {"name": "departing_reason", "label": "Reason for Departure", "type": "select", "required": True,
+             "options": ["resigned", "died", "removed", "incapacitated"],
+             "option_labels": {
+                 "resigned": "Resigned",
+                 "died": "Died",
+                 "removed": "Been Removed",
+                 "incapacitated": "Became Incapacitated",
+             },
+             "help": (
+                 "These are different events, recorded differently: a resignation is "
+                 "the departing trustee's own act, a death is a fact nobody decided, and "
+                 "a removal is a power exercised against a trustee. Pick the one that "
+                 "actually happened — this field must start empty."
+             )},
+            {"name": "new_trustee_name", "label": "New Trustee Name", "type": "text", "required": True,
+             "help": "The person being appointed. Legal title to trust property vests in them on appointment, so this must be their full legal name, not a placeholder."},
+            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": True,
+             "help": "The date the appointment takes effect as the trustees decided it. This is stated in the resolution and in the acceptance exhibit."},
         ],
         "ai_prompt_template": (
             "Generate minutes for appointing a successor trustee to {trust_name}. "
@@ -1520,7 +1540,8 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "icon": "shield",
         "category": "financial",
         "fields": [
-            {"name": "custodian_name", "label": "Custodian / Exchange Name", "type": "text", "required": True},
+            {"name": "custodian_name", "label": "Custodian / Exchange Name", "type": "text", "required": True,
+             "help": "The institution or arrangement holding the trust's digital assets — a qualified custodian, an exchange custody account, or self-custody. The direction names exactly this party."},
             {"name": "account_or_wallet_id", "label": "Account or Wallet Identifier", "type": "text", "required": False,
              "helper_text": "Never paste private keys or seed phrases"},
             {"name": "storage_location", "label": "Storage Location", "type": "text", "required": False,

@@ -185,13 +185,17 @@ export default function MinutesTemplateFormPage() {
     update_schedule_a: true
   });
 
-  // Trustee appointment fields
+  // Trustee appointment fields. departing_reason and signature_requirement
+  // start EMPTY on purpose (2027-01-01): they used to default to 'resigned' and
+  // 'any_one', so an untouched form recorded a death or removal as the departing
+  // trustee's own resignation and granted unlimited sole signature authority to
+  // the new trustee. An unanswered question is not an answer.
   const [trusteeData, setTrusteeData] = useState({
     new_trustee_name: '',
     new_trustee_gender: 'man',
     departing_trustee_name: '',
-    departing_reason: 'resigned',
-    signature_requirement: 'any_one',
+    departing_reason: '',
+    signature_requirement: '',
     signature_threshold: '',
     banking_powers_granted: true,
     effective_date: ''

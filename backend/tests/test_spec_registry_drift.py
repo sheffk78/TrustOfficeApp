@@ -73,6 +73,8 @@ SPECS_DIR = AUTHORED_SPECS_DIR if os.path.isdir(AUTHORED_SPECS_DIR) else VENDORE
 # One line per template that has a spec. Adding template #3 = one entry here
 # plus specs/<template_id>.json.
 SPEC_TO_TEMPLATE = {
+    "appointment_successor_trustee": "appointment_successor_trustee",
+    "trustee_direction": "trustee_direction",
     "distribution_to_beneficiaries": "distribution_to_beneficiaries",
     "beneficiary_request_denial": "beneficiary_request_denial",
     "loan_authorization": "loan_authorization",
