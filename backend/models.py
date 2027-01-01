@@ -95,6 +95,15 @@ class MinutesType(str, Enum):
     trustee_compensation = "trustee_compensation"
     distribution_to_beneficiaries = "distribution_to_beneficiaries"
     general_meeting = "general_meeting"
+    # Added 2027-01-01: these templates were fully built and dispatchable but had
+    # no MinutesType member, so MinutesType(resolved_type) raised ValueError and
+    # the assistant returned an error before it could ever build the document.
+    beneficiary_receipt_release = "beneficiary_receipt_release"
+    grantor_trust_election = "grantor_trust_election"
+    reserve_account_resolution = "reserve_account_resolution"
+    successor_trustee_acceptance = "successor_trustee_acceptance"
+    trustee_direction = "trustee_direction"
+    trustee_indemnification_release = "trustee_indemnification_release"
 
 class GuidedMinutesType(str, Enum):
     annual = "annual"
