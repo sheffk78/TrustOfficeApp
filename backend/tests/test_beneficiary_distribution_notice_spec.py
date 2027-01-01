@@ -40,6 +40,8 @@ import sys
 
 import pytest
 
+import spec_paths
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from routers.minutes import (  # noqa: E402
@@ -61,7 +63,9 @@ TEMPLATE = "beneficiary_distribution_notice"
 
 
 def _spec() -> dict:
-    with open(AUTHORED, "r", encoding="utf-8") as fh:
+    # Resolve per call, not at import: a repo-only checkout (CI) has no authored
+    # tree and must fall back to backend/specs/. See tests/spec_paths.py.
+    with open(spec_paths.resolve_spec("beneficiary_distribution_notice.json"), "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -628,7 +632,8 @@ def test_gate_passes_a_complete_record():
 # ── the vendored copy is what production enforces ────────────────────────────
 
 def test_authored_and_vendored_specs_are_byte_identical():
-    with open(AUTHORED, "rb") as a, open(VENDORED, "rb") as v:
+    # Only checkable where both trees exist; skip in a repo-only checkout (CI).
+    with open(spec_paths.require_authored("beneficiary_distribution_notice.json"), "rb") as a, open(VENDORED, "rb") as v:
         assert a.read() == v.read(), (
             "backend/specs/beneficiary_distribution_notice.json differs from the authored "
             f"spec; fix: cp {AUTHORED} {VENDORED}"

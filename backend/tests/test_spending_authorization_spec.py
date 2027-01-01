@@ -48,6 +48,8 @@ import sys
 
 import pytest
 
+import spec_paths
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from routers.minutes import (  # noqa: E402
@@ -102,7 +104,9 @@ FULL = {
 
 
 def _spec() -> dict:
-    with open(AUTHORED, "r", encoding="utf-8") as fh:
+    # Resolve per call, not at import: a repo-only checkout (CI) has no authored
+    # tree and must fall back to backend/specs/. See tests/spec_paths.py.
+    with open(spec_paths.resolve_spec("spending_authorization.json"), "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -222,7 +226,8 @@ def test_spec_generation_guidance_states_the_money_doctrine():
 
 
 def test_authored_and_vendored_specs_are_byte_identical():
-    with open(AUTHORED, "rb") as a, open(VENDORED, "rb") as v:
+    # Only checkable where both trees exist; skip in a repo-only checkout (CI).
+    with open(spec_paths.require_authored("spending_authorization.json"), "rb") as a, open(VENDORED, "rb") as v:
         assert a.read() == v.read(), (
             "backend/specs/spending_authorization.json differs from the authored spec; "
             f"fix: cp {AUTHORED} {VENDORED}"

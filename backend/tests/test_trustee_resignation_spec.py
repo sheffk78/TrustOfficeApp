@@ -29,6 +29,8 @@ import sys
 
 import pytest
 
+import spec_paths
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, BACKEND)
@@ -46,7 +48,9 @@ SHARED_FIELDS = {"meeting_date", "trustees_present"}
 
 
 def _spec() -> dict:
-    with open(AUTHORED_SPEC, encoding="utf-8") as fh:
+    # Resolve per call, not at import: a repo-only checkout (CI) has no authored
+    # tree and must fall back to backend/specs/. See tests/spec_paths.py.
+    with open(spec_paths.resolve_spec("trustee_resignation.json"), encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -404,7 +408,8 @@ def test_temporary_incapacity_is_not_rendered_as_a_permanent_end_of_office():
 
 
 def test_vendored_spec_is_byte_identical_to_the_authored_spec():
-    assert os.path.isfile(AUTHORED_SPEC), AUTHORED_SPEC
+    # Only checkable where both trees exist; skip in a repo-only checkout (CI).
+    assert os.path.isfile(spec_paths.require_authored(f"{TEMPLATE}.json")), AUTHORED_SPEC
     assert os.path.isfile(VENDORED_SPEC), VENDORED_SPEC
     assert filecmp.cmp(AUTHORED_SPEC, VENDORED_SPEC, shallow=False), (
         f"backend/specs/{TEMPLATE}.json differs from the authored spec; production reads only the "

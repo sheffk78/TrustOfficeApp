@@ -38,6 +38,8 @@ import sys
 
 import pytest
 
+import spec_paths
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from routers.minutes import (  # noqa: E402
@@ -57,7 +59,9 @@ REGISTRY_FIELDS = ["property_address", "purchase_price", "funding_source", "clos
 
 
 def _spec() -> dict:
-    with open(AUTHORED, "r", encoding="utf-8") as fh:
+    # Resolve per call, not at import: a repo-only checkout (CI) has no authored
+    # tree and must fall back to backend/specs/. See tests/spec_paths.py.
+    with open(spec_paths.resolve_spec("real_estate_purchase.json"), "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -387,7 +391,8 @@ def test_gate_does_not_manufacture_a_gap_for_a_complete_record(trust):
 # ── the vendored copy is what production enforces ────────────────────────────
 
 def test_authored_and_vendored_specs_are_byte_identical():
-    with open(AUTHORED, "rb") as a, open(VENDORED, "rb") as v:
+    # Only checkable where both trees exist; skip in a repo-only checkout (CI).
+    with open(spec_paths.require_authored("real_estate_purchase.json"), "rb") as a, open(VENDORED, "rb") as v:
         assert a.read() == v.read(), (
             "backend/specs/real_estate_purchase.json differs from the authored spec; "
             f"fix: cp {AUTHORED} {VENDORED}"

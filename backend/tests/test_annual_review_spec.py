@@ -40,6 +40,15 @@ BRAND_DIR = os.path.dirname(os.path.dirname(APP_REPO))
 AUTHORED = os.path.join(BRAND_DIR, "specs", "annual_review.json")
 VENDORED = os.path.join(BACKEND, "specs", "annual_review.json")
 
+# Read the authoring copy when it is present (the dev/monorepo layout), else the
+# vendored copy that ships in this repo. CI checks out only TrustOfficeApp, so
+# BRAND_DIR/"specs" does not exist there and a bare AUTHORED open() raised
+# FileNotFoundError during COLLECTION — which aborted the whole unit run with
+# exit 2 (2027-01-01). backend/specs/ is the tracked, byte-identical copy for
+# exactly this reason; test_authored_and_vendored_copies_are_byte_identical below
+# is what keeps the two in sync, and it skips where there is nothing to compare.
+SPEC_SOURCE = AUTHORED if os.path.isfile(AUTHORED) else VENDORED
+
 sys.path.insert(0, BACKEND)
 
 from routers.minutes import (  # noqa: E402
@@ -51,7 +60,7 @@ from routers.minutes import (  # noqa: E402
 from routers.template_registry import TEMPLATE_REGISTRY  # noqa: E402
 
 TEMPLATE = "annual_review"
-SPEC = json.load(open(AUTHORED, encoding="utf-8"))
+SPEC = json.load(open(SPEC_SOURCE, encoding="utf-8"))
 FACTS = {f["field"]: f for f in SPEC["required_facts"]}
 MANDATORY = {k for k, v in FACTS.items() if v.get("mandatory")}
 BANS = [b for b in SPEC["banned_in_output"] if isinstance(b, str)]
@@ -65,7 +74,13 @@ def test_spec_declares_this_template():
 
 
 def test_authored_and_vendored_copies_are_byte_identical():
-    assert os.path.isfile(AUTHORED) and os.path.isfile(VENDORED)
+    if not os.path.isfile(AUTHORED):
+        pytest.skip(
+            "authoring copy not present (repo-only checkout); the vendored "
+            "backend/specs copy is the one in use, and drift is caught in the "
+            "monorepo layout where both exist"
+        )
+    assert os.path.isfile(VENDORED)
     assert filecmp.cmp(AUTHORED, VENDORED, shallow=False)
 
 

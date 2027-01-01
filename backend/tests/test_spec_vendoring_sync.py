@@ -28,6 +28,19 @@ VENDORED_DIR = os.path.join(BACKEND, "specs")
 BRAND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(BACKEND)))
 AUTHORED_DIR = os.path.join(BRAND_DIR, "specs")
 
+# This module exists only to compare the authored tree with the vendored copy.
+# CI checks out TrustOfficeApp alone, so AUTHORED_DIR is absent there and every
+# assertion below would report "specs authored but not vendored: (all of them)"
+# or "no authored source" — noise about a directory that does not exist, not a
+# finding. Skip the module rather than assert about a missing tree; drift is
+# caught in the monorepo layout, which is the only place both copies exist.
+if not os.path.isdir(AUTHORED_DIR):
+    pytest.skip(
+        f"authored spec tree absent at {AUTHORED_DIR} (repo-only checkout); "
+        f"vendoring sync is checked where both copies exist",
+        allow_module_level=True,
+    )
+
 
 def _json_names(directory):
     if not os.path.isdir(directory):

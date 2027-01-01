@@ -40,7 +40,18 @@ _BACKEND = os.path.dirname(_TESTS_DIR)
 BRAND_SPECS = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(_BACKEND))), "specs"
 )
-SPEC_PATH = os.path.join(BRAND_SPECS, "initial_trustee_meeting.json")
+_AUTHORED_SPEC = os.path.join(BRAND_SPECS, "initial_trustee_meeting.json")
+# CI checks out only TrustOfficeApp, so BRAND_SPECS does not exist there and a
+# bare open() here raised FileNotFoundError during COLLECTION — aborting the
+# entire unit run with exit 2 (2027-01-01, masked until then because the suite
+# was already dying earlier in collection). backend/specs/ is the tracked,
+# byte-identical vendored copy that ships with the app; use it when the
+# authoring tree is absent.
+SPEC_PATH = (
+    _AUTHORED_SPEC
+    if os.path.isfile(_AUTHORED_SPEC)
+    else os.path.join(_BACKEND, "specs", "initial_trustee_meeting.json")
+)
 with open(SPEC_PATH, encoding="utf-8") as _f:
     SPEC = json.load(_f)
 REQUIRED = {f["field"] for f in SPEC["required_facts"]}
