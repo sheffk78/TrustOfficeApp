@@ -1,0 +1,79 @@
+{
+  "_manifest_version": "0.1.0-draft",
+  "_created": "2026-12-29",
+  "_purpose": "Gate 4.5 data structure: the Uniform Trust Code concepts each minutes template's generated record must not contradict. This file is the DECLARATION layer only; no gate logic consumes it yet.",
+  "_review_status": "unreviewed",
+  "_reviewed_by": null,
+  "_disclaimer": "Concept names are plain English labels, not statutory citations. No section numbers, no statutory text, no legal conclusions. Every entry is UNREVIEWED: no attorney has confirmed the concept mapping. Nothing here is legal advice or establishes that any record is legally sufficient.",
+  "_status_rules": {
+    "unreviewed": "Draft mapping produced by an agent from the template spec. Not relied on for anything.",
+    "reviewed": "Set ONLY by a named human reviewer (attorney) together with a reviewed_by value and a reviewed_on date. A test fails if review_status is 'reviewed' while reviewed_by is null/empty.",
+    "rejected": "Reviewer determined the mapping is wrong; entry must not be used."
+  },
+  "_allowed_utc_concepts": [
+    "duty to inform",
+    "duty to account",
+    "duty to impartiality",
+    "duty of loyalty",
+    "duty to avoid conflict of interest",
+    "duty to exercise discretion in good faith",
+    "duty to inquire",
+    "duty to disclose",
+    "duty to keep records",
+    "duty to act in accordance with the trust instrument",
+    "distribution standards",
+    "trustee fiduciary duties",
+    "revocability",
+    "trustee powers",
+    "beneficiary rights",
+    "notice requirements",
+    "periodic accounting"
+  ],
+  "_must_not_contradict_rules": "Each must_not_contradict sentence describes a property of the generated record, phrased as what the record must NOT do. It is a check target for gate 4.5, not a legal standard.",
+  "templates": [
+    {
+      "template_id": "distribution_to_beneficiaries",
+      "utc_concepts": [
+        "distribution standards",
+        "trustee fiduciary duties",
+        "duty to account",
+        "duty to keep records",
+        "duty to disclose"
+      ],
+      "must_not_contradict": [
+        "The record must not state a vote, a decision method, or an effective date that the trustee did not record.",
+        "The record must not assert that payment was made, received, or completed; it records authorization only.",
+        "The record must not present the trust's distribution standard as proof that the trustees applied it; findings must be stated in the trustee's own words.",
+        "The record must not conflate fiduciary accounting character (income/principal) with tax treatment.",
+        "The record must not omit whether the trust remains able to meet its obligations after the distribution.",
+        "The record must not name a recipient as payee where the trustee recorded that a different authorized representative receives the funds.",
+        "The record must not conceal a trustee's declared personal interest in the distribution."
+      ],
+      "review_status": "unreviewed",
+      "reviewed_by": null
+    },
+    {
+      "template_id": "beneficiary_request_denial",
+      "utc_concepts": [
+        "distribution standards",
+        "trustee fiduciary duties",
+        "duty to inform",
+        "duty to account",
+        "duty to inquire",
+        "duty to disclose"
+      ],
+      "must_not_contradict": [
+        "The record must not state any ground for denial that the trustee did not enter, and must not substitute a default ground.",
+        "The record must not name a trust provision or distribution standard as the basis of denial without identifying the provision applied and how it applies.",
+        "The record must not paraphrase the beneficiary's request in place of quoting it as the beneficiary stated it.",
+        "The record must not assert a vote count, decision method, or effective date that was not recorded.",
+        "The record must not assert that the trustees reviewed carefully, acted in good faith, or acted impartially, unless the information relied on is recorded.",
+        "The record must not state that the decision is final, that the beneficiary has no right of review, or that no right of review exists.",
+        "The record must not omit the notice status given to the beneficiary.",
+        "The record must not claim legal advice, legal sufficiency, or that the denial is correct."
+      ],
+      "review_status": "unreviewed",
+      "reviewed_by": null
+    }
+  ]
+}

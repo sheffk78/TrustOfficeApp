@@ -28,7 +28,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 APP_REPO_DIR = os.path.abspath(os.path.join(BACKEND_DIR, ".."))
 BRAND_DIR = os.path.abspath(os.path.join(APP_REPO_DIR, "..", ".."))
-MANIFEST_PATH = os.path.join(BRAND_DIR, "specs", "utc-element-manifest.json")
+AUTHORED_MANIFEST = os.path.join(BRAND_DIR, "specs", "utc-element-manifest.json")
+VENDORED_MANIFEST = os.path.join(BACKEND_DIR, "specs", "utc-element-manifest.json")
+
+# The manifest is authored in the brand tree and vendored into backend/specs/,
+# like the other 29 template specs. CI checks out TrustOfficeApp alone, so
+# BRAND_DIR/specs resolves to /home/runner/work/specs and does not exist — all
+# 9 tests in this module failed with "manifest missing" (2027-01-01) after the
+# earlier spec-path fixes stopped masking this one. Resolve authored-then-
+# vendored; test_vendored_manifest_matches_authored below keeps them identical
+# wherever both copies exist.
+MANIFEST_PATH = AUTHORED_MANIFEST if os.path.isfile(AUTHORED_MANIFEST) else VENDORED_MANIFEST
 
 REQUIRED_ENTRY_KEYS = {"template_id", "utc_concepts", "must_not_contradict", "review_status", "reviewed_by"}
 ALLOWED_REVIEW_STATUS = {"unreviewed", "reviewed", "rejected"}
@@ -149,3 +159,22 @@ class TestUtcElementManifest:
         bad = [f"{e.get('template_id')}: {s!r}" for e in _entries() for s in e["must_not_contradict"]
                if isinstance(s, str) and STATUTE_PATTERN.search(s)]
         assert not bad, "must_not_contradict contains statutory-looking citations:\n  " + "\n  ".join(bad)
+
+
+def test_vendored_manifest_matches_authored_copy():
+    """The vendored copy must not drift from the authored manifest.
+
+    CI reads backend/specs/utc-element-manifest.json because the brand tree is
+    not in that checkout. A stale vendored copy would let the review gate check
+    an obsolete manifest while the authored one moved on, so compare whenever
+    both exist. Skips where there is only one copy — nothing to compare then.
+    """
+    if not os.path.isfile(AUTHORED_MANIFEST):
+        import pytest
+
+        pytest.skip("authored manifest not present; only one copy to check")
+    with open(AUTHORED_MANIFEST, "rb") as a, open(VENDORED_MANIFEST, "rb") as v:
+        assert a.read() == v.read(), (
+            "backend/specs/utc-element-manifest.json differs from the authored "
+            f"manifest; fix: cp {AUTHORED_MANIFEST} {VENDORED_MANIFEST}"
+        )

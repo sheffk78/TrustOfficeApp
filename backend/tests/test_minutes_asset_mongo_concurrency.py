@@ -36,8 +36,26 @@ async def test_real_mongod_simultaneous_bank_and_property_upserts(monkeypatch):
             "cannot be meaningfully faked, so it skips where Mongo is absent "
             "rather than failing the suite for an environmental reason"
         )
-    scratch_root = Path(os.environ.get("TMPDIR", "/Users/socializerender/.hermes/cache/scratch"))
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    # Pick a scratch root that is actually writable. CI sets TMPDIR=/Users on
+    # the runner, and /Users *exists* there — so an isdir() check passes and
+    # mkdtemp then dies with PermissionError: [Errno 13] '/Users'. Test
+    # writability by creating and removing a probe dir, falling through to the
+    # platform temp dir and finally the home cache.
+    scratch_root = None
+    for cand in (os.environ.get("TMPDIR"), tempfile.gettempdir(),
+                 os.path.expanduser("~/.hermes/cache/scratch")):
+        if not cand:
+            continue
+        try:
+            p = Path(cand)
+            p.mkdir(parents=True, exist_ok=True)
+            os.rmdir(tempfile.mkdtemp(prefix=".wprobe-", dir=p))
+            scratch_root = p
+            break
+        except OSError:
+            continue
+    if scratch_root is None:
+        pytest.skip("no writable scratch directory available for the mongod proof")
     work = Path(tempfile.mkdtemp(prefix="trustoffice-mongo-proof-", dir=scratch_root))
     dbpath = work / "data"
     dbpath.mkdir()
