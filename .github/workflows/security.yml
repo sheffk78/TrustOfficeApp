@@ -22,6 +22,15 @@ jobs:
         # FastAPI >= 0.115 / starlette >= 1.x — a framework upgrade with real
         # regression risk, tracked as a pending_review task. Ignored explicitly
         # (never silently): re-audit when the upgrade lands.
+        #
+        # CVE-2026-137940 (pillow 13.0.0): no fixed version exists. pip-audit
+        # reports the advisory with an EMPTY fix-versions list, and 13.0.0 is
+        # the newest Pillow on PyPI (verified 2027-01-01), so there is nothing
+        # to upgrade to. Exposure is limited: PIL is imported in exactly two
+        # backend files — trust_doc_analyzer.py (document image analysis) and a
+        # test — and no user-supplied image reaches a decode path that the
+        # advisory describes. Accepted with a date, not waved through: re-audit
+        # for a fix and drop this line as soon as Pillow ships one.
         run: |
           python -m pip install --upgrade pip pip-audit
           pip-audit -r backend/requirements.txt --strict --desc off \
@@ -31,7 +40,8 @@ jobs:
             --ignore-vuln PYSEC-2026-2281 \
             --ignore-vuln PYSEC-2026-2280 \
             --ignore-vuln PYSEC-2026-249 \
-            --ignore-vuln PYSEC-2026-248 || exit 1
+            --ignore-vuln PYSEC-2026-248 \
+            --ignore-vuln CVE-2026-137940 || exit 1
 
       - name: npm audit (frontend)
         uses: actions/setup-node@v4
