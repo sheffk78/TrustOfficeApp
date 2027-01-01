@@ -4960,6 +4960,8 @@ NOW, THEREFORE, BE IT RESOLVED that:
 
 • The existing Trustees shall take all actions necessary to notify financial institutions, service providers, and other relevant parties of the appointment.
 
+{_vote_or_absent(data)}
+
 ───────────────────────────────────────────────────────────────────────────────
 
 Resolution 2: Signature Authority and Banking Powers
@@ -8990,6 +8992,10 @@ CUSTODY ARRANGEMENT:
 • The Trustees are authorized to take all actions necessary to implement and maintain this custody arrangement, including executing custody agreements, updating security protocols, and engaging qualified advisors as needed.
 
 """
+    # Stated in words, not silence: a signed record that omits the vote reads as an
+    # omission rather than as a fact the trustees did not record (banned_assertions.
+    # _ABSENT_VOTE convention).
+    content += _vote_or_absent(data)
     return content
 
 

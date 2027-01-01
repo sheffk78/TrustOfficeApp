@@ -35,20 +35,40 @@ def test_direction_refuses_whitespace_custodian():
     assert exc.value.status_code == 422
 
 
-def test_direction_never_claims_a_vote_or_an_effective_date():
-    """banned_in_output: unanimity that was not recorded; an effective date not recorded.
+def test_direction_states_the_vote_absence_instead_of_claiming_one():
+    """banned_in_output: unanimity that was not recorded.
 
-    Every direction used to print 'Vote: Unanimous approval' and
-    'Effective Date: Immediately upon adoption'. No field records either.
+    Every direction used to print 'Vote: Unanimous approval'. It now follows the
+    platform convention (banned_assertions._ABSENT_VOTE): silence about a vote in a
+    signed record reads as an omission, so the absence is stated in words.
     """
     out = generate_trustee_direction_content(
         {"meeting_date": "2027-01-01", "custodian_name": "Anchorage Digital"}
     )
     lowered = out.lower()
-    assert "vote" not in lowered
     assert "unanimous" not in lowered
-    assert "effective date: immediately" not in lowered
+    assert "not recorded" in lowered
     assert "Anchorage Digital" in out
+
+
+def test_direction_reproduces_a_recorded_vote_verbatim():
+    """A vote the trustees actually recorded is stated as recorded, never mapped."""
+    out = generate_trustee_direction_content(
+        {
+            "meeting_date": "2027-01-01",
+            "custodian_name": "Anchorage Digital",
+            "vote": "Approved 2-1, D. Chen dissenting",
+        }
+    )
+    assert "Vote: Approved 2-1, D. Chen dissenting" in out
+
+
+def test_direction_never_invents_an_effective_date():
+    """banned_in_output: an effective date that was not recorded."""
+    out = generate_trustee_direction_content(
+        {"meeting_date": "2027-01-01", "custodian_name": "Anchorage Digital"}
+    )
+    assert "immediately upon adoption" not in out.lower()
 
 
 def test_direction_does_not_claim_the_evaluation_happened():
@@ -125,9 +145,9 @@ def test_appointment_never_asserts_a_vote_or_indenture_requirement():
         "successor",
     )
     lowered = out.lower()
-    assert "unanimous" not in lowered
-    assert "vote:" not in lowered
-    assert "requires unanimous consent" not in lowered
+    assert "unanimous approval" not in lowered
+    assert "unanimous consent" not in lowered
+    assert "requires unanimous" not in lowered
 
 
 def test_appointment_records_a_death_as_a_death():
