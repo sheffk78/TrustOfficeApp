@@ -52,6 +52,15 @@ jest.mock('lucide-react', () => {
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import QuarterlyMinutesPage from '../QuarterlyMinutesPage';
 
+// The page derives { year, quarter } from `new Date()`, and the fixtures below
+// seed 2026 Q4. Pin the clock inside that quarter so the fixture is a real
+// assertion about the page's derivation, not an assumption about today's date.
+// See test-utils/pin-clock.js.
+const { pinClock, restoreClock } = require('../../test-utils/pin-clock');
+
+beforeEach(() => pinClock('2026-12-31T12:00:00-07:00'));
+afterEach(() => restoreClock());
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

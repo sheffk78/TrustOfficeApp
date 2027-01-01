@@ -94,10 +94,20 @@ class MockAdminAPIClient:
         }
         self.tax_calendar = {
             "trust_001": [
+                # tax_year must track the real current year, not a literal 2026.
+                # test_get_tax_calendar_current_year exercises the tool's DEFAULT
+                # argument (tax_year omitted -> current year), so a hardcoded 2026
+                # made it pass only until 2027-01-01 and then fail forever: the
+                # tool correctly looked for 2027, found no entries, returned
+                # total_entries=0 against an expected 3. The relative due_dates
+                # below were already written this way; the year simply wasn't.
+                # date.today() is not a tautology here -- it is the same clock the
+                # tool reads, and the assertion is about the default resolving to
+                # it (which is the behaviour under test).
                 {
                     "entry_id": "tc_001",
                     "trust_id": "trust_001",
-                    "tax_year": 2026,
+                    "tax_year": date.today().year,
                     "due_date": (date.today() + timedelta(days=12)).isoformat(),
                     "filing_status": "pending",
                     "form": "Form 1041 Q3",
@@ -105,7 +115,7 @@ class MockAdminAPIClient:
                 {
                     "entry_id": "tc_002",
                     "trust_id": "trust_001",
-                    "tax_year": 2026,
+                    "tax_year": date.today().year,
                     "due_date": (date.today() - timedelta(days=5)).isoformat(),
                     "filing_status": "pending",
                     "form": "Form 1041 ES",
@@ -113,7 +123,7 @@ class MockAdminAPIClient:
                 {
                     "entry_id": "tc_003",
                     "trust_id": "trust_001",
-                    "tax_year": 2026,
+                    "tax_year": date.today().year,
                     "due_date": (date.today() - timedelta(days=30)).isoformat(),
                     "filing_status": "filed",
                     "form": "Form 1041 Q2",

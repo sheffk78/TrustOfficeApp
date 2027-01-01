@@ -36,6 +36,28 @@ args=""
 # TA replay dir: mongomock+stub harness, opt-in only (TA_REPLAY=1) — never
 # part of the combined CI unit run (own dedicated step, P1.6 will gate it).
 args="$args --ignore=tests/replay"
+
+# tests/golden is a real-Mongo E2E suite and MUST be excluded from the unit run
+# (2027-01-01). Its conftest.py says so in as many words — "The parent
+# tests/conftest.py reads [TO_UNIT_MONGO] at import ... Scope is this pytest
+# process only: a caller's shell is never modified, and the unit run never
+# loads this file (it passes --ignore=tests/golden)" — but this selector never
+# emitted that flag, so the contract was unenforced.
+#
+# The consequence was not a subtle flake. tests/golden/conftest.py deliberately
+# RESTORES the real Motor client class to undo the unit suite's shared mongomock.
+# tests/conftest.py's pytest_collectreport guard then sees
+# `AsyncIOMotorClient is not UNIT_MOCK_CLIENT_CLASS` and calls pytest.exit(3)
+# mid-collection. Backend CI therefore aborted before running a single test on
+# every push since TO_UNIT_MONGO=1 was set (3d12dd0e, 2026-12-21). The guard's
+# message blamed test_admin_customers_status_filter.py only because that file
+# sorts first among the 48 suites that re-patch the client; the real divergence
+# is tests/golden, measured with a read-only collection probe 2027-01-01.
+#
+# If a suite needs real Mongo it gets its own step (as tests/golden should:
+# `cd tests/golden && pytest .` against a live mongod), never the unit run.
+args="$args --ignore=tests/golden"
+
 for f in test_*.py; do
   # Isolation-hostile check first (by name)
   skip=0

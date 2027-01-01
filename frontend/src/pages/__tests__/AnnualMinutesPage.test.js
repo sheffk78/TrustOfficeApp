@@ -52,6 +52,15 @@ jest.mock('lucide-react', () => {
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import AnnualMinutesPage from '../AnnualMinutesPage';
 
+// The page derives the fiscal year it looks for from `new Date()`, and the
+// fixtures below seed 2026. Pin the clock at the end of 2026 so "2026" is a
+// real assertion about the page's year-derivation, not an assumption that
+// today happens to still be 2026. See test-utils/pin-clock.js.
+const { pinClock, restoreClock } = require('../../test-utils/pin-clock');
+
+beforeEach(() => pinClock('2026-12-31T12:00:00-07:00'));
+afterEach(() => restoreClock());
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
