@@ -324,6 +324,20 @@ _HERMES_WEBHOOK_SECRET = os.environ.get(
 _env_flag = os.environ.get("ENVIRONMENT", "").strip().lower()
 _webhook_unset = "HERMES_WEBHOOK_URL" not in os.environ
 _webhook_empty = (os.environ.get("HERMES_WEBHOOK_URL") or "").strip() == ""
+
+# Under-pytest transport guard (2026-12-31). The env-flag gate below only works
+# when the test runner REMEMBERS to set ENVIRONMENT=test. `backend/run_unit_isolated.sh`
+# did not, and neither does CI: both inherited this module's prod defaults
+# (HERMES_WEBHOOK_URL unset -> real webhook, alerting ON), so a full unit run
+# fired 43 real Discord pages into #trustoffice-main — "Frontend Error:
+# member_report:*" and "exec read-back MISS (confirmed)" — from tests exercising
+# the reporting path, not from members.
+#
+# PYTEST_CURRENT_TEST is set by pytest itself for the duration of every test, so
+# it cannot be forgotten. It guards the TRANSPORT only: decision logic (does this
+# page? which channel? what payload?) is untouched, so tests that assert on
+# escalation behaviour still pass, and production is unaffected.
+_UNDER_PYTEST = "PYTEST_CURRENT_TEST" in os.environ
 # unset → default prod URL applies (alerting ON); set-but-empty → explicit opt-out
 _IS_TEST_ENV = _env_flag in ("test", "testing", "ci") or (_webhook_empty and not _webhook_unset)
 
@@ -371,6 +385,12 @@ async def _trigger_hermes_agent(payload: Dict[str, Any]) -> bool:
     """
     if not _HERMES_WEBHOOK_URL:
         return False
+    # Transport guard only (see _UNDER_PYTEST above): the decision to escalate is
+    # made by the caller and still reported truthfully; the HTTP POST does not
+    # leave the box during a pytest run.
+    if _UNDER_PYTEST:
+        logger.info("Hermes webhook suppressed under pytest: %s", payload.get("error_type"))
+        return True
     try:
         payload_bytes = json.dumps(payload).encode("utf-8")
         signature = _compute_hmac_signature(payload_bytes, _HERMES_WEBHOOK_SECRET)

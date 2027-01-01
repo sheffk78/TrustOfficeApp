@@ -7,6 +7,7 @@ report_error() still LOGS and STORES the error in error_logs (nothing lost)
 but sends NO webhook and NO Discord fanout. Prod (Railway) never sets these,
 so the gate is off there.
 """
+import asyncio
 import importlib
 import os
 import sys
@@ -188,3 +189,90 @@ def test_local_dev_detector_path_prefixes(monkeypatch):
     assert mod._is_local_dev_traceback(tb_container) is False
     assert mod._is_local_dev_traceback(tb_rel) is False
     assert mod._is_local_dev_traceback("") is False
+
+
+# ---------------------------------------------------------------------------
+# Under-pytest fanout suppression (2026-12-31 incident)
+#
+# A full `run_unit_isolated.sh` run posted 43 real messages into
+# #trustoffice-main — "Frontend Error: member_report:*" and "Trust Assistant:
+# exec read-back MISS (confirmed)" — because neither the runner nor CI set
+# ENVIRONMENT=test, so error_alerting's prod defaults were live and the tests
+# exercising the reporting path paged for real. The env gate alone is not
+# enough: the invariant must hold even when the env is misconfigured, because
+# a misconfigured env is the exact failure that happened.
+# ---------------------------------------------------------------------------
+
+
+def test_under_pytest_suppresses_transport_even_with_prod_env(monkeypatch):
+    """Core invariant: with a PROD-looking env, a running test still must not
+    put bytes on the wire. PYTEST_CURRENT_TEST is set by pytest itself, so it
+    cannot be forgotten by a runner the way ENVIRONMENT was."""
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("HERMES_WEBHOOK_URL", raising=False)
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y (call)")
+    import error_alerting as ea
+    importlib.reload(ea)
+    try:
+        # The operator env still reads as production — decision logic unchanged …
+        assert ea._IS_TEST_ENV is False
+        # … but the transport is inert because a test is running.
+        assert ea._UNDER_PYTEST is True
+        assert asyncio.run(ea._trigger_hermes_agent({"error_type": "X"})) is True
+    finally:
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        importlib.reload(ea)
+
+
+def test_not_under_pytest_keeps_prod_fanout_on(monkeypatch):
+    """Without a running test and with a prod env, alerting stays ON. The new
+    guard must not silence production."""
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("HERMES_WEBHOOK_URL", raising=False)
+    import error_alerting as ea
+    importlib.reload(ea)
+    try:
+        assert ea._IS_TEST_ENV is False
+        assert ea._UNDER_PYTEST is False
+    finally:
+        importlib.reload(ea)
+
+
+@pytest.mark.asyncio
+async def test_send_discord_message_is_inert_under_pytest(monkeypatch):
+    """The hard choke point: no httpx request may leave the process while a test
+    runs, whatever the caller. Guards against direct notify_alert callers
+    (exec_hardening, security_events, routers/trusts) that bypass
+    error_alerting's gate entirely."""
+    import httpx
+    import discord_service
+
+    posted = []
+
+    class _Boom:
+        def __init__(self, *a, **k):
+            posted.append("client-constructed")
+
+        async def __aenter__(self):
+            posted.append("entered")
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, *a, **k):
+            posted.append("POSTED")
+            raise AssertionError("real Discord POST attempted under pytest")
+
+    monkeypatch.setattr(httpx, "AsyncClient", _Boom)
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_z (call)")
+
+    result = await discord_service.send_discord_message(
+        webhook_url="https://discord.com/api/webhooks/123/fake",
+        content="**⚠️ Frontend Error: member_report:bug**",
+    )
+
+    assert posted == [], f"an HTTP client was built while under pytest: {posted}"
+    assert result.get("suppressed") == "pytest"
+    assert result.get("success") is True

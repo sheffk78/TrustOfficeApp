@@ -81,6 +81,20 @@ async def send_discord_message(
         logger.warning("Discord webhook URL not configured — skipping notification")
         return {"success": False, "error": "Webhook URL not configured"}
 
+    # Under-pytest choke point (2026-12-31). Every Discord send — alerts, pipeline
+    # monitors, direct notify_alert callers that bypass error_alerting's gate —
+    # passes through here, so this is the one place that cannot be sidestepped.
+    # On 2026-12-31 a full unit run posted 43 real messages into #trustoffice-main
+    # (member_report:* and exec read-back MISS) because run_unit_isolated.sh and CI
+    # never set ENVIRONMENT=test. PYTEST_CURRENT_TEST is set by pytest itself for
+    # the duration of every test, so it cannot be forgotten. The payload is logged
+    # instead of sent, so a test asserting on content still sees what would ship.
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        logger.info(
+            "Discord send suppressed under pytest: content=%r", (content or "")[:120]
+        )
+        return {"success": True, "suppressed": "pytest", "content": content}
+
     payload = {
         "content": content,
         "username": username,
