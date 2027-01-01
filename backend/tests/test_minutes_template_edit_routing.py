@@ -30,14 +30,52 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import database
+import dependencies
 from dependencies import get_current_user, require_write_access
 from routers import minutes as minutes_mod
 
-db = database.db
+
+@pytest.fixture
+def mock_db(monkeypatch):
+    """One private mongomock store shared by this module's fixture AND the router.
+
+    Order-independence (2027-01-01). This module used to do two things at import
+    time and both only work when this file happens to be imported FIRST:
+
+      1. `motor.motor_asyncio.AsyncIOMotorClient = mongomock...` — a class-name
+         patch that is too late for any client already built;
+      2. `db = database.db` — a snapshot of whatever that client holds.
+
+    In the combined run something else always imports database.py first (measured:
+    tests/test_acceptance_property_gate.py, via routers.auth, builds a REAL Motor
+    client and database.db named 'trustoffice_test'). The snapshot is then the real
+    client, and the suite fails two different ways depending on what ran before:
+      - the shared client already carries a CLOSED cached loop -> both tests ERROR
+        at setup with "Event loop is closed";
+      - its loop is still open -> the fixture's seed lands in a different store
+        than routers.minutes.db reads -> PUT returns 404, not 400.
+
+    Same file alone: 2 passed. Behind any other suite: errors. The fix is to stop
+    depending on import order: build a private mock client here, and point this
+    module's fixture and every binding the router reads at it for the test, then
+    put the originals back. mongomock is loop-agnostic, so no loop is ever cached
+    on a client that outlives the test.
+    """
+    import utils.audit
+
+    private = mongomock_motor.AsyncMongoMockClient(
+        os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+    )
+    private_db = private["trustoffice_test_minutes_routing"]
+    # The router resolves records through bindings captured at ITS import time.
+    for holder in (minutes_mod, database, dependencies, utils.audit):
+        monkeypatch.setattr(holder, "db", private_db, raising=False)
+    return private_db
 
 
 @pytest_asyncio.fixture
-async def seeded_db():
+async def seeded_db(mock_db):
+    db = mock_db
     for coll in ("users", "trusts", "minutes_templates", "minutes_records"):
         await db[coll].delete_many({})
 

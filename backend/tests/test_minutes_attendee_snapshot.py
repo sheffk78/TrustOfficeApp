@@ -378,7 +378,19 @@ def test_all_generate_minutes_template_values_route_to_snapshot_contract(monkeyp
         "trust_id": TRUST["trust_id"], "user_id": USER["user_id"],
         "name": TRUST["name"], "status": "active",
     })
+    async def audit_noop_for_contract(*args, **kwargs):
+        return None
+
     monkeypatch.setattr(database, "db", fake_db)
+    # The action layer logs an audit event through utils.audit's OWN `from database
+    # import db` binding, which the line above does not touch. Without this the
+    # insert runs on the real Motor client inside asyncio.run(), which caches this
+    # test's loop on that shared client; asyncio.run() then closes the loop and
+    # every later suite awaiting that client dies with "Event loop is closed"
+    # (measured: both tests in test_minutes_template_edit_routing.py errored at
+    # setup in the combined run and passed alone). Same stub the fake_db fixture
+    # applies to utils.audit above.
+    monkeypatch.setattr(utils.audit, "log_audit_event", audit_noop_for_contract)
     class WritableSubscription:
         is_read_only = False
 
