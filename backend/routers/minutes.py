@@ -7631,11 +7631,16 @@ def generate_trust_amendment_content(data: dict) -> str:
     vote_line = _vote_or_absent(data)
 
     def _consent_line(answer) -> str:
+        # A recorded "no" is NOT the same fact as "no consent was required" or
+        # "consent exists but the paper is missing". The old wording said "NOT on
+        # file", which a reader can take as a filing gap when what was actually
+        # recorded is that consent was not recorded as given. State the recorded
+        # fact and leave the reason to the record.
         if answer is True:
             return "• The power-holder's consent or signature is recorded as given (as recorded)."
         if answer is False:
-            return "• The power-holder's consent or signature is recorded as NOT on file for this amendment (as recorded)."
-        return "• Whether the power-holder's consent or signature is on file for this amendment is not recorded."
+            return "• The power-holder's consent or signature is recorded as NOT given (as recorded)."
+        return "• Whether the power-holder's consent or signature was given for this amendment is not recorded."
 
     content = f"""TRUST AMENDMENT
 

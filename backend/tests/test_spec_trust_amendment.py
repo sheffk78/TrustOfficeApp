@@ -114,7 +114,7 @@ NEVER = [
 MISSING_SOURCE = "not recorded (the source of the authority to amend the Trust)"
 MISSING_DATE = "not recorded (the date the amendment takes effect)"
 MISSING_KIND = "not recorded (the kind of amendment)"
-NOT_ON_FILE = "is recorded as NOT on file for this amendment"
+CONSENT_NOT_GIVEN = "is recorded as NOT given (as recorded)"
 
 
 def _doc(data: dict) -> str:
@@ -476,7 +476,7 @@ class TestConsentTriState:
 
     def test_unrecorded_consent_renders_as_not_recorded(self):
         doc = _doc(_without("settlor_consent_recorded"))
-        assert "Whether the power-holder's consent or signature is on file for this amendment is not recorded." in _flat(doc)
+        assert "Whether the power-holder's consent or signature was given for this amendment is not recorded." in _flat(doc)
         assert self.YES not in doc
 
     @pytest.mark.parametrize("missing", [None, "", "   ", "unknown"])
@@ -496,17 +496,17 @@ class TestConsentTriState:
     def test_negative_strings_render_as_the_negative(self, no):
         # bool("false") is True: a recorded "no" must never read as consent.
         doc = _doc(_with(settlor_consent_recorded=no))
-        assert NOT_ON_FILE in doc
+        assert CONSENT_NOT_GIVEN in doc
         assert self.YES not in doc
 
     def test_recorded_boolean_false_renders_as_the_negative(self):
         doc = _doc(_with(settlor_consent_recorded=False))
-        assert NOT_ON_FILE in doc
+        assert CONSENT_NOT_GIVEN in doc
         assert self.YES not in doc
 
     def test_a_negative_answer_never_refuses(self):
         for answer in ("false", "no", "0", False):
-            assert NOT_ON_FILE in _doc(_with(settlor_consent_recorded=answer))
+            assert CONSENT_NOT_GIVEN in _doc(_with(settlor_consent_recorded=answer))
 
     def test_an_unrecorded_answer_never_refuses(self):
         # Tri-state and deliberately not gated: unrecorded renders, it does not refuse.
@@ -546,7 +546,7 @@ class TestEmptiedRecordRenders:
         ):
             assert f"not recorded ({noun})" in body
         assert MISSING_SOURCE in body
-        assert "Whether the power-holder's consent or signature is on file for this amendment is not recorded." in _body_flat({})
+        assert "Whether the power-holder's consent or signature was given for this amendment is not recorded." in _body_flat({})
 
     def test_empty_record_refuses_at_the_document_layer(self):
         assert isinstance(_refusal({}), BannedAssertion)
