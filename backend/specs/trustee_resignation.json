@@ -94,11 +94,10 @@
       "tier": "B",
       "conditional_on": "departure_type == 'removal'",
       "options": [
-        "unanimous",
-        "majority",
         "written_consent",
-        "court_order",
-        "trustee_power"
+        "meeting",
+        "sole_trustee",
+        "external_determination"
       ],
       "closes_defect": "An unrecorded decision method rendered as a unanimous or written-consent decision, so a court-ordered removal could present as a trustees' vote.",
       "note": "Optional because a removal may be made by a court or by an external power holder. When blank, the record must state that the method is not recorded — never default to a vote."
@@ -158,7 +157,7 @@
         "accepted"
       ],
       "closes_defect": "The form pre-selected 'none', the builder defaults it to 'none' when unset, and the generator maps a legacy boolean onto 'identified' or 'appointed' — so an unrecorded succession state silently became one of four very different statements, each a claim about the trust's next trustee.",
-      "note": "Not gated: the form pre-selects 'none' and the builder defaults to 'none', so a gate cannot tell an answer from a default. The defect is closed where the value originates (the form must start empty); when the status is genuinely unrecorded the record states that it is not recorded."
+      "note": "Gated in the generator, not in the form layer: the form no longer pre-selects and the builder passes a blank through, so an unrecorded status reaches the generator as empty. test_minutes_generator_fabrication::test_resignation_does_not_invent_a_successor_finding requires the honest 'not recorded' wording for empty and separately requires the real finding when 'none' IS recorded. Until 2027-01-01 the form pre-selected 'none' and the builder defaulted to it, which is why a gate could not tell an answer from a default; that origin is now closed."
     },
     {
       "field": "successor_name",
@@ -177,11 +176,12 @@
       "tier": "B",
       "options": [
         "transferred",
-        "pending",
-        "not_applicable"
+        "partial",
+        "none_held",
+        "unknown"
       ],
       "closes_defect": "The form pre-selected 'unknown' — a value the registry does not even offer — and the generator then rendered 'has not been recorded' as though the trustee had considered and failed to answer, when in fact the form answered for them.",
-      "note": "Not gated: the form pre-selects 'unknown', a value the registry does not offer. A gate would pass the default as an answer. The record states an unrecorded custody status as not recorded; it never inherits the form's value."
+      "note": "Gated in the generator: an unrecorded custody status renders as not recorded, an explicit 'unknown' renders as 'not yet determined', and each recorded value has its own sentence. Enforced by test_resignation_does_not_invent_a_custody_finding and test_resignation_states_an_explicit_undetermined_custody. The form pre-selection that made this ungatable was removed 2027-01-01."
     },
     {
       "field": "accounting_status",
@@ -190,13 +190,12 @@
       "mandatory": false,
       "tier": "B",
       "options": [
-        "provided",
-        "waived",
-        "pending",
-        "not_required"
+        "complete_accepted",
+        "complete_not_accepted",
+        "outstanding"
       ],
       "closes_defect": "The form pre-selected 'outstanding' — a value the registry does not offer — and an untouched form then recorded an outstanding accounting as unfinished business nobody had assessed.",
-      "note": "Not gated: the form pre-selects 'outstanding', a value the registry does not offer, which records unfinished business nobody assessed. The record states an unrecorded accounting status as not recorded."
+      "note": "Gated in the generator: an unrecorded accounting status renders as not recorded, and an explicit 'outstanding' still renders as outstanding. Enforced by test_resignation_does_not_invent_an_accounting_finding and test_resignation_states_an_explicit_outstanding_accounting. The form pre-selection that made this ungatable was removed 2027-01-01."
     }
   ],
   "deferred_facts": [

@@ -309,7 +309,19 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
                 "type": "select",
                 "required": False,
                 "show_if": {"departure_type": ["removal"]},
-                "options": ["unanimous", "majority", "written_consent", "court_order", "trustee_power"],
+                # The values the form offers (FormSections2.TrusteeResignationFields,
+                # under resign-decision-method) and the generator renders
+                # (generate_trustee_resignation_content, "Decision basis"). Until
+                # 2027-01-01 this list named values neither one knows — a trustee
+                # could not choose "at a meeting of the Trustees", and a stored
+                # value such as "unanimous" would print its raw token.
+                "options": ["written_consent", "meeting", "sole_trustee", "external_determination"],
+                "option_labels": {
+                    "written_consent": "Unanimous written consent",
+                    "meeting": "At a meeting of the Trustees",
+                    "sole_trustee": "By the sole remaining Trustee",
+                    "external_determination": "Determined outside the Trustees (e.g. death, incapacity)",
+                },
                 "help": (
                     "Record how it was actually decided. Do not default it — an unrecorded "
                     "method is not the same as a unanimous one."
@@ -375,14 +387,46 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
                 "label": "Trust property / records custody",
                 "type": "select",
                 "required": False,
-                "options": ["transferred", "pending", "not_applicable"],
+                # The four values the form offers (resign-custody-status) and the
+                # generator renders (generate_trustee_resignation_content,
+                # "Access and custody"). "pending" and "not_applicable" were
+                # offered here only: the form cannot send them and the generator
+                # has no sentence for them.
+                "options": ["transferred", "partial", "none_held", "unknown"],
+                "option_labels": {
+                    "transferred": "Handed over to the continuing trustee",
+                    "partial": "Some items still with the departing trustee",
+                    "none_held": "The departing trustee held none",
+                    "unknown": "Not determined yet",
+                },
+                "help": (
+                    "What the departing trustee held, and where it is now. Leaving it "
+                    "unanswered is an honest answer — the record will say custody has not "
+                    "been recorded. Choose \"Not determined yet\" only when someone has "
+                    "actually looked and could not establish it."
+                ),
             },
             {
                 "name": "accounting_status",
                 "label": "Final accounting",
                 "type": "select",
                 "required": False,
-                "options": ["provided", "waived", "pending", "not_required"],
+                # The three values the form offers (resign-accounting-status) and
+                # the generator renders (generate_trustee_resignation_content,
+                # "accounting_text"). "waived" and "not_required" were offered
+                # here only: neither the form nor the generator knows them.
+                "options": ["complete_accepted", "complete_not_accepted", "outstanding"],
+                "option_labels": {
+                    "complete_accepted": "Provided and accepted",
+                    "complete_not_accepted": "Provided, not yet accepted",
+                    "outstanding": "Still outstanding",
+                },
+                "help": (
+                    "Leaving office does not settle this. Record only what has happened: "
+                    "an accounting provided is not yet an accounting accepted. Leaving it "
+                    "unanswered is an honest answer — the record will say the accounting "
+                    "has not been recorded."
+                ),
             },
         ],
         "ai_prompt_template": (
