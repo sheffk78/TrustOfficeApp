@@ -1,0 +1,243 @@
+{
+  "template": "trust_amendment",
+  "spec_version": "1.0",
+  "created": "2026-12-31",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Trust Amendment",
+  "assistant_mode": "record_of_action",
+  "council_source": "Defect register D1–D10 for trust_amendment (generator review 2026-12-31), corrected against UTC § 602(a) / 20 Pa.C.S. § 7752, Restatement (Second) of Trusts § 331(1), Williams v. Springfield Marine Bank (Ill. App. 1985), Parish v. Parish (Ill. 1963) and Northwestern Univ. v. McLoraine (Ill. App. 1982)",
+  "review": "Authored by Kit 2026-12-31. Until this spec existed the generator was ungoverned: it had no spec, the registry declared no fields for the assistant to ask, and every value in the record was a default. An untouched form produced a complete-looking trust amendment with a best-interest finding nobody made ('the Settlor and Trustees have determined this amendment is in the best interest of the Trust and its beneficiaries'), a unanimous vote that was never taken ('Vote: Unanimous approval'), an effective date nobody chose ('immediately upon execution', printed twice), a kind of amendment nobody selected ('modification'), three bracket placeholders ('Article [X], Section [Y]', '[Current language]', '[New language]'), a recital that the 'Trust Indenture grants the power to amend', and five further resolutions nobody adopted: that proper notice had been given, that the amendment was consistent with the trust's purposes, that all other provisions continue in force, that the amendment is attached to the instrument, that the trustees are authorised to execute whatever is necessary, and that copies are to be circulated. The legal model explains why the defaults were not merely untidy: trustees have no inherent power to amend a trust. UTC § 602(a) / 20 Pa.C.S. § 7752: the settlor may revoke or amend a trust unless its terms expressly make it irrevocable — the power belongs to the settlor, not the trustees. Restatement (Second) of Trusts § 331(1) and Williams v. Springfield Marine Bank (Ill. App. 1985): a settlor cannot modify a trust unless the power was reserved in the agreement. Parish v. Parish (Ill. 1963) and Northwestern Univ. v. McLoraine (Ill. App. 1982): where the agreement describes a method of exercising the power to modify, it may be exercised only in that manner. A record that recites an amendment without saying where the authority to make it comes from reads as though the trustees amended the trust by their own resolution — an act they had no power to do. This spec, the rewritten generator, the document-layer refusal, the registry fields and the completeness gate close D1–D10 together. The record now documents an amendment made under a recorded source of authority. It does not amend the trust, it does not confer authority on anyone, and it makes no finding about anyone's best interest.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D9 — the registry declared no fields and the record had no authority date, so it could not establish when the trustees recorded the amendment."
+    },
+    {
+      "field": "amendment_authority_source",
+      "label": "Where the authority to amend comes from",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "NEW (corrected model) — not collected at all. The generator instead recited that the 'Trust Indenture grants the power to amend', an assertion about a document no field recorded. The source of the authority to amend is the fact this record exists to establish.",
+      "help": "Trustees cannot change a trust on their own. Say who has the power to make this change and where that power is written down. For example: 'Settlor's reserved power to amend — Article 7 of the trust agreement dated March 4, 2019', 'Court order entered June 2, 2026 in the Circuit Court of Cook County', or the statute relied on. Name the document, the article or section, and the date if it has one. Do not guess: a record that does not say where the power comes from will not be generated.",
+      "note": "Never defaulted. Absent, blank, a bracket placeholder or a non-answer ('None', 'N/A') refuses at the document layer (BannedAssertion). The kind of amendment is not a source of authority, so the form's pre-selected 'modification' is not accepted here."
+    },
+    {
+      "field": "amendment_type",
+      "label": "The kind of amendment",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "addition",
+        "deletion",
+        "modification",
+        "restatement",
+        "revocation_of_provision",
+        "other"
+      ],
+      "closes_defect": "D1 — silently defaulted to 'modification' when the form left the value blank, changing the character of the act recorded.",
+      "help": "What sort of change this is: adding a new provision (addition), taking one away (deletion), changing the wording of an existing provision (modification), rewriting a section as a whole (restatement), or cancelling a provision (revocation of provision). Choose 'other' and describe it in the reasons if none of these fit.",
+      "note": "The form pre-selects 'modification'. Because an untouched form would post that value, it is treated as not recorded unless the trustee records a kind in a different form; a recorded kind is printed in plain words (for example 'revocation of provision')."
+    },
+    {
+      "field": "article_section",
+      "label": "The article or section amended",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D2 — defaulted to the bracket placeholder 'Article [X], Section [Y]', printed into a signable record.",
+      "help": "Which article, section or paragraph of the trust document is being changed, for example 'Article IV, Section 4.2' or 'Paragraph 3 of the distribution article'. Quote the reference exactly as it appears in the document."
+    },
+    {
+      "field": "current_provision",
+      "label": "The current text of the provision",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D3 — defaulted to the bracket placeholder '[Current language]', printed into a signable record.",
+      "help": "Copy the words of the provision as they read today, before the change. Paste them exactly from the trust document."
+    },
+    {
+      "field": "amended_provision",
+      "label": "The amended text of the provision",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D4 — defaulted to the bracket placeholder '[New language]', printed into a signable record.",
+      "help": "Copy the words of the provision as they will read after the change. Paste them exactly from the signed or proposed amendment."
+    },
+    {
+      "field": "effective_date",
+      "label": "Date the amendment takes effect",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D5 and D8 — defaulted to 'immediately upon execution' and printed again as 'Effective: {effective_date}', stating a date nobody chose.",
+      "help": "The date the amendment takes effect, as written in the amendment itself. If the amendment says it takes effect on a later event rather than a date, write what it says, for example 'on the Settlor's signature'. Leave it blank if the document does not say; the record will state that the date is not recorded. It will never assume 'immediately'.",
+      "note": "The form pre-fills 'immediately upon execution'. That pre-fill is treated as not recorded. Never defaulted, never derived from the meeting date or the date of generation."
+    },
+    {
+      "field": "reason",
+      "label": "The reasons recorded for the amendment",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D6 — defaulted to a fabricated best-interest finding ('the Settlor and Trustees have determined this amendment is in the best interest of the Trust and its beneficiaries'), printed as a WHEREAS recital from an untouched form.",
+      "help": "Why the amendment is being made, in the words of whoever made it — for example from the amendment's own recitals or the settlor's signed statement. If no reasons were written down, leave this blank; the record will say none were recorded. Never write a conclusion that the change is in anyone's best interest: the record does not make that finding.",
+      "note": "Recorded text only. The former default sentence is banned outright and no field value can restore it."
+    },
+    {
+      "field": "settlor_consent_recorded",
+      "label": "Whether the power-holder's consent or signature is on file",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "NEW (corrected model) — not collected at all. Because the power to amend belongs to the settlor or other power-holder, whether that person's consent or signature is on file is a fact the record should carry.",
+      "help": "Is the written consent or signature of the person who holds the power to amend (usually the settlor) on file for this amendment? Answer 'yes' if it is, and 'no' if it is not. If you do not know, leave it unanswered; the record will say that this is not recorded. It will never assume consent.",
+      "note": "Tri-state, deliberately not gated: an unanswered value renders as 'not recorded' and never refuses. A recorded 'no' is an honest fact and renders as the negative; it is never read as yes. The strings 'false', 'no' and '0' are parsed as the negative. Never defaulted."
+    },
+    {
+      "field": "vote",
+      "label": "Vote recorded",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "D7 — hardcoded 'Vote: Unanimous approval' for a vote that was never recorded.",
+      "help": "How the trustees voted to record this amendment, if a vote was taken, for example 'approved 2-0'. Leave blank if no vote was recorded; the record will say so rather than assume everyone agreed."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "trustee_resolution_to_amend",
+      "why_deferred": "D11-class (corrected model) — the record never states that the trustees resolved to amend the trust. Trustees hold no inherent power to amend; a 'trustees resolved to amend' narrative would describe an act they had no power to do. The record documents an amendment made under the recorded source of authority."
+    },
+    {
+      "field": "best_interest_finding",
+      "why_deferred": "D6 — a finding that an amendment is 'in the best interest of the Trust and its beneficiaries' is a legal conclusion nobody recorded. It was the DEFAULT reason. It is banned outright and no field value can restore it."
+    },
+    {
+      "field": "grant_of_power_recital",
+      "why_deferred": "D6/D9-class (corrected model) — the recital 'WHEREAS the Trust Indenture grants the power to amend' asserted a term of a document no field recorded. The source of the authority is now a recorded fact (amendment_authority_source), never a recital."
+    },
+    {
+      "field": "notice",
+      "why_deferred": "D9-class (corrected model) — 'WHEREAS proper notice (if required) has been provided to all interested parties' asserted that notice was given. Whether notice is required and whether it was given are not recorded; the record imposes no notice duty."
+    },
+    {
+      "field": "consistency_with_trust_purposes",
+      "why_deferred": "D9-class (corrected model) — 'WHEREAS this amendment is consistent with the purposes and intent of the Trust' asserted a legal conclusion about the amendment's effect."
+    },
+    {
+      "field": "continuing_force_of_other_provisions",
+      "why_deferred": "D9-class (corrected model) — 'All other provisions of the Trust Indenture not specifically amended hereby shall remain in full force and effect' was a resolution nobody adopted and a statement about a document the generator never read."
+    },
+    {
+      "field": "attachment_to_instrument",
+      "why_deferred": "D9-class (corrected model) — 'This amendment shall be attached to and become part of the original Trust Indenture' was an instruction to do something nobody recorded."
+    },
+    {
+      "field": "authority_to_execute_further_documents",
+      "why_deferred": "D9-class (corrected model) — 'The Trustees are authorized to execute any documents necessary to effectuate this amendment' conferred an authority on the trustees. A minutes record does not confer powers."
+    },
+    {
+      "field": "circulation_of_copies",
+      "why_deferred": "D9-class (corrected model) — 'Copies of this amendment shall be provided to all Trustees' imposed a duty the record does not impose."
+    },
+    {
+      "field": "effectiveness_of_amendment",
+      "why_deferred": "D5/D8-class (corrected model) — whether the amendment is effective, valid or binding is a question of the trust instrument and the law. The record states the recorded effective date only and expressly makes no finding of effectiveness."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper) — adopted from the shared minutes shell, which renders the trust, the date and the trustees acting"
+    },
+    {
+      "element": "trust_identity",
+      "source": "computed in code",
+      "status": "have (shared wrapper) — the trust is named in the document header, the signature block and the footer from the trust record"
+    },
+    {
+      "element": "source_of_authority_to_amend",
+      "source": "amendment_authority_source",
+      "status": "new — the source of the authority to amend, as recorded; never defaulted, and the document layer refuses when it is not recorded. The invented recital that the trust instrument 'grants the power to amend' is removed"
+    },
+    {
+      "element": "power_holder_consent",
+      "source": "settlor_consent_recorded",
+      "status": "new — recorded-yes / recorded-no / not recorded; never defaulted, and a recorded 'no' renders as the negative"
+    },
+    {
+      "element": "kind_of_amendment",
+      "source": "amendment_type",
+      "status": "gap — defaulted to the invented 'modification'; now the recorded kind in plain words or a stated absence"
+    },
+    {
+      "element": "provision_amended",
+      "source": "article_section",
+      "status": "gap — was a bracket placeholder ('Article [X], Section [Y]'); now a recorded fact or a stated absence"
+    },
+    {
+      "element": "current_text",
+      "source": "current_provision",
+      "status": "gap — was a bracket placeholder ('[Current language]'); now recorded text or a stated absence"
+    },
+    {
+      "element": "amended_text",
+      "source": "amended_provision",
+      "status": "gap — was a bracket placeholder ('[New language]'); now recorded text or a stated absence"
+    },
+    {
+      "element": "reasons_for_amendment",
+      "source": "reason",
+      "status": "gap — defaulted to a fabricated best-interest finding; now the recorded reasons only, and the record states it makes no best-interest finding"
+    },
+    {
+      "element": "vote",
+      "source": "vote",
+      "status": "gap — hardcoded 'Vote: Unanimous approval'; now the recorded vote or a stated absence"
+    },
+    {
+      "element": "effective_date",
+      "source": "effective_date",
+      "status": "gap — defaulted to 'immediately upon execution' and printed again as 'Effective: {effective_date}'; now the recorded date only, and a stated absence otherwise"
+    },
+    {
+      "element": "no_trustee_resolution_to_amend",
+      "source": "computed in code",
+      "status": "fix — the 'NOW, THEREFORE, BE IT RESOLVED' / 'BE IT FURTHER RESOLVED' framing is removed; the record documents an amendment and states that trustees hold no inherent power to amend"
+    },
+    {
+      "element": "no_imposed_duties",
+      "source": "computed in code",
+      "status": "fix — the notice recital, the consistency recital, the continuing-force clause, the attachment clause, the authority to execute further documents and the circulation instruction are removed"
+    },
+    {
+      "element": "effectiveness_disclaimer",
+      "source": "computed in code",
+      "status": "new — the record states that whether the amendment is effective is a question of the trust instrument and the law, not of the record"
+    }
+  ],
+  "banned_in_output": [
+    "Any best-interest finding. No line of the record may state or imply that the amendment, or anything about it, is or was determined to be in the best interest of the Trust, of the trust, of any beneficiary or of the beneficiaries. This rule is prose on purpose: the power-holder's recorded reasons may quote a recital that uses those words, so the recorded value of the reason field is the power-holder's text and not the record's finding. The record's own words make no such finding.",
+    "Any statement that the trustees resolved, agreed or voted to amend the trust by their own act, or were authorised to amend it. This is the record's own narrative that is forbidden; a recorded reason may quote what someone said. No line of the record may contain: \"NOW, THEREFORE\", \"BE IT RESOLVED\", \"RESOLVED that\"",
+    "Any recital written by the record that the trust instrument, indenture or agreement grants the power to amend. The record states the source of the authority only as recorded in amendment_authority_source and never as its own recital. This rule is prose on purpose: the recorded current text of a provision may itself be a clause that grants or reserves a power, and the trustee must be able to paste it.",
+    "The former hardcoded vote. No line may contain: \"Vote: Unanimous approval\", \"Unanimous approval\", \"Unanimously\"",
+    "The former invented effective date and the old Effective line. No line may contain: \"Effective: Immediately\", \"immediately upon execution\", \"Effective upon execution\"",
+    "Bracket placeholders. No line may contain: \"[Current language]\", \"[New language]\", \"Article [X]\", \"Section [Y]\", \"[Source]\", \"[Reason\", \"[Effective\"",
+    "A notice recital. The record never states that notice of the amendment was or is required to be given to anyone. No line may contain: \"proper notice\", \"notice has been provided\", \"notice was given\"",
+    "A consistency finding. The record never states that the amendment is consistent with the purposes or intent of the trust. No line may contain: \"consistent with the purposes\", \"consistent with the intent\", \"purposes and intent of the Trust\"",
+    "A continuing-force, attachment or incorporation clause written by the record itself. The record does not state that other provisions continue in force or that the amendment is attached to or becomes part of the instrument. This rule is prose on purpose: the recorded text of a provision very often says that other provisions continue in force, and the trustee must be able to paste the provision.",
+    "An authority conferred on the trustees by the record, or a duty it imposes. The record does not authorise anyone to execute further documents and does not direct that copies be circulated or filed. No line may contain: \"necessary to effectuate\", \"Copies of this amendment\", \"copies shall be\"",
+    "An amendment made by the record. The record documents an amendment; it does not make one. This rule is prose on purpose: the recorded amended text of a provision is the instrument's own amending language and must be reproduced."
+  ],
+  "generation_guidance": "Record an amendment made to a trust instrument, and above all record WHERE THE AUTHORITY TO MAKE IT COMES FROM. Trustees hold no inherent power to amend a trust: the power belongs to the settlor unless the trust instrument reserves it or provides for amendment, or a court order or a statute supplies it (UTC § 602(a) / 20 Pa.C.S. § 7752: the settlor may revoke or amend a trust unless its terms expressly make it irrevocable — the power belongs to the settlor, not the trustees. Restatement (Second) of Trusts § 331(1) and Williams v. Springfield Marine Bank (Ill. App. 1985): a settlor cannot modify a trust unless the power was reserved in the agreement. Parish v. Parish (Ill. 1963) and Northwestern Univ. v. McLoraine (Ill. App. 1982): where the agreement describes a method of exercising the power to modify, it may be exercised only in that manner.). The record recites the source of the authority exactly as it is written — the settlor's reserved power and the article that reserves it, the trust provision, the court order, or the statute — and never recites that the instrument 'grants the power' on its own. It then records the kind of amendment, the article or section amended, the current text and the amended text, the effective date, and the reasons, each as recorded and otherwise as a stated absence. Whether the power-holder's consent or signature is on file is recorded as yes, no or not recorded. The effective date is never assumed to be 'immediately', the vote is never assumed to be unanimous, and no reason is ever supplied: the record makes no finding that an amendment is in anyone's best interest. This record documents an amendment; it does not amend the trust, confer authority on anyone, state that the trustees resolved to amend, or decide whether the amendment is effective. Do not state that notice was given, that the amendment is consistent with the trust's purposes, that other provisions continue in force, or that the amendment is attached to the instrument. Do not authorise the trustees to execute further documents or direct that copies be circulated."
+}

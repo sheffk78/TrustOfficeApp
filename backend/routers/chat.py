@@ -2317,6 +2317,26 @@ _MINUTES_TYPE_TO_TEMPLATE = {
     "termination": "trust_termination",
     "terminate_trust": "trust_termination",
     "dissolution": "trust_termination",
+    # Conflict of interest. Absent from this map, so a member could tell the
+    # assistant "David needs to disclose his interest in the lease" and the
+    # assistant had no template to prefill — it recognised the disclosure and
+    # then dropped the request, leaving the member to rebuild the record by
+    # hand. The generator is governed (spec 379f73a7); the mapping was the last
+    # thing between a recognized intent and a filled form.
+    "conflict_of_interest": "conflict_of_interest",
+    "conflict": "conflict_of_interest",
+    "disclosure_of_interest": "conflict_of_interest",
+    "self_dealing": "conflict_of_interest",
+    # Trust amendment. Absent from this map, so a member could tell the assistant
+    # "we need to amend Article 7 to split income per stirpes" and the assistant
+    # recognised the amendment but had no template to prefill — the member
+    # rebuilt the whole record by hand. Note the record documents an amendment
+    # made under a recorded source of authority; it does not assert that the
+    # Trustees hold a power to amend, which they do not.
+    "trust_amendment": "trust_amendment",
+    "amendment": "trust_amendment",
+    "amend_trust": "trust_amendment",
+    "restatement": "trust_amendment",
 }
 
 

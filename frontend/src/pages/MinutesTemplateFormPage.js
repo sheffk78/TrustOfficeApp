@@ -422,13 +422,18 @@ export default function MinutesTemplateFormPage() {
 
   // ========== BATCH 2 TEMPLATE STATES ==========
 
-  // Trust amendment fields
+  // Trust amendment fields. Every value starts empty on purpose: a pre-filled
+  // "modification" / "immediately upon execution" is indistinguishable from a
+  // real choice downstream, so a trustee who never touched the control would
+  // sign a record stating an amendment type and effective date they never
+  // chose. (The generator refuses these tokens for the same reason; the
+  // pre-fill made refusal the only safe reading of a genuine answer.)
   const [amendmentData, setAmendmentData] = useState({
-    amendment_type: 'modification',
+    amendment_type: '',
     article_section: '',
     current_provision: '',
     amended_provision: '',
-    effective_date: 'immediately upon execution',
+    effective_date: '',
     reason: ''
   });
 
@@ -1316,7 +1321,7 @@ export default function MinutesTemplateFormPage() {
                     <div>
                       <Label className="label-trust">Amendment Type</Label>
                       <Select value={amendmentData.amendment_type} onValueChange={(v) => setAmendmentData({ ...amendmentData, amendment_type: v })}>
-                        <SelectTrigger className="mt-1 h-10"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="mt-1 h-10"><SelectValue placeholder="Select the kind of change" /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="modification">Modification of Existing Provision</SelectItem>
                           <SelectItem value="addition">Addition of New Provision</SelectItem>

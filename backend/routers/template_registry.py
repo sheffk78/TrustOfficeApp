@@ -933,15 +933,52 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
     # ─── Legal & Governance ──────────────────────────────────
     "trust_amendment": {
         "display_name": "Trust Amendment",
-        "description": "Modify specific provisions of the trust instrument",
+        "description": "Record an amendment to the trust instrument and where the authority to make it comes from",
         "icon": "file-edit",
         "category": "legal_governance",
-        "fields": [],
+        # Spec: Kit/life/brands/TrustOffice/specs/trust_amendment.json
+        # This record documents an amendment made under a recorded source of
+        # authority. Trustees hold no inherent power to amend a trust (UTC § 602(a);
+        # 20 Pa.C.S. § 7752; Restatement (Second) of Trusts § 331(1)), so the
+        # source of the authority to amend is the fact the record exists to
+        # establish and it is never defaulted: a record without it refuses to
+        # generate. Until 2026-12-31 this entry declared no fields, and the
+        # generator printed a best-interest finding, a unanimous vote, an
+        # effective date of "immediately upon execution", bracket placeholders and
+        # a recital that the trust instrument "grants the power to amend" — none of
+        # which any field recorded. The record never states that the trustees
+        # resolved to amend the trust.
+        "fields": [
+            {"name": "amendment_authority_source", "label": "Where the Power to Make This Change Comes From", "type": "textarea", "required": True,
+             "help": "Trustees cannot change a trust on their own. Write who holds the power to make this change and where that power is written down, for example: 'The settlor kept the right to amend — Article 7 of the trust agreement dated March 4, 2019', 'Court order dated June 2, 2026', or the law that allows it. Name the document and the section. This cannot be left blank: a record that does not say where the power comes from will not be generated."},
+            {"name": "amendment_type", "label": "Kind of Change", "type": "select", "options": ["addition", "deletion", "modification", "restatement", "revocation_of_provision", "other"], "required": True,
+             "help": "What sort of change this is: adding something new, taking something away, changing the wording, rewriting a whole section, or cancelling a provision. Choose what the document that makes the change says it is."},
+            {"name": "article_section", "label": "Article or Section Being Changed", "type": "text", "required": True,
+             "help": "Which part of the trust document is changing, for example 'Article IV, Section 4.2'. Copy the reference exactly as it appears in the document."},
+            {"name": "current_provision", "label": "What the Section Says Now", "type": "textarea", "required": True,
+             "help": "Paste the exact words of the section as they read today, before the change."},
+            {"name": "amended_provision", "label": "What the Section Will Say After the Change", "type": "textarea", "required": True,
+             "help": "Paste the exact words of the section as they will read after the change, from the signed or proposed amendment."},
+            {"name": "effective_date", "label": "When the Change Takes Effect", "type": "date", "required": True,
+             "help": "The date the change takes effect, as written in the amendment. If the amendment says it takes effect on an event instead of a date, write what it says, for example 'on the settlor's signature'. If the document does not say, leave this blank: the record will state that the date was not recorded. It will never assume 'immediately'."},
+            {"name": "reason", "label": "Reasons Written Down for the Change", "type": "textarea", "required": True,
+             "help": "Why the change is being made, in the words of whoever made it, for example from the amendment's own opening statements or the settlor's signed note. If nothing was written down, leave this blank and the record will say so. Do not write that the change is in anyone's 'best interest': this record does not make that finding."},
+            {"name": "settlor_consent_recorded", "label": "Is the Written Consent or Signature of the Person With the Power on File", "type": "boolean", "required": False,
+             "help": "Is the signed consent of the person who holds the power to make this change (usually the settlor) on file for this amendment? Answer yes if it is and no if it is not. If you do not know, leave it and the record will say this was not recorded. It will never assume consent."},
+            {"name": "vote", "label": "Vote on Recording This Amendment", "type": "text", "required": False,
+             "help": "How the trustees voted to record this amendment, if a vote was taken, for example 'approved 2-0'. Leave blank if no vote was recorded; the record will say so rather than assume everyone agreed."},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for trust amendment for {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Record an amendment to the trust instrument for {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees acting: {participants}. "
             "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for amendment with specific provision references."
+            "State where the authority to make this amendment comes from, exactly as it is "
+            "written down (the settlor's reserved power, a trust provision, a court order or a "
+            "statute). Record the kind of amendment, the article or section, the current text, the "
+            "amended text and the effective date, each only as recorded. Do not write that the "
+            "trustees resolved or agreed to amend the trust, do not write that the amendment is in "
+            "anyone's best interest, do not state a unanimous vote, do not set an effective date of "
+            "'immediately', and do not use square-bracket placeholders."
         ),
     },
 

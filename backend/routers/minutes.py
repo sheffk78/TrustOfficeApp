@@ -442,6 +442,26 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("conflicted_trustee_withdrew", "Whether the conflicted Trustee withdrew from deliberation"),
         ("conflicted_trustee_abstained", "Whether the conflicted Trustee abstained from the vote"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/trust_amendment.json
+    # This template had NO gate and NO registry fields, and its generator printed
+    # a best-interest finding, a unanimous vote, an effective date of
+    # "immediately upon execution", bracket placeholders and a recital that the
+    # "Trust Indenture grants the power to amend" — none of which any field
+    # recorded. Trustees hold no inherent power to amend, so the source of the
+    # authority to amend is the fact the record exists to establish; the document
+    # layer refuses when it is not recorded. settlor_consent_recorded is tri-state
+    # and deliberately not gated: a recorded "no" is an honest fact and renders
+    # as the negative.
+    "trust_amendment": [
+        ("meeting_date", "Date the trustees acted"),
+        ("amendment_authority_source", "Where the authority to amend comes from"),
+        ("amendment_type", "The kind of amendment"),
+        ("article_section", "The article or section amended"),
+        ("current_provision", "The current text of the provision"),
+        ("amended_provision", "The amended text of the provision"),
+        ("effective_date", "Date the amendment takes effect"),
+        ("reason", "The reasons recorded for the amendment"),
+    ],
 }
 
 
@@ -2674,6 +2694,42 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
                 "The Trustee who disclosed the conflict is not recorded. A conflict record "
                 "that names no Trustee does not identify whose interest was disclosed; record "
                 "the Trustee's name before generating this record.",
+            )
+    if template_type == "trust_amendment":
+        # Spec: Kit/life/brands/TrustOffice/specs/trust_amendment.json
+        # Trustees hold no inherent power to amend a trust (UTC § 602(a) / 20
+        # Pa.C.S. § 7752; Restatement (Second) of Trusts § 331(1)). The source
+        # of the authority to amend — the settlor's reserved power, a trust
+        # provision, a court order or a statute — is the fact this record
+        # exists to establish, and it has no default. The refusal lives here, at
+        # the document layer; the content builder still renders a stated
+        # absence so a blank template can be previewed.
+        td = template_data if isinstance(template_data, dict) else {}
+
+        def _ta_source(raw) -> str:
+            # Blank, a bracket sentinel and a non-answer ("None", "N/A") are all
+            # unrecorded: the source of the authority is not a field a placeholder
+            # can fill. So is the form's pre-selected type token "modification":
+            # the kind of amendment is not a source of anyone's authority to make it.
+            if _is_unrecorded_text(raw) or _TA_BRACKET_SLOT.search(str(raw or "")):
+                return ""
+            text = _one_line(raw).strip()
+            return "" if text.lower() in _TRUST_AMENDMENT_FORM_PREFILL else text
+
+        if not _ta_source(td.get("amendment_authority_source")):
+            # The form pre-fill and a bracket sentinel are not a recorded source.
+            raise BannedAssertion(
+                "Source of the authority to amend",
+                "The source of the authority to amend the Trust is not recorded. Trustees do "
+                "not hold an inherent power to amend a trust: the power belongs to the settlor "
+                "unless the trust instrument reserves it, grants it, or a court order or statute "
+                "supplies it. A trust amendment record that does not say where the authority to "
+                "make this amendment comes from cannot be signed, because a reader could take "
+                "it to show the Trustees amended the Trust by their own resolution. Record the "
+                "source — for example the Settlor's reserved power of amendment under the "
+                "trust agreement (name the article), a specific trust provision, the court "
+                "order, or the statute — before generating this record. It is never assumed "
+                "for you.",
             )
     if template_type == "hems_distribution":
         td = template_data if isinstance(template_data, dict) else {}
@@ -7380,43 +7436,240 @@ BE IT FURTHER RESOLVED that:
 
 # ============= BATCH 2 CONTENT GENERATORS =============
 
-def generate_trust_amendment_content(data: dict) -> str:
-    """Generate content for trust amendment"""
-    amendment_type = data.get("amendment_type", "modification")
-    article_section = data.get("article_section", "Article [X], Section [Y]")
-    current_provision = data.get("current_provision", "[Current language]")
-    amended_provision = data.get("amended_provision", "[New language]")
-    effective_date = data.get("effective_date", "immediately upon execution")
-    reason = data.get("reason", "the Settlor and Trustees have determined this amendment is in the best interest of the Trust and its beneficiaries")
-    
-    content = f"""
-TRUST AMENDMENT
+def _recorded_yes_no(raw) -> bool | None:
+    """Strict tri-state: True (recorded yes), False (recorded no), None (unrecorded).
 
-Amendment Type: {amendment_type.replace('_', ' ').title()}
+    D2-class defect, shared by every generator that reads a yes/no field: the
+    form posts answers as text, and bool("false") is True. Reading the value for
+    truthiness printed a recorded "no" as a "yes". Only an explicit token counts;
+    anything else is unrecorded, never a default.
+    """
+    if isinstance(raw, bool):
+        return raw
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return bool(raw) if raw in (0, 1) else None
+    _t = _one_line(raw).strip().lower()
+    if _t in ("true", "yes", "y", "1"):
+        return True
+    if _t in ("false", "no", "n", "0"):
+        return False
+    return None
+
+
+def _is_unrecorded_text(raw) -> bool:
+    """True when a single-line fact is absent, blank, or a bracket sentinel.
+
+    The frontend seeds unfilled inputs with a bracket placeholder. A bracket is
+    an unrecorded fact, not an answer: treating "[X]" as a value printed the
+    sentinel into a signable record.
+    """
+    text = "" if raw is None else str(raw).strip()
+    return not text or (text.startswith("[") and text.endswith("]"))
+
+
+# A blank-fill slot anywhere in a value: text like "Article [X], Section [Y]"
+# carries an unfilled slot even though the value does not consist of a bracket.
+# _is_unrecorded_text above deliberately matches only a value that IS a bracket
+# (other generators rely on that narrow reading), so this wider rule is the
+# trust_amendment template's own. A value carrying a slot is an unrecorded fact:
+# the record restates the absence and never prints the slot.
+_TA_BRACKET_SLOT = re.compile(r"\[[^\]]*\]")
+
+
+# Values the trust_amendment form pre-fills before the trustee touches it
+# (frontend/src/pages/MinutesTemplateFormPage.js, amendmentData useState):
+# the kind of amendment is pre-selected "modification" and the effective date
+# is pre-filled "immediately upon execution". An untouched form therefore posts
+# exactly these strings. The record cannot tell a pre-fill from a deliberate
+# answer, so the pre-fill is NOT treated as a recorded fact: it renders as not
+# recorded (same rule as the form's "None" in conflict_of_interest). This is the
+# string that, printed as a default, invented an effective date (D5, D8).
+_TRUST_AMENDMENT_FORM_PREFILL = frozenset({
+    # Used only where a form pre-fill would otherwise be read as an answer: the
+    # authority-source check. "modification" and "immediately upon execution" were
+    # the old form's pre-selected values, so they cannot serve as a source of
+    # authority or an effective date. The amendment TYPE no longer consults this
+    # set — the form starts empty now, so "modification" is a real choice there.
+    "modification",
+    "immediately upon execution",
+    "immediately",
+    "none", "n/a", "na", "nil", "n.a.", "-",
+})
+
+
+def generate_trust_amendment_content(data: dict) -> str:
+    """Generate a record of an amendment to the trust instrument.
+
+    NOTE (shared-shell scope): the shared minutes wrapper that this body is
+    filed under prints two bracketed strings of its own when a record is
+    generated outside the numbered save path — the unassigned minute number and
+    an unrecorded date. They are the wrapper's, not this template's; this body
+    emits no bracket for any field of its own.
+    Built from specs/trust_amendment.json (defect register 2026-12-31), as
+    corrected against the sources of the power to amend:
+
+      * UTC § 602(a) / 20 Pa.C.S. § 7752: the SETTLOR may revoke or amend unless
+        the terms expressly make the trust irrevocable. The power belongs to
+        the settlor, not to the trustees.
+      * Restatement (Second) of Trusts § 331(1); Williams v. Springfield Marine
+        Bank (Ill. App. 1985): a settlor cannot modify a trust unless the power
+        was RESERVED in the agreement.
+      * Parish v. Parish (Ill. 1963); Northwestern Univ. v. McLoraine (Ill. App.
+        1982): where the agreement describes a method of exercising the power,
+        it may be exercised ONLY in that manner.
+
+    Trustees have NO inherent power to amend. So this record DOCUMENTS an
+    amendment made under a recorded source of authority; it does not make one.
+    It never says the trustees amended the trust by their own resolution, and
+    it never asserts a best-interest finding. The former generator printed both
+    from an untouched form: "WHEREAS the Trust Indenture grants the power to
+    amend" (an assertion about a document this code never reads) and "the
+    Settlor and Trustees have determined this amendment is in the best interest
+    of the Trust and its beneficiaries" as the DEFAULT reason (D6). No field
+    value can produce either sentence now.
+
+    Truth rules enforced here:
+      * Absent means absent. No field is defaulted and no bracket placeholder
+        is rendered (D1–D5). The kind of amendment, the provision, the current
+        and amended text, the effective date and the reasons appear only as
+        recorded, each otherwise as a stated absence.
+      * The source of the authority to amend is the fact this record exists to
+        establish (see above). It renders only as recorded. An unrecorded
+        source REFUSES at the document layer (generate_template_document); this
+        builder still renders a stated absence so a blank template can be
+        previewed.
+      * Whether the power-holder's consent or signature is recorded is a
+        tri-state fact: recorded-yes, recorded-no, or not recorded. Never
+        defaulted, and "false"/"no" render as the negative (D2-class).
+      * The effective date is a recorded date. It is never "immediately" and
+        never tied to execution (D5, D8).
+      * A vote is printed only as recorded (D7).
+      * No clause asserts notice, consistency with the trust's purposes, a
+        continuing force of other provisions, attachment to the instrument, an
+        authority to execute further documents, or a duty to circulate copies:
+        each was an unrecorded assertion nobody made, and the record imposes none.
+    """
+    # The source of the power to amend — who holds it and under what provision.
+    # Recorded or a stated absence; never a default, never inferred from the
+    # fact that an amendment is being recorded. The same bracket rule as the
+    # provision fields applies: a sentinel the form seeded is not a source.
+    _as_raw = data.get("amendment_authority_source")
+    _as_txt = "" if _as_raw is None else str(_as_raw).strip()
+    if not _as_txt or _TA_BRACKET_SLOT.search(_as_txt):
+        authority_source = "not recorded (the source of the authority to amend the Trust)"
+    else:
+        authority_source = _as_txt
+
+    # Whether the power-holder's consent or signature is recorded. Tri-state:
+    # a recorded "no" is an honest fact (it says the power-holder's consent is
+    # not on file) and renders as the negative; it is never refused and never
+    # flipped to yes.
+    consent = _recorded_yes_no(data.get("settlor_consent_recorded"))
+
+    # The kind of amendment, as the trustees classified it. Never "modification"
+    # by default (D1). The form pre-selects "modification" (MinutesTemplateFormPage.js
+    # amendmentData), so that exact token arriving here may be an untouched
+    # pre-fill rather than a choice: like the form's "None" in conflict_of_interest,
+    # the pre-fill is NOT treated as an answer and renders as not recorded. A
+    # different value is reproduced as recorded, underscored tokens read as words.
+    _at_raw = data.get("amendment_type")
+    _at_txt = _one_line(_at_raw).strip() if _at_raw is not None else ""
+    # Note: the form pre-fill set is deliberately NOT consulted for the type. The
+    # form now starts empty (MinutesTemplateFormPage.js), so "modification" — a
+    # value the picker offers — is an answer a trustee can give, and discarding it
+    # would state an absence over a recorded fact. Only genuinely unrecorded text
+    # is an absence here.
+    if not _at_txt or _is_unrecorded_text(_at_raw):
+        amendment_type = "not recorded (the kind of amendment)"
+    elif "_" in _at_txt:
+        amendment_type = _require_single_line(_at_raw, "Kind of amendment").replace("_", " ")
+    else:
+        amendment_type = _require_single_line(_at_raw, "Kind of amendment")
+
+    # The provision amended and its text, as recorded. No brackets ever (D2–D4).
+    # _field_or_absent alone would print a bracket sentinel the form seeded an
+    # unfilled input with, because it treats any non-empty text as a recorded
+    # value. The sentinels are "Article [X], Section [Y]", "[Current language]"
+    # and "[New language]": the first is text AROUND a bracket, so a rule that
+    # only caught a value consisting of a bracket let it through. A value that
+    # carries a bracket anywhere (_TA_BRACKET_SLOT) carries a blank-fill slot
+    # nobody filled, so it is an unrecorded fact and is restated as the absence
+    # it is.
+    def _ta_recorded_or_absent(key: str, label: str) -> str:
+        raw = data.get(key)
+        text = "" if raw is None else str(raw).strip()
+        if not text or _TA_BRACKET_SLOT.search(text):
+            return f"not recorded ({label})"
+        return text
+
+    article_section = _ta_recorded_or_absent("article_section", "the article or section amended")
+    current_provision = _ta_recorded_or_absent("current_provision", "the current text of the provision")
+    amended_provision = _ta_recorded_or_absent("amended_provision", "the amended text of the provision")
+
+    # The effective date, as recorded (D5). An absent value is a stated absence;
+    # the record never supplies "immediately" and never ties the date to
+    # execution. The form pre-fills "immediately upon execution" (D5, D8), so
+    # that exact string may be an untouched pre-fill rather than the trustees'
+    # answer: it is NOT treated as a recorded date. Any other value — a date or
+    # the trustees' own words — is reproduced as recorded.
+    _ed_raw = data.get("effective_date")
+    _ed_txt = _one_line(_ed_raw).strip().lower()
+    if _is_unrecorded_text(_ed_raw) or _ed_txt in _TRUST_AMENDMENT_FORM_PREFILL:
+        effective_date = "not recorded (the date the amendment takes effect)"
+    else:
+        _ed_fmt = _fmt_iso_date(_ed_raw)
+        effective_date = _one_line(_ed_fmt) if _one_line(_ed_fmt) else _require_single_line(_ed_raw, "Effective date")
+
+    # The reasons for the amendment, in the recorded words only (D6). The
+    # fabricated best-interest sentence was the DEFAULT of this field and no
+    # value can restore it; the field is not read for truthiness either.
+    reason = _ta_recorded_or_absent("reason", "the reasons recorded for the amendment")
+
+    # A vote only as recorded (D7).
+    vote_line = _vote_or_absent(data)
+
+    def _consent_line(answer) -> str:
+        if answer is True:
+            return "• The power-holder's consent or signature is recorded as given (as recorded)."
+        if answer is False:
+            return "• The power-holder's consent or signature is recorded as NOT on file for this amendment (as recorded)."
+        return "• Whether the power-holder's consent or signature is on file for this amendment is not recorded."
+
+    content = f"""TRUST AMENDMENT
+
+Amendment Type: {amendment_type}
 Article/Section: {article_section}
 Effective Date: {effective_date}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-WHEREAS the Trust Indenture grants the power to amend certain provisions of the Trust; and
+SOURCE OF AUTHORITY TO AMEND
 
-WHEREAS {reason}; and
+The Trustees do not hold an inherent power to amend the Trust. This record
+documents an amendment made under the source of authority recorded below; it
+does not itself confer or establish that authority.
 
-WHEREAS this amendment is consistent with the purposes and intent of the Trust as originally established; and
+• Source of the authority to amend (as recorded): {authority_source}
 
-WHEREAS proper notice (if required) has been provided to all interested parties;
+{_consent_line(consent)}
 
-NOW, THEREFORE, BE IT RESOLVED that {article_section} of the Trust Indenture is hereby amended as follows:
+═══════════════════════════════════════════════════════════════════════════════
+
+PROVISION AMENDED
+
+• Article or section amended: {article_section}
 
 ───────────────────────────────────────────────────────────────────────────────
 
-CURRENT PROVISION:
+CURRENT PROVISION (as recorded):
 
 {current_provision}
 
 ───────────────────────────────────────────────────────────────────────────────
 
-AMENDED PROVISION (Effective {effective_date}):
+AMENDED PROVISION (as recorded):
 
 {amended_provision}
 
@@ -7424,20 +7677,24 @@ AMENDED PROVISION (Effective {effective_date}):
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-BE IT FURTHER RESOLVED that:
+EFFECTIVE DATE AND REASONS RECORDED
 
-• This amendment shall be effective {effective_date}.
+• Date the amendment takes effect (as recorded): {effective_date}
+• Reasons recorded for the amendment: {reason}
 
-• All other provisions of the Trust Indenture not specifically amended hereby shall remain in full force and effect.
+This record states the reasons for the amendment only as they were
+recorded. It does not determine that the amendment serves the interests of the
+Trust or of any beneficiary, and it draws no conclusion from the reasons given.
 
-• This amendment shall be attached to and become part of the original Trust Indenture.
+═══════════════════════════════════════════════════════════════════════════════
 
-• The Trustees are authorized to execute any documents necessary to effectuate this amendment.
+{vote_line}
 
-• Copies of this amendment shall be provided to all Trustees and may be provided to beneficiaries as appropriate.
-
-Vote: Unanimous approval
-Effective: {effective_date}
+This record documents an amendment made under the source of authority recited
+above. It does not state that notice of the amendment was given to any person,
+that the amendment is consistent with the Trust's purposes, or that any
+document has been executed or delivered. Whether the amendment is effective is a
+question of the trust instrument and the law, not of this record.
 
 """
     return content
