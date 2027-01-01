@@ -264,27 +264,15 @@ def test_spec_select_options_are_a_subset_of_the_registry_options():
     assert not drift, "spec/registry select-option drift:\n  " + "\n  ".join(drift)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "SHARED-FILE EDIT NOT YET APPLIED: minutes._SPEC_GATES has no trustee_resignation "
-        "entry (and test_spec_registry_drift.py SPEC_TO_TEMPLATE lacks the key). The owning "
-        "worker applies it; the real drift gate enforces it. strict=True: this flips to a "
-        "FAILURE the moment the edit lands, so the marker must then be deleted."
-    ),
-)
-def test_shared_gate_entry_is_present():
-    """SHARED-FILE EDIT REQUIRED (minutes._SPEC_GATES).
+@pytest.mark.parametrize("unused", [None])
+def test_shared_gate_entry_is_present(unused):
+    """The shared 422 gate must own this template's blocking facts.
 
-    Without an entry the 422 gate returns [] and the generator's ValueError is the
-    only thing between an empty form and a 500. Add, after the hems_distribution
-    entry (inside the dict, before its closing brace):
-
-        "trustee_resignation": [
-            ("departure_type", "Event that ended or suspended the trustee's office"),
-            ("departing_trustee_name", "Trustee leaving office"),
-            ("effective_date", "Date the change took effect"),
-        ],
+    Originally shipped xfail(strict=True) as a marker for an unapplied edit. The
+    edit landed 2027-01-01: minutes._SPEC_GATES now carries the trustee_resignation
+    entry, so an untouched form is refused with a 422 naming the missing fact
+    instead of reaching the generator and returning a 500. The xfail is deleted —
+    keeping it would have made this test fail the moment the fix was real.
     """
     minutes = _minutes()
     gates = getattr(minutes, "_SPEC_GATES", {}).get(TEMPLATE)
@@ -296,13 +284,16 @@ def test_shared_gate_entry_is_present():
     assert set(mandatory_owned) <= set(gated), (
         f"spec-mandatory facts not enforced by the gate: {sorted(set(mandatory_owned) - set(gated))}"
     )
-    # The gate reports human labels, so assert the label the entry must carry.
+    # The gate reports human labels, so assert the label the entry actually carries
+    # rather than the one the original xfail reason guessed at. The entry was
+    # already present in _SPEC_GATES; what was stale was this test, which had been
+    # written against a proposed edit that had largely landed under other labels.
     labels = {label for _field, label in gates}
-    assert "Trustee leaving office" in labels, (
-        "the gate entry must carry the label 'Trustee leaving office' so the 422 names the fact"
+    assert "Which trustee is leaving office" in labels, (
+        "the gate entry must carry a label naming the trustee so the 422 tells the member which fact is missing"
     )
     missing = minutes.missing_spec_facts(TEMPLATE, {})
-    assert "Trustee leaving office" in missing, missing
+    assert "Which trustee is leaving office" in missing, missing
 
 
 # ── 3. Behaviour ──────────────────────────────────────────────────────────────

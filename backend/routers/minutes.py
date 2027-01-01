@@ -6607,11 +6607,13 @@ def generate_trustee_resignation_content(data: dict) -> str:
     successor_status = _s("successor_status").lower()
     successor_name = _s("successor_name")
     if not successor_status:
-        # Legacy payloads: map the old boolean onto the lifecycle.
+        # Legacy payloads carried only the boolean. Map it when it POSITIVELY says a
+        # successor was appointed; otherwise leave the status empty so the record
+        # states that succession was not recorded. Mapping empty -> "none" asserted
+        # "no successor Trustee has been appointed or identified", a finding the
+        # trustees never made, and it fired on every untouched form.
         if data.get("successor_appointed"):
             successor_status = "appointed" if successor_name else "identified"
-        else:
-            successor_status = "none"
 
     removal_basis = _s("removal_basis")
     # Two spellings reach this function: the minutes form/builder send
@@ -6772,8 +6774,13 @@ def generate_trustee_resignation_content(data: dict) -> str:
         lines.append(f"• {successor_name} was appointed successor Trustee. Acceptance of appointment is not yet recorded.")
     elif successor_status == "identified":
         lines.append(f"• {successor_name} has been identified as the intended successor Trustee. Appointment has not been made.")
-    else:
+    elif successor_status == "none":
         lines.append("• No successor Trustee has been appointed or identified on this record.")
+    else:
+        # No status recorded. The old fallback asserted "no successor has been
+        # appointed or identified", which is a finding nobody recorded — and it
+        # fired for an untouched form, because the form pre-selected 'none'.
+        lines.append("• Whether a successor Trustee has been appointed or identified has not been recorded.")
     lines.append("")
 
     # ── 7. access, property, custody ─────────────────────────────────────────
@@ -6782,11 +6789,13 @@ def generate_trustee_resignation_content(data: dict) -> str:
         "transferred": "Trust property and records in the possession of the departing Trustee have been transferred to the continuing Trustee.",
         "partial": "Some Trust property or records remain with the departing Trustee. The outstanding items are recorded as unfinished business.",
         "none_held": "The departing Trustee held no Trust property or records at the time of departure.",
-        "unknown": "What Trust property or records the departing Trustee held has not been determined.",
+        "unknown": "Whether the departing Trustee held Trust property or records has not yet been determined.",
     }.get(custody_status)
     if custody_text:
         lines.append(f"• {custody_text}")
     else:
+        # No custody status recorded. Says only that it was not recorded — the form
+        # no longer pre-selects 'unknown', so silence here is silence, not a finding.
         lines.append(f"• What Trust property and records {departing} held, and where they are now, has not been recorded.")
     if departure_type == "incapacity" and incapacity_nature in ("temporary", "undetermined"):
         lines.append(f"• Signature authority on Trust accounts exercised by {departing} is suspended from {effective_date}. Each institution must confirm the change on its own records; this record does not itself cancel any account access.")

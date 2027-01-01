@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from routers.minutes import (
     generate_trustee_appointment_content,
     generate_trustee_direction_content,
+    generate_trustee_resignation_content,
 )
 
 
@@ -247,3 +248,101 @@ def test_appointment_never_claims_notice_or_certification_already_done():
     assert "has notified" not in lowered
     assert "have notified" not in lowered
     assert "certification of trust has been" not in lowered
+
+
+# ── trustee_resignation ──────────────────────────────────────────────────────
+# Added 2027-01-01. This template had the same defect class as the two above: an
+# untouched form produced findings nobody recorded. The event itself defaulted to
+# 'resignation', so a death, a removal and an incapacity all rendered as
+# "Resignation of Trustee". Three status fields and their UI selects defaulted to
+# 'none'/'unknown'/'outstanding', each of which the generator printed as a finding.
+# The 422 gate could not catch any of it because the fields looked answered.
+
+def _resign_base(**over):
+    data = {
+        "departing_trustee_name": "Dana Reis",
+        "departure_type": "resignation",
+        "effective_date": "2027-02-01",
+    }
+    data.update(over)
+    return data
+
+
+def test_resignation_refuses_without_the_event():
+    """The event is the central fact. Without it this is not a departure record."""
+    with pytest.raises(ValueError) as exc:
+        generate_trustee_resignation_content(_resign_base(departure_type=""))
+    assert "event" in str(exc.value).lower()
+
+
+def test_resignation_refuses_an_unrecognised_event():
+    with pytest.raises(ValueError):
+        generate_trustee_resignation_content(_resign_base(departure_type="dismissal"))
+
+
+@pytest.mark.parametrize(
+    "event,title",
+    [
+        ("resignation", "Resignation of Trustee"),
+        ("removal", "Removal of Trustee"),
+        ("death", "Death of Trustee"),
+        ("incapacity", "Incapacity of Trustee"),
+    ],
+)
+def test_resignation_titles_the_event_that_actually_happened(event, title):
+    """A death must never be titled a resignation (the pre-defaulted 'resignation')."""
+    extra = {}
+    if event == "removal":
+        extra["removal_basis"] = "breach of trust"
+    if event == "incapacity":
+        extra["incapacity_nature"] = "temporary"
+    out = generate_trustee_resignation_content(_resign_base(departure_type=event, **extra))
+    assert title in out
+
+
+def test_resignation_does_not_invent_a_successor_finding():
+    """banned_in_output: 'No successor Trustee has been appointed or identified'
+    where succession was simply never recorded. Silence is not a finding."""
+    out = generate_trustee_resignation_content(_resign_base())
+    assert "No successor Trustee has been appointed or identified" not in out
+    assert "has not been recorded" in out
+
+
+def test_resignation_still_states_an_explicit_no_successor():
+    """When a member actually records 'none', that IS a finding and must be stated."""
+    out = generate_trustee_resignation_content(_resign_base(successor_status="none"))
+    assert "No successor Trustee has been appointed or identified" in out
+
+
+def test_resignation_does_not_invent_a_custody_finding():
+    """banned_in_output: 'has not been determined' about custody nobody assessed."""
+    out = generate_trustee_resignation_content(_resign_base())
+    assert "has not been determined" not in out
+    assert "has not been recorded" in out
+
+
+def test_resignation_states_an_explicit_undetermined_custody():
+    """An explicit 'unknown' is the member's answer and gets its own sentence."""
+    out = generate_trustee_resignation_content(_resign_base(custody_status="unknown"))
+    assert "has not yet been determined" in out
+
+
+def test_resignation_does_not_invent_an_accounting_finding():
+    """banned_in_output: 'The accounting ... is recorded as outstanding', where
+    nothing was recorded. Fired on every untouched form via the 'outstanding' default."""
+    out = generate_trustee_resignation_content(_resign_base())
+    assert "is recorded as outstanding" not in out
+
+
+def test_resignation_states_an_explicit_outstanding_accounting():
+    out = generate_trustee_resignation_content(_resign_base(accounting_status="outstanding"))
+    assert "is recorded as outstanding" in out
+
+
+def test_resignation_never_treats_empty_successor_as_none():
+    """The legacy path coerced a missing status to 'none'. A payload carrying only
+    the old boolean must still not produce the 'no successor' finding."""
+    out = generate_trustee_resignation_content(
+        _resign_base(successor_appointed=False)
+    )
+    assert "No successor Trustee has been appointed or identified" not in out

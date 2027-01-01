@@ -288,7 +288,12 @@ export const TrusteeCompensationFields = ({ data, setData }) => {
 export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => {
   const validTrustees = trusteesPresent.filter((t) => t.trim());
   const continuing = validTrustees.filter((t) => t !== data.departing_trustee_name);
-  const departureType = data.departure_type || 'resignation';
+  // No default event. Falling back to 'resignation' here made an unanswered
+  // question display as an answered one — the select showed "Resignation" and the
+  // conditional fields below it (resignation reason) appeared, inviting a fill that
+  // turned a death into a resignation. Empty keeps every event-specific branch shut
+  // until the member says which event occurred.
+  const departureType = data.departure_type || '';
   const set = (patch) => setData({ ...data, ...patch });
 
   const departOptions = [
@@ -460,7 +465,7 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
         <div className="xl:col-span-2">
           <Label className="label-trust">Successor Trustee</Label>
           <Select
-            value={data.successor_status || 'none'}
+            value={data.successor_status || ''}
             onValueChange={(v) => setData({ ...data, successor_status: v, successor_appointed: v === 'appointed' || v === 'accepted' })}
           >
             <SelectTrigger className="mt-1 h-10" data-testid="resign-successor-status">
@@ -495,7 +500,7 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
         <div className="xl:col-span-2">
           <Label className="label-trust">Trust Property and Records</Label>
           <Select
-            value={data.custody_status || 'unknown'}
+            value={data.custody_status || ''}
             onValueChange={(v) => set({ custody_status: v })}
           >
             <SelectTrigger className="mt-1 h-10" data-testid="resign-custody-status">
@@ -513,7 +518,7 @@ export const TrusteeResignationFields = ({ data, setData, trusteesPresent }) => 
         <div className="xl:col-span-2">
           <Label className="label-trust">Accounting for Their Period of Service</Label>
           <Select
-            value={data.accounting_status || 'outstanding'}
+            value={data.accounting_status || ''}
             onValueChange={(v) => set({ accounting_status: v })}
           >
             <SelectTrigger className="mt-1 h-10" data-testid="resign-accounting-status">

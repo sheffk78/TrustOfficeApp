@@ -162,11 +162,28 @@ def _render(**overrides):
 
 
 def test_successor_branch_states_the_right_thing():
+    """Corrected 2027-01-01: this test previously asserted the FABRICATION.
+
+    It required "No successor Trustee has been appointed or identified" on any
+    departure where the successor fields were blank — but blank means nobody
+    recorded a successor status, not that the trustees found there to be none.
+    The form pre-selected successor_status='none', so every untouched departure
+    printed that sentence as a finding. A record may not report a fact nobody
+    established; where succession was simply not recorded it must say so.
+
+    An explicitly recorded 'none' is a real finding and is still stated.
+    """
     resignation = _render(departure_type="resignation")
-    assert "No successor Trustee has been appointed or identified" in resignation
+    assert "No successor Trustee has been appointed or identified" not in resignation
+    assert "has not been recorded" in resignation
 
     removal = _render(departure_type="removal", removal_basis="failure to account")
-    assert "No successor Trustee has been appointed or identified" in removal
+    assert "No successor Trustee has been appointed or identified" not in removal
+    assert "has not been recorded" in removal
+
+    # A member who actually records "no successor" gets that stated plainly.
+    recorded_none = _render(successor_status="none")
+    assert "No successor Trustee has been appointed or identified" in recorded_none
 
 
 def test_no_hardcoded_vote_or_blanket_release():

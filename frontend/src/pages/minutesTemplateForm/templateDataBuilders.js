@@ -366,7 +366,10 @@ const buildTrusteeResignation = (ctx) => {
         ? trusteeResignData.event_evidence
         : '',
   };
-  const successorStatus = trusteeResignData.successor_status || 'none';
+  // No default. 'none' asserted that no successor had been appointed or identified
+  // on a record where nobody had said either way; the generator then printed "No
+  // successor Trustee has been appointed or identified on this record."
+  const successorStatus = trusteeResignData.successor_status || '';
   return {
     ...base,
     departing_trustee_name: trusteeResignData.departing_trustee_name,

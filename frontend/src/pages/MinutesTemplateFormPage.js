@@ -324,20 +324,31 @@ export default function MinutesTemplateFormPage() {
   // Trustee resignation fields
   const [trusteeResignData, setTrusteeResignData] = useState({
     departing_trustee_name: '',
-    departure_type: 'resignation',
+    // No default event. Pre-selecting 'resignation' meant an untouched form
+    // recorded every departure as the trustee's own resignation — a death, a
+    // removal and an incapacity all rendered as "Resignation of Trustee", and the
+    // 422 gate could not catch it because the field looked answered. Which event
+    // occurred is the central fact of this record; it must be chosen.
+    departure_type: '',
     departure_reason: '',
     // No default date: a departure date must be deliberately entered, never inferred.
     effective_date: '',
     remaining_trustees: [],
-    successor_status: 'none',
+    // No default status. 'none' asserted "No successor Trustee has been appointed or
+    // identified on this record" before anyone looked.
+    successor_status: '',
     successor_appointed: false,
     successor_name: '',
     removal_basis: '',
     removal_authority: '',
     incapacity_nature: '',
     event_evidence: '',
-    custody_status: 'unknown',
-    accounting_status: 'outstanding',
+    // No defaults. 'unknown'/'outstanding' rendered as findings: "What Trust
+    // property ... has not been determined" and "The accounting ... is recorded as
+    // outstanding", neither of which anyone established. Empty renders the honest
+    // not-yet-recorded wording instead.
+    custody_status: '',
+    accounting_status: '',
     // Left unset on purpose. Pre-selecting "written_consent" meant an untouched
     // form recorded a unanimous written consent nobody ever asserted.
     decision_method: '',
