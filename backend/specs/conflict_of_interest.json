@@ -1,0 +1,299 @@
+{
+  "template": "conflict_of_interest",
+  "spec_version": "1.0",
+  "created": "2026-12-31",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Conflict of Interest Disclosure",
+  "assistant_mode": "record_of_action",
+  "council_source": "Defect register D1–D16 for conflict_of_interest (generator review 2026-12-31), corrected against UTC § 802(b), Catherwood Estate (1947) and the charity-governance standard for trustee conflicts",
+  "review": "Authored by Kit 2026-12-31. Until this spec existed the generator was ungoverned. It defaulted waiver_granted to True, so an untouched form rendered 'The conflict is hereby WAIVED, and the Trustee is authorized to participate in deliberations and voting.' That sentence was not merely unrecorded — it asserted a legal effect that co-trustees cannot confer. Under the duty of loyalty (UTC § 802(b), adopted in the large majority of states) a transaction between a trust and its trustee is voidable by an affected beneficiary unless a narrow condition applies: the terms of the trust authorise it, a court approves it, the beneficiary consents or releases it, or it falls within an exception. The approval of noninterested trustees is not one of those conditions; as the court said in Catherwood Estate (1947), the approval of the noninterested trustees does not cure or excuse the interested trustee's breach. The same field was read for truthiness, so a recorded answer given as the string 'false' or 'no' rendered as a waiver: a recorded refusal printed as its opposite. Every party name fell back to a bracket placeholder, the nature of the interest defaulted to the invented 'financial interest', the vote was hardcoded as unanimous (with a second invented variant 'excluding conflicted Trustee'), the effective date was hardcoded 'Immediately', and six further clauses asserted things nobody recorded: compliance with fiduciary duties, deliberation by the remaining trustees, a best-interest finding, a duty to make further disclosure, a policy for future conflicts, and that the record 'shall be documented'. Conditions defaulted to the string 'None', so an untouched form printed 'Conditions of waiver: None', indistinguishable from trustees who considered conditions and recorded that none apply. The trust was never named and there was no authority recital at all. Most importantly, the fact that matters — whether the conflicted trustee actually withdrew from deliberation, abstained from the vote and was excluded from the quorum — was not collected at all. This spec, the rewritten generator, the document-layer refusal, the registry fields and the completeness gate close D1–D16 together. The record now documents a disclosed conflict and the process the trustees followed. It does not authorise a conflicted trustee to act, it does not cure a self-dealing transaction, and it does not state that any conflict was resolved.",
+
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D14 — the record had no authority date, so it could not establish when the trustees took the action it records."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D14 — the record never said which trustees were acting; the 'remaining Trustees' who were said to have decided anything were nobody in particular.",
+      "help": "The trustees who took part in this action. List everyone who was present, including the trustee with the conflict.",
+      "note": "The conflicted trustee is named here as present or not, as recorded. Whether that trustee was counted toward the quorum for the related matter is recorded separately (conflicted_trustee_excluded_from_quorum)."
+    },
+    {
+      "field": "trustee_name",
+      "label": "Trustee with the conflict",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D3 — rendered '[Trustee Name]' into a signable record, naming a party nobody entered."
+    },
+    {
+      "field": "conflict_type",
+      "label": "Nature of the interest",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": ["financial_interest", "family_relationship", "business_relationship", "gift", "other"],
+      "closes_defect": "D4 — silently defaulted to the invented 'financial interest' when the form left the value blank, characterising the conflict the trustees never classified.",
+      "note": "How the trustees classified the interest. 'other' must be accompanied by a recorded description; an unrecorded nature is never characterised."
+    },
+    {
+      "field": "description",
+      "label": "Description of the interest",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D3 — rendered '[Description of the conflict]' into a signable record."
+    },
+    {
+      "field": "related_matter",
+      "label": "The matter or transaction to which the conflict relates",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D3 — rendered '[Related transaction or matter]' into a signable record. Without the related matter the record recites an interest that touches nothing.",
+      "note": "The generator also reads the legacy form key 'related_transaction' for the same fact so that records already drafted are not silently emptied."
+    },
+    {
+      "field": "disclosure_date",
+      "label": "Date of disclosure",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D3 and D7 — rendered '[Date]', and then asserted that the disclosure was made 'in compliance with the Trustee's fiduciary duties'. The date is recited; compliance is never certified."
+    },
+    {
+      "field": "disinterested_trustees_determination",
+      "label": "What the disinterested trustees recorded as their determination",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D1, D9 and D12 — the generator replaced the trustees' determination with a legal conclusion: 'The conflict is hereby WAIVED' (or 'shall RECUSE'), 'The remaining Trustees have determined that ... is in the best interest of the Trust', and a standing policy for future conflicts. The disinterested trustees' determination now appears only as they recorded it.",
+      "help": "What the trustees who do not have the interest decided about how to proceed, in their own words. For example: 'defer the decision to January and obtain two competing quotes'. Write what they decided, not a conclusion such as 'waived', 'approved' or 'in the best interests of the trust' — this record does not make legal conclusions for you.",
+      "note": "Free text, rendered as 'the disinterested Trustees recorded: ...' or a stated absence. Never paraphrased into a legal conclusion; never upgraded to waived, cured, approved as fair, or in the best interest of the Trust."
+    },
+    {
+      "field": "conflicted_trustee_withdrew",
+      "label": "Whether the conflicted trustee withdrew from deliberation",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "NEW (corrected model) — this fact was not collected at all. Whether the conflicted trustee withdrew from the trustees' deliberation is one of the facts a conflict record exists to establish.",
+      "help": "Did the trustee with the conflict leave the room, or stay out of the discussion, while the other trustees talked it over? Answer 'yes' if they withdrew and 'no' if they stayed for the discussion. If you are not sure, do not guess — stop and find out; this record cannot be finished without it."
+    },
+    {
+      "field": "conflicted_trustee_abstained",
+      "label": "Whether the conflicted trustee abstained from the vote",
+      "type": "boolean",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "D1, D2 and D5 — waiver_granted defaulted to True and authorised the conflicted trustee to vote; the vote was then hardcoded 'Unanimous approval (excluding conflicted Trustee)', presupposing an abstention nobody recorded. Whether the trustee abstained is now a recorded fact.",
+      "help": "Did the trustee with the conflict stay out of the vote on this matter? Answer 'yes' if they did not vote, and 'no' if they voted. This must be recorded either way — a record that does not say whether the conflicted trustee voted cannot be signed off.",
+      "note": "Tri-state. A recorded 'no' (the trustee did not abstain) is a valid, honest record and renders as the negative; it is never refused and never read as yes. The strings 'false', 'no' and '0' are parsed as the negative."
+    },
+    {
+      "field": "conflicted_trustee_excluded_from_quorum",
+      "label": "Whether the conflicted trustee was excluded from the quorum",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "NEW (corrected model) — not collected before. The standard for conflicted trustees is that they are not counted toward the quorum; whether that was done here is a recorded fact, not an assumption.",
+      "help": "Was the trustee with the conflict left out of the count of trustees needed to make the decision valid (the quorum)? Answer 'yes' or 'no'. If nobody noted this down, leave it blank and the record will say it was not recorded."
+    },
+    {
+      "field": "conditions",
+      "label": "Conditions attached to the decision",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "D10 — defaulted to the string 'None', printing 'Conditions of waiver: None' from an untouched form, indistinguishable from trustees who considered conditions and recorded that none apply.",
+      "help": "Any limits the trustees attached to their decision, such as allowing the trustee with the conflict to answer factual questions but not to vote. If the trustees did not record any, leave this blank and the record will say none were recorded. If they agreed that there are no conditions, type 'no conditions' and the record will say that they said so.",
+      "note": "Optional. Not-recorded and none-recorded render as two different sentences. The form's own 'None' pre-fill is treated as unrecorded, not as an answer."
+    },
+    {
+      "field": "reasoning",
+      "label": "Reasons the trustees recorded for their decision",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "D9 — the generator asserted that the remaining trustees 'have determined that proceeding with waiver is in the best interest of the Trust', a finding nobody made. A best-interest finding may appear only when the trustees recorded their reasons.",
+      "help": "Why the trustees reached their decision, in their own words. The record will not say the decision was in the trust's best interests unless the trustees actually said so and it is written here."
+    },
+    {
+      "field": "deliberation_note",
+      "label": "What the disinterested trustees considered, as recorded",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "D8 — asserted that 'the remaining Trustees have considered the disclosure and its implications', a deliberative act that may not have occurred.",
+      "help": "What the trustees without the conflict looked at or discussed before deciding, if that was noted. Leave blank if it was not; the record will not claim a discussion took place."
+    },
+    {
+      "field": "vote",
+      "label": "Vote recorded",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "D5 — hardcoded 'Vote: Unanimous approval', or 'Unanimous approval (excluding conflicted Trustee)', for a vote that was never recorded.",
+      "help": "How the trustees voted on this matter, if a vote was taken, for example 'approved 2-0'. Leave blank if no vote was recorded; the record will say so rather than assume everyone agreed."
+    },
+    {
+      "field": "authority_basis",
+      "label": "Basis of authority under the trust instrument, as recorded",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "NEW (corrected model) — if the trust instrument itself authorises the transaction, that is a recorded fact worth capturing. Never inferred, never assumed; it renders only as recorded.",
+      "help": "If the trust document itself allows this kind of arrangement, write the provision that does (for example, 'Article 7.3'). Leave blank if you are not relying on one; the record will say none was recorded and will not assume one exists."
+    }
+  ],
+
+  "deferred_facts": [
+    {
+      "field": "fiduciary_compliance",
+      "why_deferred": "D7 — whether the disclosure was made 'in compliance with the Trustee's fiduciary duties' is a legal conclusion about the trustee's conduct. The record recites that a disclosure was made and when; it does not certify compliance."
+    },
+    {
+      "field": "consideration_by_remaining_trustees",
+      "why_deferred": "D8 — whether the remaining trustees considered the disclosure and its implications. Asserted unconditionally before; stated now only when recorded (deliberation_note)."
+    },
+    {
+      "field": "best_interest_finding",
+      "why_deferred": "D9 — a finding that proceeding is 'in the best interest of the Trust' is the trustees' determination and may be stated only in their recorded words (reasoning)."
+    },
+    {
+      "field": "continuing_disclosure_duty",
+      "why_deferred": "D12 — 'Trustee shall provide additional disclosures if circumstances change' imposed an obligation nobody voted on. Whatever duties attach arise from the trust instrument and the law, not from this record; the clause is removed."
+    },
+    {
+      "field": "future_conflicts_policy",
+      "why_deferred": "D12 — 'Future similar conflicts shall require separate disclosure' imposed a standing policy nobody adopted. The clause is removed."
+    },
+    {
+      "field": "filing_instruction",
+      "why_deferred": "D11 — 'This disclosure and resolution shall be documented in the Trust records' asserted an act. The record is itself the record; it does not direct that it be kept."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "D6 — 'Effective: Immediately' was hardcoded. This template collects no effective date; the record states the date the trustees acted (meeting_date) and nothing more."
+    },
+    {
+      "field": "conflict_waiver",
+      "why_deferred": "D1 — whether a conflict is 'waived' is not a fact this record can state. Co-trustees cannot waive a trustee's duty of loyalty (Catherwood Estate, 1947); the approval of noninterested trustees does not cure the interested trustee's breach. The legacy waiver_granted checkbox is read by no part of this template and its value cannot add a word to the record."
+    },
+    {
+      "field": "vote_count_excluding_conflicted_trustee",
+      "why_deferred": "D5 — the invented variant 'Unanimous approval (excluding conflicted Trustee)' presupposed both a vote and that the conflicted trustee was excluded from it. A vote appears only as recorded; who took part in it is not inferred."
+    },
+    {
+      "field": "legal_outcome",
+      "why_deferred": "Whether the related transaction is voidable, valid, authorised or cured is a question of law for the trustees and their advisers. This record documents the disclosure and the process followed; it determines no legal right."
+    }
+  ],
+
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper) — D14: adopted from the shared minutes shell, which renders the trust, the date and the trustees acting"
+    },
+    {
+      "element": "trust_identity",
+      "source": "computed in code",
+      "status": "have (shared wrapper) — D13: the trust is named in the document header, the signature block and the footer from the trust record"
+    },
+    {
+      "element": "disclosing_trustee_identity",
+      "source": "trustee_name",
+      "status": "gap — was a bracket placeholder ('[Trustee Name]'); now a gated fact and a stated absence in the content builder"
+    },
+    {
+      "element": "conflict_nature",
+      "source": "conflict_type + description",
+      "status": "gap — defaulted to the invented 'financial interest' and '[Description of the conflict]'; now recorded values or stated absences"
+    },
+    {
+      "element": "related_matter",
+      "source": "related_matter",
+      "status": "gap — was a bracket placeholder ('[Related transaction or matter]'); now a gated fact"
+    },
+    {
+      "element": "disclosure_recital",
+      "source": "disclosure_date",
+      "status": "fix — recites the disclosure and its date; the compliance certification ('in compliance with the Trustee's fiduciary duties') is removed"
+    },
+    {
+      "element": "disinterested_determination",
+      "source": "disinterested_trustees_determination",
+      "status": "gap — the trustees' determination was replaced by a legal conclusion ('hereby WAIVED' / 'shall RECUSE'); now free text as recorded, or a stated absence"
+    },
+    {
+      "element": "conflicted_trustee_recusal",
+      "source": "conflicted_trustee_withdrew + conflicted_trustee_abstained + conflicted_trustee_excluded_from_quorum",
+      "status": "gap — this fact was not collected at all; now three tri-state facts rendered as recorded-yes / recorded-no / not recorded, with the first two refusing at the document layer when unrecorded"
+    },
+    {
+      "element": "conditions_of_decision",
+      "source": "conditions",
+      "status": "gap — defaulted to 'None', indistinguishable from an explicit no-conditions answer; now not-recorded / none-recorded / recorded text are three distinct renderings"
+    },
+    {
+      "element": "recorded_reasons",
+      "source": "reasoning + deliberation_note",
+      "status": "gap — deliberation and a best-interest finding were asserted unconditionally; now stated only as recorded"
+    },
+    {
+      "element": "vote",
+      "source": "vote",
+      "status": "gap — hardcoded unanimous (two variants); now the recorded vote or a stated absence, with a visible note where a vote is recorded but the conflicted trustee's participation is not"
+    },
+    {
+      "element": "authority_basis",
+      "source": "authority_basis",
+      "status": "new — the provision of the trust instrument relied on, if recorded; never inferred"
+    },
+    {
+      "element": "effective_date",
+      "source": "generated statement, no field",
+      "status": "gap — hardcoded 'Effective: Immediately'; removed"
+    },
+    {
+      "element": "no_imposed_duties",
+      "source": "computed in code",
+      "status": "fix — the continuing-disclosure duty, the future-conflicts policy and the filing instruction are removed"
+    }
+  ],
+
+  "banned_in_output": [
+    "Any assertion that a conflict has been waived, cleared, cured, resolved or excused. No line may contain: \"is hereby waived\", \"is hereby WAIVED\", \"hereby waived\", \"conflict is resolved\", \"conflict has been cured\"",
+    "Any statement authorising the conflicted Trustee to deliberate, participate in deliberations, or vote. No line may contain: \"authorized to participate in deliberations and voting\", \"authorized to vote on the related matter\", \"is authorized to participate\"",
+    "Any statement that the conflict is NOT waived and the Trustee shall recuse, as a conclusion of the record. No line may contain: \"The conflict is NOT waived\"",
+    "A hardcoded vote outcome. No line may contain: \"Unanimous approval (excluding conflicted Trustee)\"",
+    "A certification that the disclosure complied with the Trustee's duties. No line may contain: \"in compliance with the Trustee's fiduciary duties\"",
+    "An assertion of deliberation that was not recorded. No line may contain: \"have considered the disclosure and its implications\"",
+    "A best-interest finding that was not recorded: 'in the best interest of the Trust' may appear only as the trustees' recorded reasons, reproduced from the reasoning field.",
+    "A claim that co-trustee approval validates the transaction or cures the conflict. No line may contain: \"approval of the noninterested\", \"noninterested trustees approve\", \"cures the conflict\"",
+    "A self-referential filing instruction. No line may contain: \"shall be documented in the Trust records\"",
+    "An imposed continuing duty. No line may contain: \"shall provide additional disclosures if circumstances change\"",
+    "An imposed standing policy on future conflicts. No line may contain: \"Future similar conflicts shall require separate disclosure\"",
+    "A hardcoded effective date. No line may contain: \"Effective: Immediately\"",
+    "Bracket placeholders for any party, date or blank-fill slot: [Trustee Name], [Description of the conflict], [Related transaction or matter], [Date].",
+    "An invented nature of the interest, including the default 'financial interest', where none was recorded.",
+    "Conditions rendered as \"None\" where none were recorded: 'Conditions of waiver: None' from an untouched form is indistinguishable from an explicit answer that no conditions apply.",
+    "A recusal, withdrawal or abstention stated as fact where it was not recorded. No line may contain: \"(recused)\" unless it is preceded by '(as recorded)' on the same line.",
+    "A document that names no trust. The trust is identified in the header, the signature block and the footer.",
+    "A record with no date of action or no trustees acting.",
+    "Any statement that the conflicted Trustee actually withdrew from, abstained from, or was excluded from the quorum for a matter, unless that fact was recorded and the line says '(as recorded)'.",
+    "Any statement determining a legal right, giving legal advice, or declaring the related transaction valid, voidable or authorised."
+  ],
+  "generation_guidance": "Record the trustees' response to a trustee's disclosed conflict of interest. The record recites the disclosure: which trustee, the nature of the interest as the trustees classified it, what the interest is as the trustee described it, the matter it relates to, and the date it was disclosed. It then records what the disinterested trustees determined, in their own words, and records whether the conflicted trustee withdrew from deliberation, abstained from the vote, and was excluded from the quorum — each as recorded-yes, recorded-no or not recorded. Those facts are never defaulted, and a record with no recorded recusal refuses at the document layer rather than rendering. A recusal answer entered as text is parsed strictly, so that 'false', 'no' or '0' can never read as a yes. Conditions, the trustees' reasons, what the disinterested trustees considered, the vote and any basis of authority in the trust instrument appear only when recorded and are otherwise stated as not recorded. This record documents a disclosed conflict of interest and the process the trustees followed. It does not authorise a conflicted trustee to act, it does not cure a self-dealing transaction, and it does not state that any conflict was resolved, waived or cleared; co-trustee approval does not cure a breach of the duty of loyalty. Do not certify that the disclosure complied with the trustee's fiduciary duties. Do not state a vote, who took part in a vote, an effective date, or a legal outcome unless recorded. Impose no duty: the record does not require further disclosure, set a policy for future conflicts, or direct that it be filed."
+}

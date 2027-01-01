@@ -947,15 +947,57 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
 
     "conflict_of_interest": {
         "display_name": "Conflict of Interest Disclosure",
-        "description": "Document trustee's disclosure and waiver of conflict",
+        "description": "Record a trustee's disclosed conflict of interest and what the trustees decided about it",
         "icon": "scale",
         "category": "legal_governance",
-        "fields": [],
+        # Spec: Kit/life/brands/TrustOffice/specs/conflict_of_interest.json
+        # This record documents a disclosed conflict and the process the trustees
+        # followed. It does not waive a conflict, authorise a conflicted trustee to
+        # vote, or cure a self-dealing transaction; co-trustee approval does not
+        # cure a breach of the duty of loyalty. Until 2026-12-31 this entry declared
+        # no fields and the generator printed "The conflict is hereby WAIVED, and
+        # the Trustee is authorized to participate in deliberations and voting"
+        # unless a checkbox had been explicitly unticked.
+        "fields": [
+            {"name": "trustee_name", "label": "Trustee With the Conflict", "type": "text", "required": True,
+             "help": "The name of the trustee who has the personal interest and made the disclosure. The record names this trustee as the one whose interest and participation are recorded, so it cannot be left blank."},
+            {"name": "conflict_type", "label": "Nature of the Interest", "type": "select", "options": ["financial_interest", "family_relationship", "business_relationship", "gift", "other"], "required": True,
+             "help": "What kind of interest the trustee has: a money or ownership interest, a family relationship, a business relationship, a gift, or something else. The record does not guess this for you; choose the one the trustees discussed."},
+            {"name": "description", "label": "Description of the Interest", "type": "textarea", "required": True,
+             "help": "In plain words, what the trustee's interest actually is. For example: the trustee owns the company that would be hired. Write what was disclosed, not a conclusion about whether it is allowed."},
+            {"name": "related_matter", "label": "Matter or Transaction the Interest Relates To", "type": "textarea", "required": True,
+             "help": "The specific decision or transaction the interest touches, such as the purchase being considered or the contract being approved. This tells everyone which matter the disclosure is about."},
+            {"name": "disclosure_date", "label": "Date of Disclosure", "type": "date", "required": True,
+             "help": "The date the trustee told the other trustees about the interest. The record only states this date; it does not say the disclosure was or was not proper."},
+            {"name": "disinterested_trustees_determination", "label": "What the Trustees Without the Interest Decided", "type": "textarea", "required": True,
+             "help": "What the trustees who do not have the interest decided about how to proceed, in their own words, for example 'defer the decision to January and obtain two competing quotes'. Write what they decided. Do not write a conclusion such as 'waived', 'approved' or 'in the best interests of the trust': this record does not make legal conclusions."},
+            {"name": "conflicted_trustee_withdrew", "label": "Did the Trustee With the Conflict Withdraw From the Discussion", "type": "boolean", "required": True,
+             "help": "Did the trustee with the conflict leave the room, or stay out of the discussion, while the other trustees talked it over? Answer yes if they withdrew and no if they stayed for the discussion. Do not guess: if you are not sure, find out before writing this record."},
+            {"name": "conflicted_trustee_abstained", "label": "Did the Trustee With the Conflict Abstain From the Vote", "type": "boolean", "required": True,
+             "help": "Did the trustee with the conflict stay out of the vote on this matter? Answer yes if they did not vote, and no if they voted. This must be answered either way: a record that does not say whether the conflicted trustee voted cannot be signed."},
+            {"name": "conflicted_trustee_excluded_from_quorum", "label": "Was the Trustee With the Conflict Left Out of the Quorum Count", "type": "boolean", "required": False,
+             "help": "Was the trustee with the conflict left out of the count of trustees needed to make the decision valid? Answer yes or no. If nobody noted this down, leave it blank and the record will say it was not recorded."},
+            {"name": "conditions", "label": "Conditions Attached to the Decision", "type": "textarea", "required": False,
+             "help": "Any limits the trustees attached to their decision, such as allowing the trustee with the conflict to answer questions but not vote. If the trustees did not record any conditions, leave this blank and the record will say none were recorded. If they agreed there are no conditions, type 'no conditions' and the record will say that they said so."},
+            {"name": "reasoning", "label": "Reasons the Trustees Gave", "type": "textarea", "required": False,
+             "help": "Why the trustees reached their decision, in their own words. The record will not say the decision was in the trust's best interests unless the trustees actually said so and it is written here."},
+            {"name": "deliberation_note", "label": "What the Other Trustees Considered", "type": "textarea", "required": False,
+             "help": "What the trustees without the conflict looked at or discussed before deciding, if that was noted. Leave blank if it was not; the record will not claim a discussion took place."},
+            {"name": "vote", "label": "Vote on This Matter", "type": "text", "required": False,
+             "help": "How the trustees voted on this matter, if a vote was taken, for example 'approved 2-0'. Leave blank if no vote was recorded; the record will say so rather than assume everyone agreed."},
+            {"name": "authority_basis", "label": "Trust Provision Relied On, if Any", "type": "textarea", "required": False,
+             "help": "If the trust document itself allows this kind of arrangement, write the provision that does, for example 'Article 7.3'. Leave blank if you are not relying on one; the record will say none was recorded and will not assume a provision exists."},
+        ],
         "ai_prompt_template": (
-            "Generate minutes for conflict of interest disclosure for {trust_name}. "
-            "Meeting date: {meeting_date}. Trustees present: {participants}. "
+            "Record a trustee's disclosed conflict of interest for {trust_name}. "
+            "Meeting date: {meeting_date}. Trustees acting: {participants}. "
             "Additional context: {additional_context}. "
-            "Include WHEREAS/RESOLVED language for disclosure, recusal process, and approval."
+            "Recite the disclosure and the date it was made. Record the disinterested trustees' "
+            "determination in their own words, and whether the conflicted trustee withdrew from "
+            "deliberation, abstained from the vote and was excluded from the quorum, each only as "
+            "recorded. Do not state that the conflict is waived, cleared, cured or resolved, do not "
+            "authorise the conflicted trustee to deliberate or vote, do not state a vote or a "
+            "best-interest finding unless recorded, and do not certify compliance with any duty."
         ),
     },
 

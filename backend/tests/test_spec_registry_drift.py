@@ -74,6 +74,7 @@ SPEC_TO_TEMPLATE = {
     "beneficiary_loan": "beneficiary_loan",
     "hems_distribution": "hems_distribution",
     "trustee_resignation": "trustee_resignation",
+    "conflict_of_interest": "conflict_of_interest",
     "annual_review": "annual_review",
     "trustee_compensation": "trustee_compensation",
     "initial_trustee_meeting": "initial_trustee_meeting",

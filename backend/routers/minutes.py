@@ -423,6 +423,25 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("departing_trustee_name", "Which trustee is leaving office"),
         ("effective_date", "Date the departure takes effect"),
     ],
+    # Spec: Kit/life/brands/TrustOffice/specs/conflict_of_interest.json
+    # This template had NO gate and NO registry fields, and its generator printed
+    # "The conflict is hereby WAIVED, and the Trustee is authorized to participate
+    # in deliberations and voting" unless a checkbox had been unticked — a legal
+    # effect co-trustees cannot confer. The two recusal facts are the fact the
+    # record exists to establish; the document layer refuses with a fuller
+    # message. conflicted_trustee_excluded_from_quorum is tier B and deliberately
+    # not gated: it renders as not recorded.
+    "conflict_of_interest": [
+        ("meeting_date", "Date the trustees acted"),
+        ("trustee_name", "Trustee who disclosed the conflict"),
+        ("conflict_type", "Nature of the interest, as the trustees classified it"),
+        ("description", "The interest as the Trustee described it"),
+        ("related_matter", "The matter or transaction the interest relates to"),
+        ("disclosure_date", "Date of disclosure"),
+        ("disinterested_trustees_determination", "The disinterested Trustees' recorded determination"),
+        ("conflicted_trustee_withdrew", "Whether the conflicted Trustee withdrew from deliberation"),
+        ("conflicted_trustee_abstained", "Whether the conflicted Trustee abstained from the vote"),
+    ],
 }
 
 
@@ -2610,6 +2629,52 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # generate_*_content() must still render an emptied record (stating absences)
     # so a blank template can be previewed; a document that will be signed must
     # not state an absence as if it were a determination, or name no beneficiary.
+    if template_type == "conflict_of_interest":
+        # Spec: Kit/life/brands/TrustOffice/specs/conflict_of_interest.json
+        # The refusals live here, at the document layer; the content builder
+        # still renders an emptied record so a blank template can be previewed.
+        td = template_data if isinstance(template_data, dict) else {}
+
+        def _coi_answer(raw) -> bool | None:
+            # Strict tri-state: "false"/"no"/"0" are the negative, never truthy.
+            if isinstance(raw, bool):
+                return raw
+            if raw is None:
+                return None
+            if isinstance(raw, (int, float)):
+                return bool(raw) if raw in (0, 1) else None
+            _t = str(raw).strip().lower()
+            if _t in ("true", "yes", "y", "1"):
+                return True
+            if _t in ("false", "no", "n", "0"):
+                return False
+            return None
+
+        _coi_withdrew = _coi_answer(td.get("conflicted_trustee_withdrew"))
+        _coi_abstained = _coi_answer(td.get("conflicted_trustee_abstained"))
+        if _coi_withdrew is None or _coi_abstained is None:
+            # Which fact is missing, named for the trustee correcting the form.
+            _coi_missing = []
+            if _coi_withdrew is None:
+                _coi_missing.append("whether the conflicted Trustee withdrew from deliberation")
+            if _coi_abstained is None:
+                _coi_missing.append("whether the conflicted Trustee abstained from the vote")
+            raise BannedAssertion(
+                "Conflicted Trustee recusal",
+                "This conflict of interest record does not say " + " and ".join(_coi_missing)
+                + ". A record that does not say whether the conflicted Trustee took part cannot "
+                "be signed off, because whether the Trustee participated is the fact this "
+                "record exists to establish. Record what the Trustee actually did — withdrew "
+                "or did not, abstained or did not — before generating this record. It is never "
+                "assumed for you.",
+            )
+        if not _one_line(td.get("trustee_name")):
+            raise BannedAssertion(
+                "Trustee Name",
+                "The Trustee who disclosed the conflict is not recorded. A conflict record "
+                "that names no Trustee does not identify whose interest was disclosed; record "
+                "the Trustee's name before generating this record.",
+            )
     if template_type == "hems_distribution":
         td = template_data if isinstance(template_data, dict) else {}
         _prong = _one_line(td.get("hems_category")).lower()
@@ -7965,67 +8030,243 @@ Effective: Retroactive to {action_date}
 
 
 def generate_conflict_of_interest_content(data: dict) -> str:
-    """Generate content for conflict of interest disclosure"""
-    trustee_name = data.get("trustee_name", "[Trustee Name]")
-    conflict_type = data.get("conflict_type", "financial interest")
-    description = data.get("description", "[Description of the conflict]")
-    related_transaction = data.get("related_transaction", "[Related transaction or matter]")
-    disclosure_date = data.get("disclosure_date", "[Date]")
-    waiver_granted = data.get("waiver_granted", True)
-    conditions = data.get("conditions") or "None"
-    
+    """Generate the record of a disclosed conflict of interest.
+
+    Built from specs/conflict_of_interest.json (defect register 2026-12-31,
+    D1–D16, as corrected against UTC § 802(b), Catherwood Estate (1947) and the
+    charity-governance standard: co-trustee approval does not cure a breach of
+    the duty of loyalty).
+
+    THIS RECORD DOCUMENTS A DISCLOSED CONFLICT AND THE PROCESS THE TRUSTEES
+    FOLLOWED. It does not authorise a conflicted trustee to act, it does not
+    cure a self-dealing transaction, and it does not state that any conflict was
+    resolved, waived or cleared. The former generator printed "The conflict is
+    hereby WAIVED, and the Trustee is authorized to participate in deliberations
+    and voting" — a legal effect co-trustees cannot confer — and printed it
+    unless a checkbox had been explicitly unticked (D1, D2). No field value can
+    produce that sentence now.
+
+    Truth rules enforced here:
+      * Absent means absent. No field is defaulted, no bracket placeholder is
+        rendered (D3), and the nature of the interest is never assumed (D4).
+      * The disinterested Trustees' determination appears only as they recorded
+        it — never paraphrased into a legal conclusion (D9).
+      * Whether the conflicted Trustee withdrew from deliberation, abstained
+        from the vote and was excluded from the quorum is the fact this record
+        exists to establish. Each is rendered as recorded-yes, recorded-no or
+        not recorded (D5). None is defaulted, and an unrecorded recusal refuses
+        at the document layer (generate_template_document).
+      * A recorded "no" is never read as "yes": booleans are parsed strictly, so
+        the strings "false", "no" and "0" render as the negative (D2).
+      * A vote is printed only as recorded; no vote outcome is ever assumed
+        (D5). Where a vote is recorded but the conflicted Trustee's
+        participation was not, the record says so rather than smoothing it over.
+      * The disclosure and its date are recited; the record does not certify
+        that the disclosure complied with the Trustee's fiduciary duties (D7)
+        and does not assert that the remaining Trustees considered it unless
+        that was recorded (D8).
+      * Conditions of the decision: not recorded, and the Trustees recorded
+        that none apply, are two different sentences (D10).
+      * No effective date is stated (D6), and no duty is imposed: the record
+        does not require further disclosure, set a policy for future conflicts,
+        or direct that it be filed (D11, D12).
+      * The trust, the date of action and the Trustees acting come from the
+        shared minutes shell (D13, D14).
+    """
+    trustee_name = _require_single_line(data.get("trustee_name"), "Trustee Name") or "not recorded (the Trustee who disclosed the conflict)"
+    # For sentences that speak of the trustee by role rather than printing the
+    # absence as though it were a name ("Whether [not recorded] withdrew...").
+    trustee_ref = trustee_name if not trustee_name.startswith("not recorded") else "the conflicted Trustee"
+
+    # The nature of the interest is classified by the trustees, never defaulted.
+    _ct_raw = data.get("conflict_type")
+    _ct_txt = _one_line(_ct_raw).strip() if _ct_raw is not None else ""
+    if not _ct_txt:
+        conflict_type = "not recorded (the nature of the interest)"
+    elif _ct_txt.lower() in ("financial_interest", "family_relationship", "business_relationship", "gift", "other"):
+        conflict_type = _ct_txt.lower().replace("_", " ")
+    else:
+        # A value the form did not offer is still the trustees' recorded answer.
+        conflict_type = _require_single_line(_ct_raw, "Nature of the interest")
+
+    description = _field_or_absent(data, "description", "description of the interest")
+    # The current form posts the related matter as related_transaction; read
+    # both keys so an already-drafted record is not silently emptied.
+    related_matter = _field_or_absent(data, "related_matter", "the matter or transaction the interest relates to")
+    if related_matter.startswith("not recorded"):
+        _rt = data.get("related_transaction")
+        if _rt is not None and _one_line(_rt).strip():
+            related_matter = _require_single_line(_rt, "Related matter")
+    disclosure_date = _fmt_iso_date(data.get("disclosure_date")) or "not recorded (date of disclosure)"
+
+    # D2 — a recorded answer must never be read for truthiness. "false", "no"
+    # and "0" are truthy strings; read naively they printed as their opposite.
+    # Returns True (recorded yes), False (recorded no) or None (not recorded).
+    def _recorded_yes_no(raw) -> bool | None:
+        if isinstance(raw, bool):
+            return raw
+        if raw is None:
+            return None
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return bool(raw) if raw in (0, 1) else None
+        _t = _one_line(raw).strip().lower()
+        if _t in ("true", "yes", "y", "1"):
+            return True
+        if _t in ("false", "no", "n", "0"):
+            return False
+        return None
+
+    # (c) The conflicted Trustee's recusal, as recorded. None is never a no.
+    withdrew = _recorded_yes_no(data.get("conflicted_trustee_withdrew"))
+    abstained = _recorded_yes_no(data.get("conflicted_trustee_abstained"))
+    excluded = _recorded_yes_no(data.get("conflicted_trustee_excluded_from_quorum"))
+
+    def _recusal_line(answer, yes_text, no_text, absent_text):
+        if answer is True:
+            return f"• {yes_text}"
+        if answer is False:
+            return f"• {no_text}"
+        return f"• {absent_text}"
+
+    recusal_lines = "\n".join([
+        _recusal_line(
+            withdrew,
+            f"{trustee_ref} withdrew from the Trustees' deliberation on the related matter (as recorded).",
+            f"{trustee_ref} did not withdraw from the Trustees' deliberation on the related matter (as recorded).",
+            f"Whether the Trustee who disclosed the conflict withdrew from the Trustees' deliberation on the related matter is not recorded.",
+        ),
+        _recusal_line(
+            abstained,
+            f"{trustee_ref} abstained from the vote on the related matter (as recorded).",
+            f"{trustee_ref} did not abstain from the vote on the related matter (as recorded).",
+            f"Whether the Trustee who disclosed the conflict abstained from the vote on the related matter is not recorded.",
+        ),
+        _recusal_line(
+            excluded,
+            f"{trustee_ref} was not counted toward the quorum for the related matter (as recorded).",
+            f"{trustee_ref} was counted toward the quorum for the related matter (as recorded).",
+            f"Whether the Trustee who disclosed the conflict was counted toward the quorum for the related matter is not recorded.",
+        ),
+    ])
+
+    # (b) What the disinterested Trustees recorded, in their own words only.
+    # The label precedes this line in the document, so an absence must not restate
+    # the label after it ("The disinterested Trustees recorded: not recorded (the
+    # disinterested Trustees' determination ...)"). A trustee who types prose that
+    # already opens with "The disinterested Trustees ..." must not have it doubled
+    # either, so the prefix drops when their own words carry it.
+    _det_raw = str(data.get("disinterested_trustees_determination") or "").strip()
+    determination = _field_or_absent(
+        data, "disinterested_trustees_determination", "determination on how to proceed")
+    _det_lead = "the disinterested trustees"
+    if determination.lower().startswith(_det_lead):
+        determination_line = determination
+    else:
+        determination_line = f"The disinterested Trustees recorded: {determination}"
+
+    # Conditions: not recorded and none-recorded are different facts (D10). The
+    # form pre-fills the word "None" (MinutesTemplateFormPage.js), so a bare
+    # "None" / "N/A" / "nil" arriving here may be an untouched pre-fill and is
+    # NOT treated as an answer: it renders as not recorded. The trustees
+    # recorded that none apply ONLY when the text says so in words the form
+    # could not have inserted for them.
+    _cond_raw = data.get("conditions")
+    _cond_txt = _one_line(_cond_raw).strip() if _cond_raw is not None else ""
+    if not _cond_txt or _cond_txt.lower() in ("none", "n/a", "na", "nil", "n.a.", "-"):
+        conditions_line = "• Conditions attached to the decision: not recorded"
+    elif _cond_txt.lower() in ("no conditions", "none recorded", "none apply", "no conditions apply",
+                               "no conditions were recorded", "no conditions attached"):
+        conditions_line = "• Conditions attached to the decision: the Trustees recorded that none apply"
+    else:
+        conditions_line = f"• Conditions attached to the decision: {_require_single_line(_cond_raw, 'Conditions')}"
+
+    reasoning = _field_or_absent(data, "reasoning", "reasons for the decision")
+    deliberation_note = _field_or_absent(data, "deliberation_note", "considerations")
+
+    # (e) The basis of authority, only as recorded.
+    _ab_raw = data.get("authority_basis")
+    _ab_txt = _one_line(_ab_raw).strip() if _ab_raw is not None else ""
+    if _ab_txt:
+        authority_basis = _require_single_line(_ab_raw, "Basis of authority")
+    else:
+        authority_basis = "not recorded (basis of authority)"
+
+    # (d) The vote, only as recorded. _vote_or_absent prints "No vote was
+    # recorded" for an absent value; it is never "Unanimous approval" (D5).
+    vote_line = _vote_or_absent(data)
+    _vote_recorded = not _one_line(vote_line).startswith("Vote: Not recorded")
+    # If a vote was taken, whether the conflicted Trustee took part in it is
+    # exactly what a conflict record exists to establish. A recorded vote with
+    # that fact missing is stated as a gap, not smoothed over. The fact that
+    # governs is the abstention (did this Trustee vote?), not withdrawal from
+    # deliberation and not the quorum count: a trustee can be left out of the
+    # quorum and still have voted, so a recorded quorum exclusion does not
+    # resolve who voted.
+    _participation_unknown = abstained is None
+    if _vote_recorded and _participation_unknown:
+        vote_caveat = ("\n\n  NOTE: A vote is recorded above, but whether the conflicted Trustee took part "
+                       "in it is not recorded. This record does not establish who voted on "
+                       "the related matter.")
+    else:
+        vote_caveat = ""
+
+    # The legacy waiver checkbox is NOT a determination and is not rendered. It
+    # asserted that co-trustees may waive a conflict, which the law does not
+    # permit, so no value of it can add a word to this record.
+    _legacy_waiver_ignored = data.get("waiver_granted")  # noqa: F841 — deliberately unused
+
     content = f"""
-CONFLICT OF INTEREST DISCLOSURE AND WAIVER
+CONFLICT OF INTEREST DISCLOSURE
 
-Trustee: {trustee_name}
-Conflict Type: {conflict_type.replace('_', ' ').title()}
-Related Matter: {related_transaction}
-Waiver: {"Granted" if waiver_granted else "Denied"}
-
-═══════════════════════════════════════════════════════════════════════════════
-
-WHEREAS {trustee_name} has disclosed a potential conflict of interest regarding {related_transaction}; and
-
-WHEREAS the nature of the conflict is {conflict_type}: {description}; and
-
-WHEREAS the disclosure was made on {disclosure_date} in compliance with the Trustee's fiduciary duties; and
-
-WHEREAS the remaining Trustees have considered the disclosure and its implications;
+Trustee Making Disclosure: {trustee_name}
+Nature of Interest: {conflict_type}
+Related Matter: {related_matter}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-DISCLOSURE DETAILS:
+DISCLOSURE OF INTEREST
 
-• Trustee with Conflict: {trustee_name}
-• Type of Conflict: {conflict_type.replace('_', ' ').title()}
-• Description: {description}
-• Related Transaction: {related_transaction}
-• Date of Disclosure: {disclosure_date}
-
-═══════════════════════════════════════════════════════════════════════════════
-
-NOW, THEREFORE, BE IT RESOLVED that:
-
-• The disclosure by {trustee_name} is hereby acknowledged and accepted.
-
-• {"The conflict is hereby WAIVED, and the Trustee is authorized to participate in deliberations and voting on the related matter." if waiver_granted else "The conflict is NOT waived, and the Trustee shall RECUSE from all deliberations and voting on the related matter."}
-
-{"• Conditions of waiver: " + conditions if waiver_granted and conditions != "None" else ""}
+• Trustee: {trustee_name}
+• Nature of the interest: {conflict_type}
+• The interest as described: {description}
+• Related matter or transaction: {related_matter}
+• Date of disclosure: {disclosure_date}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-BE IT FURTHER RESOLVED that:
+RECORD OF THE TRUSTEES' RESPONSE
 
-• This disclosure and resolution shall be documented in the Trust records.
+The disclosure is recited above. This record does not find that the disclosure
+was made in compliance with any duty, and does not find that any conflict has
+been waived, cured or resolved.
 
-• {trustee_name} shall provide additional disclosures if circumstances change.
+{recusal_lines}
 
-• Future similar conflicts shall require separate disclosure and consideration.
+• {determination_line}
 
-• The remaining Trustees have determined that {"proceeding with waiver" if waiver_granted else "requiring recusal"} is in the best interest of the Trust.
+{conditions_line}
 
-Vote: {"Unanimous approval (excluding conflicted Trustee)" if not waiver_granted else "Unanimous approval"}
-Effective: Immediately
+═══════════════════════════════════════════════════════════════════════════════
+
+BASIS OF AUTHORITY
+
+• Basis of authority under the trust instrument: {authority_basis}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+REASONS AND CONSIDERATION RECORDED
+
+• Reasons recorded for the decision: {reasoning}
+• What the disinterested Trustees considered: {deliberation_note}
+
+═══════════════════════════════════════════════════════════════════════════════
+
+{vote_line}{vote_caveat}
+
+This record documents a disclosed conflict of interest and the process the
+Trustees followed. It does not authorise the conflicted Trustee to deliberate or
+vote, it does not cure a transaction between the Trust and the conflicted Trustee,
+and it does not state that any conflict was resolved.
 
 """
     return content
