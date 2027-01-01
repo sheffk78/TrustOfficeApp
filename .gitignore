@@ -199,3 +199,6 @@ backend/data/.wp_corpus_key
 # Golden-API gate disposable mongo data (generated, never committed)
 golden-api/.mongodb-data/
 golden-api/.mongodb-data.stale.*/
+# A live WiredTiger store (8.6MB) left by a manual UI run. Never committable: it is
+# a running database, it churns on every write, and it would land WiredTiger.lock.
+golden-api/mongod-ui-data/
