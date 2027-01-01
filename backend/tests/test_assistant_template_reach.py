@@ -261,25 +261,22 @@ def test_specced_template_declares_interviewable_fields(template):
     assert fields, f"{template} declares no template-specific fields"
 
 
-# Required fields with no help text, as measured 2026-12-30. This is a BASELINE,
-# not an approval: 21 of the 24 specced templates have required fields the
-# assistant cannot explain. It is recorded rather than fixed because adding help
-# text to ~60 fields across 21 templates is a per-template build task, and
-# fixing it blind — without a spec and a review pass per template — would repeat
-# exactly the defect this gate exists to catch.
+# Required fields with no help text. This was a BASELINE, not an approval: on
+# 2026-12-30, 21 of the 24 specced templates had required fields the assistant
+# could not explain, and the set was recorded so the gate could prove it never
+# grew while the work landed template by template.
 #
-# What this test DOES enforce: the set never grows. A new template arriving with
-# silent required fields fails here. Shrinking is the work; the gate tracks it.
-SILENT_HELP_BASELINE = {
-    "annual_review", "assignment_of_personal_property",
-    "beneficiary_loan", "beneficiary_receipt_release",
-    "bill_of_sale", "evaluate_distribution",
-    "general_assignment", "grantor_trust_election",
-    "initial_trustee_meeting", "loan_authorization", "real_estate_purchase",
-    "reserve_account_resolution", "spending_authorization",
-    "successor_trustee_acceptance", "trustee_compensation",
-    "trustee_indemnification_release", "trustee_resignation",
-}
+# Empty as of 2027-01-01. All 55 silent required fields across the 17 templates
+# that were left in the baseline now carry help text (the 21st and 22nd were the
+# two templates specced that day, which arrived with help text and never joined
+# the set). The baseline is kept — empty — because the two tests below still earn
+# their keep: a new template with a silent required field fails immediately, and a
+# template whose fields get help must not linger here pretending to be debt.
+#
+# The work was per-field, not bulk: each line says what the field governs, and
+# where a default would have been tempting, why the honest answer matters more
+# (compensation_decision: "not recorded" is an answer, "declined" is a decision).
+SILENT_HELP_BASELINE = set()
 
 
 @pytest.mark.parametrize("template", _templates_with_specs())
