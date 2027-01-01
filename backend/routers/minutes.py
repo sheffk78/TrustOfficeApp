@@ -6695,8 +6695,24 @@ def generate_trustee_resignation_content(data: dict) -> str:
         else:
             lines.append(f"NOW, THEREFORE, it is recorded that {departing} was removed as Trustee effective {effective_date}.")
     elif departure_type == "death":
-        evidence = f" Evidence of death on record: {_sentence_end(event_evidence)}" if event_evidence else ""
-        lines.append(f"WHEREAS, {departing} died on {effective_date}, and the office of Trustee held by {departing} ended on that date.{evidence}")
+        # Ban 12: a death may not be asserted with no evidence on record. Without
+        # evidence the record must STATE the absence rather than recite the death
+        # as though it had been substantiated — "Cid C died on ..." with nothing
+        # behind it is the generator vouching for a fact it was not given. The
+        # event itself was recorded (departure_type), so the fact of the recorded
+        # event is stated; what is missing is the evidence, and that is named.
+        if event_evidence:
+            lines.append(
+                f"WHEREAS, {departing} died on {effective_date}, and the office of Trustee held "
+                f"by {departing} ended on that date."
+                f" Evidence of death on record: {_sentence_end(event_evidence)}"
+            )
+        else:
+            lines.append(
+                f"WHEREAS, {departing}'s death on {effective_date} is recorded in this record, "
+                f"and the office of Trustee held by {departing} ended on that date. "
+                f"Evidence of the death has not been recorded in this document."
+            )
         lines.append("")
         lines.append(f"NOW, THEREFORE, it is recorded that {departing} ceased to serve as Trustee on {effective_date} by reason of death.")
     else:  # incapacity

@@ -1,0 +1,384 @@
+[
+[
+"was appointed successor trustee",
+16,
+"successor_status",
+[
+"appointed",
+"accepted"
+],
+"a successor is recorded as appointed, but successor_status is not 'appointed' or 'accepted'"
+],
+[
+"has accepted appointment",
+16,
+"successor_status",
+[
+"accepted"
+],
+"a successor is recorded as having accepted, but successor_status is not 'accepted'"
+],
+[
+"has been identified as the intended successor trustee",
+16,
+"successor_status",
+[
+"identified"
+],
+"a successor is recorded as identified, but successor_status is not 'identified'"
+],
+[
+"no successor trustee has been appointed or identified",
+16,
+"successor_status",
+[
+"none"
+],
+"the record states no successor Trustee has been appointed or identified, but successor_status was not recorded as 'none'"
+],
+[
+"now has full authority",
+17,
+"",
+[],
+"the successor is granted full authority; no recorded fact licenses this"
+],
+[
+"will be appointed",
+17,
+"",
+[],
+"the record promises a successor will be appointed; that is a decision not yet made"
+],
+[
+"shall be appointed",
+17,
+"",
+[],
+"the record promises a successor shall be appointed; that is a decision not yet made"
+],
+[
+"shall continue to administer",
+15,
+"",
+[],
+"the remaining trustees are stated as continuing to administer the Trust; no recorded fact licenses this"
+],
+[
+"is accepted",
+2,
+"__resignation_accepted__",
+[],
+"a resignation is stated as accepted, but the record is neither a resignation with a recorded decision method nor an acceptance of a successor's appointment"
+],
+[
+"was accepted",
+2,
+"__resignation_accepted__",
+[],
+"a resignation is stated as accepted, but the record is neither a resignation with a recorded decision method nor an acceptance of a successor's appointment"
+],
+[
+"accepts the removal",
+3,
+"",
+[],
+"the record states the Board accepts a removal"
+],
+[
+"acceptance of the removal",
+3,
+"",
+[],
+"the record states the Board accepts a removal"
+],
+[
+"accepts the death",
+3,
+"",
+[],
+"the record states the Board accepts a death"
+],
+[
+"accepts the incapacity",
+3,
+"",
+[],
+"the record states the Board accepts an incapacity"
+],
+[
+"released from all",
+18,
+"",
+[],
+"the departing trustee is released from all duties or liability; a release is a separate instrument"
+],
+[
+"discharged from",
+18,
+"",
+[],
+"the departing trustee is discharged from liability; a release is a separate instrument"
+],
+[
+"all property and records have been delivered",
+19,
+"custody_status",
+[
+"transferred"
+],
+"all property and records are stated as delivered, but custody_status is not 'transferred'"
+],
+[
+"all banks have been notified",
+19,
+"",
+[],
+"all banks are stated as notified; no recorded fact licenses this"
+],
+[
+"is hereby revoked",
+20,
+"",
+[],
+"signature authority is stated as hereby revoked; this record does not revoke it"
+],
+[
+"all account access has been terminated",
+20,
+"",
+[],
+"all account access is stated as terminated; institutions confirm that on their own records"
+],
+[
+"requirements have been satisfied",
+21,
+"",
+[],
+"the record states all applicable requirements have been satisfied"
+],
+[
+"without interruption",
+21,
+"",
+[],
+"the record states the Trust's administration will continue without interruption"
+],
+[
+"committed misconduct",
+22,
+"",
+[],
+"the record asserts the departing trustee committed misconduct"
+],
+[
+"faithful service",
+22,
+"",
+[],
+"the departing trustee is thanked for faithful service; no recorded fact licenses this"
+],
+[
+"certification of trust shall be prepared",
+23,
+"",
+[],
+"the record promises a new Certification of Trust shall be prepared"
+],
+[
+"valid and legally effective",
+24,
+"",
+[],
+"the record asserts the removal was valid and legally effective"
+],
+[
+"incapacity is recorded as permanent",
+13,
+"incapacity_nature",
+[
+"permanent"
+],
+"incapacity is recorded as permanent, but incapacity_nature is not 'permanent'"
+],
+[
+"office of trustee held by",
+13,
+"__ended_office__",
+[],
+"the office is stated as ended where the record is neither a death nor a permanent incapacity"
+],
+[
+"authority to act as trustee ended",
+13,
+"__ended_office__",
+[],
+"authority is stated as ended where the record is neither a death nor a permanent incapacity"
+],
+[
+"was decided, on the basis of",
+10,
+"",
+[],
+"the removal recital names no authority; removal_authority was not recorded"
+],
+[
+"was decided under",
+10,
+"removal_authority",
+"__nonempty__",
+"the removal recital names an authority, but removal_authority is not recorded"
+],
+[
+"resignation of trustee",
+7,
+"departure_type",
+[
+"resignation"
+],
+"the record is titled as a resignation, but departure_type is not 'resignation'"
+],
+[
+"removal of trustee",
+7,
+"departure_type",
+[
+"removal"
+],
+"the record is titled as a removal, but departure_type is not 'removal'"
+],
+[
+"death of trustee",
+7,
+"departure_type",
+[
+"death"
+],
+"the record is titled as a death, but departure_type is not 'death'"
+],
+[
+"incapacity of trustee",
+7,
+"departure_type",
+[
+"incapacity"
+],
+"the record is titled as an incapacity, but departure_type is not 'incapacity'"
+],
+[
+"is removed as trustee",
+7,
+"departure_type",
+[
+"removal"
+],
+"the record states a removal, but departure_type is not 'removal'"
+],
+[
+"was removed as trustee",
+7,
+"departure_type",
+[
+"removal"
+],
+"the record states a removal, but departure_type is not 'removal'"
+],
+[
+"died on",
+7,
+"departure_type",
+[
+"death"
+],
+"the record states a death, but departure_type is not 'death'"
+],
+[
+"by reason of death",
+7,
+"departure_type",
+[
+"death"
+],
+"the record states a death, but departure_type is not 'death'"
+],
+[
+"by reason of incapacity",
+7,
+"departure_type",
+[
+"incapacity"
+],
+"the record states an incapacity, but departure_type is not 'incapacity'"
+],
+[
+"continued in office as",
+14,
+"__continuing_recorded__",
+[],
+"trustees are stated as continuing in office, but no continuing trustee was recorded"
+],
+[
+"continues to serve as trustee",
+14,
+"__continuing_recorded__",
+[],
+"a trustee is stated as continuing to serve, but no continuing trustee was recorded"
+],
+[
+"no trustee remains in office",
+14,
+"__no_continuing_recorded__",
+[],
+"the record states no Trustee remains in office, but continuing trustees were recorded"
+],
+[
+"no other trustee continued in office",
+14,
+"__no_continuing_recorded__",
+[],
+"the record states no other Trustee continued in office, but continuing trustees were recorded"
+],
+[
+"the accounting for that period is recorded as outstanding",
+0,
+"accounting_status",
+[
+"outstanding"
+],
+"the accounting is stated as outstanding, but accounting_status is not 'outstanding'"
+],
+[
+"whether the departing trustee held trust property or records has not yet been determined",
+0,
+"custody_status",
+[
+"unknown"
+],
+"custody is stated as not yet determined, but custody_status is not 'unknown'"
+],
+[
+"decision basis:",
+0,
+"decision_method",
+"__nonempty__",
+"a decision basis is stated, but decision_method was not recorded"
+],
+[
+"the duration of the incapacity is not yet determined",
+13,
+"incapacity_nature",
+[
+"undetermined"
+],
+"the incapacity duration is stated as not yet determined, but incapacity_nature is not 'undetermined'"
+],
+[
+"incapacity is recorded as temporary",
+13,
+"incapacity_nature",
+[
+"temporary"
+],
+"incapacity is stated as temporary, but incapacity_nature is not 'temporary'"
+]
+]

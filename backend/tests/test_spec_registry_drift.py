@@ -281,7 +281,14 @@ def _discover_specs() -> dict:
             continue
         try:
             with open(os.path.join(SPECS_DIR, fn), "r", encoding="utf-8") as f:
-                declared = json.load(f).get("template") or name
+                doc = json.load(f)
+            # `specs/` also holds support files that are not templates — e.g.
+            # trustee_resignation_bans.json, which is a list of enforcement rows.
+            # A non-mapping document declares no template, so it is not a spec to
+            # parameterise; skip it rather than crashing collection on .get().
+            if not isinstance(doc, dict):
+                continue
+            declared = doc.get("template") or name
         except (OSError, ValueError):
             continue  # malformed specs are reported by test_spec_file_parses
         if declared in TEMPLATE_REGISTRY:

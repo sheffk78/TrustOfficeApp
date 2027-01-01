@@ -87,14 +87,40 @@ def test_every_authored_spec_is_vendored():
 
 
 def test_every_vendored_spec_is_authored():
-    """A vendored file with no authored source means enforcement nobody owns."""
+    """A vendored file with no authored source means enforcement nobody owns.
+
+    Template specs are compared as template specs on both sides. Support
+    artifacts — data files in specs/ that do not declare a `template`, such as
+    trustee_resignation_bans.json (a list of enforcement rows the runtime reads
+    from this directory) — cannot be compared that way, so they get their own,
+    STRICTER rule below: a support artifact must also exist in the authored tree,
+    byte-identical, so nothing lands in production that nobody authored.
+    """
     authored = _template_specs(AUTHORED_DIR)
-    vendored = _json_names(VENDORED_DIR)
+    vendored = _template_specs(VENDORED_DIR)
     orphans = vendored - authored
     assert not orphans, (
         f"vendored specs with no authored source: {sorted(orphans)}. "
         "Either add the authored spec or delete the vendored copy."
     )
+
+
+def test_every_vendored_support_artifact_is_authored():
+    """Data files in backend/specs/ must have an authored counterpart, byte-identical."""
+    import filecmp
+
+    authored = _json_names(AUTHORED_DIR)
+    support = _json_names(VENDORED_DIR) - _template_specs(VENDORED_DIR)
+    unowned = support - authored
+    assert not unowned, (
+        f"vendored support artifacts with no authored source: {sorted(unowned)}. "
+        "Production reads this directory, so an artifact here is live enforcement; "
+        "it must be authored and vendored like any spec."
+    )
+    for name in sorted(support):
+        assert filecmp.cmp(
+            os.path.join(AUTHORED_DIR, name), os.path.join(VENDORED_DIR, name), shallow=False
+        ), f"vendored support artifact {name} differs from its authored source"
 
 
 
