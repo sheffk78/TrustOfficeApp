@@ -208,7 +208,11 @@ def test_hems_records_recorded_facts_and_invents_nothing():
     assert "$12,000.00" in text
     assert "Fall semester tuition at Utah Valley University" in text
     assert "UVU tuition statement, Aug 2026" in text
-    assert "EDUCATION" in text
+    # "EDUCATION" (uppercased) was how the operative clause used to restate the
+    # recorded prong as a different token — the D1 corollary defect, closed in
+    # build packet #14. The recorded fact appearing is the point; the spelling is
+    # the prong in title case, exactly as recorded.
+    assert "Education" in text
 
 
 def test_hems_does_not_default_the_prong_to_support():

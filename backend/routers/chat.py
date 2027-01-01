@@ -2289,6 +2289,13 @@ _MINUTES_TYPE_TO_TEMPLATE = {
     "compensation": "trustee_compensation",
     "distribution": "distribution_to_beneficiaries",
     "distribution_to_beneficiaries": "distribution_to_beneficiaries",
+    # HEMS distribution. Absent from this map, so a member could tell the
+    # assistant "approve a distribution for Anna's tuition" and the assistant
+    # had no template to prefill — it recognised the intent and then dropped the
+    # request. Found by SYSTEM/scripts/minutes-build-review.py (build packet #14).
+    "hems_distribution": "hems_distribution",
+    "hems": "hems_distribution",
+    "hems_distribution_approval": "hems_distribution",
     # Trustee changes. These were absent, so the assistant could recognise a
     # trustee leaving office but had no template to prefill — it fell through
     # with no trust data attached and the member rebuilt it by hand.

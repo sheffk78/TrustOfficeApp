@@ -1,7 +1,9 @@
 {
   "template": "hems_distribution",
-  "spec_version": "1.0",
+  "spec_version": "1.1",
   "created": "2026-12-29",
+  "revised": "2026-12-31",
+  "revision_note": "Build packet #14 (HEMS-DISTRIBUTION-PACKET-2026-12-31.md): twelve reproduced defects closed in the generator and the shared wrapper; meeting_date gated; five bans added for the strings that must never render again.",
   "author": "Kit",
   "document_kind": "minutes",
   "display_name": "HEMS Distribution",
@@ -181,7 +183,12 @@
     "Invented supporting documentation, where none was recorded.",
     "An invented recurring frequency, including 'monthly', where none was recorded.",
     "Any assertion that the distribution was made, paid, or received, or that funds were disbursed.",
-    "Any statement determining a beneficiary's legal right to a distribution."
+    "Any statement determining a beneficiary's legal right to a distribution.",
+    "An unmapped prong (a value outside health, education, maintenance, support) rendered as though it were a prong of the standard; the generator refuses it rather than choosing one.",
+    "An absence rendered as a prong. No line may contain: \"under the NOT RECORDED prong\"",
+    "An invented deciding body. No line may contain: \"The Board of Trustees hereby approves\" — the actors are the Trustees as recorded.",
+    "A negative distribution amount, rendered or otherwise.",
+    "A raw form value printed as the vote. No line may contain: \"Vote: unanimous_written_consent\""
   ],
 
   "generation_guidance": "Record the trustees' action approving a distribution for the health, education, maintenance, or support of a named beneficiary. State which HEMS prong the trustees applied and why the identified need falls within it, using only the recorded purpose. Do not default the prong. Where no documentation was recorded, state that none was reviewed rather than omitting the point or inventing a list. Do not assert that a solvency declaration was satisfied unless it was recorded. Do not assert that any distribution was paid or received. Reference the HEMS standard as the standard the trustees applied — the minutes record the trustees' process and do not determine a beneficiary's legal rights."

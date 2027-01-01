@@ -6,6 +6,7 @@ from typing import List, Optional
 import uuid
 import base64
 import re
+import math
 import logging
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -379,6 +380,12 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
     # ('support', 'monthly'), which re-characterized the distribution and
     # invented an ongoing obligation.
     "hems_distribution": [
+        # D9 (build packet #14, 2026-12-31): meeting_date is gated here exactly
+        # as trust_termination gates it. The spec marks it tier-A mandatory; a
+        # distribution record with no authority date cannot establish when the
+        # trustees approved it, and the ungated path rendered an undated,
+        # executable record.
+        ("meeting_date", "Date the trustees acted"),
         ("beneficiary_name", "Beneficiary receiving the distribution"),
         ("hems_category", "Which HEMS prong applies"),
         ("distribution_amount", "Amount distributed"),
@@ -2560,6 +2567,17 @@ def _fmt_iso_date(d) -> str:
     return d
 
 
+def _fmt_adjourned(t: str) -> str:
+    """' at 3:05 PM' when a time was recorded, '' when none was.
+
+    The clause printed 'adjourned at .' whenever no adjournment time existed —
+    a sentence about a meeting's end that names no time, in a document meant to
+    be signed. A missing time omits the phrase rather than leaving a hole.
+    """
+    stamp = _fmt_time_12h(t)
+    return f" at {stamp}" if stamp else ""
+
+
 def _fmt_time_12h(t: str) -> str:
     """Format a 24h time (HH:MM) to 12h with AM/PM.
 
@@ -2587,7 +2605,33 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # An unnamed trust is described generically. A "[Trust Name]" bracket would
     # be printed into the document header and the signature block, and a trustee
     # could sign a record that names no trust.
-    trust_name = str(trust.get("name") or "").strip() or "the Trust"
+    trust_name = _require_single_line(trust.get("name"), "Trust Name") or "the Trust"
+    # D1/D2/D3 — the gate lives at the document layer, not in the content builder.
+    # generate_*_content() must still render an emptied record (stating absences)
+    # so a blank template can be previewed; a document that will be signed must
+    # not state an absence as if it were a determination, or name no beneficiary.
+    if template_type == "hems_distribution":
+        td = template_data if isinstance(template_data, dict) else {}
+        _prong = _one_line(td.get("hems_category")).lower()
+        if _prong not in ("health", "education", "maintenance", "support"):
+            raise BannedAssertion(
+                "HEMS prong",
+                (f"The HEMS prong is recorded as {_prong!r}, which is not one of the four "
+                 "prongs of the standard (health, education, maintenance, support). "
+                 "Which prong applies is the Trustees' determination; record it before "
+                 "generating this record.")
+                if _prong else
+                ("The HEMS prong the Trustees applied is not recorded. Which prong "
+                 "applies is the Trustees' determination and is never defaulted; record "
+                 "it before generating this record."),
+            )
+        if not _one_line(td.get("beneficiary_name")):
+            raise BannedAssertion(
+                "Beneficiary Name",
+                "The beneficiary receiving this distribution is not recorded. A HEMS "
+                "distribution with no named beneficiary cannot be recorded or signed; "
+                "name the beneficiary before generating this record.",
+            )
     trustees_raw = trust.get("trustees") or trust.get("trustee_names") or ""
     trustees = parse_trustees(trustees_raw) if isinstance(trustees_raw, str) else (trustees_raw if isinstance(trustees_raw, list) else [])
     # Never use the generic "Trustee" role string as a person's name — it renders
@@ -2659,13 +2703,39 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     meeting_date_raw = template_data.get("meeting_date")
     meeting_date_absent = meeting_date_raw is None or (isinstance(meeting_date_raw, str) and not meeting_date_raw.strip())
     meeting_date = _fmt_iso_date(meeting_date_raw) if not meeting_date_absent else "[date not recorded]"
+    # D9 — a record with no date of action cannot be executed. The bracket above
+    # states the absence honestly, but a stated absence is not a gate: the
+    # document still carried a signature block, so it could be signed as though
+    # it documented an action on some unrecorded day. trust_termination already
+    # pairs its own missing date with a do-not-execute line; this applies the
+    # same rule to every meeting-type template. (Spec ban: date absent.)
+    if meeting_date_absent:
+        doc_date_gate = (
+            "  [NO DATE OF ACTION RECORDED — do not execute this record. A record "
+            "of a trustees' action must state the date the action was taken.]\n\n"
+        )
+    else:
+        doc_date_gate = ""
     meeting_time = template_data.get("meeting_time") or ""
     meeting_type_raw = template_data.get("meeting_type")
     meeting_type = meeting_type_raw.strip().lower() if isinstance(meeting_type_raw, str) else ""
     trustees_present = _string_list(template_data.get("trustees_present"), "trustees_present") or list(trustee_names)
-    trust_formation_date = template_data.get("trust_formation_date") or template_data.get("trust_indenture_date") or trust.get("start_date") or "[Date of Trust Formation]"
-    
-    trust_formation_date = _fmt_iso_date(trust_formation_date)
+    # D10 (build packet #14, 2026-12-31): this used to default to the literal
+    # sentinel "[Date of Trust Formation]", which then printed inside the OPENING
+    # STATEMENT of every meeting-type template while the ban layer refused every
+    # other bracket but this one. No sentinel: an unrecorded formation date is
+    # stated as an absence in the sentence itself (see is_meeting branch below).
+    _ffd_raw = (template_data.get("trust_formation_date") or template_data.get("trust_indenture_date")
+                or trust.get("start_date"))
+    _ffd_txt = str(_ffd_raw).strip() if _ffd_raw is not None else ""
+    trust_formation_date = _fmt_iso_date(_ffd_txt) if _ffd_txt else ""
+    # D10: the sentence names the instrument only when its date is recorded; an
+    # unrecorded formation date is stated in words, never as a bracket sentinel.
+    _formation_phrase = (
+        f"the Declaration of Trust dated {trust_formation_date}"
+        if trust_formation_date else
+        "the Declaration of Trust (its formation date is not recorded)"
+    )
     meeting_time = _fmt_time_12h(meeting_time)
 
     # Written consent is not a meeting: it has no location, no opening statement,
@@ -2673,7 +2743,17 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     # no meeting occurred. The previous version stamped "Location: By unanimous
     # written consent without meeting" and "Quorum: YES" regardless of the decision
     # method, which asserted two things that could not both be true.
-    is_written_consent = (meeting_type == "unanimous_written_consent")
+    #
+    # D11 (build packet #14, 2026-12-31): "unanimous written consent" is derived
+    # ONLY from a method the record actually states — meeting_type or the
+    # decision_method field the registry collects — and is never the fallback.
+    # Before this, the header and CERTIFICATION asserted unanimous written consent
+    # on records with no method recorded at all.
+    _dm_raw = template_data.get("decision_method")
+    _dm = _dm_raw.strip().lower() if isinstance(_dm_raw, str) else ""
+    _method_states_consent = (meeting_type == "unanimous_written_consent"
+                              or _dm in ("unanimous_written_consent", "by_consent", "written_consent"))
+    is_written_consent = _method_states_consent
     is_meeting = meeting_type in ("in_person", "video_conference", "telephonic", "hybrid")
 
     _loc = template_data.get("meeting_location")
@@ -2700,7 +2780,7 @@ def generate_template_document(trust: dict, template_type: str, template_data: d
     _descriptor_line = f"{_trust_descriptor}\n" if _trust_descriptor else ""
 
     if is_written_consent:
-        doc = f"""TRUST MINUTES
+        doc = f"""{doc_date_gate}TRUST MINUTES
 {_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
@@ -2712,7 +2792,7 @@ TRUSTEES ACTING
 
 """
     elif is_meeting:
-        doc = f"""TRUST MINUTES
+        doc = f"""{doc_date_gate}TRUST MINUTES
 {_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
@@ -2732,7 +2812,7 @@ TRUSTEES PRESENT
         # branch — that asserted a quorum, a convened meeting and an
         # adjournment that nobody recorded. The record states what was recorded
         # and names the gap.
-        doc = f"""TRUST MINUTES
+        doc = f"""{doc_date_gate}TRUST MINUTES
 {_descriptor_line}
 Trust Name: {trust_name}
 Minute Number: {minute_number}
@@ -2753,8 +2833,14 @@ TRUSTEES ACTING
         doc += f"• {trustee}, Trustee\n"
 
     if is_written_consent:
+        # D11: "unanimous" is asserted only when the recorded method states it;
+        # "by_consent"/"written_consent" mean consent in writing, not that every
+        # trustee agreed (precedent: trustee_resignation, test_template_output_integrity).
+        _consent_is_unanimous = (meeting_type == "unanimous_written_consent"
+                                 or _dm == "unanimous_written_consent")
+        _consent_phrase = "a unanimous written consent" if _consent_is_unanimous else "a written consent"
         doc += f"""
-The Trustees signed a unanimous written consent, which is the action of the
+The Trustees signed {_consent_phrase}, which is the action of the
 Trustees taken without a meeting.
 
 ═══════════════════════════════════════════════════════════════════════════════
@@ -2770,7 +2856,7 @@ Quorum: YES
 
 OPENING STATEMENT
 
-The Trustees, acting in their fiduciary capacity, convened this meeting to conduct the business of the Trust in accordance with the Declaration of Trust dated {trust_formation_date}, and applicable state law.
+The Trustees, acting in their fiduciary capacity, convened this meeting to conduct the business of the Trust in accordance with {_formation_phrase}, and applicable state law.
 
 All Trustees present affirm they are acting in their fiduciary capacity as trustees of the Trust.
 
@@ -2906,7 +2992,12 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
 
 """
 
-    # Add adjournment and certification — adjournment only where a meeting occurred.
+    # The acting body is the trustees as recorded — never a fixed "Board of
+    # Trustees". TrustOffice serves single-trustee trusts, where the phrase names
+    # a body that does not exist; the trustees were already named correctly
+    # everywhere else in the document, so only this boilerplate was wrong.
+    _acting_body = ("the Trustee" if len(trustees_present) == 1
+                    else "the Trustees")
     if is_written_consent:
         doc += f"""
 ═══════════════════════════════════════════════════════════════════════════════
@@ -2914,12 +3005,12 @@ MATTERS CONSIDERED AND RESOLUTIONS ADOPTED
 CERTIFICATION
 
 The undersigned Trustees certify that the foregoing is a true and complete record
-of the action taken by unanimous written consent, and that the consent was signed
+of the action taken by written consent without a meeting, and that the consent was signed
 by all Trustees entitled to act.
 
 These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
 
-All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by the Board of Trustees.
+All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by {_acting_body}.
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -2932,7 +3023,7 @@ TRUSTEE SIGNATURES
 
 ADJOURNMENT
 
-There being no further business to come before the Board of Trustees, the meeting was adjourned at {_fmt_time_12h(template_data.get('adjournment_time', meeting_time))}.
+There being no further business to come before {_acting_body}, the meeting was adjourned{_fmt_adjourned(template_data.get('adjournment_time', meeting_time))}.
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -2942,7 +3033,7 @@ The undersigned Trustees hereby certify that the foregoing Minutes constitute a 
 
 These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
 
-All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by the Board of Trustees.
+All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by {_acting_body}.
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -2962,7 +3053,7 @@ of the action recorded herein.
 
 These Trust Minutes are executed by the Trustees in their official capacity as fiduciaries of the Trust.
 
-All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by the Board of Trustees.
+All Trust Minutes and records are confidential and maintained as fiduciary records of the Trust. They are not to be disclosed to any third party except as authorized by {_acting_body}.
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -3747,35 +3838,72 @@ Effective Date: {res.get('effective_date') or _EFFECTIVE_NOT_RECORDED}
     
     return content
 
+_CURRENCY_CHARS = "$€£¥"
+
 def _parse_money(v) -> float | None:
     """Tolerant money parser — currency symbols, thousands separators, negatives.
 
-    Returns None when the value is genuinely absent or unparseable. Never
-    coerces an unparseable value to 0.00 (that was defect M9: an allocation
-    recorded as 'abc' silently became a zero-dollar allocation).
+    Returns None when the value is absent, or when it was entered but is not a
+    currency figure. The two are told apart by _coerce_money, because they mean
+    different things in a record: absent is "not recorded", unreadable is "a
+    figure was stated that this document cannot state".
+
+    Never coerces an unparseable value to 0.00 (defect M9: an allocation
+    recorded as 'abc' silently became a zero-dollar allocation). Never deletes
+    the characters that make a value meaningful: the previous implementation ran
+    re.sub(r"[^0-9.]", "") and turned '1e5' into '15' ($15.00 for 100000) and
+    '10**15' into '1015'. A plausible number from junk input is worse than a
+    refusal, because the approved sum is the most consequential figure here.
     """
     if v is None or isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
-        return float(v)
+        return float(v) if math.isfinite(v) else None
     txt = str(v).strip()
     if not txt:
         return None
-    neg = False
-    if txt.startswith("(") and txt.endswith(")"):
-        neg = True
-        txt = txt[1:-1].strip()
-    if txt.startswith("-"):
-        neg = True
-        txt = txt[1:].strip()
-    cleaned = re.sub(r"[^0-9.]", "", txt)
-    if not cleaned or cleaned == ".":
+
+    neg = txt.startswith("(") and txt.endswith(")")
+    if neg:
+        txt = txt[1:-1]
+
+    # Currency symbols and spaces may appear anywhere around the figure; the
+    # sign may precede or follow them ('$-5,000' is a negative five thousand).
+    body = "".join(ch for ch in txt if ch not in _CURRENCY_CHARS and not ch.isspace())
+    if body.startswith("-"):
+        neg, body = True, body[1:]
+    elif body.startswith("+"):
+        body = body[1:]
+    if not body or not re.fullmatch(r"[\d,]*\.?\d*", body):
         return None
+
+    whole, _, frac = body.partition(".")
+    if not re.fullmatch(r"\d{1,3}(,\d{3})*|\d+", whole or "0"):
+        return None
+    # A third decimal place is a rounded figure, and rounding is a decision this
+    # generator is not entitled to make silently.
+    if frac and (len(frac) > 2 or not frac.isdigit()):
+        return None
+    digits = (whole or "0").replace(",", "") + ("." + frac if frac else "")
     try:
-        val = float(cleaned)
+        val = float(digits)
     except ValueError:
         return None
     return -val if neg else val
+
+
+def _coerce_money(raw) -> tuple[float | None, bool]:
+    """Parse a money field into (value, unreadable).
+
+    (None, False) — genuinely absent: the record may say "not recorded".
+    (None, True)  — a value WAS entered but is not a currency figure. It must be
+                    refused, never restated as absent; that inversion told the
+                    trustees nothing was recorded when they had entered a figure.
+    """
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None, False
+    val = _parse_money(raw)
+    return (val, False) if val is not None else (None, True)
 
 
 def _money_str(val: float | None) -> str:
@@ -3793,10 +3921,29 @@ def _vote_or_absent(data: dict) -> str:
     convention (banned_assertions._ABSENT_VOTE) is to state the absence in
     words, so a reader can see the difference between "they did not vote on
     the record" and "the generator dropped the line".
+
+    D12 (build packet #14, 2026-12-31): a recorded method used to be printed
+    verbatim — "Vote: unanimous_written_consent" — the form's enum value in a
+    signed record.
+
+    Only a form TOKEN is humanised: a recorded value that contains an
+    underscore is an enum identifier, never words a trustee spoke, and it is
+    rendered in the platform's human form (_VOTE_TEXT) or, if unknown, with its
+    underscores read as spaces. A value with no underscore is free text the
+    trustee actually typed ("Unanimous", "Approved 2-1, D. Chen dissenting") and
+    is reproduced VERBATIM — it must never be mapped, because mapping "Unanimous"
+    onto "Unanimous approval" would turn a recorded vote into the exact
+    fabricated string the platform bans, and the chokepoint would then strip the
+    trustee's own vote (regression caught by
+    test_insurance_authorization_facts::test_vote_is_not_hardcoded).
     """
     recorded = data.get("vote") or data.get("decision_method")
     if isinstance(recorded, str) and recorded.strip():
-        return f"Vote: {recorded.strip()}"
+        raw = recorded.strip()
+        if "_" in raw:
+            human = _VOTE_TEXT.get(raw.lower())
+            return f"Vote: {human if human else raw.replace('_', ' ')}"
+        return f"Vote: {raw}"
     return "Vote: Not recorded. This record does not state a vote count or decision method."
 
 
@@ -3833,12 +3980,47 @@ def _hems_or_absent(raw) -> str:
     return _HEMS_LABELS.get(text.lower(), text)
 
 
+def _require_single_line(value, label: str) -> str:
+    """A proper noun entered with a line break is refused, not flattened.
+
+    Collapsing is right for prose, but for a name it silently rewrites the
+    party: 'Kohler Family Trust\nVote: Unanimous approval' became one line that
+    still read as a recorded unanimous vote in the document footer. A name with
+    a line break in it is bad data, and the record should say so rather than
+    decide which half is the name.
+    """
+    text = "" if value is None else str(value)
+    if any(ch in text for ch in "\r\n") or "\t" in text:
+        raise BannedAssertion(
+            label,
+            f"The {label.lower()} contains a line break. A single-line field cannot carry "
+            "one: it can add structure to this document that the generator never wrote. "
+            "Correct the field and regenerate.",
+        )
+    return " ".join(text.split())
+
+
+def _one_line(value) -> str:
+    """Collapse a free-text value onto a single line.
+
+    A typed field must never be able to add structure to a signed record. Before
+    this, a newline in a purpose injected a 'SUPPORTING DOCUMENTATION REVIEWED'
+    heading and a fake 'VOTE:' line that the generator never wrote. It passed
+    every gate: the field was non-empty.
+
+    Collapses every run of whitespace — including unicode spaces and newlines —
+    to one space, then strips. Correct for prose. Proper nouns use
+    _require_single_line instead, which refuses rather than rewrites.
+    """
+    return " ".join(str(value or "").split())
+
+
 def _people_or_absent(data: dict, key: str = "trustees_present") -> str:
     """The trustees acting, or a stated absence — never a blank or a bracket."""
     raw = data.get(key) or []
     if isinstance(raw, str):
         raw = raw.split(",")
-    people = [str(person).strip() for person in raw if str(person).strip()]
+    people = [_one_line(person) for person in raw if _one_line(person)]
     return ", ".join(people) if people else "not recorded (trustees acting)"
 
 
@@ -6814,14 +6996,72 @@ def generate_hems_distribution_content(data: dict) -> str:
     standard's own categories, presented as the standard the trustees applied -
     never as findings that this distribution covered those items. The solvency
     declaration is stated only when it was recorded.
+
+    Build packet #14 (2026-12-31), every defect reproduced on the rendered
+    document before being fixed here:
+      D1/D2  an unmapped ('tuition') or blank prong rendered as a real prong
+             ("under the NOT RECORDED prong"). Both are refused now; an absence
+             or an unknown value is never a fifth prong.
+      D3     a blank beneficiary rendered "WHEREAS, , a beneficiary" and a bare
+             "Beneficiary:" line. Refused.
+      D4     the operative clause named "The Board of Trustees" - a body the
+             record never established. The actors are the Trustees as recorded.
+      D5     a string posted to supporting_documentation was iterated per
+             character. Normalised to whole entries.
+      D6     an unrecognised frequency ('fortnightly') passed into a signed
+             obligation. Only the four recorded options may render.
+      D7     a negative amount rendered "$-500.00". Refused.
+      D8     a recorded 0 rendered exactly like the old fabricated default. A
+             real zero is kept and labelled as recorded; an absent amount is
+             a stated absence, never $0.00 (spec ban 5).
+      D12    "Vote:" printed the raw enum. Rendered in human form.
     """
-    beneficiary_name = (data.get("beneficiary_name") or "").strip()
-    hems_category = (data.get("hems_category") or "").strip()
-    specific_purpose = (data.get("specific_purpose") or "").strip()
-    supporting_documentation = data.get("supporting_documentation") or []
+    from .banned_assertions import BannedAssertion
+
+    beneficiary_name = _require_single_line(data.get("beneficiary_name"), "Beneficiary Name")
+    hems_category = _one_line(data.get("hems_category")).lower()
+    specific_purpose = _one_line(data.get("specific_purpose"))
+    supporting_documentation = _string_list(data.get("supporting_documentation"), "supporting_documentation")
     recurring_raw = data.get("recurring")
-    recurring_frequency = (data.get("recurring_frequency") or "").strip()
-    solvency_recorded = (data.get("solvency_declaration") or "").strip()
+    recurring_frequency = _one_line(data.get("recurring_frequency")).lower()
+    # A solvency answer is a yes/no fact. Printing "A Solvency Declaration was
+    # recorded" for ANY non-empty text recorded the declaration when the trustee
+    # had answered 'no' or 'false' — the opposite of what they entered.
+    #
+    # The negative is therefore an explicit, small set, not an allow-list of
+    # "yes". A declaration is usually recorded as evidence rather than a
+    # checkbox — "Signed 2026-12-15", "declaration on file" — and treating those
+    # as unrecognised would erase a declaration that does exist. Anything that
+    # plainly says no is honoured; anything else that was entered is a
+    # declaration recorded. A bare True (the natural way to record "yes") used
+    # to crash on .strip().
+    _SOL_NEGATIVE = {"no", "n", "false", "none", "nil", "n/a", "na",
+                     "declined", "refused", "negative"}
+    _sol_raw = data.get("solvency_declaration")
+    if isinstance(_sol_raw, bool):
+        _sol_answered, _sol_yes = True, _sol_raw
+    else:
+        _sol_txt = _one_line(_sol_raw).lower()
+        _sol_answered = bool(_sol_txt)
+        _sol_yes = _sol_answered and not (
+            _sol_txt in _SOL_NEGATIVE
+            or _sol_txt.startswith(("not ", "no such", "not recorded", "not declared"))
+        )
+    solvency_recorded = _sol_answered and _sol_yes
+
+    # D3 — a distribution to nobody is not a record. This is enforced as a
+    # mandatory field (_TEMPLATE_MANDATORY_FIELDS) so the assistant refuses the
+    # submission BEFORE generating; the generator itself still renders, stating
+    # the absence. A content builder that raises on an empty record cannot be
+    # used to preview a template, and test_generator_survives_an_emptied_record
+    # requires exactly that it survives one without inventing anything.
+
+    # D1/D2 — the prong is the trustees' determination. An unrecorded prong is
+    # not a prong, and must never default to 'support' (a different standard).
+    # Enforced as a mandatory field; here an absent or unrecognised value is
+    # simply not a prong, so no prong is named.
+    _HEMS_PRONGS = ("health", "education", "maintenance", "support")
+    _prong_known = hems_category in _HEMS_PRONGS
 
     if isinstance(recurring_raw, str):
         _r = recurring_raw.strip().lower()
@@ -6831,6 +7071,37 @@ def generate_hems_distribution_content(data: dict) -> str:
     else:
         recurring = None
 
+    # D7 — a distribution cannot be negative. Refuse; never render "$-500.00".
+    _amount, _amount_unreadable = _coerce_money(data.get("distribution_amount"))
+    if _amount_unreadable:
+        raise BannedAssertion(
+            "Distribution Amount",
+            f"The distribution amount is recorded as {_one_line(data.get('distribution_amount'))!r}, "
+            "which is not a currency figure this record can state. It is not restated as "
+            "'not recorded' — a figure was entered, and silence about it would read as no "
+            "amount having been recorded. Record the amount in the form's format (for "
+            "example 12500 or $12,500.00) before generating this record.",
+        )
+    if _amount is not None and _amount < 0:
+        raise BannedAssertion(
+            "Distribution Amount",
+            f"The distribution amount is recorded as {_money_str(_amount)}, a negative "
+            "distribution. Record the actual amount before generating this record.",
+        )
+
+    # D6 — the frequency becomes a signed obligation ("shall recur …"), so only
+    # a frequency the form actually offers may be rendered. An unrecognised
+    # value is refused rather than written into an undertaking. (Spec ban 10.)
+    _FREQUENCIES = ("monthly", "quarterly", "semi-annually", "annually")
+    if recurring is True and recurring_frequency and recurring_frequency not in _FREQUENCIES:
+        raise BannedAssertion(
+            "Recurring Frequency",
+            f"The recurring frequency is recorded as {recurring_frequency!r}, which is not a "
+             "frequency this record can state (monthly, quarterly, semi-annually, annually). "
+             "The frequency is written into an ongoing obligation; record a recognised "
+             "frequency, or leave it blank and the record will state that none was recorded.",
+        )
+
     category_descriptions = {
         "health": "health and medical expenses",
         "education": "educational expenses",
@@ -6838,6 +7109,10 @@ def generate_hems_distribution_content(data: dict) -> str:
         "support": "support and general welfare",
     }
     category_text = category_descriptions.get(hems_category, "the HEMS standard")
+    if _prong_known:
+        need_clause = f"a qualifying need for {category_text}"
+    else:
+        need_clause = "a qualifying need under the HEMS standard (the specific prong was not recorded)"
 
     # The standard's published categories, labelled as the standard - not as
     # findings about this distribution.
@@ -6869,6 +7144,19 @@ def generate_hems_distribution_content(data: dict) -> str:
 
     prong_label = hems_category.title() if hems_category else "Not recorded"
 
+    # D1/D2 — an unrecorded prong is not a prong. Saying "under the NOT RECORDED
+    # prong" states an absence as if it were the standard applied (spec ban), so
+    # the sentence changes shape instead of substituting a word.
+    # D1 corollary — the label is the recorded prong in title case. Uppercasing
+    # it ("under the EDUCATION prong") restates the recorded value as a different
+    # token; the sentence carries the value, it does not re-spell it.
+    if _prong_known:
+        prong_clause = f"under the {prong_label} prong of the HEMS standard"
+    else:
+        prong_clause = (
+            "under the HEMS standard (the specific prong was not recorded)"
+        )
+
     purpose_text = specific_purpose if specific_purpose else "not recorded (the specific need this distribution meets)"
     if recurring is True:
         recurrence_line = "\n    Recurrence: " + (recurring_frequency if recurring_frequency else "recurring; frequency not recorded")
@@ -6877,33 +7165,49 @@ def generate_hems_distribution_content(data: dict) -> str:
     else:
         recurrence_line = "\n    Recurrence: not recorded"
 
+    # D8 — a recorded zero is a fact; an absent amount is an absence. The two
+    # used to render identically as "$0.00" (spec ban 5).
+    if _amount is None:
+        amount_text = "not recorded (distribution amount)"
+    elif _amount == 0:
+        amount_text = "$0.00 (recorded as zero)"
+    else:
+        amount_text = _money_str(_amount)
+
+    # D4 — the Trustees as recorded, never an invented "Board of Trustees".
+    _acting = _string_list(data.get("trustees_present"), "trustees_present")
+    _actor = "The Trustee" if len(_acting) == 1 else "The Trustees"
+
     content = f"""Resolution 1: HEMS Distribution Approval
 
 WHEREAS, this Trust is authorized to make distributions for the Health, Education, Maintenance, and Support (HEMS) of beneficiaries;
 
-WHEREAS, {beneficiary_name}, a beneficiary of this Trust, has a qualifying need for {category_text};
+WHEREAS, {beneficiary_name or "the beneficiary (not recorded)"}, a beneficiary of this Trust, has {need_clause};
 
 NOW, THEREFORE, BE IT RESOLVED that:
 
-- The Board of Trustees hereby approves a distribution to {beneficiary_name} under the {prong_label.upper()} prong of the HEMS standard:
+- {_actor} hereby approve{"s" if _actor == "The Trustee" else ""} a distribution to {beneficiary_name or "the beneficiary (not recorded)"} {prong_clause}:
 
 DISTRIBUTION DETAILS:
-    Beneficiary: {beneficiary_name}
+    Beneficiary: {beneficiary_name or "not recorded (beneficiary)"}
     HEMS Category: {prong_label}
-    Amount: {_money_or_absent(data.get('distribution_amount'), 'distribution amount')}
+    Amount: {amount_text}
     Purpose: {purpose_text}{recurrence_line}
 
 HEMS STANDARD APPLIED:
 
 """
 
-    content += category_details.get(hems_category, "The HEMS standard was applied; the specific prong was not recorded.")
+    content += category_details.get(
+        hems_category,
+        "The HEMS standard was applied; the specific prong was not recorded.",
+    )
 
     content += "\n\n"
     if supporting_documentation:
         content += "SUPPORTING DOCUMENTATION REVIEWED:\n"
         for doc in supporting_documentation:
-            content += "    - " + str(doc) + "\n"
+            content += "    - " + doc + "\n"
         content += "\n"
     else:
         content += "SUPPORTING DOCUMENTATION REVIEWED:\n    None recorded.\n\n"
@@ -6921,6 +7225,9 @@ HEMS STANDARD APPLIED:
 """
     if solvency_recorded:
         content += "- A Solvency Declaration was recorded in connection with this distribution.\n\n"
+    elif _sol_answered:
+        content += ("- No solvency declaration was recorded for this distribution; the Trustees "
+                    "answered that no such declaration was made.\n\n")
 
     content += _vote_or_absent(data) + "\n"
     return content

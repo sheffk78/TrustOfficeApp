@@ -91,6 +91,10 @@ _UNIVERSAL = [
             r"Insurance Company|Trustee Name|Amount|Purpose|Date|"
             r"Trust Name|Assignor Name|Assignee Name|Recipient Name|"
             r"Trustee contact information|Trustee Address|Trustee Email|"
+            # D10 — the formation-date sentinel was the one bracket the ban layer
+            # did NOT refuse, so it printed inside the OPENING STATEMENT of every
+            # meeting-type template while every other bracket was caught here.
+            r"Date of Trust Formation|"
             r"State the [^\]]*|Title(?:/Subject)?)\]",
             re.I,
         ),
@@ -126,9 +130,14 @@ class BannedAssertion(RuntimeError):
 
     def __init__(self, placeholder: str, message: str | None = None):
         self.placeholder = placeholder
+        # `message=""` must not silently fall through to the placeholder text:
+        # an explicit empty message means the caller has nothing to add, and the
+        # old `message or ...` produced "still contains the placeholder ''" —
+        # an error naming an empty placeholder, which explains nothing.
         super().__init__(
             message
-            or (
+            if message is not None
+            else (
                 f"The generated record still contains the placeholder {placeholder!r}. "
                 "Record the missing fact before generating — a placeholder cannot be "
                 "signed as the act of the trustees."
@@ -211,10 +220,20 @@ def enforce_banned_assertions(
             out_lines.append(line)
 
     # Literal assertions quoted inside spec prose are enforced verbatim.
+    # D10/TestSpecBansEnforced: a spec rule that says No line may contain: "X"
+    # states a prohibition. Deleting the offending LINE silently dropped whatever
+    # else it carried, and the rule never fired for a phrase embedded mid-line —
+    # which is how every operative clause is written. A prohibition is a refusal:
+    # say the line cannot be produced and name why.
     result = "\n".join(out_lines)
     for rule in extra_banned or []:
         for quoted in re.findall(r'"([^"]{6,})"', rule):
-            result = re.sub(rf"^\s*{re.escape(quoted)}\s*$", "", result, flags=re.I | re.M)
+            if re.search(re.escape(quoted), result, flags=re.I):
+                raise BannedAssertion(
+                    quoted,
+                    f"The generated record contains {quoted!r}, which the template's "
+                    "specification forbids: " + " ".join(rule.split()),
+                )
 
     # Collapse blank runs left behind by removals so the record does not read
     # as though something was struck out.

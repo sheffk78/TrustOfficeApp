@@ -201,7 +201,7 @@ SILENT_HELP_BASELINE = {
     "annual_review", "assignment_of_personal_property",
     "beneficiary_loan", "beneficiary_receipt_release",
     "bill_of_sale", "evaluate_distribution",
-    "general_assignment", "grantor_trust_election", "hems_distribution",
+    "general_assignment", "grantor_trust_election",
     "initial_trustee_meeting", "loan_authorization", "real_estate_purchase",
     "reserve_account_resolution", "spending_authorization",
     "successor_trustee_acceptance", "trustee_compensation",

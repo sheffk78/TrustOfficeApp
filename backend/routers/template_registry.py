@@ -826,11 +826,16 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         # hems_category is gated, not defaulted: the prong is the trustees'
         # determination and the HEMS standard turns on which one they applied.
         "fields": [
-            {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True},
+            {"name": "beneficiary_name", "label": "Beneficiary Name", "type": "text", "required": True,
+             "help": "The beneficiary receiving this distribution, by name. The record names them in every "
+                     "recital and in the resolution itself, so this cannot be left blank."},
             {"name": "hems_category", "label": "HEMS Category", "type": "select", "required": True,
              "options": ["health", "education", "maintenance", "support"],
              "help": "The prong the trustees applied. This is a determination, not a default."},
-            {"name": "distribution_amount", "label": "Distribution Amount", "type": "currency", "required": True},
+            {"name": "distribution_amount", "label": "Distribution Amount", "type": "currency", "required": True,
+             "help": "The amount the trustees approved, as a positive number. Enter 0 only if they "
+                     "actually approved a zero amount; the record distinguishes a recorded zero from "
+                     "a blank. A negative amount is refused."},
             {"name": "specific_purpose", "label": "The Specific Need This Meets", "type": "textarea", "required": True,
              "help": "Ties the amount to an identified need. Reciting the HEMS standard is not a purpose."},
             {"name": "supporting_documentation", "label": "Documentation Reviewed", "type": "list", "required": False,
