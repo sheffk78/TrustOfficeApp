@@ -2495,6 +2495,75 @@ async def _next_relevant_meeting_date(trust_id: str, user_id: str, minutes_type:
     return ""
 
 
+_US_STATE_NAMES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
+    "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware",
+    "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii",
+    "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
+    "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
+    "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
+    "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+    "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah",
+    "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
+    "WI": "Wisconsin", "WY": "Wyoming",
+}
+
+
+def _state_display(value: str) -> str:
+    """'CA' -> 'California'. A document that says "situs in CA" reads like a
+    database dump; the two-letter code is storage, not prose."""
+    if not value:
+        return ""
+    v = str(value).strip()
+    return _US_STATE_NAMES.get(v.upper(), v)
+
+
+def _fields_known_from_record(
+    declared: set, template_data: dict, trust: dict, trust_name: str
+) -> dict:
+    """Declared template fields we can answer from the trust record itself.
+
+    Found in walkthrough 2 (2027-01-01): change_of_situs rendered
+    "principal place of administration (situs) in ;" and then asked the member
+    for "Current situs" — a fact already on file as jurisdiction=CA. Asking a
+    trustee for something the system holds is the same defect as asking for
+    nothing at all: it makes the product look like it isn't paying attention.
+
+    Deliberately narrow. Only facts with a single unambiguous source are
+    derived here; anything requiring interpretation (reasons for a change, a
+    new trustee's name) stays a gap for the member to fill.
+    """
+    out: dict = {}
+
+    def _want(field: str) -> bool:
+        return field in declared and not template_data.get(field)
+
+    if _want("current_situs") or _want("situs") or _want("current_jurisdiction"):
+        on_file = _state_display(
+            trust.get("jurisdiction") or trust.get("state_code") or trust.get("situs") or ""
+        )
+        if on_file:
+            for field in ("current_situs", "situs", "current_jurisdiction"):
+                if _want(field):
+                    out[field] = on_file
+
+    if _want("trust_name") and trust_name:
+        out["trust_name"] = trust_name
+    if _want("trust_formation_date"):
+        formed = trust.get("start_date") or trust.get("formation_date") or ""
+        if formed:
+            out["trust_formation_date"] = formed
+    if _want("ein"):
+        ein = trust.get("ein") or ""
+        if ein:
+            out["ein"] = ein
+
+    return out
+
+
 async def _build_minutes_prefill(
     trust_id: str,
     user_id: str,
@@ -2600,6 +2669,21 @@ async def _build_minutes_prefill(
     # introduce a field the template does not consume.
     if template_fields:
         template_data.update(template_fields)
+
+    # Fill declared fields answerable from the trust record, so the member is not
+    # asked for facts we already hold (walkthrough 2: "Current situs" requested
+    # while jurisdiction=CA sat in the trust doc).
+    try:
+        _declared_names = {
+            f.get("name")
+            for f in ((get_template_definition(template_type) or {}).get("fields") or [])
+            if f.get("name")
+        }
+        template_data.update(
+            _fields_known_from_record(_declared_names, template_data, trust, trust_name)
+        )
+    except Exception as _rec_err:  # noqa: BLE001
+        logger.warning("minutes prefill: record-derived fields skipped: %s", _rec_err)
 
     # --- distribution: state what the record still needs --------------------
     # A distribution record carries facts only the trustee can supply (funding
