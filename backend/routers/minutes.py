@@ -3523,13 +3523,17 @@ def _initial_meeting_header(trust_name: str, start_date: str, meeting_date: str,
                             trustee_names: list, jurisdiction: str = "") -> str:
     """Build the opening header (title + trustees present + call to order + quorum)."""
     content = f"""FIRST ORGANIZATIONAL MEETING MINUTES
-{trust_name}
-
-Trust Formation Date: {start_date}
-Date: {meeting_date}"""
+{trust_name}"""
+    # A label with nothing after it ("Trust Formation Date:") reads as a broken
+    # document. When the date is not recorded, omit the line — the absence is
+    # then honest rather than a dangling colon.
+    if start_date:
+        content += f"\n\nTrust Formation Date: {start_date}"
+    content += f"\nDate: {meeting_date}"
     if meeting_time:
         content += f"\nTime: {meeting_time}"
-    content += f"\nLocation: {meeting_location}"
+    if meeting_location:
+        content += f"\nLocation: {meeting_location}"
     if jurisdiction:
         content += f"\nGoverning Law: {jurisdiction}"
 
@@ -3951,7 +3955,12 @@ def generate_initial_trustee_meeting_content(trust: dict, data: dict) -> str:
     # Use the trust_formation_date from the form data (which comes from the entity's
     # formation_date, the same source Settings uses) instead of trust.start_date
     # which may be stale or different. Falls back to trust.start_date if form data is empty.
-    start_date = data.get("trust_formation_date") or trust.get("start_date", "[Date of Trust Formation]")
+    start_date = (
+        data.get("trust_formation_date")
+        or trust.get("start_date")
+        or trust.get("formation_date")
+        or ""
+    )
     ein = trust.get("ein", "")
     trust_address = ""
     if trust.get("address_line1"):
@@ -4074,9 +4083,58 @@ RESOLUTION 8: TRUSTEE COMPENSATION
     return content
 
 
+def _decisions_to_resolutions(data: dict) -> list:
+    """Turn free-text key decisions into resolution clauses, or [].
+
+    generate_general_meeting_content expects a structured ``resolutions`` list,
+    but the chat action card supplies ``key_decisions`` / ``agenda_items`` as
+    free text, so the two never met: the member typed "the budget of $12,000 was
+    approved", the value sat in template_data, and the document said "No
+    resolutions were recorded at this meeting" (found live 2027-01-02).
+
+    That is the worst kind of defect in a trust record — not a blank, but a false
+    statement of fact contradicted by the same record's own data. A trustee who
+    signs it certifies that nothing was decided.
+
+    Splits on sentence/newline boundaries. Each resulting decision becomes one
+    resolution with the decision as the RESOLVED clause. Deliberately does not
+    invent a title, background, or vote: what the trustee did not state is
+    rendered by the existing "not recorded" path.
+    """
+    decisions = data.get("key_decisions")
+    if isinstance(decisions, list):
+        items = [str(d).strip() for d in decisions]
+    elif decisions is None:
+        items = []
+    else:
+        raw = str(decisions).strip()
+        # Split on newlines, bullets, and sentence ends. The lookbehind keeps
+        # decimals intact ("$12,000.50" must not become two decisions).
+        items = [p.strip(" •-–—\t") for p in re.split(r"(?<=[.!?])\s+|\n+|\s*[•·]\s*", raw)]
+    items = [i for i in items if i and i not in (".", "-")]
+
+    agenda = data.get("agenda_items")
+    if not items and agenda:
+        return []
+
+    out = []
+    for item in items:
+        body = item.rstrip(".").strip()
+        if not body:
+            continue
+        out.append(
+            {
+                "title": body[:80] + ("…" if len(body) > 80 else ""),
+                "whereas_clauses": [],
+                "resolved_clauses": [body[0].upper() + body[1:] if body else body],
+            }
+        )
+    return out
+
+
 def generate_general_meeting_content(data: dict) -> str:
     """Generate content for general meeting with multiple resolutions"""
-    resolutions = data.get("resolutions", [])
+    resolutions = data.get("resolutions") or _decisions_to_resolutions(data)
     content = ""
     
     if not resolutions:
@@ -4094,7 +4152,8 @@ def generate_general_meeting_content(data: dict) -> str:
             content += f"""Resolution {i}: {res.get('title', '[Title]')}
 
 """
-            for whereas in res.get('whereas_clauses', ['[State the background, circumstances, or reason]']):
+            _whereas = res.get('whereas_clauses') or []
+            for whereas in _whereas:
                 content += f"WHEREAS, {whereas};\n\n"
             
             content += "NOW, THEREFORE, BE IT RESOLVED that the Board of Trustees hereby:\n"
@@ -8265,13 +8324,36 @@ Authorization: Valid for 120 days
 
 
 def generate_real_estate_lease_content(data: dict) -> str:
-    """Generate content for real estate lease authorization"""
-    property_address = data.get("property_address", "[Property Address]")
-    tenant_name = data.get("tenant_name", "[Tenant Name]")
-    lease_term = data.get("lease_term", "[X] years")
-    monthly_rent = data.get("monthly_rent", "$[Amount]")
-    security_deposit = data.get("security_deposit", "equivalent to one month's rent")
-    permitted_use = data.get("permitted_use", "residential occupancy")
+    """Generate content for real estate lease authorization.
+
+    Truth rules (live walkthrough 2027-01-02, minutes_03ac08fcebcc):
+
+    The document authorizes the Trustees to EXECUTE A LEASE, so every term it
+    states becomes a term of that lease. This renderer previously filled
+    ``security_deposit`` with "equivalent to one month's rent" and
+    ``permitted_use`` with "residential occupancy" when the member had stated
+    neither. Those are not display defaults — they are contractual terms
+    asserted on the Trustees' authority, and the same document listed both under
+    "WHAT THIS DRAFT STILL NEEDS" as unsupplied facts, contradicting itself in
+    two places a few lines apart.
+
+    It also emitted the literal placeholder "[X] years" for an unstated term and
+    rendered rent as the raw number "2300" instead of "$2,300.00".
+
+    Now: absent terms are stated as not recorded (the same convention as
+    _money_or_absent) and nothing is invented.
+    """
+    def _stated(val, fmt=None):
+        if val is None or (isinstance(val, str) and not val.strip()):
+            return "not recorded"
+        return fmt(val) if fmt else str(val).strip()
+
+    property_address = _stated(data.get("property_address"))
+    tenant_name = _stated(data.get("tenant_name"))
+    lease_term = _stated(data.get("lease_term"))
+    monthly_rent = _money_or_absent(data.get("monthly_rent"), "monthly rent")
+    security_deposit = _money_or_absent(data.get("security_deposit"), "security deposit")
+    permitted_use = _stated(data.get("permitted_use"))
     
     content = f"""
 REAL ESTATE LEASE AUTHORIZATION

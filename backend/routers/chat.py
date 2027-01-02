@@ -4413,6 +4413,36 @@ async def _execute_approved_action(
     }
     card_type = TYPE_ALIASES.get(card_type, card_type)
     
+    # Guided-minutes step cards are conversation steps, not writes.
+    # Found live 2027-01-02: "Log the quarterly review for Q3 2026" produced a
+    # guided_minutes_logistics card. Approving it returned the raw developer
+    # string "Unknown action type: guided_minutes_logistics" — member-facing
+    # text that says nothing useful and looks broken. These cards advance the
+    # interview (the guided session reads the member's next chat message, and
+    # already treats "confirm"/"yes" as confirmation), so there is nothing to
+    # execute here. Mirror the switch_trust precedent: report success, applied
+    # False, client_side True, and tell the member how to continue.
+    _GUIDED_STEP_CARDS = {
+        "guided_minutes_logistics",
+        "guided_minutes_asset",
+        "guided_minutes_batch_confirm",
+        "guided_minutes_decisions",
+        "guided_minutes_resume",
+        "guided_minutes_preview",
+    }
+    if card_type in _GUIDED_STEP_CARDS:
+        return await _record_and_return({
+            "success": True,
+            "applied": False,
+            "client_side": True,
+            "endpoint": card_type,
+            "message": (
+                "That step is part of the guided minutes interview — nothing is "
+                "saved until the draft is ready. Confirm the details in chat "
+                "(say \"confirm\" or make a correction) and I'll continue."
+            ),
+        }, card_type)
+
     # switch_trust is a SAFE, client-side-only intent. No server-side write.
     if card_type == "switch_trust":
         return await _record_and_return({
@@ -4428,7 +4458,25 @@ async def _execute_approved_action(
     mapping = ACTION_EXECUTION_MAP.get(card_type)
 
     if not mapping:
-        return await _record_and_return({"success": False, "error": f"Unknown action type: {card_type}"})
+        # The raw string "Unknown action type: <internal_name>" reached a member
+        # in production (2027-01-02). An unmapped card type is a bug on our side
+        # and must never be spoken aloud; log the internal name where engineers
+        # can see it and give the member something true and actionable.
+        logger.error(
+            "unmapped action card type=%r — no ACTION_EXECUTION_MAP entry and no "
+            "TYPE_ALIASES entry; approval cannot execute",
+            card_type,
+        )
+        return await _record_and_return({
+            "success": False,
+            "error": "unknown_action_type",
+            "endpoint": card_type,
+            "message": (
+                "I can't apply that step here — it isn't an action I can carry "
+                "out from a card. Nothing was saved. Tell me what you'd like to "
+                "accomplish and I'll take it from there, or try the page itself."
+            ),
+        }, card_type)
 
     endpoint_type = mapping["endpoint_type"]
     field_map = mapping["field_map"]
