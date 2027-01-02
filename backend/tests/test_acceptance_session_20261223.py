@@ -218,6 +218,67 @@ def test_acceptance_of_property_is_not_downgraded_to_general():
         assert caveat is None
 
 
+# ---------------------------------------------------------------- defect 7
+
+def test_document_templates_resolve_from_human_phrasing():
+    """
+    Twelve minutes templates were declared, specced and field-gated but had no
+    alias, so a member asking for one resolved to None (refused) or to a
+    general shell. The template existed; there was no way to ask for it.
+
+    Each case is a phrase a trustee would actually type, not the enum value.
+    """
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    cases = {
+        "acceptance_of_property": "accept the property into trust",
+        "change_of_situs": "change the trust situs",
+        "designation_of_beneficiaries": "designate beneficiaries",
+        "investment_policy": "adopt an investment policy",
+        "power_of_attorney": "grant power of attorney",
+        "real_estate_lease": "lease trust property",
+        "business_interest_acquisition": "buy a business interest",
+        "fiscal_year_election": "elect a fiscal year",
+        "tax_filing_authorization": "authorize a tax preparer",
+        "emergency_ratification": "ratify an emergency action",
+        "disposition_of_asset": "sell trust property",
+        "appointment_additional_trustee": "appoint an additional trustee",
+    }
+    for expected, phrase in cases.items():
+        resolved, _ = resolve_minutes_type(phrase, valid_types=valid)
+        assert resolved == expected, f"{phrase!r} -> {resolved!r}, wanted {expected!r}"
+
+
+def test_article_variants_resolve_without_an_alias_per_sentence():
+    """"the"/"a"/"an" are stripped on a second pass, so phrasing variants hit
+    the same alias instead of needing a table entry per sentence."""
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    for phrase, expected in [
+        ("change the trust situs", "change_of_situs"),
+        ("accept the property into trust", "acceptance_of_property"),
+        ("appoint a additional trustee", "appointment_additional_trustee"),
+    ]:
+        resolved, _ = resolve_minutes_type(phrase, valid_types=valid)
+        assert resolved == expected, f"{phrase!r} -> {resolved!r}"
+
+
+def test_unrecognized_type_still_refuses_rather_than_downgrading():
+    """The alias work must not turn the resolver permissive: gibberish has to
+    keep returning None so chat.py can surface the unresolved-type caveat
+    instead of quietly producing a general shell."""
+    from minutes_type_normalizer import resolve_minutes_type
+    from models import MinutesType
+
+    valid = tuple(m.value for m in MinutesType)
+    resolved, _ = resolve_minutes_type("banana meeting", valid_types=valid)
+    assert resolved is None
+
+
 def test_underscore_fallback_does_not_shadow_documented_aliases():
     """
     The underscore fallback was briefly placed before the alias table, which
