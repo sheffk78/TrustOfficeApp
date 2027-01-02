@@ -696,10 +696,10 @@ def _extract_bank_account_info(template_data: dict) -> dict | None:
     """
     if not template_data:
         return None
-    bank_name = template_data.get("bank_name", "").strip()
+    bank_name = _txt(template_data.get("bank_name"))
     if not bank_name or bank_name == "[Bank Name]":
         return None
-    account_number = template_data.get("account_number", "").strip()
+    account_number = _txt(template_data.get("account_number"))
     # Strip to last 4 digits only — never store full account number
     digits_only = re.sub(r"\D", "", account_number)
     account_last4 = digits_only[-4:] if len(digits_only) >= 4 else (digits_only if digits_only else "")
@@ -4066,7 +4066,7 @@ RESOLUTION 8: TRUSTEE COMPENSATION
 
     # One substitution point for all 14 resolutions: a recorded vote is rendered
     # verbatim, an unrecorded one becomes a stated absence — never "Unanimous".
-    _vote = str(data.get("vote") or "").strip()
+    _vote = _txt(data.get("vote"))
     content = content.replace(
         "@@VOTE@@", f"VOTE: {_vote}" if _vote else "VOTE: Not recorded."
     )
@@ -4352,6 +4352,33 @@ def _people_or_absent(data: dict, key: str = "trustees_present") -> str:
         raw = raw.split(",")
     people = [_one_line(person) for person in raw if _one_line(person)]
     return ", ".join(people) if people else "not recorded (trustees acting)"
+
+
+def _txt(raw) -> str:
+    """Coerce a template field to stripped text, whatever type it arrived as.
+
+    Live walkthrough 2027-01-02 (minutes_617a9bddcae9, minutes_a8e9fec22215):
+    the chat card supplies numbers where these renderers expected strings —
+    interest_rate=3, loan_amount=10000, purchase_price=250000. The pattern
+    ``_txt(data.get("interest_rate"))`` then raises
+    AttributeError: 'int' object has no attribute 'strip'.
+
+    The consequence was not a crashed request. Every caller catches generation
+    errors, so the record was written anyway and rendered as the generic
+    scaffold: "The Trustees convened to conduct the business of the Trust...
+    Quorum: YES", a CERTIFICATION that the foregoing is a true and complete
+    record, and blank signature lines — while the loan amount, the borrower and
+    every other recorded fact sat unused in template_data.
+
+    A document that certifies itself complete while omitting the substance of
+    the decision is the worst outcome this product can produce, so absence here
+    must be a stated absence, never an exception.
+    """
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        return raw.strip()
+    return str(raw).strip()
 
 
 def _money_or_absent(raw, label: str = "figure") -> str:
@@ -4757,17 +4784,17 @@ def generate_bill_of_sale_content(data: dict) -> str:
       * The one recorded date is the date of sale. It is not lent to a second
         signature block.
     """
-    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (grantor)"
+    grantor = _txt(data.get("grantor_name")) or "not recorded (grantor)"
     # Identity: an unnamed trust is described generically by the wrapper; it must
     # never reach the page as a "[Trust Name]" slot.
-    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
-    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
-    description = str(data.get("property_description") or "").strip() or "not recorded (property description)"
-    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
-    location = str(data.get("property_location") or "").strip() or "not recorded (location)"
+    trust_name = _txt(data.get("trust_name")) or "the Trust"
+    trustee = _txt(data.get("trustee_name")) or "not recorded (trustee)"
+    description = _txt(data.get("property_description")) or "not recorded (property description)"
+    identifier = _txt(data.get("property_identifier")) or "not recorded (identifier)"
+    location = _txt(data.get("property_location")) or "not recorded (location)"
     value = _money_or_absent(data.get("property_value"), "sale price / approximate value")
-    sale_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date of sale)"
-    state_code = str(data.get("state_code") or "").strip()
+    sale_date = _txt(data.get("conveyance_date")) or "not recorded (date of sale)"
+    state_code = _txt(data.get("state_code"))
 
     gov_line = "Governing law: " + state_code + "\n" if state_code else ""
     # A notary completes the venue; an unrecorded jurisdiction is a blank line on
@@ -4852,17 +4879,17 @@ def generate_assignment_of_personal_property_content(data: dict) -> str:
       * The one recorded date is the assignor's execution date. It is not lent
         to a second signature block or an unrelated document.
     """
-    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (assignor)"
+    grantor = _txt(data.get("grantor_name")) or "not recorded (assignor)"
     # Identity sentinel: an unnamed trust must not yield a signable assignment.
-    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
-    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
-    description = str(data.get("property_description") or "").strip() or "not recorded (property description)"
-    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
-    location = str(data.get("property_location") or "").strip() or "not recorded (location)"
+    trust_name = _txt(data.get("trust_name")) or "the Trust"
+    trustee = _txt(data.get("trustee_name")) or "not recorded (trustee)"
+    description = _txt(data.get("property_description")) or "not recorded (property description)"
+    identifier = _txt(data.get("property_identifier")) or "not recorded (identifier)"
+    location = _txt(data.get("property_location")) or "not recorded (location)"
     appraised = _money_or_absent(data.get("property_value"), "appraised value")
-    appraiser_name = str(data.get("appraiser_name") or "").strip()
-    assign_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date)"
-    state_code = str(data.get("state_code") or "").strip()
+    appraiser_name = _txt(data.get("appraiser_name"))
+    assign_date = _txt(data.get("conveyance_date")) or "not recorded (date)"
+    state_code = _txt(data.get("state_code"))
 
     appraiser_line = "\n    Appraised by: " + appraiser_name if appraiser_name else ""
     gov_line = "Governing law: " + state_code + "\n" if state_code else ""
@@ -4912,14 +4939,14 @@ def generate_general_assignment_content(data: dict) -> str:
       * No presumed acceptance resolution dated by this assignment.
       * The one recorded date is the date of assignment.
     """
-    grantor = str(data.get("grantor_name") or "").strip() or "not recorded (assignor)"
-    trust_name = str(data.get("trust_name") or "").strip() or "the Trust"
-    trustee = str(data.get("trustee_name") or "").strip() or "not recorded (trustee)"
-    description = str(data.get("property_description") or "").strip() or "not recorded (asset description)"
-    identifier = str(data.get("property_identifier") or "").strip() or "not recorded (identifier)"
+    grantor = _txt(data.get("grantor_name")) or "not recorded (assignor)"
+    trust_name = _txt(data.get("trust_name")) or "the Trust"
+    trustee = _txt(data.get("trustee_name")) or "not recorded (trustee)"
+    description = _txt(data.get("property_description")) or "not recorded (asset description)"
+    identifier = _txt(data.get("property_identifier")) or "not recorded (identifier)"
     value = _money_or_absent(data.get("property_value"), "approximate value")
-    assign_date = str(data.get("conveyance_date") or "").strip() or "not recorded (date of assignment)"
-    state_code = str(data.get("state_code") or "").strip()
+    assign_date = _txt(data.get("conveyance_date")) or "not recorded (date of assignment)"
+    state_code = _txt(data.get("state_code"))
 
     gov_line = "Governing law: " + state_code + "\n" if state_code else ""
     venue = state_code or "______________________"
@@ -5074,7 +5101,7 @@ def generate_trustee_appointment_content(data: dict, appointment_type: str) -> s
         for all transactions without limit", i.e. unlimited sole signature
         authority granted by an untouched default. Rendered only when recorded.
     """
-    new_trustee = str(data.get("new_trustee_name") or "").strip()
+    new_trustee = _txt(data.get("new_trustee_name"))
     # An appointment that names a fill-in slot appoints nobody, yet the document
     # would vest legal title and signature authority in that slot.
     if not new_trustee:
@@ -5085,15 +5112,15 @@ def generate_trustee_appointment_content(data: dict, appointment_type: str) -> s
                 "An appointment with no named trustee appoints nobody."
             ),
         )
-    departing_trustee = str(data.get("departing_trustee_name") or "").strip()
+    departing_trustee = _txt(data.get("departing_trustee_name"))
     # Never default the vacancy event: resigned / died / removed / incapacitated
     # are materially different records, and a default silently picks one.
-    departing_reason = str(data.get("departing_reason") or "").strip()
+    departing_reason = _txt(data.get("departing_reason"))
     # Only a recorded requirement may be stated. Blank means the record says
     # nothing about signature authority rather than inventing unlimited authority.
-    signature_req = str(data.get("signature_requirement") or "").strip()
+    signature_req = _txt(data.get("signature_requirement"))
     threshold = data.get("signature_threshold")
-    effective_date = str(data.get("effective_date") or "").strip()
+    effective_date = _txt(data.get("effective_date"))
     
     if appointment_type == "successor":
         if departing_trustee and departing_reason:
@@ -5624,9 +5651,9 @@ def generate_change_of_situs_content(data: dict) -> str:
     """Generate content for change of situs"""
     # A bracket placeholder in a signed resolution reads as a blank to fill in
     # later. State the absence instead, and let the sentence say so plainly.
-    current_situs = str(data.get("current_situs") or "").strip()
-    new_situs = str(data.get("new_situs") or "").strip()
-    effective_date = str(data.get("effective_date") or "").strip()
+    current_situs = _txt(data.get("current_situs"))
+    new_situs = _txt(data.get("new_situs"))
+    effective_date = _txt(data.get("effective_date"))
 
     if current_situs and new_situs:
         situs_change = f"from {current_situs} to {new_situs}"
@@ -5752,12 +5779,12 @@ def generate_benevolence_approval_content(data: dict) -> str:
         in the form and it never reached the document.
     """
     name = _field_or_absent(data, "beneficiary_name", "beneficiary")
-    raw_type = str(data.get("beneficiary_type") or "").strip()
+    raw_type = _txt(data.get("beneficiary_type"))
     type_text = _BENEVOLENCE_TYPES.get(raw_type.lower(), raw_type)
     if not type_text:
         type_text = "not recorded (beneficiary type)"
 
-    raw_purpose = str(data.get("benevolence_purpose") or "").strip()
+    raw_purpose = _txt(data.get("benevolence_purpose"))
     purpose_text = _BENEVOLENCE_PURPOSES.get(raw_purpose.lower(), raw_purpose)
     if not purpose_text:
         purpose_text = "not recorded (purpose category)"
@@ -5768,7 +5795,7 @@ def generate_benevolence_approval_content(data: dict) -> str:
     # No form collects a disbursement method for this template, so print it only
     # when recorded rather than putting "not recorded" in every document. The old
     # generator defaulted it to "check" — a method nobody chose.
-    raw_payment = str(data.get("payment_method") or "").strip()
+    raw_payment = _txt(data.get("payment_method"))
     payment_line = f"\n    Disbursement method: {raw_payment}" if raw_payment else ""
 
     criteria = [
@@ -5911,12 +5938,12 @@ def generate_loan_authorization_content(data: dict) -> str:
     collateral arrangement became "Promissory note and personal guarantee".
     """
     loan_direction = data.get("loan_direction") or ""
-    borrower_name = (data.get("borrower_name") or "").strip()
-    lender_name = (data.get("lender_name") or "").strip()
-    interest_rate = (data.get("interest_rate") or "").strip()
-    term_months = str(data.get("term_months") or "").strip()
-    purpose = (data.get("loan_purpose") or "").strip()
-    collateral = (data.get("collateral_description") or "").strip()
+    borrower_name = _txt(data.get("borrower_name"))
+    lender_name = _txt(data.get("lender_name"))
+    interest_rate = _txt(data.get("interest_rate"))
+    term_months = _txt(data.get("term_months"))
+    purpose = _txt(data.get("loan_purpose"))
+    collateral = _txt(data.get("collateral_description"))
 
     # The counterparty the recorded direction requires. A name for the other
     # side is not merely unwanted — it is wrong: naming a borrower in a
@@ -6016,8 +6043,8 @@ def generate_insurance_authorization_content(data: dict) -> str:
         "modify": "modify",
     }
 
-    insurance_type = str(data.get("insurance_type") or "").strip()
-    policy_action = str(data.get("policy_action") or "").strip()
+    insurance_type = _txt(data.get("insurance_type"))
+    policy_action = _txt(data.get("policy_action"))
 
     # A recorded type is recorded even if it is not in the label map above — an
     # unrecognised choice must never be reported back as "not recorded".
@@ -6032,9 +6059,9 @@ def generate_insurance_authorization_content(data: dict) -> str:
     action_text = _action_labels.get(policy_action, "")
     _type_display = type_text or "not recorded (insurance type)"
 
-    insurer_name = str(data.get("insurer_name") or "").strip()
-    policy_number = str(data.get("policy_number") or "").strip()
-    coverage_description = str(data.get("coverage_description") or "").strip()
+    insurer_name = _txt(data.get("insurer_name"))
+    policy_number = _txt(data.get("policy_number"))
+    coverage_description = _txt(data.get("coverage_description"))
 
     # The resolution's operative sentence. Where either the action or the type is
     # unrecorded the sentence still parses, and it does not imply a default.
@@ -7640,12 +7667,12 @@ def generate_beneficiary_loan_content(data: dict) -> str:
     ("arm's-length", "not a disguised gift", "the Indenture permits loans")
     which are determinations for counsel, not findings of the trustees' vote.
     """
-    beneficiary_name = (data.get("beneficiary_name") or "").strip()
-    interest_rate = (data.get("interest_rate") or "").strip()
-    term_months = str(data.get("term_months") or "").strip()
-    loan_purpose = (data.get("loan_purpose") or "").strip()
-    collateral = (data.get("collateral_description") or "").strip()
-    repayment_terms = (data.get("repayment_terms") or "").strip()
+    beneficiary_name = _txt(data.get("beneficiary_name"))
+    interest_rate = _txt(data.get("interest_rate"))
+    term_months = _txt(data.get("term_months"))
+    loan_purpose = _txt(data.get("loan_purpose"))
+    collateral = _txt(data.get("collateral_description"))
+    repayment_terms = _txt(data.get("repayment_terms"))
 
     collateral_line = (
         f"    Collateral: {collateral}" if collateral
@@ -8228,11 +8255,11 @@ def generate_real_estate_purchase_content(data: dict) -> str:
         must not use the banned phrases even to deny them, so it states the
         authorizing scope positively.
     """
-    address = str(data.get("property_address") or "").strip() or "not recorded (property address)"
-    price = str(data.get("purchase_price") or "").strip() or "not recorded (purchase price)"
-    closing = str(data.get("closing_date") or "").strip() or "not recorded (closing date)"
-    funding = str(data.get("funding_source") or "").strip()
-    ptype = str(data.get("property_type") or "").strip()
+    address = _txt(data.get("property_address")) or "not recorded (property address)"
+    price = _txt(data.get("purchase_price")) or "not recorded (purchase price)"
+    closing = _txt(data.get("closing_date")) or "not recorded (closing date)"
+    funding = _txt(data.get("funding_source"))
+    ptype = _txt(data.get("property_type"))
 
     facts = [
         f"    Property Address: {address}",
@@ -8523,17 +8550,51 @@ Tax Year: {tax_year}
 
 
 def generate_emergency_ratification_content(data: dict) -> str:
-    """Generate content for emergency action ratification"""
-    action_date = data.get("action_date", "[Date]")
-    emergency_type = data.get("emergency_type", "[Type of Emergency]")
-    actions_taken = data.get("actions_taken", ["Action 1", "Action 2"])
-    trustee_acting = data.get("trustee_acting", "[Trustee Name]")
-    cost_incurred = data.get("cost_incurred", "$[Amount]")
-    outcome = data.get("outcome", "the emergency was successfully addressed")
-    
-    actions_list = "\n".join([f"    • {action}" for action in actions_taken]) if isinstance(actions_taken, list) else f"    • {actions_taken}"
-    
-    content = f"""
+    """Generate the record of an emergency action taken and later ratified.
+
+    Live walkthrough 2027-01-02. The form's defaults had become the document's
+    findings:
+
+      * ``outcome`` defaulted to "the emergency was successfully addressed" —
+        a conclusion about how the emergency turned out, printed in a WHEREAS
+        clause as if the trustees had found it.
+      * Five unconditional resolutions followed: that the actions were
+        "reasonable and necessary", that the Trustee "acted in good faith and in
+        the best interest of the Trust", that the costs "are approved", that the
+        Trustee "is indemnified", and that the ratification "shall serve as full
+        authorization". Nobody recorded any of them. The indemnity in particular
+        is a grant of protection the trustees never voted.
+      * ``cost_incurred`` rendered raw ("6500"), and ``trustee_acting`` /
+        ``action_date`` defaulted to bracket placeholders.
+      * "Vote: Unanimous approval" was printed although no vote was recorded.
+
+    This record now states what happened and what was decided, and nothing more.
+    Ratifying an action confirms it was taken; it does not certify that it was
+    wise, and it does not indemnify anyone. Those are separate decisions.
+    """
+    action_date = _fmt_iso_date(data.get("action_date")) or "not recorded (date of the emergency)"
+    emergency_type = _txt(data.get("emergency_type")) or "not recorded (type of emergency)"
+    trustee_acting = _txt(data.get("trustee_acting")) or "not recorded (trustee who acted)"
+    cost_incurred = _money_or_absent(data.get("cost_incurred"), "cost incurred")
+    outcome = _txt(data.get("outcome"))
+
+    _a = data.get("actions_taken")
+    if isinstance(_a, list):
+        _actions = [str(x).strip() for x in _a if str(x).strip()]
+    elif isinstance(_a, str) and _a.strip():
+        _actions = [_a.strip()]
+    else:
+        _actions = []
+    actions_list = (
+        "\n".join(f"    • {a}" for a in _actions)
+        if _actions else "    • not recorded (the action taken)"
+    )
+    # An outcome is a fact the trustees record. When they have not, the document
+    # says so rather than concluding the emergency went well.
+    outcome_clause = f"WHEREAS {outcome}; and\n\n" if outcome else ""
+    outcome_line = outcome if outcome else "not recorded (the outcome of the emergency)"
+
+    return f"""
 EMERGENCY ACTION RATIFICATION
 
 Emergency Date: {action_date}
@@ -8549,9 +8610,7 @@ WHEREAS immediate action was required to protect Trust assets and/or beneficiari
 
 WHEREAS {trustee_acting} took prompt action to address the emergency; and
 
-WHEREAS {outcome}; and
-
-WHEREAS it was not possible to convene a formal Trustee meeting prior to taking action;
+{outcome_clause}WHEREAS it was not possible to convene a formal Trustee meeting prior to taking action;
 
 NOW, THEREFORE, BE IT RESOLVED that the following emergency actions taken on {action_date} are hereby ratified and confirmed:
 
@@ -8565,29 +8624,25 @@ EMERGENCY DETAILS:
 • Type: {emergency_type}
 • Trustee Acting: {trustee_acting}
 • Cost Incurred: {cost_incurred}
-• Outcome: {outcome}
+• Outcome: {outcome_line}
 
 ═══════════════════════════════════════════════════════════════════════════════
 
 BE IT FURTHER RESOLVED that:
 
-• The actions taken were reasonable and necessary under the circumstances.
+• The action recorded above is ratified as an action of the Trustees.
 
-• The Trustee acted in good faith and in the best interest of the Trust.
+• Ratification confirms that the action was taken; it states no finding as to
+whether the action was reasonable, necessary, or in the best interest of the
+Trust, and it grants no indemnity. Any such determination is a separate decision
+this record neither makes nor implies.
 
-• All costs incurred ({cost_incurred}) are approved as proper Trust expenses.
+• Documentation of the emergency and the action taken shall be maintained in the
+Trust records.
 
-• The Trustee is indemnified for all actions taken in connection with this emergency.
-
-• This ratification shall serve as full authorization for the actions taken.
-
-• Documentation of the emergency and actions taken shall be maintained in Trust records.
-
-Vote: Unanimous approval
-Effective: Retroactive to {action_date}
+{_vote_or_absent(data)}
 
 """
-    return content
 
 
 def generate_conflict_of_interest_content(data: dict) -> str:
@@ -8716,7 +8771,6 @@ def generate_conflict_of_interest_content(data: dict) -> str:
     # disinterested Trustees' determination ...)"). A trustee who types prose that
     # already opens with "The disinterested Trustees ..." must not have it doubled
     # either, so the prefix drops when their own words carry it.
-    _det_raw = str(data.get("disinterested_trustees_determination") or "").strip()
     determination = _field_or_absent(
         data, "disinterested_trustees_determination", "determination on how to proceed")
     _det_lead = "the disinterested trustees"
@@ -8863,7 +8917,7 @@ def generate_beneficiary_receipt_content(data: dict) -> str:
     distribution_date = _field_or_absent(data, "distribution_date", "date of distribution")
     amount = _money_or_absent(data.get("distribution_amount"), "amount received")
     form = _field_or_absent(data, "distribution_form", "form of distribution")
-    scope = str(data.get("release_scope") or "").strip()
+    scope = _txt(data.get("release_scope"))
 
     if scope:
         scope_block = f"""Scope of acknowledgment:
@@ -8915,9 +8969,9 @@ def generate_grantor_trust_election_content(data: dict) -> str:
     trust_name = _field_or_absent(data, "trust_name", "trust name")
     election_type = _field_or_absent(data, "election_type", "election type")
     reason = _field_or_absent(data, "election_reason", "reason for the election")
-    related_entity = str(data.get("related_entity") or "").strip()
-    advisor = str(data.get("tax_advisor") or "").strip()
-    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+    related_entity = _txt(data.get("related_entity"))
+    advisor = _txt(data.get("tax_advisor"))
+    record_date = _txt(data.get("meeting_date")) or "not recorded (date of this record)"
 
     entity_line = f"    Related entity: {related_entity}\n" if related_entity else ""
     advisor_line = f"Tax advisor / preparer consulted: {advisor}\n" if advisor else ""
@@ -8966,9 +9020,9 @@ def generate_reserve_account_resolution_content(data: dict) -> str:
     trust_name = _field_or_absent(data, "trust_name", "trust name")
     purpose = _field_or_absent(data, "reserve_purpose", "reserve purpose")
     target = _money_or_absent(data.get("reserve_amount"), "reserve amount / target")
-    source = str(data.get("reserve_source") or "").strip()
-    cadence = str(data.get("review_cadence") or "").strip()
-    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+    source = _txt(data.get("reserve_source"))
+    cadence = _txt(data.get("review_cadence"))
+    record_date = _txt(data.get("meeting_date")) or "not recorded (date of this record)"
 
     source_line = f"    Funded from: {source}\n" if source else ""
     cadence_line = f"    Review cadence: {cadence}\n" if cadence else ""
@@ -9019,7 +9073,7 @@ def generate_successor_trustee_acceptance_content(data: dict) -> str:
     successor = _field_or_absent(data, "successor_trustee_name", "successor trustee")
     event = _field_or_absent(data, "qualifying_event", "qualifying event")
     acceptance_date = _field_or_absent(data, "acceptance_date", "date of acceptance")
-    bonding = str(data.get("bonding_notes") or "").strip()
+    bonding = _txt(data.get("bonding_notes"))
 
     bonding_block = (f"""Bonding / qualification notes, as recorded:
 
@@ -9074,9 +9128,9 @@ def generate_trustee_indemnification_release_content(data: dict) -> str:
     trust_name = _field_or_absent(data, "trust_name", "trust name")
     trustee = _field_or_absent(data, "affected_trustee_name", "trustee")
     matter = _field_or_absent(data, "matter_summary", "matter summary")
-    indemnification = str(data.get("indemnification_scope") or "").strip()
-    release = str(data.get("release_scope") or "").strip()
-    record_date = str(data.get("meeting_date") or "").strip() or "not recorded (date of this record)"
+    indemnification = _txt(data.get("indemnification_scope"))
+    release = _txt(data.get("release_scope"))
+    record_date = _txt(data.get("meeting_date")) or "not recorded (date of this record)"
 
     indemnity_block = (f"""Indemnification scope, as recorded:
 
@@ -9133,10 +9187,10 @@ def generate_spending_authorization_content(data: dict) -> str:
       * The vote line comes from the record; nothing is assumed unanimous.
     """
     amount = _money_or_absent(data.get("expenditure_amount"), "expenditure amount")
-    exp_date = str(data.get("expenditure_date") or "").strip() or "not recorded (date)"
-    purpose = str(data.get("expenditure_purpose") or "").strip() or "not recorded (purpose)"
-    vendor = str(data.get("expenditure_vendor") or "").strip() or "not recorded (vendor or payee)"
-    source = str(data.get("expenditure_source_account") or "").strip() or "not recorded (source account)"
+    exp_date = _txt(data.get("expenditure_date")) or "not recorded (date)"
+    purpose = _txt(data.get("expenditure_purpose")) or "not recorded (purpose)"
+    vendor = _txt(data.get("expenditure_vendor")) or "not recorded (vendor or payee)"
+    source = _txt(data.get("expenditure_source_account")) or "not recorded (source account)"
 
     return f"""Resolution: Authorization of Expenditure
 
@@ -9178,7 +9232,7 @@ def generate_trustee_direction_content(data: dict) -> str:
         no trustee chose. The authority date is the recorded meeting_date,
         rendered in the minutes shell; the body does not invent another.
     """
-    custodian_name = str(data.get("custodian_name") or "").strip()
+    custodian_name = _txt(data.get("custodian_name"))
     # A direction with no named custodian directs nothing — it is a resolution
     # approving an arrangement the trustees never identified.
     if not custodian_name:
@@ -9189,9 +9243,9 @@ def generate_trustee_direction_content(data: dict) -> str:
                 "generated. A direction with no named custodian approves nothing."
             ),
         )
-    account_or_wallet_id = str(data.get("account_or_wallet_id") or "").strip()
-    storage_location = str(data.get("storage_location") or "").strip()
-    custody_docs_link = str(data.get("custody_docs_link") or "").strip()
+    account_or_wallet_id = _txt(data.get("account_or_wallet_id"))
+    storage_location = _txt(data.get("storage_location"))
+    custody_docs_link = _txt(data.get("custody_docs_link"))
 
     content = """Resolution 1: Trustee Direction — Cryptocurrency Custody and Storage Arrangements
 
@@ -9258,7 +9312,7 @@ def generate_beneficiary_distribution_notice_content(data: dict) -> str:
     """
     # Identity fields are enforced upstream (_enforced) and refuse when absent, so
     # reaching here with a blank name means a direct call, not the product path.
-    name = str(data.get("beneficiary_name") or "").strip()
+    name = _txt(data.get("beneficiary_name"))
     # A notice with no addressee cannot be delivered or read by the person it
     # concerns. The create path refuses this upstream (missing_spec_facts), but a
     # direct call used to render "to , for the following purpose" — a document
@@ -9271,11 +9325,11 @@ def generate_beneficiary_distribution_notice_content(data: dict) -> str:
                 "generated. A notice with no named recipient cannot be delivered."
             ),
         )
-    amt = str(data.get("distribution_amount") or "").strip()
-    purpose = str(data.get("distribution_purpose") or "").strip()
-    ddate = str(data.get("distribution_date") or "").strip()
-    trustee = str(data.get("trustee_name") or "").strip()
-    provision = str(data.get("article_ref_distribution") or "").strip()
+    amt = _txt(data.get("distribution_amount"))
+    purpose = _txt(data.get("distribution_purpose"))
+    ddate = _txt(data.get("distribution_date"))
+    trustee = _txt(data.get("trustee_name"))
+    provision = _txt(data.get("article_ref_distribution"))
 
     # ── Absent facts are named, never fabricated into a sentence ─────────────
     # Two defects lived here, both found on 2026-12-30:
@@ -9500,7 +9554,7 @@ def generate_beneficiary_periodic_notice_content(data: dict) -> str:
                  else "FROM: not recorded")
 
     addendum = ""
-    raw_ctx = str(data.get("additional_context") or "").strip()
+    raw_ctx = _txt(data.get("additional_context"))
     if raw_ctx:
         # Indent every line: at column zero the trustee's text could pass for the
         # document's own structure — a pasted "Sincerely," plus a name would forge
