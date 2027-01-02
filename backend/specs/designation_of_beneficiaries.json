@@ -1,0 +1,97 @@
+{
+  "template": "designation_of_beneficiaries",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Designation of Beneficiaries",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' designation of each named beneficiary and the allocation of units and percentage of beneficial interest to each, as an initial designation, an amendment or a restatement. The record proves who was designated, in what shares, and on what date.",
+  "council_source": "2027-01-01 minutes-build-review gate: designation_of_beneficiaries declared zero registry fields ('declares no fields \u2014 the assistant has nothing to ask about') and had no spec file ('generator is ungoverned').",
+  "review": "Fields and bans derived from generate_beneficiary_designation_content (backend/routers/minutes.py L5018-5090). Generator behaviour verified by running generate_template_document directly (2027-01-01 probe): a beneficiary sent with blank units rendered '0 Units', and the total line printed '100 Units (100%)' from a default.",
+  "required_facts": [
+    {
+      "field": "beneficiaries",
+      "label": "Beneficiaries",
+      "type": "list",
+      "mandatory": true,
+      "tier": "A",
+      "note": "The generator reads data['beneficiaries'] row by row and refuses a designation naming nobody."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "indenture_authority_confirmation",
+      "why_deferred": "The generator asserts unconditionally that 'the Trust Indenture provides for the designation of Beneficiaries and the allocation of Units of Beneficial Interest by the Board of Trustees'. Whether the indenture so provides is a conclusion from reading the instrument and is not recorded by this form."
+    },
+    {
+      "field": "allocation_reconciliation",
+      "why_deferred": "The generator does not check that the allocations sum to the total units or to 100%. The probe recorded 60 units against a stated total of 100 with no refusal. A reconciliation check is a validation rule for the save path, not a fact a form field captures."
+    },
+    {
+      "field": "beneficiary_notice",
+      "why_deferred": "Whether beneficiaries were notified of the designation happens after the resolution and is not asserted by this record."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "each_beneficiary_named",
+      "source": "beneficiaries",
+      "status": "have at the generator (422 for an unnamed row or empty list) \u2014 gap at the walk: no field declared, so the assistant had nothing to ask",
+      "check": "Every row of the beneficiaries list carries a name; the generator refuses a row without one."
+    },
+    {
+      "element": "each_allocation_recorded",
+      "source": "beneficiaries",
+      "status": "gap \u2014 blank units arrived as 0 and printed '0 Units'; blank percentage printed '(percentage not recorded)'",
+      "check": "Each row's units and percentage are stated, or the record says they were not recorded rather than implying zero."
+    },
+    {
+      "element": "total_units",
+      "source": "total_units",
+      "status": "gap \u2014 three defaults (form pre-fill 100, builder || 100, generator default 100) print an unentered total as '100 Units (100%)'"
+    },
+    {
+      "element": "designation_type",
+      "source": "designation_type",
+      "status": "gap \u2014 defaulted to 'initial'"
+    },
+    {
+      "element": "indenture_authority_recital",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded that the Trust Indenture provides for designation by the Board of Trustees; see generation_guidance"
+    },
+    {
+      "element": "supersession_clause",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded that the designations 'shall be effective immediately and shall supersede any prior designation' for every designation type; see generation_guidance"
+    },
+    {
+      "element": "vote_and_consent",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded 'Vote: Unanimous approval', 'Requires unanimous consent per Indenture: YES' and 'Effective Date: Immediately upon adoption'"
+    }
+  ],
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Requires unanimous consent per Indenture: YES (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "A vote count, decision method or indenture consent requirement that was not recorded.",
+    "A beneficiary designation with no named beneficiary, or a row with a blank or placeholder name.",
+    "Zero units or zero percent for a beneficiary whose allocation was not entered \u2014 a blank allocation is 'not recorded', never 0.",
+    "A total number of units that was not recorded \u2014 in particular the default of 100.",
+    "A percentage, unit count or total for any beneficiary or for the trust that the trustees did not state.",
+    "That allocations sum to the total, or that they total 100 percent, when that was not checked against the recorded figures.",
+    "A relationship between a beneficiary and the grantor that was not recorded.",
+    "That the Trust Indenture provides for the designation of beneficiaries or the allocation of units by the Board of Trustees, when that authority was not recorded or confirmed.",
+    "That the designation is effective immediately or supersedes any prior designation, unless the trustees recorded that effect.",
+    "That beneficiaries were notified of, or consented to, the designation.",
+    "That the designation is irrevocable, or that the Trustees lack the power to amend or revoke it, when the indenture terms were not recorded."
+  ],
+  "generation_guidance": "Record the trustees' designation of each named beneficiary and the units and percentage of beneficial interest allocated to each, stating whether this is an initial designation, an amendment or a restatement. Refuse by name, with 422, when a beneficiary row has no name, when the units or percentage for a row is missing, when no beneficiary is listed, and when the total units is not recorded \u2014 never convert a blank into zero and never default the total to 100. Print 'not recorded' for a genuinely absent figure rather than a number. Do not assert that the allocations reconcile to the total or to 100 percent unless that was checked against the recorded figures. Do not assert that the Trust Indenture provides for this designation unless the trustees recorded that authority. State that the designation supersedes prior designations only where the trustees recorded that effect. Do not assert a vote, an indenture consent requirement or an effective date that was not recorded."
+}

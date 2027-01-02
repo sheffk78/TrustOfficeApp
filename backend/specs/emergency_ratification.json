@@ -1,0 +1,163 @@
+{
+  "template": "emergency_ratification",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Emergency Action Ratification",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' ratification of the action a trustee took without a meeting in an emergency, stating the date, the emergency, the trustee, the actions, the cost and the outcome exactly as recorded.",
+  "review": "Authored by Kit 2027-01-01 (minutes-template governance, batch B). The registry declared no fields, and no spec or completeness gate governed this generator. Run with nothing recorded on 2027-01-01 through the real assembly path, the document was stopped only because the placeholder '[Date]' happened to be on the ban list; fill that one value and the generator fabricates the rest. It defaults actions_taken to the invented list ['Action 1', 'Action 2'], cost_incurred to '$[Amount]' and outcome to 'the emergency was successfully addressed'. It hardcodes three recitals nobody recorded ('immediate action was required to protect Trust assets and/or beneficiaries', 'took prompt action', 'it was not possible to convene a formal Trustee meeting') and resolves that the actions 'were reasonable and necessary', that the Trustee 'acted in good faith and in the best interest of the Trust', that the Trustee 'is indemnified', and that the ratification 'shall serve as full authorization'. It hardcodes 'Vote: Unanimous approval' and 'Effective: Retroactive to {action_date}'. This spec declares the facts the record needs and bans each of those assertions unless recorded.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Ratification is the trustees' act; a record with no date of action cannot establish when ratification occurred."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish which trustees ratified the action."
+    },
+    {
+      "field": "action_date",
+      "label": "Date of Emergency Action",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Date]' and rendered into a signable record; refused only because that placeholder happens to be on the ban list."
+    },
+    {
+      "field": "emergency_type",
+      "label": "Type of Emergency",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Type of Emergency]' and rendered into a signable record."
+    },
+    {
+      "field": "trustee_acting",
+      "label": "Trustee Acting",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Trustee Name]'; the ratification named nobody."
+    },
+    {
+      "field": "actions_taken",
+      "label": "Actions Taken",
+      "type": "list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to the invented list ['Action 1', 'Action 2'] \u2014 two fabricated acts presented as ratified trustee conduct.",
+      "note": "Arrives as a list of non-blank strings (the form sends a per-line array; a bare string is one entry). An empty list fails generation naming the fact."
+    },
+    {
+      "field": "cost_incurred",
+      "label": "Cost Incurred",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '$[Amount]' and rendered into the clause that approves the costs.",
+      "note": "Text, deliberately. Trustees record 'none', 'reimbursed from the operating account' or '$2,400'; a currency field with a default is how a blank became a figure."
+    },
+    {
+      "field": "outcome",
+      "label": "Outcome",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'the emergency was successfully addressed' \u2014 an affirmative finding of success nobody made."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "emergency_justification",
+      "why_deferred": "'Immediate action was required to protect Trust assets and/or beneficiaries' and 'it was not possible to convene a formal Trustee meeting' were hardcoded recitals. They are the justification for acting without a meeting; the template collects neither the need nor the impossibility. The record states what was recorded and makes no finding that the emergency justified unilateral action."
+    },
+    {
+      "field": "reasonableness_finding",
+      "why_deferred": "'The actions taken were reasonable and necessary under the circumstances' is a finding the trustees may make but no field records. Ratification is the act; a self-assessment of reasonableness is not implied by it."
+    },
+    {
+      "field": "good_faith_finding",
+      "why_deferred": "'The Trustee acted in good faith and in the best interest of the Trust' certified the trustee's own conduct with no recorded basis. The universal ban layer already refuses this sentence."
+    },
+    {
+      "field": "indemnification",
+      "why_deferred": "'The Trustee is indemnified for all actions taken in connection with this emergency' granted a legal protection no field records. Indemnification is governed by the trust instrument and a separate record, not by ratification."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "retroactive_effective_date",
+      "why_deferred": "'Effective: Retroactive to {action_date}' asserted relation-back, a legal effect. Ratification records that the trustees approve the prior act; whether approval operates retroactively is not for this template to declare."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "emergency_date_type_and_acting_trustee",
+      "source": "action_date + emergency_type + trustee_acting",
+      "status": "gap \u2014 each defaulted to a bracket placeholder ('[Date]', '[Type of Emergency]', '[Trustee Name]') and rendered into a signable record; now gated"
+    },
+    {
+      "element": "actions_ratified",
+      "source": "actions_taken",
+      "status": "gap \u2014 defaulted to the invented list ['Action 1', 'Action 2']; now gated and rendered from the recorded list only"
+    },
+    {
+      "element": "cost_recorded",
+      "source": "cost_incurred",
+      "status": "gap \u2014 defaulted to '$[Amount]' in the cost-approval clause; now gated"
+    },
+    {
+      "element": "outcome_recorded",
+      "source": "outcome",
+      "status": "gap \u2014 defaulted to 'the emergency was successfully addressed'; now gated"
+    },
+    {
+      "element": "no_hardcoded_justification_recitals",
+      "source": "computed in code",
+      "status": "gap \u2014 'immediate action was required to protect Trust assets and/or beneficiaries', 'took prompt action', 'it was not possible to convene a formal Trustee meeting' are hardcoded; to remove"
+    },
+    {
+      "element": "no_conduct_findings_or_indemnity",
+      "source": "computed in code",
+      "status": "gap \u2014 'reasonable and necessary', 'acted in good faith and in the best interest of the Trust', trustee indemnified, 'full authorization' are hardcoded; to remove"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 'Vote: Unanimous approval' and 'Effective: Retroactive to {action_date}' are hardcoded; to replace with the standard vote line"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for any date, emergency type, trustee, amount or blank-fill slot: [Date], [Type of Emergency], [Trustee Name], $[Amount].",
+    "An invented list of actions, including 'Action 1' and 'Action 2', where no actions were recorded.",
+    "An invented cost where none was recorded, including '$[Amount]' or any default figure.",
+    "An invented outcome, including 'the emergency was successfully addressed', where none was recorded.",
+    "A hardcoded recital that immediate action was required to protect Trust assets or beneficiaries.",
+    "A hardcoded recital that the trustee took prompt action.",
+    "A hardcoded recital that it was not possible to convene a formal Trustee meeting.",
+    "A finding that the actions taken were reasonable and necessary under the circumstances, unless the trustees recorded that finding.",
+    "A finding that the trustee acted in good faith or in the best interest of the Trust, unless the trustees recorded that finding.",
+    "Any statement that the acting trustee is indemnified for the actions.",
+    "Any statement that this ratification is full authorization for the actions taken.",
+    "A hardcoded vote ('Unanimous approval') or a vote count that was not recorded.",
+    "A hardcoded effective date, including 'Effective: Retroactive to' a date, asserting that the ratification operates retroactively."
+  ],
+  "generation_guidance": "Record the trustees' ratification of an emergency action. State the date of the action, the type of emergency, the trustee who acted, the actions taken, the cost and the outcome exactly as recorded. Every fact must come from the recorded facts supplied; a blank fact fails generation naming the fact rather than receiving a default. Reproduce the recorded actions as the complete list of acts ratified and add nothing to it. Do not assert why a meeting could not be convened, do not assess the trustee's conduct, do not indemnify anyone, and do not declare the ratification retroactive or 'full authorization'. Do not assert a vote count or effective date that was not recorded. Silence in a record is honest; a fluent replacement is fabrication."
+}

@@ -203,6 +203,14 @@ async def ensure_minute_number(trust_id: str, template_data: dict) -> dict:
 # record at all — while the ungated paths rendered a document hiding the same
 # fact. Only None/blank-string/empty-list is "absent".
 _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
+    # Facts are per-item on the multi-property form; _fact_absent_across_items
+    # reads property_items rows so a valid multi-item record is not refused.
+    "acceptance_of_property": [
+        ("grantor_name", "Grantor / Creator"),
+        ("property_description", "Description of the property"),
+        ("property_value", "Approximate value of the property"),
+        ("conveyance_date", "Date of conveyance"),
+    ],
     "bank_account_authorization": [
         ("bank_name", "Bank Name"),
         ("account_type", "Account Type"),
@@ -483,6 +491,98 @@ _SPEC_GATES: dict[str, list[tuple[str, str]]] = {
         ("effective_date", "Date the amendment takes effect"),
         ("reason", "The reasons recorded for the amendment"),
     ],
+    # Spec: backend/specs/business_interest_acquisition.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/business_interest_acquisition.json, byte-identical)
+    "business_interest_acquisition": [
+        ("entity_name", "Entity name"),
+        ("entity_type", "Entity type"),
+        ("ownership_percentage", "Ownership percentage acquired"),
+        ("purchase_price", "Purchase price"),
+        ("purpose", "Purpose of the investment"),
+        ("due_diligence", "Due diligence performed"),
+    ],
+    # Spec: backend/specs/change_of_situs.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/change_of_situs.json, byte-identical)
+    "change_of_situs": [
+        ("current_situs", "Current situs"),
+        ("new_situs", "New situs"),
+        ("effective_date", "Effective date of the change"),
+        ("reasons", "Reasons for the change"),
+    ],
+    # Spec: backend/specs/designation_of_beneficiaries.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/designation_of_beneficiaries.json, byte-identical)
+    "designation_of_beneficiaries": [
+        ("beneficiaries", "Name of each beneficiary"),
+    ],
+    # Spec: backend/specs/disposition_of_asset.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/disposition_of_asset.json, byte-identical)
+    "disposition_of_asset": [
+        ("disposition_asset_description", "Asset disposed of"),
+        ("disposition_reason", "Type of disposition"),
+        ("disposition_date", "Date of disposition"),
+    ],
+    # Spec: backend/specs/emergency_ratification.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/emergency_ratification.json, byte-identical)
+    "emergency_ratification": [
+        ("action_date", "Date of Emergency Action"),
+        ("emergency_type", "Type of Emergency"),
+        ("trustee_acting", "Trustee Acting"),
+        ("actions_taken", "Actions Taken"),
+        ("cost_incurred", "Cost Incurred"),
+        ("outcome", "Outcome"),
+    ],
+    # Spec: backend/specs/fiscal_year_election.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/fiscal_year_election.json, byte-identical)
+    "fiscal_year_election": [
+        ("fiscal_year_end", "Fiscal Year End"),
+        ("election_type", "Election Type"),
+        ("effective_year", "First Tax Year"),
+        ("reason", "Reason for Election"),
+    ],
+    # Spec: backend/specs/investment_policy.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/investment_policy.json, byte-identical)
+    "investment_policy": [
+        ("policy_type", "Policy Action"),
+        ("risk_tolerance", "Risk Tolerance"),
+    ],
+    # Spec: backend/specs/power_of_attorney.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/power_of_attorney.json, byte-identical)
+    "power_of_attorney": [
+        ("agent_name", "Agent Name"),
+        ("powers_granted", "Powers Granted"),
+    ],
+    # Spec: backend/specs/real_estate_lease.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/real_estate_lease.json, byte-identical)
+    "real_estate_lease": [
+        ("property_address", "Property Address"),
+        ("tenant_name", "Tenant Name"),
+        ("lease_term", "Lease Term"),
+        ("monthly_rent", "Monthly Rent"),
+        ("security_deposit", "Security Deposit"),
+        ("permitted_use", "Permitted Use"),
+    ],
+    # Spec: backend/specs/appointment_additional_trustee.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/appointment_additional_trustee.json, byte-identical)
+    "appointment_additional_trustee": [
+        ("new_trustee_name", "New Trustee Name"),
+        ("effective_date", "Effective Date"),
+    ],
+    # Spec: backend/specs/general_meeting.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/general_meeting.json, byte-identical)
+    "general_meeting": [
+    ],
+    # Spec: backend/specs/quarterly_review.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/quarterly_review.json, byte-identical)
+    "quarterly_review": [
+        ("quarter", "Quarter"),
+        ("year", "Year"),
+    ],
+    # Spec: backend/specs/tax_filing_authorization.json (authored copy in
+    # Kit/life/brands/TrustOffice/specs/tax_filing_authorization.json, byte-identical)
+    "tax_filing_authorization": [
+        ("tax_year", "Tax Year"),
+        ("preparer_name", "Tax Preparer/CPA"),
+    ],
 }
 
 
@@ -509,6 +609,35 @@ def _fact_absent(v) -> bool:
 # their own single signature block.
 _LETTER_TEMPLATES = frozenset({"beneficiary_periodic_notice"})
 
+# Templates whose facts are validated row-by-row by the conveyance gate in the
+# create path instead of the generic top-level fact gate. The row validator is
+# stricter (it requires a non-zero value per item) and names the offending item,
+# so running the generic gate first only masked its better message. The
+# _SPEC_GATES entry still exists for spec/registry parity; this set decides which
+# check speaks.
+_PER_ITEM_GATED_TEMPLATES = frozenset({"acceptance_of_property"})
+
+def _fact_absent_across_items(value, template_data: dict, field: str) -> bool:
+    """Absence test that understands a template's repeatable rows.
+
+    acceptance_of_property stores its facts per row in property_items: the
+    multi-item form never writes grantor_name / property_description / value /
+    conveyance_date at the top level, and the generator reads them from each
+    item. Judging that submission on the top-level dict alone reported every
+    fact missing and refused a valid multi-property record. A fact counts as
+    recorded when ANY row carries it; per-row completeness is the template's
+    own validator's job (backend/tests/test_acceptance_property_gate.py).
+    """
+    if not _fact_absent(value):
+        return False
+    items = template_data.get("property_items") if isinstance(template_data, dict) else None
+    if not isinstance(items, list) or not items:
+        return True
+    for item in items:
+        if isinstance(item, dict) and not _fact_absent(item.get(field)):
+            return False
+    return True
+
 
 def missing_spec_facts(template_type: str, template_data: dict | None) -> list[str]:
     """Human labels of every required fact the trustee has not recorded.
@@ -522,7 +651,7 @@ def missing_spec_facts(template_type: str, template_data: dict | None) -> list[s
     td = template_data if isinstance(template_data, dict) else {}
     missing: list[str] = []
     for field, label in gates:
-        if _fact_absent(td.get(field)):
+        if _fact_absent_across_items(td.get(field), td, field):
             missing.append(label)
     # "Trustees acting" is a meeting fact — attendance at an action. A letter has
     # no meeting and no acting body: it is given by the one trustee in its
@@ -9498,7 +9627,8 @@ async def create_minutes_from_template(template: MinutesTemplateCreate, user: di
     # with silent holes — the exact failure mode that looks finished.
     # One shared completeness gate serves every generation path (create, update,
     # chat prefill). See enforce_spec_completeness.
-    enforce_spec_completeness(template.template_type.value, template.template_data)
+    if template.template_type.value not in _PER_ITEM_GATED_TEMPLATES:
+        enforce_spec_completeness(template.template_type.value, template.template_data)
 
     # Generate the document
     generated_doc = generate_template_document(trust, template.template_type.value, template.template_data,
@@ -9848,7 +9978,8 @@ async def update_minutes_template(minutes_id: str, update_data: MinutesTemplateU
         update_data.template_data = await ensure_minute_number(
             minutes.get("trust_id", ""), update_data.template_data,
         )
-        enforce_spec_completeness(minutes.get("template_type"), update_data.template_data)
+        if minutes.get("template_type") not in _PER_ITEM_GATED_TEMPLATES:
+            enforce_spec_completeness(minutes.get("template_type"), update_data.template_data)
         snapshot, generated_document = _normalize_template_snapshot(
             minutes, update_data.template_data, update_data.generated_document,
         )

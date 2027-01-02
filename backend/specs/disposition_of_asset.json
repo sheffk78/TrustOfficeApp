@@ -1,0 +1,183 @@
+{
+  "template": "disposition_of_asset",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Disposition of Trust Asset",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' disposition of a specifically identified trust asset \u2014 by sale, transfer, donation, destruction or other means \u2014 the recipient or purchaser where there is one, the price or value where one applies, and the date Schedule A is amended to remove it. The record proves what was disposed of, how, to whom, for how much, and when.",
+  "council_source": "2027-01-01 minutes-build-review gate: disposition_of_asset declared zero registry fields ('declares no fields \u2014 the assistant has nothing to ask about') and had no spec file ('generator is ungoverned').",
+  "review": "Fields and bans derived from generate_disposition_content (backend/routers/minutes.py L4791-4856) and _money_or_absent. Generator behaviour verified by running generate_template_document directly (2027-01-01 probe): an untouched form (reason defaulted to 'sale', no asset) produced a signable record that the Trustees 'have negotiated a sale price of not recorded (fair market value), which they believe represents fair market value'.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A disposition resolution with no meeting date cannot establish when the trustees approved it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish which trustees approved the disposition."
+    },
+    {
+      "field": "disposition_asset_description",
+      "label": "Asset disposed of",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Asset Description]', so a resolution could approve disposing of property that is never identified; with an empty string it rendered a blank WHEREAS clause."
+    },
+    {
+      "field": "disposition_reason",
+      "label": "Type of disposition",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "sale",
+        "transfer",
+        "donation",
+        "destruction",
+        "other"
+      ],
+      "closes_defect": "Generator defaults to 'sale' and the form pre-selects 'sale', so an untouched form recorded that the Trustees negotiated a sale \u2014 including the recitals that go with a sale \u2014 when no type of disposition was chosen."
+    },
+    {
+      "field": "disposition_date",
+      "label": "Date of disposition",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Date]' for the date Schedule A is amended to remove the property; with an empty string it rendered 'effective ' and a bare 'Effective Date: ' line."
+    },
+    {
+      "field": "disposition_value",
+      "label": "Sale price or value",
+      "type": "currency",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Renders as 'not recorded (fair market value)' when absent, never as $0.00. Not mandatory because a destruction or loss may have no price; for a sale, a transfer for consideration or a donation the figure should be recorded."
+    },
+    {
+      "field": "disposition_recipient",
+      "label": "Recipient or purchaser",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Omitted from the recital when blank rather than invented. Not mandatory because a destruction has no recipient; a transfer or sale has one and the record should name the party."
+    },
+    {
+      "field": "disposition_notes",
+      "label": "Additional details noted by the Trustees",
+      "type": "textarea",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Printed only when recorded, so the record quotes the trustees' notes only when they gave any."
+    },
+    {
+      "field": "article_ref_asset_disposition",
+      "label": "Indenture article granting disposition authority",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Generator falls back to the bracket 'Article [X]' when no article is recorded; the ban layer then refuses the bracket at the end of the walk. A missing article should leave the authority uncited, not fill in a placeholder."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "indenture_authority_confirmation",
+      "why_deferred": "The generator asserts that 'pursuant to Article [X] of the Trust Indenture, the Trustees have authority to manage, sell, exchange, or otherwise dispose of Trust property'. The article reference defaults to the bracket 'Article [X]' and the authority is asserted unconditionally; the article and the grant of power must be confirmed from the instrument, not defaulted."
+    },
+    {
+      "field": "disposition_completion",
+      "why_deferred": "This record approves and authorises a disposition. Whether the sale closed, title transferred, or proceeds were received happens after the resolution and cannot be asserted at the time of the minutes."
+    },
+    {
+      "field": "fair_market_value_determination",
+      "why_deferred": "The sale recital states the trustees' belief that the price represents fair market value. Whether an appraisal or valuation supported that belief is not captured by this form; the record should state it only if the trustees recorded the basis."
+    },
+    {
+      "field": "insurance_claim_status",
+      "why_deferred": "The destruction recital asserts that applicable insurance claims 'have been or will be filed'. Whether a claim exists and its status are not captured by this form."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "asset_identified",
+      "source": "disposition_asset_description",
+      "status": "gap \u2014 was a bracket placeholder ('[Asset Description]'); an empty string rendered a blank clause with no refusal"
+    },
+    {
+      "element": "disposition_type",
+      "source": "disposition_reason",
+      "status": "gap \u2014 defaulted to 'sale' in the generator and pre-selected on the form"
+    },
+    {
+      "element": "disposition_date",
+      "source": "disposition_date",
+      "status": "gap \u2014 was a bracket placeholder ('[Date]')"
+    },
+    {
+      "element": "price_or_value",
+      "source": "disposition_value",
+      "status": "have (renders 'not recorded (fair market value)', never $0.00) \u2014 but for a sale the recital then reads 'negotiated a sale price of not recorded', which asserts a negotiation nobody recorded; see generation_guidance"
+    },
+    {
+      "element": "recipient",
+      "source": "disposition_recipient",
+      "status": "have (omitted when blank)"
+    },
+    {
+      "element": "indenture_authority_recital",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcodes 'pursuant to Article [X] of the Trust Indenture, the Trustees have authority to ...' with a bracket article; see generation_guidance"
+    },
+    {
+      "element": "destruction_loss_and_insurance",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 for 'destruction' asserts the loss 'has been documented' and that insurance claims 'have been or will be filed', none of which is recorded; and still directs the Trustees to 'transfer title to the recipient'"
+    },
+    {
+      "element": "transfer_consideration",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 a transfer with no value is recorded as made 'for appropriate consideration as determined by the Trustees', a consideration nobody recorded"
+    },
+    {
+      "element": "vote_and_consent",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded 'Vote: Unanimous approval' and 'Requires unanimous consent per Indenture: YES'"
+    }
+  ],
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Requires unanimous consent per Indenture: YES (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "A requirement in the Trust Indenture that unanimous consent is needed, when no indenture requirement was recorded.",
+    "Bracket placeholders for the asset, the date or the article: [Asset Description], [Date], Article [X], or any blank-fill slot.",
+    "A disposition of property that is not identified \u2014 never approve the disposition of an unnamed asset.",
+    "That the asset is held in the corpus of the Trust and recorded on Schedule A unless the trustees identified it as a trust asset.",
+    "That the Trustees negotiated a sale, agreed a sale price, or believe a price represents fair market value, when no sale was chosen or no price was recorded.",
+    "A type of disposition (sale, transfer, donation, destruction) that the trustees did not select \u2014 never default to a sale.",
+    "For a transfer: that it is made in exchange for consideration, or for 'appropriate consideration as determined by the Trustees', when no consideration was recorded.",
+    "For a destruction or loss: that the loss has been documented, or that insurance claims have been or will be filed, when neither was recorded.",
+    "A value of $0.00 or any dollar figure for a price or value that was not recorded \u2014 a missing figure is 'not recorded', not zero.",
+    "A date of disposition that was not recorded \u2014 in particular today's date or the meeting date standing in for the date the disposition takes effect.",
+    "A recipient, purchaser or donee that was not recorded.",
+    "That the disposition has closed, that title has passed to a recipient, or that proceeds have been received or deposited \u2014 the resolution approves and authorises the disposition; it does not prove it happened.",
+    "That Schedule A has in fact been amended as a completed act, beyond the resolution's statement that it is amended by this record.",
+    "That the Trustees' authority to dispose of trust property derives from a specific article of the Trust Indenture, when that article was not recorded."
+  ],
+  "generation_guidance": "Record the trustees' disposition of a specifically identified trust asset. Name the asset, record the type of disposition the trustees chose (never default to a sale), and give the recorded date. Refuse by name, with 422, when the asset description, the type of disposition or the date is missing \u2014 never render a bracket. For a sale, record the negotiated price; for a transfer, record the consideration if any and name the recipient; for a donation, record the value and the donee; for a destruction, do not assert that the loss was documented or that insurance claims were filed unless the trustees recorded it, and do not refer to transferring title to a recipient. Render a missing figure as 'not recorded', never as $0.00. Do not assert that the disposition has closed or that title has passed; the resolution approves the disposition and authorises the documents to complete it. Do not cite an article of the Trust Indenture as the source of the authority unless the article was recorded. Do not assert a vote or an indenture consent requirement that was not recorded."
+}

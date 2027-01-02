@@ -1,0 +1,187 @@
+{
+  "template": "real_estate_lease",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Real Estate Lease",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' authorization of a lease of trust real property, naming the property, the tenant and the agreed lease terms.",
+  "review": "Authored by Kit 2027-01-01 (minutes-template governance, batch B). The registry declared no fields, and no spec or completeness gate governed this generator. Run with nothing recorded on 2027-01-01 through the real assembly path, the document was stopped only because the placeholder '$[Amount]' happened to be on the ban list; '[Property Address]', '[Tenant Name]' and '[X] years' were not stopped, and they render whenever monthly_rent is filled and the others are not. Each blank key receives a default: '[Property Address]', '[Tenant Name]', '[X] years', '$[Amount]', 'equivalent to one month's rent' and 'residential occupancy'. The record then asserts facts no field supplies: that the Trust owns the property at the address, that leasing will provide income, that 'the proposed tenant has been vetted and approved by the Trustees', and that 'the lease terms are fair and reasonable'. It resolves that the lease 'shall contain standard provisions protecting the Trust's interests', that deposits be held in compliance with law, that rent be deposited into the operating account, that insurance be maintained, and grants enforcement authority. 'Vote: Unanimous approval' and 'Effective: Upon lease execution' are hardcoded. The form compounds this by opening with 'equivalent to one month's rent' and 'residential occupancy' already entered. This spec declares the facts the record needs and bans each of those assertions unless recorded.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A record with no date of action cannot establish when the trustees authorized the lease."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish which trustees authorized the lease."
+    },
+    {
+      "field": "property_address",
+      "label": "Property Address",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Property Address]' and rendered three times into a signable record; unlike the amount placeholder, this one is not on the ban list.",
+      "note": "The record names the property by the address given. It does not assert that the trust owns it; ownership is not a collected fact."
+    },
+    {
+      "field": "tenant_name",
+      "label": "Tenant Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Tenant Name]'; the authorization named no counterparty."
+    },
+    {
+      "field": "lease_term",
+      "label": "Lease Term",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[X] years' and rendered into a signable record.",
+      "note": "Text as agreed ('2 years', '18 months'); not a number, so the recorded form is preserved and no duration is invented."
+    },
+    {
+      "field": "monthly_rent",
+      "label": "Monthly Rent",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '$[Amount]' and rendered twice into a signable record.",
+      "note": "Text as agreed ('$2,400', '$2,400 plus utilities'); reproduced verbatim, never coerced to a number that could become a default figure."
+    },
+    {
+      "field": "security_deposit",
+      "label": "Security Deposit",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'equivalent to one month's rent' \u2014 a deposit term nobody agreed to. The form also opens with this value pre-entered.",
+      "note": "Text as agreed; a recorded 'none' is a recorded answer. Never infer the deposit from the rent."
+    },
+    {
+      "field": "permitted_use",
+      "label": "Permitted Use",
+      "type": "text",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'residential occupancy' \u2014 a permitted use nobody chose. The form also opens with this value pre-entered."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "trust_ownership_of_property",
+      "why_deferred": "'WHEREAS the Trust owns real property located at {address}' is a hardcoded assertion of title. The template holds no deed or title record; the record authorizes a lease of the named property and does not assert ownership."
+    },
+    {
+      "field": "tenant_vetting",
+      "why_deferred": "'The proposed tenant has been vetted and approved by the Trustees' asserted a completed review and a separate approval no field records. Only the lease authorization is recorded."
+    },
+    {
+      "field": "fair_terms_finding",
+      "why_deferred": "'The lease terms are fair and reasonable' is a finding about terms the template does not compare to anything. The universal ban layer already refuses this sentence."
+    },
+    {
+      "field": "income_expectation",
+      "why_deferred": "'Leasing said property will provide income for the Trust' predicted a result; the record states the agreed rent, not that the lease will produce income."
+    },
+    {
+      "field": "lease_provisions",
+      "why_deferred": "'The lease shall contain standard provisions protecting the Trust's interests' prescribed contract content. The trustees authorize a lease with the recorded terms; its remaining provisions belong to the lease itself."
+    },
+    {
+      "field": "deposit_handling_mandate",
+      "why_deferred": "'The Trustees shall collect and hold security deposits in compliance with applicable law' imposed a duty and asserted a legal compliance standard no field records."
+    },
+    {
+      "field": "rent_account_and_insurance",
+      "why_deferred": "'Rent collected shall be deposited into the Trust operating account' and 'The Trustees shall maintain appropriate property insurance' imposed handling and insurance duties the trustees did not resolve in the collected facts."
+    },
+    {
+      "field": "enforcement_authorization",
+      "why_deferred": "'The Trustees are authorized to enforce the lease terms and take appropriate action for any default' is a separate, open-ended authorization; what action is appropriate on default depends on facts not held."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "execution_and_effective_date",
+      "why_deferred": "'Effective: Upon lease execution' named an event the record cannot observe. The record authorizes execution; it does not assert that the lease was signed or when it took effect."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "property_identified",
+      "source": "property_address",
+      "status": "gap \u2014 defaulted to '[Property Address]', which is not on the ban list; now gated"
+    },
+    {
+      "element": "tenant_identified",
+      "source": "tenant_name",
+      "status": "gap \u2014 defaulted to '[Tenant Name]'; now gated"
+    },
+    {
+      "element": "lease_terms",
+      "source": "lease_term + monthly_rent + security_deposit + permitted_use",
+      "status": "gap \u2014 each defaulted ('[X] years', '$[Amount]', 'equivalent to one month's rent', 'residential occupancy'); now gated"
+    },
+    {
+      "element": "no_ownership_recital",
+      "source": "computed in code",
+      "status": "gap \u2014 'the Trust owns real property located at' is hardcoded; to remove unless ownership is recorded"
+    },
+    {
+      "element": "no_vetting_or_fairness_recitals",
+      "source": "computed in code",
+      "status": "gap \u2014 'tenant has been vetted and approved', 'terms are fair and reasonable', 'will provide income' are hardcoded; to remove"
+    },
+    {
+      "element": "no_imposed_duties",
+      "source": "computed in code",
+      "status": "gap \u2014 standard provisions, lawful deposit handling, rent to operating account, insurance, enforcement authority are hardcoded; to remove unless recorded"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 'Vote: Unanimous approval' and 'Effective: Upon lease execution' are hardcoded; to replace with the standard vote line"
+    },
+    {
+      "element": "form_capture",
+      "source": "computed in code",
+      "status": "gap \u2014 the form opens with 'equivalent to one month's rent' and 'residential occupancy' pre-entered; to start blank"
+    }
+  ],
+  "banned_in_output": [
+    "Bracket placeholders for the property, the tenant, the term or any amount: [Property Address], [Tenant Name], [X] years, $[Amount].",
+    "An invented security deposit, including 'equivalent to one month's rent', where none was recorded, or a deposit inferred from the rent.",
+    "An invented permitted use, including 'residential occupancy', where none was recorded.",
+    "An invented lease term or monthly rent where none was recorded.",
+    "Any assertion that the Trust owns the property, unless ownership is recorded in this record.",
+    "Any statement that the tenant was vetted, screened or approved by the Trustees.",
+    "A finding that the lease terms are fair and reasonable.",
+    "Any prediction or statement that leasing will provide income for the Trust.",
+    "Prescribed lease provisions, including 'standard provisions protecting the Trust's interests', unless the trustees recorded them.",
+    "A mandate to hold security deposits in compliance with applicable law, to deposit rent into the operating account, or to maintain property insurance, unless recorded.",
+    "Authorization to enforce the lease or act on a default, beyond executing the lease, unless recorded.",
+    "A hardcoded vote ('Unanimous approval') or a vote count that was not recorded.",
+    "A hardcoded effective date, including 'Effective: Upon lease execution'.",
+    "Any assertion that the lease was signed, executed or took effect."
+  ],
+  "generation_guidance": "Record the trustees' authorization of a lease. Name the property by its address, name the tenant, and state the term, monthly rent, security deposit and permitted use exactly as agreed. Every fact must come from the recorded facts supplied; a blank fact fails generation naming the fact rather than receiving a default, and a deposit or term the trustees did not set is never inferred from another value. Do not assert that the trust owns the property, that the tenant was vetted, that the terms are fair, or that the lease will produce income. Do not prescribe lease provisions or impose handling, insurance or enforcement duties the trustees did not record. Do not assert a vote count or effective date that was not recorded, and do not assert that the lease was executed. Silence in a record is honest; a fluent replacement is fabrication."
+}

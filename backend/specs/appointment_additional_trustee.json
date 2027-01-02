@@ -1,0 +1,92 @@
+{
+  "template": "appointment_additional_trustee",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Appoint Additional Trustee",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-build review batch C; generator read: backend/routers/minutes.py generate_trustee_appointment_content (lines 4865-5016), appointment_type='additional'",
+  "review": "Registry template sharing generate_trustee_appointment_content with appointment_successor_trustee, which has a spec. This template had no spec and no _SPEC_GATES entry. The generator's only HTTPException refuses a blank new_trustee_name ('New Trustee Name is required before this appointment can be generated. An appointment with no named trustee appoints nobody.'). An absent effective_date is not refused: the resolution falls back to wording that defers the date to the acceptance and the exhibit prints 'not recorded (effective date)'. Verified 2027-01-01 by rendering with new_trustee_name and effective_date set.",
+  "purpose": "Record the appointment of an additional Trustee to serve alongside the existing Trustees, naming the appointee and the date the appointment takes effect. Acceptance of the appointment is a separate instrument (Exhibit A) that the record attaches; the record does not state that it has been signed.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An appointment record with no authority date cannot establish when the trustees made the appointment."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who was holding office and had authority to make the appointment."
+    },
+    {
+      "field": "new_trustee_name",
+      "label": "New Trustee Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The generator's fallback was the bracket placeholder [New Trustee Name], which named a fill-in slot as Trustee."
+    },
+    {
+      "field": "effective_date",
+      "label": "Effective Date",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An unrecorded date left the resolution with no date of appointment; it fell back to 'effective on the date recorded in the acceptance' and the exhibit printed 'not recorded (effective date)'."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "new_trustee_address",
+      "why_deferred": "Declared optional in the registry, but no generator or form input reads it; it renders nowhere in the record, so it cannot be a required fact."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "No field on this template records a vote or decision method; the record renders the stated absence until a field collects it."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "appointment_resolution",
+      "source": "new_trustee_name + effective_date",
+      "status": "have \u2014 blank new_trustee_name refuses with 422; blank effective_date is not refused today and prints 'not recorded (effective date)' in the exhibit"
+    },
+    {
+      "element": "acceptance_exhibit",
+      "source": "new_trustee_name",
+      "status": "have \u2014 attached with a blank signature block; the record must not state it has been signed"
+    },
+    {
+      "element": "vote_recital",
+      "source": "generated statement, no field",
+      "status": "have \u2014 rendered only as the recorded vote or a stated absence"
+    },
+    {
+      "element": "notice_undertaking",
+      "source": "generated statement, no field",
+      "status": "have \u2014 an undertaking to update records and notify institutions, not a claim that notice was given"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded.",
+    "A new trustee's name that was not recorded.",
+    "An effective date that was not recorded.",
+    "The statement that the new trustee has accepted the appointment before the acceptance is signed.",
+    "The statement that the acceptance and oath have been executed.",
+    "The statement that financial institutions or other parties have been notified of the appointment."
+  ],
+  "generation_guidance": "Record the appointment of an additional Trustee and only the facts the trustees recorded. Name the appointee and the effective date; if either is missing, refuse with 422 naming it. Render a vote, a signature requirement, or notice to third parties only when recorded, and never state that the acceptance has been signed."
+}

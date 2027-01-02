@@ -283,8 +283,15 @@ def test_property_validation_failure_is_retryable_without_partial_writes(app_db,
         "minutes_id": f"property_{endpoint}", "trust_id": "trust_ui", "user_id": "owner_ui",
         "template_type": "acceptance_of_property", "status": "draft", "meeting_date": "2026-12-15",
         "generated_document": "TRUST MINUTES\n\nAlice Trustee\nProperty review.",
+        # A conveyance record cannot be generated without the grantor and the
+        # conveyance date: the generator writes "[Grantor/Creator]" / "[Date]"
+        # and the ban layer refuses those placeholders. This fixture supplied
+        # neither, which went unnoticed only because acceptance_of_property had
+        # no _SPEC_GATES entry, so the update path never regenerated. Both facts
+        # are supplied here so the retry exercises a real generation.
         "template_data": {"trustees_present": ["Alice Trustee"], "add_to_schedule_a": True,
-                          "property_description": "Synthetic property", "property_value": "invalid"},
+                          "property_description": "Synthetic property", "property_value": "invalid",
+                          "grantor_name": "Alice Grantor", "conveyance_date": "2026-12-15"},
     }
     asyncio.run(db.minutes_templates.insert_one(record))
     with TestClient(app) as client:

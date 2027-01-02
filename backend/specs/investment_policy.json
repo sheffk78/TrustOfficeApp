@@ -1,0 +1,194 @@
+{
+  "template": "investment_policy",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Investment Policy",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' adoption, amendment or reaffirmation of an investment policy statement, with the risk tolerance, target allocation, restrictions and review frequency they chose.",
+  "review": "Authored by Kit 2027-01-01 (minutes-template governance, batch B). The registry declared no fields, and no spec or completeness gate governed this generator. Run with nothing recorded on 2027-01-01 through the real assembly path, it rendered a complete investment policy (3,282 characters) with no refusal: policy_type defaulted to 'adopt', risk_tolerance to 'moderate', review_frequency to 'annually', a blank allocation became the fixed table 'Fixed Income 40-60% / Equity 30-50% / Cash 5-15% / Alternative 0-10%', and blank restrictions became four invented prohibitions. Beyond the defaults the generator asserts content no field supplies: three investment objectives ('preservation of capital and purchasing power', income, growth), a 5% rebalancing trigger, an annual reaffirmation, authorization to engage investment advisers, and a rule that all decisions be documented. It recites a fiduciary duty under the Prudent Investor Rule, addresses 'the Board of Trustees' although this is a trust, and hardcodes 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption'. A separate defect sits in the form: its initial state carries a 50/40/10 allocation and two restrictions, and the form renders no input for either, so a trustee cannot see or change what is submitted in their name. This spec declares the facts the record needs and bans each of those assertions unless recorded.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "A record with no date of action cannot establish when the trustees adopted the policy."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "The record could not establish which trustees adopted the policy."
+    },
+    {
+      "field": "policy_type",
+      "label": "Policy Action",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "adopt",
+        "amend",
+        "review"
+      ],
+      "closes_defect": "Defaulted to 'adopt', so an amendment or reaffirmation of an existing policy could render as the adoption of a new one.",
+      "note": "The form's select offers adopt / amend / review; the registry must offer at least these three and carry no default. An unrecognised value must never print raw in the heading."
+    },
+    {
+      "field": "risk_tolerance",
+      "label": "Risk Tolerance",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "conservative",
+        "moderate",
+        "moderately_aggressive",
+        "aggressive"
+      ],
+      "closes_defect": "Defaulted to 'moderate' \u2014 an investment risk posture the trustees never chose."
+    },
+    {
+      "field": "asset_allocation",
+      "label": "Target Asset Allocation",
+      "type": "list",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "A blank allocation became a fixed four-band target table that the policy adopts as the trust's allocation.",
+      "note": "The generator reads a list of objects with asset_class and percentage. Over the wire it must be an array; a per-line textarea is the form-side capture and must be split before it is sent, because _string_list treats a newline-joined string as ONE entry. Percentages are reproduced as entered; the record does not total them or declare them balanced."
+    },
+    {
+      "field": "investment_restrictions",
+      "label": "Investment Restrictions",
+      "type": "list",
+      "mandatory": false,
+      "tier": "A",
+      "closes_defect": "Blank restrictions became four invented prohibitions, including a 10% single-security limit, presented as the trustees' own.",
+      "note": "A list of non-blank strings. The form filters blank lines before sending. When the trustees recorded no restrictions the record states that none were recorded; it never substitutes a standard set."
+    },
+    {
+      "field": "review_frequency",
+      "label": "Review Frequency",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "quarterly",
+        "semi-annually",
+        "annually"
+      ],
+      "closes_defect": "Defaulted to 'annually', setting a review cadence the trustees did not choose."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "investment_objectives",
+      "why_deferred": "'Preservation of capital and purchasing power', 'generation of income sufficient for Trust purposes' and 'long-term growth' are hardcoded objectives. The template collects no objectives; which purpose the investments serve is a decision for the trustees."
+    },
+    {
+      "field": "rebalancing_trigger",
+      "why_deferred": "'Asset allocation shall be rebalanced when deviation exceeds 5%' is a hardcoded trading rule. No field records a trigger or tolerance."
+    },
+    {
+      "field": "adviser_authorization",
+      "why_deferred": "'The Trustees are authorized to engage qualified investment advisors and managers' is an authorization no field records; it is a separate decision from adopting a policy."
+    },
+    {
+      "field": "prudent_investor_recital",
+      "why_deferred": "'The Board of Trustees has a fiduciary duty to invest ... in accordance with the Prudent Investor Rule' asserted a legal duty and a governing standard for a jurisdiction the template does not read."
+    },
+    {
+      "field": "existing_policy_text",
+      "why_deferred": "An amendment should identify what is being amended. The template holds no reference to the existing policy; the record states the action taken and does not claim to reproduce or supersede a document it has never seen."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record uses the standard vote line, which states plainly when none was recorded."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "policy_action",
+      "source": "policy_type",
+      "status": "gap \u2014 defaulted to 'adopt'; now gated"
+    },
+    {
+      "element": "risk_tolerance",
+      "source": "risk_tolerance",
+      "status": "gap \u2014 defaulted to 'moderate'; now gated"
+    },
+    {
+      "element": "target_allocation",
+      "source": "asset_allocation",
+      "status": "gap \u2014 blank became a fixed 40-60 / 30-50 / 5-15 / 0-10 table; now gated. The form has no input for this fact and pre-fills a 50/40/10 allocation"
+    },
+    {
+      "element": "restrictions",
+      "source": "investment_restrictions",
+      "status": "gap \u2014 blank became four invented prohibitions; now gated. The form has no input for this fact and pre-fills two restrictions"
+    },
+    {
+      "element": "review_frequency",
+      "source": "review_frequency",
+      "status": "gap \u2014 defaulted to 'annually'; now gated"
+    },
+    {
+      "element": "objectives",
+      "source": "computed in code",
+      "status": "gap \u2014 three investment objectives are hardcoded; to remove unless recorded"
+    },
+    {
+      "element": "rebalancing_rule",
+      "source": "computed in code",
+      "status": "gap \u2014 5% deviation trigger is hardcoded; to remove unless recorded"
+    },
+    {
+      "element": "adviser_authorization_and_documentation_rule",
+      "source": "computed in code",
+      "status": "gap \u2014 'authorized to engage qualified investment advisors' and 'All investment decisions shall be documented' are hardcoded; to remove unless recorded"
+    },
+    {
+      "element": "prudent_investor_recital",
+      "source": "computed in code",
+      "status": "gap \u2014 fiduciary-duty and Prudent Investor Rule recital is hardcoded; to remove"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 'Vote: Unanimous approval' and 'Effective Date: Immediately upon adoption' are hardcoded; to replace with the standard vote line"
+    },
+    {
+      "element": "form_capture",
+      "source": "computed in code",
+      "status": "gap \u2014 the form renders no input for asset_allocation or investment_restrictions and submits pre-filled values for both; to add inputs and empty initial state"
+    }
+  ],
+  "banned_in_output": [
+    "A default policy action, including 'adopt', where the trustees recorded none.",
+    "A default risk tolerance, including 'moderate', where the trustees recorded none.",
+    "A default target allocation, including the bands 'Fixed Income 40-60%', 'Equity 30-50%', 'Cash 5-15%', 'Alternative 0-10%', where no allocation was recorded.",
+    "Invented investment restrictions, including 'No speculative or margin trading', 'No investments in derivatives except for hedging purposes', 'No single security shall exceed 10% of portfolio value', where none were recorded.",
+    "A default review frequency, including 'annually', where the trustees recorded none.",
+    "Hardcoded investment objectives, including 'Preservation of capital and purchasing power', 'Generation of income sufficient for Trust purposes' and 'Long-term growth', unless the trustees recorded them.",
+    "A rebalancing trigger or tolerance, including 'when deviation exceeds 5%', unless the trustees recorded it.",
+    "Authorization to engage investment advisers or managers, unless the trustees recorded that authorization.",
+    "A statement that all investment decisions shall be documented or shall comply with this policy, unless recorded.",
+    "A recital of fiduciary duty or of the Prudent Investor Rule or any named governing standard, unless recorded.",
+    "Addressing the trustees as a 'Board of Trustees' where the trust has no board.",
+    "Any statement that an existing policy is reproduced, superseded or identified, where the record holds no reference to it.",
+    "A hardcoded vote ('Unanimous approval') or a vote count that was not recorded.",
+    "A hardcoded effective date, including 'Effective Date: Immediately upon adoption'.",
+    "Any assertion that investments were made, sold, rebalanced or reviewed under this policy."
+  ],
+  "generation_guidance": "Record the action the trustees took on the investment policy: adopting, amending or reviewing and reaffirming it. State the risk tolerance, target allocation, restrictions and review frequency exactly as recorded. Every fact must come from the recorded facts supplied; a blank fact fails generation naming the fact rather than receiving a default, and when no restrictions were recorded the record says so instead of supplying a standard set. Reproduce percentages as entered without totalling or endorsing them. Do not write objectives, rebalancing rules, adviser authorizations or compliance directives the trustees did not record. Do not recite a fiduciary duty or name a governing standard. Do not assert a vote count or effective date that was not recorded, and do not assert that any investment was made or reviewed under this policy. Silence in a record is honest; a fluent replacement is fabrication."
+}

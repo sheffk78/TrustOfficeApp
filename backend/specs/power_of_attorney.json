@@ -1,0 +1,163 @@
+{
+  "template": "power_of_attorney",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Power of Attorney",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' delegation of authority to a named agent, enumerating the powers granted and stating the scope, expiration and purpose only as recorded.",
+  "review": "Authored by Kit 2027-01-01 (minutes-template governance, batch B). The registry declared no fields, so the assistant had nothing to ask even though the generator refuses without two facts. This generator is already refactored to record-only: with only the agent and the powers recorded (measured 2027-01-01 through the generator), it renders a stated absence for the expiration rather than inventing one, and it refused an empty powers list with a 422. The defect that remains is in the form and the capture path. The form opens with scope 'limited' and expiration 'upon completion of specified purpose' already entered; submitted unchanged, the document prints 'Scope of Authority: limited' and 'This delegation shall expire upon completion of specified purpose.' as the trustees' own terms, which is precisely the invented expiration the generator was refactored to remove. The generator also prints the internal select value raw rather than a label. A separate draft at specs/proposed/power_of_attorney.json describes a signable instrument with different fields (delegating_trustees, agent_capacity, powers_delegated); it is unreviewed and does not match this generator or this registry entry. This spec governs the minutes record that the code renders today; whether that instrument replaces it is an open decision, not something this spec may settle.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A delegation with no date of action cannot establish when the trustees granted it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish which trustees made the delegation."
+    },
+    {
+      "field": "agent_name",
+      "label": "Agent Name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Agent Name]' and rendered into a signable record; the generator now refuses with a 422, but no field declared the fact to the assistant.",
+      "note": "One name as entered. The record does not establish the agent's identity, capacity or willingness to serve."
+    },
+    {
+      "field": "powers_granted",
+      "label": "Powers Granted",
+      "type": "list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to the invented list ['Execute documents', 'Access accounts'] \u2014 delegated powers nobody granted. The generator now refuses with a 422.",
+      "note": "An enumerated list is the fact itself; a single text value cannot honestly capture it. The form captures one power per line in a textarea and sends an array. Over the wire the value MUST be an array of strings: _string_list treats a newline-joined string as ONE entry (measured 2027-01-01), which renders one bullet containing embedded line breaks. An empty list fails generation; powers are never assumed."
+    },
+    {
+      "field": "scope",
+      "label": "Scope of Authority",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "limited",
+        "special",
+        "general"
+      ],
+      "closes_defect": "Rendered only when recorded, and the powers list is what actually limits the agent; mandatory gating would force a characterization the trustees may not have made.",
+      "note": "Optional on purpose. The form must stop pre-selecting 'limited', which prints as the trustees' own characterization of the delegation."
+    },
+    {
+      "field": "expiration",
+      "label": "Expiration",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "The prior generator invented an expiration; the current one prints a stated absence when blank. The form still pre-fills 'upon completion of specified purpose', which prints as a real term.",
+      "note": "Optional on purpose. A delegation with no recorded end is a legitimate record; gating it would force a term the trustees did not set."
+    },
+    {
+      "field": "purpose",
+      "label": "Purpose",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Appended to the appointment clause only when recorded; blank is silence, never a default purpose."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "agent_capacity",
+      "why_deferred": "Whether the agent is an individual, adviser or corporate trustee appears in the unreviewed instrument proposal but in neither the generator nor the registry. It is not a fact this record states."
+    },
+    {
+      "field": "acceptance_by_agent",
+      "why_deferred": "The agent's acceptance belongs to the instrument; a minutes record of the trustees' delegation does not hold it."
+    },
+    {
+      "field": "instrument_authority",
+      "why_deferred": "The prior generator recited that 'the Trust Indenture authorizes the Trustees to appoint agents' about a document this code never reads. The record asserts no source of authority and states that it does not establish that any third party will accept the agent's authority."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. The record uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "notary_acknowledgement",
+      "why_deferred": "A notary or acknowledgement block is planned as a later phase and is not part of this record."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "agent_identified",
+      "source": "agent_name",
+      "status": "gap \u2014 no field declared; the generator refuses without it. Now declared and gated"
+    },
+    {
+      "element": "powers_enumerated",
+      "source": "powers_granted",
+      "status": "gap \u2014 no field declared; the generator refuses without it. Now declared and gated. The list must arrive as an array"
+    },
+    {
+      "element": "scope_if_recorded",
+      "source": "scope",
+      "status": "gap \u2014 rendered from the record only, but the raw value prints instead of a label and the form pre-selects 'limited'"
+    },
+    {
+      "element": "expiration_if_recorded",
+      "source": "expiration",
+      "status": "gap \u2014 a stated absence when blank, but the form pre-fills a term that prints as the trustees' own"
+    },
+    {
+      "element": "purpose_if_recorded",
+      "source": "purpose",
+      "status": "have \u2014 rendered only when recorded"
+    },
+    {
+      "element": "no_instrument_authority_recital",
+      "source": "computed in code",
+      "status": "have \u2014 removed; the record states it does not establish third-party acceptance"
+    },
+    {
+      "element": "no_fabricated_vote_or_effective_date",
+      "source": "generated statement, no field",
+      "status": "have \u2014 removed; standard vote line"
+    },
+    {
+      "element": "form_capture",
+      "source": "computed in code",
+      "status": "gap \u2014 the form opens with scope 'limited' and expiration 'upon completion of specified purpose' pre-entered; to start blank"
+    }
+  ],
+  "banned_in_output": [
+    "A bracket placeholder for the agent or any blank-fill slot, including '[Agent Name]'.",
+    "Assumed or invented powers, including 'Execute documents' and 'Access accounts', where no powers were recorded.",
+    "A single power printed as several, or several powers collapsed into one entry.",
+    "An invented expiration or duration, including 'upon completion of specified purpose', where none was recorded.",
+    "An invented scope of authority where none was recorded.",
+    "Any statement that the trust instrument authorizes the trustees to appoint agents or delegates.",
+    "Any assertion that the delegation is valid, sufficient, effective or compliant with law or with any instrument.",
+    "Any assertion that the agent accepted the appointment.",
+    "Any assertion that a third party will accept, recognize or act on the agent's authority.",
+    "Any statement that the agent has acted, signed or transacted under this delegation.",
+    "A notary or acknowledgement block on a record that was not notarized.",
+    "A hardcoded vote ('Unanimous approval') or a vote count that was not recorded.",
+    "A hardcoded effective date."
+  ],
+  "generation_guidance": "Record the trustees' delegation of authority to a named agent. Name the agent as entered and reproduce the powers as the complete list of powers granted, one per entry, adding nothing to it. The powers must arrive as a list of separate entries; a block of text is one power, not several. State the scope, expiration and purpose only if recorded. When the expiration is blank, print the stated absence and do not invent a term. Do not assert the source of the authority to delegate, do not assert that the delegation is valid or sufficient, do not assert that the agent accepted, and do not assert that any third party will recognize the agent's authority. Do not assert a vote count or effective date that was not recorded. Silence in a record is honest; a fluent replacement is fabrication."
+}

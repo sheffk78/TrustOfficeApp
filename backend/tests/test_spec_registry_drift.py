@@ -103,6 +103,20 @@ SPEC_TO_TEMPLATE = {
     "insurance_authorization": "insurance_authorization",
     "trust_termination": "trust_termination",
     "bank_account_authorization": "bank_account_authorization",
+    "acceptance_of_property": "acceptance_of_property",
+    "appointment_additional_trustee": "appointment_additional_trustee",
+    "business_interest_acquisition": "business_interest_acquisition",
+    "change_of_situs": "change_of_situs",
+    "designation_of_beneficiaries": "designation_of_beneficiaries",
+    "disposition_of_asset": "disposition_of_asset",
+    "emergency_ratification": "emergency_ratification",
+    "fiscal_year_election": "fiscal_year_election",
+    "general_meeting": "general_meeting",
+    "investment_policy": "investment_policy",
+    "power_of_attorney": "power_of_attorney",
+    "quarterly_review": "quarterly_review",
+    "real_estate_lease": "real_estate_lease",
+    "tax_filing_authorization": "tax_filing_authorization",
 }
 
 # Facts a spec requires that are NOT expected to appear in the registry entry's

@@ -130,13 +130,9 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Record the trustees' decisions for the quarter — TrustOffice compiles the draft from your records",
         "icon": "calendar-days",
         "category": "quick_minutes",
-        "fields": [
-            {"name": "agenda_items", "label": "Agenda Items", "type": "textarea", "required": False,
-             "placeholder": "• Quarterly financial review\n• Distribution review"},
-            {"name": "key_decisions", "label": "Key Decisions", "type": "textarea", "required": False,
-             "placeholder": "• Approved quarterly distribution"},
-            {"name": "additional_notes", "label": "Additional Notes", "type": "textarea", "required": False,
-             "placeholder": "Any additional context for the AI…"},
+"fields": [
+            {"name": "quarter", "label": "Quarter", "type": "select", "required": True, "options": ["Q1", "Q2", "Q3", "Q4"], "help": "The quarter this review covers; without it the document reports on Q1 regardless of the period reviewed."},
+            {"name": "year", "label": "Year", "type": "text", "required": True, "help": "The calendar year of the quarter reviewed; without it the document uses the current year."},
         ],
         "ai_prompt_template": (
             "Generate quarterly review meeting minutes for {trust_name} held on {meeting_date}. "
@@ -153,13 +149,10 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Record a general trustee meeting with multiple resolutions",
         "icon": "users",
         "category": "quick_minutes",
-        "fields": [
-            {"name": "agenda_items", "label": "Agenda Items", "type": "textarea", "required": False,
-             "placeholder": "• General trust business\n• Any resolutions"},
-            {"name": "key_decisions", "label": "Key Decisions", "type": "textarea", "required": False,
-             "placeholder": "• Resolutions adopted at this meeting"},
-            {"name": "additional_notes", "label": "Additional Notes", "type": "textarea", "required": False,
-             "placeholder": "Any additional context for the AI…"},
+"fields": [
+            {"name": "agenda_items", "label": "Agenda Items", "type": "textarea", "required": False, "help": "Optional: the topics before the meeting; the resolutions themselves are entered one at a time below."},
+            {"name": "key_decisions", "label": "Key Decisions", "type": "list", "required": False, "help": "The resolutions the trustees actually adopted at this meeting. Leave empty only if none were adopted \u2014 the record will then say so rather than invent business."},
+            {"name": "additional_notes", "label": "Additional Notes", "type": "textarea", "required": False, "help": "Optional: anything else worth keeping with the draft; it is not written into the minutes."},
         ],
         "ai_prompt_template": (
             "Generate general meeting minutes for {trust_name} held on {meeting_date}. "
@@ -177,10 +170,10 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Appoint a new trustee to serve alongside existing trustees",
         "icon": "user-plus",
         "category": "trustee_changes",
-        "fields": [
-            {"name": "new_trustee_name", "label": "New Trustee Name", "type": "text", "required": True},
-            {"name": "new_trustee_address", "label": "New Trustee Address", "type": "text", "required": False},
-            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": True},
+"fields": [
+            {"name": "new_trustee_name", "label": "New Trustee Name", "type": "text", "required": True, "help": "The full legal name of the person being appointed as an additional Trustee; the record cannot be generated without it."},
+            {"name": "new_trustee_address", "label": "New Trustee Address", "type": "text", "required": False, "help": "Optional: the new Trustee's mailing address; it is kept with the draft but is not written into the appointment record."},
+            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": True, "help": "The date the appointment takes effect, as the trustees decided; it is stated in the resolution and in the acceptance exhibit."},
         ],
         "ai_prompt_template": (
             "Generate minutes for appointing an additional trustee to {trust_name}. "
@@ -547,7 +540,17 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Accept additional property into the trust corpus and update Schedule A",
         "icon": "plus-circle",
         "category": "property_assets",
-        "fields": [],
+"fields": [
+            {"name": "grantor_name", "label": "Grantor / Creator", "type": "text", "required": True, "help": "Who offered or conveyed the property to the trust \u2014 the record states that this person 'has offered to convey' it, so it must name them rather than print a placeholder."},
+            {"name": "property_description", "label": "Property Description", "type": "textarea", "required": True, "help": "What the property is (make, model, VIN, serial, account or parcel details) \u2014 the resolution and the Schedule A entry are built from this description, so it must identify the item."},
+            {"name": "property_value", "label": "Approximate Value", "type": "currency", "required": True, "help": "The trust's approximate value for the property \u2014 the record must not accept property for no stated value, and the save is refused without it."},
+            {"name": "conveyance_date", "label": "Date of Conveyance", "type": "date", "required": True, "help": "The date title to the property passed to the trust \u2014 this is the effective date of the Schedule A amendment, so give the recorded date, not today's."},
+            {"name": "property_identifier", "label": "Identifier", "type": "text", "required": False, "help": "The VIN, serial number or account number that distinguishes this item from similar property, if one exists."},
+            {"name": "property_location", "label": "Location / Institution", "type": "text", "required": False, "help": "Where the property is kept or which institution holds it, if that is known and relevant to identifying it."},
+            {"name": "schedule_a_category", "label": "Schedule A Category", "type": "select", "required": False, "options": ["real_property", "tangible_personal_property", "intangible_personal_property"], "help": "Which part of Schedule A the property belongs under \u2014 confirm it rather than accept the form's default, because property filed under the wrong category is hard to find later."},
+            {"name": "add_to_schedule_a", "label": "Add to Schedule A", "type": "boolean", "required": False, "help": "Whether the trustees are adding this property to Schedule A now \u2014 the record should only say Schedule A is amended if this is chosen."},
+            {"name": "appraiser_name", "label": "Appraiser", "type": "text", "required": False, "help": "Who appraised the property, if a professional appraisal was obtained \u2014 the record only names an appraiser when one actually appraised it."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for acceptance of property into {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -561,7 +564,15 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Record the sale, transfer, or removal of an asset from Schedule A",
         "icon": "minus-circle",
         "category": "property_assets",
-        "fields": [],
+"fields": [
+            {"name": "disposition_asset_description", "label": "Asset Being Disposed Of", "type": "textarea", "required": True, "help": "A description of the specific trust asset being disposed of, as recorded on Schedule A \u2014 the resolution approves disposing of this identified property, so it must name the asset."},
+            {"name": "disposition_reason", "label": "Type of Disposition", "type": "select", "required": True, "options": ["sale", "transfer", "donation", "destruction", "other"], "help": "What kind of disposition this is \u2014 the resolution's clauses differ by type (a sale states a negotiated price; a destruction states a loss), so it must be the trustees' actual decision and not a default of 'sale'."},
+            {"name": "disposition_date", "label": "Date of Disposition", "type": "date", "required": True, "help": "The date the disposition takes effect \u2014 the record amends Schedule A to remove the property effective this date, so give the recorded date."},
+            {"name": "disposition_value", "label": "Sale Price / Value", "type": "currency", "required": False, "help": "The price or value agreed for the disposition, if one applies \u2014 a sale states a negotiated price and a donation a fair market value; a genuine blank is recorded as not recorded rather than as zero."},
+            {"name": "disposition_recipient", "label": "Recipient / Purchaser", "type": "text", "required": False, "help": "Who is receiving or buying the asset, when there is one \u2014 the record states to whom the property is being transferred or sold, so name the party if a transfer or sale is being made."},
+            {"name": "disposition_notes", "label": "Additional Notes", "type": "textarea", "required": False, "help": "Any further details the trustees want recorded about this disposition \u2014 they are quoted as the trustees' own notes, so include only what the trustees actually said."},
+            {"name": "article_ref_asset_disposition", "label": "Indenture Article Granting Disposition Authority", "type": "text", "required": False, "help": "The article of the trust instrument that gives the trustees power to dispose of trust property, if the trustees want it cited \u2014 the record should name an article only when someone confirmed it in the instrument."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for asset disposition from {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -575,7 +586,14 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Authorize purchase of LLC, partnership, or corporate interest",
         "icon": "building-2",
         "category": "property_assets",
-        "fields": [],
+"fields": [
+            {"name": "entity_name", "label": "Entity Name", "type": "text", "required": True, "help": "The exact legal name of the entity whose interest the trust is acquiring \u2014 the resolution authorises buying into this named entity, so a placeholder authorises buying into nothing."},
+            {"name": "entity_type", "label": "Entity Type", "type": "text", "required": True, "help": "The legal form of the entity (LLC, limited partnership, corporation, etc.) \u2014 it identifies what kind of interest is being bought, so state what the entity actually is."},
+            {"name": "ownership_percentage", "label": "Ownership Percentage", "type": "text", "required": True, "help": "How large an ownership interest the trust is acquiring, as a percentage \u2014 the resolution authorises acquiring this specific interest, so it must be stated."},
+            {"name": "purchase_price", "label": "Purchase Price", "type": "currency", "required": True, "help": "The price the trust will pay for the interest \u2014 the resolution authorises paying this amount, so it must be the agreed figure."},
+            {"name": "purpose", "label": "Purpose of the Investment", "type": "textarea", "required": True, "help": "Why the trustees are making this investment, in their own words \u2014 the record states what the investment is expected to provide, so this must be the trustees' actual reason."},
+            {"name": "due_diligence", "label": "Due Diligence Performed", "type": "textarea", "required": True, "help": "What review of the entity the trustees actually completed (financial, legal, governing documents) \u2014 the record states this as a completed fact, so describe only what was truly done."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for business interest acquisition by {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -589,7 +607,14 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Authorize leasing of trust real property to third parties",
         "icon": "key",
         "category": "property_assets",
-        "fields": [],
+"fields": [
+            {"name": "property_address", "label": "Property Address", "type": "text", "required": True, "help": "The address of the trust property being leased, as it identifies the property on the lease."},
+            {"name": "tenant_name", "label": "Tenant Name", "type": "text", "required": True, "help": "The person or entity the trustees are authorizing the trust to lease the property to."},
+            {"name": "lease_term", "label": "Lease Term", "type": "text", "required": True, "help": "How long the lease runs, as agreed (for example '2 years'); the authorization is for this term only."},
+            {"name": "monthly_rent", "label": "Monthly Rent", "type": "text", "required": True, "help": "The rent the tenant is to pay each month, as agreed in the lease terms."},
+            {"name": "security_deposit", "label": "Security Deposit", "type": "text", "required": True, "help": "The security deposit required under the lease as agreed; write 'none' if the lease requires no deposit."},
+            {"name": "permitted_use", "label": "Permitted Use", "type": "text", "required": True, "help": "The use of the property the lease permits, as agreed with the tenant."},
+        ],
         "ai_prompt_template": (
             "Generate minutes authorizing real estate lease for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -742,7 +767,18 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Adopt, amend, or review the trust's investment policy statement",
         "icon": "trending-up",
         "category": "financial",
-        "fields": [],
+"fields": [
+            {"name": "policy_type", "label": "Action", "type": "select", "required": True, "options": ["adopt", "amend", "review"], "help": "Whether the trustees are adopting a new investment policy, amending the existing one, or reviewing and reaffirming it."},
+            {"name": "risk_tolerance", "label": "Risk tolerance", "type": "select", "required": True, "options": ["conservative", "moderate", "moderately_aggressive", "aggressive"], "help": "The level of investment risk the trustees are willing to accept for this trust."},
+            {"name": "asset_allocation", "label": "Target asset allocation", "type": "list", "required": False, "item_fields": [
+                {"name": "asset_class", "label": "Asset class", "type": "text", "required": True},
+                {"name": "percentage", "label": "Target percentage", "type": "number", "required": True},
+            ], "help": "The target mix by asset class; the generator prints one line per row."},
+            {"name": "investment_restrictions", "label": "Investment restrictions", "type": "list", "required": False, "item_fields": [
+                {"name": "restriction", "label": "Restriction", "type": "text", "required": True},
+            ], "help": "Any investments the trustees have decided to exclude or limit."},
+            {"name": "review_frequency", "label": "Review frequency", "type": "select", "required": False, "options": ["annually", "semi-annually", "quarterly"], "help": "How often the trustees will revisit this policy."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for investment policy adoption/amendment for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1151,7 +1187,14 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Ratify trustee actions taken during an emergency",
         "icon": "alert-triangle",
         "category": "legal_governance",
-        "fields": [],
+"fields": [
+            {"name": "action_date", "label": "Date of Emergency Action", "type": "date", "required": True, "help": "The date the trustee took the action without a meeting; the trustees are ratifying what was done on that date."},
+            {"name": "emergency_type", "label": "Type of Emergency", "type": "text", "required": True, "help": "What kind of emergency arose, as the trustees described it."},
+            {"name": "trustee_acting", "label": "Trustee Acting", "type": "text", "required": True, "help": "The trustee who took the action being ratified, by name."},
+            {"name": "actions_taken", "label": "Actions Taken", "type": "textarea", "required": True, "help": "What the trustee actually did, one action per line; only the actions listed here are ratified."},
+            {"name": "cost_incurred", "label": "Cost Incurred", "type": "text", "required": True, "help": "What the actions cost as it was recorded; write 'none' if the trustees recorded that nothing was spent."},
+            {"name": "outcome", "label": "Outcome", "type": "textarea", "required": True, "help": "What resulted from the actions, as the trustees recorded it \u2014 not an assessment of whether it went well."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for emergency action ratification for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1195,7 +1238,13 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Grant limited power of attorney to a trustee or agent",
         "icon": "stamp",
         "category": "legal_governance",
-        "fields": [],
+"fields": [
+            {"name": "agent_name", "label": "Agent Name", "type": "text", "required": True, "help": "The person or entity the trustees are appointing as their agent; the delegation names no one until this is entered."},
+            {"name": "powers_granted", "label": "Powers Granted", "type": "textarea", "required": True, "help": "Each power being delegated, one per line; only the powers listed here are granted, and the delegation cannot be written without at least one."},
+            {"name": "scope", "label": "Scope of Authority", "type": "select", "required": False, "options": ["limited", "special", "general"], "help": "How the trustees characterize the breadth of the authority, if they characterized it; the powers listed above are what is actually granted."},
+            {"name": "expiration", "label": "Expiration", "type": "text", "required": False, "help": "When the delegation ends, if the trustees set an end; leave blank if they did not, and the record will say so instead of inventing a term."},
+            {"name": "purpose", "label": "Purpose", "type": "text", "required": False, "help": "The purpose of the delegation, if the trustees stated one; it limits what the agent may do under it."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for power of attorney authorization for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1244,7 +1293,12 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Change the jurisdiction and principal place of administration",
         "icon": "map-pin",
         "category": "legal_governance",
-        "fields": [],
+"fields": [
+            {"name": "current_situs", "label": "Current Situs", "type": "text", "required": True, "help": "The state or jurisdiction where the trust currently has its principal place of administration \u2014 the record states the situs is being changed from this place, so it must be the trust's actual current situs."},
+            {"name": "new_situs", "label": "New Situs", "type": "text", "required": True, "help": "The state or jurisdiction the trust's situs is being moved to \u2014 every operative clause of the record names this jurisdiction, so it must be stated."},
+            {"name": "effective_date", "label": "Effective Date", "type": "date", "required": True, "help": "The date the change of situs takes effect \u2014 the resolution states the trust is administered under the new jurisdiction's laws from this date, so give the recorded date."},
+            {"name": "reasons", "label": "Reasons for the Change", "type": "list", "required": True, "help": "Each reason the trustees are changing the situs, in their own words \u2014 the record lists them one by one, so they must be the trustees' actual reasons and not generic examples."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for change of situs for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1259,7 +1313,12 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Document the trust's fiscal year choice for tax purposes",
         "icon": "calendar-range",
         "category": "admin",
-        "fields": [],
+"fields": [
+            {"name": "fiscal_year_end", "label": "Fiscal Year End", "type": "text", "required": True, "help": "The fiscal year ending the trustees actually chose (for example December 31); the resolution adopts this date, so it cannot be left to a default."},
+            {"name": "election_type", "label": "Election Type", "type": "select", "required": True, "options": ["initial", "change", "reaffirmation"], "help": "Whether this is the trust's first fiscal-year choice, a change to the year already chosen, or a reaffirmation of the existing one."},
+            {"name": "effective_year", "label": "First Tax Year", "type": "text", "required": True, "help": "The first tax year the chosen fiscal year end applies to."},
+            {"name": "reason", "label": "Reason for Election", "type": "textarea", "required": True, "help": "The trustees' own stated reason for choosing this fiscal year, reproduced as they recorded it."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for fiscal year election for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1273,7 +1332,13 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Authorize preparation and filing of trust tax returns",
         "icon": "receipt",
         "category": "admin",
-        "fields": [],
+"fields": [
+            {"name": "tax_year", "label": "Tax Year", "type": "text", "required": True, "help": "The tax year the returns cover; without it the document prints the placeholder [Year] as the year being filed."},
+            {"name": "preparer_name", "label": "Tax Preparer/CPA", "type": "text", "required": True, "help": "The person or firm the trustees authorize to prepare the returns; without it the document names [Tax Preparer/CPA] as the preparer."},
+            {"name": "returns_to_file", "label": "Returns to File", "type": "textarea", "required": False, "help": "Each return to be filed, one per line; leave blank only if the trustees are authorizing Form 1041 alone."},
+            {"name": "filing_deadline", "label": "Filing Deadline", "type": "text", "required": False, "help": "The date the returns are due; leave blank only if the deadline is April 15."},
+            {"name": "extension_authorized", "label": "Extension Authorized if Needed", "type": "boolean", "required": False, "help": "Whether the trustees authorized filing an extension if more time is needed; leave unticked if they did not."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for tax filing authorization for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "
@@ -1287,7 +1352,16 @@ TEMPLATE_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Establish or amend beneficiary designations and units of beneficial interest",
         "icon": "users-round",
         "category": "admin",
-        "fields": [],
+"fields": [
+            {"name": "beneficiaries", "label": "Beneficiaries", "type": "list", "required": True, "item_fields": [
+                {"name": "name", "label": "Beneficiary name", "type": "text", "required": True},
+                {"name": "relationship", "label": "Relationship to the grantor", "type": "text", "required": False},
+                {"name": "units", "label": "Units of beneficial interest", "type": "number", "required": False},
+                {"name": "percentage", "label": "Beneficial interest (%)", "type": "number", "required": False},
+            ], "help": "Each person or entity who receives a beneficial interest, with their units or percentage. The generator reads this list row by row and refuses a designation that names nobody."},
+            {"name": "designation_type", "label": "Designation type", "type": "select", "required": False, "options": ["initial", "amendment", "restatement"], "help": "Whether this establishes the first designation, amends the current one, or restates it in full."},
+            {"name": "total_units", "label": "Total units outstanding", "type": "number", "required": False, "help": "The total units of beneficial interest the trust is divided into; leave blank to use 100."},
+        ],
         "ai_prompt_template": (
             "Generate minutes for beneficiary designation for {trust_name}. "
             "Meeting date: {meeting_date}. Trustees present: {participants}. "

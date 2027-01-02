@@ -1,0 +1,143 @@
+{
+  "template": "business_interest_acquisition",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Acquisition of Business Interest",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' authorisation to acquire a stated ownership interest in a named entity at a stated price, following review the trustees describe in their own words. The record proves what was authorised, from whom (by entity), for how much, and on what stated rationale.",
+  "council_source": "2027-01-01 minutes-build-review gate: business_interest_acquisition declared zero registry fields ('declares no fields \u2014 the assistant has nothing to ask about') and had no spec file ('generator is ungoverned').",
+  "review": "Fields and bans derived from generate_business_interest_content (backend/routers/minutes.py L8078-8136). Generator behaviour verified by running generate_template_document directly (2027-01-01 probe): an untouched form produced a signable record for an unnamed entity at an unstated price, asserting completed due diligence.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An acquisition authorisation with no meeting date cannot establish when the trustees authorised it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish which trustees authorised the acquisition."
+    },
+    {
+      "field": "entity_name",
+      "label": "Entity name",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Entity Name]', so the resolution authorised acquiring an interest in an unnamed entity; with an empty string it rendered 'acquire % ownership interest in , a LLC, for .' \u2014 a signable authorisation to buy nothing from nobody."
+    },
+    {
+      "field": "entity_type",
+      "label": "Entity type",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaults to 'LLC' when no type is recorded, so the record asserted the entity's legal form as fact without anyone stating it."
+    },
+    {
+      "field": "ownership_percentage",
+      "label": "Ownership percentage acquired",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[X]%', so the resolution authorised acquiring an unstated interest; the ban layer then refuses the bracket at the end of the walk."
+    },
+    {
+      "field": "purchase_price",
+      "label": "Purchase price",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '$[Amount]', so the resolution authorised paying an unstated price; with an empty string it rendered 'for .'."
+    },
+    {
+      "field": "purpose",
+      "label": "Purpose of the investment",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaults to 'investment diversification', so the record asserted a rationale the trustees never gave."
+    },
+    {
+      "field": "due_diligence",
+      "label": "Due diligence performed",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator defaults to 'financial review completed', so the record asserted as fact that a financial review was completed when none was recorded."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "closing_completion",
+      "why_deferred": "This record authorises an acquisition. Whether the acquisition closed, and on what date, happens after the resolution and cannot be asserted at the time of the minutes."
+    },
+    {
+      "field": "schedule_a_recording",
+      "why_deferred": "The interest is to be recorded on Schedule A upon acquisition. The generator asserts this as a completed step; it is a consequence of closing, not a fact known at the time of the resolution."
+    },
+    {
+      "field": "governing_documents_review",
+      "why_deferred": "The resolution directs the trustees to obtain and review all entity governing documents prior to closing. That the review occurred is not asserted by this record unless the trustees state it under due diligence."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "entity_identified",
+      "source": "entity_name",
+      "status": "gap \u2014 was a bracket placeholder ('[Entity Name]')"
+    },
+    {
+      "element": "interest_and_price",
+      "source": "ownership_percentage + purchase_price",
+      "status": "gap \u2014 were bracket placeholders ('[X]%', '$[Amount]')"
+    },
+    {
+      "element": "stated_rationale",
+      "source": "purpose",
+      "status": "gap \u2014 was the invented default 'investment diversification'"
+    },
+    {
+      "element": "due_diligence_statement",
+      "source": "due_diligence",
+      "status": "gap \u2014 was the invented default 'financial review completed'"
+    },
+    {
+      "element": "investment_strategy_recital",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 generator hardcodes 'this acquisition is consistent with the Trust's investment strategy and objectives', a conclusion no field records; see generation_guidance"
+    },
+    {
+      "element": "vote_and_authorisation",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded 'Vote: Unanimous approval' and the malformed line 'Authorization: Valid *** 120 days' (a literal typo); neither is recorded"
+    }
+  ],
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Authorization: Valid *** 120 days (hardcoded, and malformed)",
+    "A vote count, decision method or authorisation validity period that was not recorded.",
+    "Bracket or blank-fill placeholders: [Entity Name], [X]%, $[Amount], or an empty name, percentage or price rendered into a sentence.",
+    "The legal form of the entity (LLC, partnership, corporation) when no entity type was recorded \u2014 never default it.",
+    "That a financial, legal or any other review of the entity was completed when what was done was not recorded.",
+    "A purpose or expected benefit of the investment that the trustees did not state.",
+    "That the acquisition is consistent with the Trust's investment strategy and objectives, or is prudent or in the beneficiaries' best interests, unless the trustees recorded that conclusion.",
+    "That the acquisition has closed, that title to the interest has passed, or that the interest has been or will be recorded on Schedule A as a completed act.",
+    "That entity governing documents were obtained or reviewed, beyond what the trustees recorded as done.",
+    "An expected return, yield, valuation or fairness opinion on the price."
+  ],
+  "generation_guidance": "Record the trustees' authorisation to acquire a specifically stated interest in a specifically named entity for a specifically stated price. Refuse by name, with 422, when the entity name, entity type, ownership percentage, purchase price, purpose or due diligence is missing \u2014 never substitute a default such as 'LLC', 'investment diversification' or 'financial review completed', and never render a bracket. State the purpose and the due diligence in the trustees' own recorded words. Do not assert that the acquisition is consistent with the trust's investment strategy unless the trustees recorded that conclusion. Do not assert that the acquisition has closed or that the interest has been recorded on Schedule A; the resolution authorises the acquisition and directs that the interest be recorded upon acquisition. Do not assert a vote, a decision method or an authorisation validity period that was not recorded."
+}

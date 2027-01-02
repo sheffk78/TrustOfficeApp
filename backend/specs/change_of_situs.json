@@ -1,0 +1,123 @@
+{
+  "template": "change_of_situs",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Change of Situs",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' change of the trust's principal place of administration (situs) from the current jurisdiction to a named new jurisdiction, effective on a recorded date, for the reasons the trustees state. The record proves which jurisdictions are involved, when the change takes effect, and why.",
+  "council_source": "2027-01-01 minutes-build-review gate: change_of_situs declared zero registry fields ('declares no fields \u2014 the assistant has nothing to ask about') and had no spec file ('generator is ungoverned').",
+  "review": "Fields and bans derived from generate_change_of_situs_content (backend/routers/minutes.py L5435-5528). Generator behaviour verified by running generate_template_document directly (2027-01-01 probe): with no reasons recorded the generator invented four reasons and printed them as the trustees' reasons.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A change of situs with no meeting date cannot establish when the trustees resolved to change it."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Record could not establish which trustees changed the situs."
+    },
+    {
+      "field": "current_situs",
+      "label": "Current situs",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "With no current situs the record rendered 'has its principal place of administration (situs) in ;' and changed the situs 'from a former situs not recorded'."
+    },
+    {
+      "field": "new_situs",
+      "label": "New situs",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "With no new situs the record resolved to change the situs 'to ;', to administer under 'the laws of a jurisdiction not recorded' and to place administration 'in '."
+    },
+    {
+      "field": "effective_date",
+      "label": "Effective date of the change",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "With no date the record rendered 'effective on a date not recorded (effective date)' and a bare 'Effective Date: ' line \u2014 a change of governing law with no effective date."
+    },
+    {
+      "field": "reasons",
+      "label": "Reasons for the change",
+      "type": "list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "With no reasons recorded the generator printed invented reasons as the trustees' own: 'for reasons including, but not limited to: favorable trust laws, tax considerations, proximity to Trustees or Beneficiaries, or administrative convenience'."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "indenture_authority_confirmation",
+      "why_deferred": "The generator asserts unconditionally that 'the Trust Indenture permits the Trustees to change the situs'. Whether the indenture grants this power is a conclusion from reading the instrument; this record cannot assert it unless the trustees confirmed the authority and the article reference is recorded."
+    },
+    {
+      "field": "notices_and_registrations_filed",
+      "why_deferred": "The resolution authorises the trustees to notify institutions and file any required notices in the new jurisdiction. Completion happens after the resolution and cannot be asserted at the time of the minutes."
+    },
+    {
+      "field": "tax_and_legal_advice",
+      "why_deferred": "Any tax or legal consequence of the change depends on advice the trustees obtained. The record should not characterise the new jurisdiction's laws as favorable or the change as tax-efficient unless the trustees recorded that as a reason."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "situs_identified",
+      "source": "current_situs + new_situs",
+      "status": "gap \u2014 empty values rendered 'in ;' and 'to ;' with no refusal"
+    },
+    {
+      "element": "effective_date",
+      "source": "effective_date",
+      "status": "gap \u2014 rendered 'effective on a date not recorded (effective date)' rather than refusing"
+    },
+    {
+      "element": "reasons",
+      "source": "reasons",
+      "status": "fix \u2014 absent reasons were replaced with invented reasons ('favorable trust laws, tax considerations, ...')"
+    },
+    {
+      "element": "indenture_authority_recital",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded 'the Trust Indenture permits the Trustees to change the situs of the Trust' with no recorded authority or article reference; see generation_guidance"
+    },
+    {
+      "element": "vote_and_consent",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 hardcoded 'Vote: Unanimous approval' and 'Requires unanimous consent per Indenture: YES'; no vote or indenture requirement is recorded"
+    }
+  ],
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Requires unanimous consent per Indenture: YES (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "A requirement in the Trust Indenture that unanimous consent is needed, when no indenture requirement was recorded.",
+    "Reasons for the change that the trustees did not state \u2014 in particular 'favorable trust laws', 'tax considerations', 'proximity to Trustees or Beneficiaries' or 'administrative convenience' offered as the trustees' reasons.",
+    "That the change is in the best interest of the Trust and its Beneficiaries unless the trustees recorded that determination.",
+    "That the Trust Indenture permits the Trustees to change the situs, or a grant of that power by article, when the authority was not recorded or confirmed.",
+    "A current situs or a new situs that was not recorded \u2014 never an empty jurisdiction, a placeholder, or a jurisdiction chosen by default.",
+    "An effective date that was not recorded \u2014 in particular today's date or the meeting date standing in for the date the change takes effect.",
+    "That notices were given, registrations or filings completed, or records updated in the new jurisdiction \u2014 the resolution authorises these steps; it does not show they happened.",
+    "That the new jurisdiction's laws are favourable, tax-efficient or otherwise advantageous, or any tax or legal consequence of the change.",
+    "That the change affects or does not affect the interests of any Beneficiary beyond what the indenture provides, or any statement about creditor rights, tax residency or reporting obligations that was not recorded."
+  ],
+  "generation_guidance": "Record the trustees' change of the trust's situs from a recorded current jurisdiction to a recorded new jurisdiction, effective on a recorded date, for the reasons the trustees state. Refuse by name, with 422, when the current situs, new situs, effective date or reasons are missing \u2014 never leave a jurisdiction blank, never supply an effective date by default, and never substitute example reasons for the trustees' own. Do not assert that the Trust Indenture permits the change unless the trustees recorded that authority and its article reference. Do not assert that notices, registrations or filings in the new jurisdiction have been completed; the resolution authorises them. Do not characterise the new jurisdiction's laws or the tax consequences of the change unless the trustees recorded that as a reason. Do not assert a vote or an indenture consent requirement that was not recorded."
+}

@@ -1,0 +1,142 @@
+{
+  "template": "quarterly_review",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Quarterly Review Meeting",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-build review batch C; generator read: backend/routers/minutes.py generate_quarterly_review_content (lines 6237-6453)",
+  "review": "Registry template with a live generator and no spec. The generator raises no HTTPException for any fact. The review's content comes from trust state TrustOffice already holds (quarterly_change_items with a recorded include/exclude status per item, and the quarter's balances), so no trustee-supplied fact is required beyond the period. An absent balance already renders 'not recorded (beginning balance)' and never $0.00. The period, however, is silently defaulted: quarter to 'Q1' and year to the current year, so a record can state a quarter nobody selected. Verified 2027-01-01: rendering with no quarter or year produced the heading 'Quarterly Review and Report \u2013 Q1 2027'.",
+  "purpose": "Record the Board of Trustees' quarterly review of the Trust's activity and finances for one quarter, stating the period reviewed, the activity TrustOffice recorded for it, the items the trustees excluded, and the quarter's balances as recorded.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A review record with no authority date cannot establish when the review took place."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish which trustees conducted the review."
+    },
+    {
+      "field": "quarter",
+      "label": "Quarter",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "closes_defect": "An absent quarter defaulted to 'Q1', so the record reported on a quarter nobody selected."
+    },
+    {
+      "field": "year",
+      "label": "Year",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent year defaulted to the current year, which can be the wrong year for the period reviewed."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "beginning_balance",
+      "why_deferred": "Trust state, not a trustee-supplied fact; an absent value renders 'not recorded (beginning balance)' and is never printed as $0.00."
+    },
+    {
+      "field": "ending_balance",
+      "why_deferred": "Trust state; absent renders 'not recorded (ending balance)'."
+    },
+    {
+      "field": "income_received",
+      "why_deferred": "Trust state; absent renders 'not recorded (income received)'."
+    },
+    {
+      "field": "expenses_paid",
+      "why_deferred": "Trust state; absent renders 'not recorded (expenses paid)'."
+    },
+    {
+      "field": "distributions_made",
+      "why_deferred": "Trust state; absent renders 'not recorded (distributions made)'."
+    },
+    {
+      "field": "quarterly_change_items",
+      "why_deferred": "Assembled by TrustOffice from the trust's own records with a recorded include/exclude status per item; it is not collected from the trustees as a fact."
+    },
+    {
+      "field": "discussion_items",
+      "why_deferred": "Legacy free-text list, sent only by the older form path; not declared in the registry and not a required fact."
+    },
+    {
+      "field": "action_items",
+      "why_deferred": "Legacy free-text list; same reasoning as discussion_items."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "period_identification",
+      "source": "quarter + year",
+      "status": "fix \u2014 both defaulted silently (Q1 / current year); blank now refuses with 422"
+    },
+    {
+      "element": "financial_summary",
+      "source": "computed in code",
+      "status": "have \u2014 each balance renders as the recorded figure or 'not recorded'; net change requires both balances"
+    },
+    {
+      "element": "activity_record",
+      "source": "computed in code",
+      "status": "have \u2014 included items are listed with their provenance; a quarter with every item excluded is recorded as a quiet quarter"
+    },
+    {
+      "element": "exclusion_record",
+      "source": "computed in code",
+      "status": "have \u2014 excluded items are listed with the recorded reason"
+    },
+    {
+      "element": "matters_discussed",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 when quarterly_change_items is empty (the Trust Assistant prefill sends none), default bullets the trustees never recorded are printed: 'Review of financial statements and account balances', 'Investment performance and asset allocation', 'Pending distribution requests or obligations', 'Administrative matters and compliance items'"
+    },
+    {
+      "element": "action_items",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 same empty-items path prints default next-quarter actions: 'Continue monitoring investment performance', 'Process any pending distribution requests', 'Review upcoming obligations and deadlines', 'Prepare for annual review (if Q4)'"
+    },
+    {
+      "element": "review_findings",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 printed on EVERY record (minutes.py 6441-6447), populated or not: the trustees reviewed the report and find it accurate and complete; all actions were in accordance with the Trust Indenture; the Trust continues to operate in compliance with its governing documents"
+    },
+    {
+      "element": "vote_recital",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 'Vote: Unanimous approval' hardcoded at minutes.py 6449; the enforcement layer rewrites it to the stated absence, and 'Effective Date: Upon adoption' (6450) survives"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded.",
+    "A quarter or year that was not recorded.",
+    "A balance, income, expense, or distribution figure that was not recorded, printed as an amount.",
+    "A finding that the trustees reviewed the quarterly report, found it accurate or complete, found the Trust's actions in accordance with the Trust Indenture, or found the Trust in compliance, unless the trustees recorded that finding.",
+    "A discussion item or next-quarter action item that the trustees did not record.",
+    "An effective date of adoption, or a date on which a resolution took effect, that was not recorded."
+  ],
+  "generation_guidance": "Record the quarterly review from what TrustOffice holds: the included and excluded items with their provenance, and the balances as recorded. State an absent figure as not recorded, never as zero. State the quarter and year that were selected; if either is missing, refuse with 422 naming it. List only the discussion items and action items the trustees supplied, and render a vote or a review finding only when recorded."
+}

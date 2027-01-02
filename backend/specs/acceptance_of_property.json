@@ -1,0 +1,172 @@
+{
+  "template": "acceptance_of_property",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Acceptance of Property",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' acceptance of specifically described property conveyed to the trust, and the amendment of Schedule A to list it. The record proves what was accepted, from whom, at what approximate value, and when title passed.",
+  "council_source": "2027-01-01 minutes-build-review gate: acceptance_of_property declared zero registry fields ('declares no fields \u2014 the assistant has nothing to ask about') and had no spec file ('generator is ungoverned').",
+  "review": "Fields and bans derived from generate_property_acceptance_content (backend/routers/minutes.py L4485-4544) and the conveyance save path (L9531-9580, L9696-9720). Generator behaviour verified by running generate_template_document directly (2027-01-01 probe).",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "A resolution accepting property with no meeting date cannot establish when the trustees accepted it.",
+      "note": "Deferred to the template's own per-item gate: create_minutes_from_template validates property_items (each item's description and a non-zero value) and falls back to the legacy single-item fields, so a top-level fact gate would reject valid multi-item submissions. Guards: backend/tests/test_acceptance_property_gate.py."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Record could not establish which trustees accepted the property.",
+      "note": "Deferred to the template's own per-item gate: create_minutes_from_template validates property_items (each item's description and a non-zero value) and falls back to the legacy single-item fields, so a top-level fact gate would reject valid multi-item submissions. Guards: backend/tests/test_acceptance_property_gate.py."
+    },
+    {
+      "field": "grantor_name",
+      "label": "Grantor / Creator",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Grantor/Creator]' when no grantor is recorded, so the recital that this person 'has offered to convey' names a placeholder instead of the person who offered the property.",
+      "note": "Mandatory: without it the generator writes an execution-line placeholder ('[Grantor/Creator]' / '[Date]') that the ban layer refuses at generation, so the record could never be produced. Requiring it here names the gap before generation instead."
+    },
+    {
+      "field": "property_description",
+      "label": "Description of the property",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Description of property]', so a resolution could accept property that is never identified; the Schedule A entry would also be written with a blank description."
+    },
+    {
+      "field": "property_value",
+      "label": "Approximate value of the property",
+      "type": "currency",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The save path refuses a missing or zero value (422) while the generator only prints a blank dollar line \u2014 the form must collect the figure rather than let the save fail after the document is rendered."
+    },
+    {
+      "field": "conveyance_date",
+      "label": "Date of conveyance",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Generator falls back to '[Date]' for the effective date of the Schedule A amendment; the ban layer then refuses the bracket, so the record fails at the end of the walk instead of the date being asked for.",
+      "note": "Mandatory: without it the generator writes an execution-line placeholder ('[Grantor/Creator]' / '[Date]') that the ban layer refuses at generation, so the record could never be produced. Requiring it here names the gap before generation instead."
+    },
+    {
+      "field": "property_identifier",
+      "label": "Identifier",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Not printed in the resolution but stored on the Schedule A entry; when blank the entry carries no identifier rather than an invented one."
+    },
+    {
+      "field": "property_location",
+      "label": "Location / Institution",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Not printed in the resolution but stored on the Schedule A entry; when blank the entry carries no location rather than an assumed one."
+    },
+    {
+      "field": "schedule_a_category",
+      "label": "Schedule A category",
+      "type": "select",
+      "mandatory": false,
+      "tier": "B",
+      "options": [
+        "real_property",
+        "tangible_personal_property",
+        "intangible_personal_property"
+      ],
+      "closes_defect": "Form pre-selects 'real_property', so an untouched form would file personal property under the wrong Schedule A category."
+    },
+    {
+      "field": "add_to_schedule_a",
+      "label": "Add to Schedule A",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Generator prints 'Schedule A ... is hereby amended' regardless of this choice, so a trustee who declined to add the property is recorded as having amended Schedule A."
+    },
+    {
+      "field": "appraiser_name",
+      "label": "Appraiser",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "Generator prints 'Appraised by: <name>' only when a name is given, so the record names an appraiser only when one was recorded."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "conveyance_instrument_execution",
+      "why_deferred": "The signed deed, bill of sale or assignment that transfers title is a separate instrument (bill_of_sale, assignment_of_personal_property, general_assignment). This record accepts property; it does not prove title passed."
+    },
+    {
+      "field": "title_perfection_completion",
+      "why_deferred": "The resolution authorises the trustees to perfect title. Whether registration or transfer was completed happens after the resolution and cannot be asserted at the time of the minutes."
+    },
+    {
+      "field": "valuation_basis",
+      "why_deferred": "An appraisal is a professional artifact. The approximate value recorded here is the trustee's figure; the record does not assert an appraised or fair market value unless an appraiser is named."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "grantor_identified",
+      "source": "grantor_name",
+      "status": "gap \u2014 was a bracket placeholder ('[Grantor/Creator]') refused only by the ban layer, after the form was already filled"
+    },
+    {
+      "element": "property_identified",
+      "source": "property_description",
+      "status": "gap \u2014 was a bracket placeholder ('[Description of property]')"
+    },
+    {
+      "element": "approximate_value",
+      "source": "property_value",
+      "status": "have (renders a blank dollar line, never $0.00) \u2014 but required by the save path, so the form must collect it"
+    },
+    {
+      "element": "conveyance_date",
+      "source": "conveyance_date",
+      "status": "gap \u2014 was a bracket placeholder ('[Date]')"
+    },
+    {
+      "element": "acceptance_resolution",
+      "source": "generated statement, no field",
+      "status": "fix \u2014 generator hardcodes 'Schedule A ... is hereby amended' regardless of the recorded add_to_schedule_a choice; see generation_guidance"
+    }
+  ],
+  "banned_in_output": [
+    "Vote: Unanimous approval (hardcoded)",
+    "Effective Date: Immediately upon adoption (hardcoded)",
+    "A vote count or decision method that was not recorded.",
+    "Bracket placeholders for any party, property or date: [Grantor/Creator], [Description of property], [Date], or any blank-fill slot.",
+    "A statement that a named grantor offered or conveyed specific property when the grantor or the property description was not recorded.",
+    "An approximate value of $0.00, or any dollar figure, where no value was recorded \u2014 a blank dollar line is a blank, not a valuation.",
+    "A date of conveyance that was not recorded \u2014 in particular today's date or the meeting date standing in for the day title passed.",
+    "The assertion that title has passed, been perfected, or been registered \u2014 this record accepts the property and authorises perfection; it does not prove it.",
+    "The assertion that Schedule A has been amended to include the property when the trustee chose not to add it to Schedule A.",
+    "The assertion that a conveyance instrument (deed, bill of sale, assignment) has been executed or delivered.",
+    "The assertion that the property was appraised, or the name of an appraiser, when no appraiser was recorded.",
+    "Any property identifier, location or Schedule A category that was not recorded."
+  ],
+  "generation_guidance": "Record the trustees' acceptance of specifically described property. Name the grantor who offered it, describe the property, state the approximate value as the trustee's figure (a blank renders as a blank dollar line, never $0.00), and give the recorded date of conveyance \u2014 never default it to today or to the meeting date. Refuse by name, with 422, when the grantor, description, value or conveyance date is missing, rather than rendering a bracket. Do not assert that title has passed or been perfected; the resolution accepts the property and authorises the trustees to perfect title. Print the Schedule A amendment clause only when the trustee chose to add the property to Schedule A. Name an appraiser only when one was recorded. Do not assert a vote count or an effective date that was not recorded."
+}

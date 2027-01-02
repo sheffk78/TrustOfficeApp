@@ -1,0 +1,156 @@
+{
+  "template": "fiscal_year_election",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Fiscal Year Election",
+  "assistant_mode": "record_of_action",
+  "purpose": "Record the trustees' choice of a fiscal year end for the trust and the first tax year it applies to, as they stated it.",
+  "review": "Authored by Kit 2027-01-01 (minutes-template governance, batch B). The registry declared no fields, and no spec or completeness gate governed this generator. Run with nothing recorded on 2027-01-01 through the real assembly path, it rendered a complete, signable election (3,068 characters) with no refusal: fiscal_year_end defaulted to 'December 31', election_type to 'initial', effective_year to '[Year]', and the reason to 'administrative convenience and alignment with beneficiary tax years'. The record also carried recitals the trustees never made ('the Trustees have considered the advantages of various fiscal year endings'; 'a December 31 fiscal year end is appropriate for ...') and resolved duties the template has no authority to impose: that the tax preparer is authorized to make IRS filings, that the books be kept on a fiscal-year basis, and that estimated tax payments be made on that basis. 'Vote: Unanimous approval' and 'Effective: Tax Year [Year]' were hardcoded. This spec declares the facts the record needs and bans each of those assertions unless recorded.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A record with no date of action cannot establish when the trustees chose the fiscal year."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who made the election."
+    },
+    {
+      "field": "fiscal_year_end",
+      "label": "Fiscal Year End",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to 'December 31' \u2014 a tax year the trustees never chose.",
+      "note": "Text as recorded ('December 31'), not a date; the value names a recurring year-end, not one calendar date."
+    },
+    {
+      "field": "election_type",
+      "label": "Election Type",
+      "type": "select",
+      "mandatory": true,
+      "tier": "A",
+      "options": [
+        "initial",
+        "change",
+        "reaffirmation"
+      ],
+      "closes_defect": "Defaulted to 'initial', so a change to an existing fiscal year could render as a first election.",
+      "note": "The form's select offers initial / change / reaffirmation; the registry must offer at least these three and must carry no default."
+    },
+    {
+      "field": "effective_year",
+      "label": "First Tax Year",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "Defaulted to '[Year]' and rendered twice into a signable record.",
+      "note": "Text, deliberately: the value is a four-digit tax year, but a number field with a default is how a blank became a placeholder in a signable record."
+    },
+    {
+      "field": "reason",
+      "label": "Reason for Election",
+      "type": "textarea",
+      "mandatory": true,
+      "tier": "B",
+      "closes_defect": "Defaulted to 'administrative convenience and alignment with beneficiary tax years' \u2014 a rationale no trustee stated."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "considered_alternatives",
+      "why_deferred": "'The Trustees have considered the advantages of various fiscal year endings' was a hardcoded recital. The template collects no evidence that alternatives were considered; the record does not assert deliberation it cannot show."
+    },
+    {
+      "field": "appropriateness_finding",
+      "why_deferred": "'a {fiscal_year_end} fiscal year end is appropriate for {reason}' was a generated tax conclusion. Whether a fiscal year end is appropriate is for the trustees and their tax adviser; the record states what they chose and why, not that it is appropriate."
+    },
+    {
+      "field": "irs_filing_authorization",
+      "why_deferred": "'The Trust's tax preparer is authorized to make any required filings with the IRS to effectuate this election' authorized an unnamed professional to act; the template has no preparer field. The tax_filing_authorization template exists for that authorization."
+    },
+    {
+      "field": "books_and_payments_mandate",
+      "why_deferred": "'The Trust's books and records shall be maintained on a fiscal year basis' and 'All required estimated tax payments shall be made based on this fiscal year' imposed duties the trustees did not resolve in the collected facts."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "The template collects no vote. 'Vote: Unanimous approval' was hardcoded; the record uses the standard vote line, which states plainly when none was recorded."
+    },
+    {
+      "field": "irs_acceptance",
+      "why_deferred": "Whether the IRS accepts an election is the IRS's act, not the trustees'. The record asserts nothing about any filing or its acceptance."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "fiscal_year_end",
+      "source": "fiscal_year_end",
+      "status": "gap \u2014 defaulted to 'December 31'; now gated"
+    },
+    {
+      "element": "election_type",
+      "source": "election_type",
+      "status": "gap \u2014 defaulted to 'initial'; now gated"
+    },
+    {
+      "element": "effective_year",
+      "source": "effective_year",
+      "status": "gap \u2014 defaulted to '[Year]' and rendered twice; now gated"
+    },
+    {
+      "element": "reason",
+      "source": "reason",
+      "status": "gap \u2014 defaulted to 'administrative convenience and alignment with beneficiary tax years'; now gated"
+    },
+    {
+      "element": "no_considered_alternatives_recital",
+      "source": "computed in code",
+      "status": "gap \u2014 hardcoded 'the Trustees have considered the advantages of various fiscal year endings'; to remove"
+    },
+    {
+      "element": "no_appropriateness_finding",
+      "source": "computed in code",
+      "status": "gap \u2014 'is appropriate for' conclusion; to remove"
+    },
+    {
+      "element": "no_imposed_duties",
+      "source": "computed in code",
+      "status": "gap \u2014 IRS filing authorization, books-on-fiscal-year and estimated-payment mandates are hardcoded; to remove"
+    },
+    {
+      "element": "vote_and_effective_date",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 'Vote: Unanimous approval' and 'Effective: Tax Year [Year]' are hardcoded; to replace with the standard vote line"
+    }
+  ],
+  "banned_in_output": [
+    "A default fiscal year end, including 'December 31', where the trustees recorded none.",
+    "A default election type, including 'initial', where the trustees recorded none.",
+    "A placeholder or invented first tax year, including '[Year]'.",
+    "An invented reason, including 'administrative convenience and alignment with beneficiary tax years', where no reason was recorded.",
+    "The recital that the Trustees have considered the advantages of various fiscal year endings, unless recorded.",
+    "Any finding that the chosen fiscal year end is appropriate, or any statement asserting a tax benefit or tax consequence of the election.",
+    "Authorization for a tax preparer to file anything with the IRS, unless the trustees recorded that authorization.",
+    "Mandates that the books be maintained on a fiscal year basis or that estimated tax payments be made on that basis, unless recorded.",
+    "A hardcoded vote ('Unanimous approval') or a vote count that was not recorded.",
+    "A hardcoded effective date, including 'Effective: Tax Year' followed by a year that was not recorded.",
+    "Any assertion that an IRS election was filed or accepted."
+  ],
+  "generation_guidance": "Record the trustees' choice of a fiscal year end and the first tax year it applies to. Every fact stated must come from the recorded facts supplied; a blank fact fails generation naming the fact rather than receiving a default. Reproduce the reason in the trustees' own words and do not assess whether the choice is appropriate, beneficial or compliant. Do not recite that alternatives were considered, do not authorize any tax preparer to file anything, do not impose bookkeeping or payment duties, and do not assert a vote count or effective year that was not recorded. Silence in a record is honest; a fluent replacement is fabrication."
+}

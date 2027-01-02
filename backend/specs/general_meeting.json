@@ -1,0 +1,98 @@
+{
+  "template": "general_meeting",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "General Meeting",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-build review batch C; generator read: backend/routers/minutes.py generate_general_meeting_content (lines 3948-3981)",
+  "review": "Registry template with a live generator and no spec. The generator (minutes.py 3948-3981) reads only the resolutions list: for each resolution its title, whereas clauses, resolved clauses, vote and effective date. It raises no HTTPException. No resolutions prints 'No resolutions were recorded at this meeting.' instead of inventing one. A blank vote prints 'Vote: Not recorded. This record does not state a vote count or decision method.' and a blank effective date prints 'Effective Date: Not recorded.' A resolution whose whereas_clauses or resolved_clauses key is missing gets a bracket placeholder, which the enforcement layer refuses. Verified 2027-01-01 by rendering all of these cases. No template-specific fact is required: every value can be stated as an absence or is refused as a placeholder.",
+  "purpose": "Record the trustees' resolutions at a general meeting: each resolution's subject, its background, the action resolved, the vote recorded on it, and its effective date. A meeting at which no resolution was recorded is recorded as such.",
+  "required_facts": [
+    {
+      "field": "key_decisions",
+      "label": "Resolutions adopted at this meeting",
+      "type": "list",
+      "mandatory": false,
+      "tier": "B",
+      "note": "Not mandatory: generate_general_meeting_content records the absence ('No resolutions were recorded at this meeting') rather than inventing business, so requiring it would block recording a meeting where none were adopted."
+    }
+  ],
+  "deferred_facts": [
+    {
+      "field": "resolutions",
+      "why_deferred": "The content of the meeting, entered one resolution at a time on the form. A meeting with none is a valid record ('No resolutions were recorded at this meeting.'), so it cannot be mandatory. The Trust Assistant draft builder in chat.py sends no resolutions key, so gating it would refuse every assistant-drafted general meeting."
+    },
+    {
+      "field": "vote",
+      "why_deferred": "Recorded per resolution inside the resolutions list; a blank prints a stated absence."
+    },
+    {
+      "field": "effective_date",
+      "why_deferred": "Recorded per resolution inside the resolutions list; a blank prints a stated absence."
+    },
+    {
+      "field": "agenda_items",
+      "why_deferred": "Declared optional; not read by this generator."
+    },
+    {
+      "field": "key_decisions",
+      "why_deferred": "Declared optional; not read by this generator."
+    },
+    {
+      "field": "additional_notes",
+      "why_deferred": "Declared optional; not read by this generator."
+    }
+  ],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "resolution_subject",
+      "source": "key_decisions",
+      "status": "have \u2014 each resolution's recorded title"
+    },
+    {
+      "element": "resolution_background",
+      "source": "key_decisions",
+      "status": "have \u2014 printed from the recorded whereas clauses. Gap: a clause key that is present but empty ([]) is not refused and prints 'WHEREAS, ;'. Only a missing key produces the placeholder the enforcement layer refuses."
+    },
+    {
+      "element": "resolution_action",
+      "source": "key_decisions",
+      "status": "have \u2014 printed from the recorded resolved clauses. Gap: an empty list prints the 'NOW, THEREFORE, BE IT RESOLVED' lead-in with no action under it; only a missing key produces the placeholder the enforcement layer refuses."
+    },
+    {
+      "element": "vote_recital",
+      "source": "key_decisions",
+      "status": "have \u2014 the vote recorded on that resolution, or a stated absence"
+    },
+    {
+      "element": "effective_date",
+      "source": "key_decisions",
+      "status": "have \u2014 the effective date recorded on that resolution, or a stated absence"
+    },
+    {
+      "element": "empty_meeting",
+      "source": "generated statement, no field",
+      "status": "have \u2014 no resolutions prints 'No resolutions were recorded at this meeting.' and supplies none"
+    },
+    {
+      "element": "trustee_discussion",
+      "source": "agenda_items, key_decisions, additional_notes",
+      "status": "gap \u2014 the registry declares agenda_items, key_decisions and additional_notes and the form collects them, but the generator never reads them, so what a trustee types there is not written into the record"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded.",
+    "An effective date for a resolution that was not recorded on that resolution.",
+    "A resolution, subject, background, or action that the trustees did not record.",
+    "A resolution stated with no background and no action, such as a 'WHEREAS' line with nothing after it.",
+    "Discussion, agenda items, or decisions entered in the free-text fields, presented as resolutions the trustees adopted."
+  ],
+  "generation_guidance": "Write the record from the resolutions entered one at a time: for each, its subject, its background, the action resolved, and the vote and effective date recorded on it. Print no vote and no effective date unless recorded. A meeting with no resolution is recorded as such and no resolution is supplied. Free-text notes are not resolutions and must not be turned into one unless the trustees confirm it as an adopted resolution."
+}

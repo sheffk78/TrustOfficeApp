@@ -1,0 +1,122 @@
+{
+  "template": "tax_filing_authorization",
+  "spec_version": "1.0",
+  "created": "2027-01-01",
+  "author": "Kit",
+  "document_kind": "minutes",
+  "display_name": "Tax Filing Authorization",
+  "assistant_mode": "record_of_action",
+  "council_source": "2027-01-01 minutes-build review batch C; generator read: backend/routers/minutes.py generate_tax_filing_content (lines 8253-8311)",
+  "review": "Registry template with a live generator, no spec, no registry fields and no _SPEC_GATES entry. The generator raises no HTTPException for any fact: an absent value falls back to a placeholder or a default (tax_year '[Year]', preparer_name '[Tax Preparer/CPA]', filing_deadline 'April 15', extension_authorized True, returns_to_file a one-item Form 1041 list). Verified 2027-01-01 by calling generate_template_document with no tax fields: the output contained 'Tax Year: [Year]', 'Tax Preparer: [Tax Preparer/CPA]', 'Filing Deadline: April 15', 'Extension Authorized: Yes' and 'An automatic extension may be filed'.",
+  "purpose": "Record the trustees' authorization to prepare and file the Trust's income tax returns for one tax year, naming the preparer they engaged and the returns authorized. The record authorizes preparation and filing; it does not state that any return was filed.",
+  "required_facts": [
+    {
+      "field": "meeting_date",
+      "label": "Date the trustees acted",
+      "type": "date",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "A filing authorization with no authority date cannot establish when the trustees authorized filing."
+    },
+    {
+      "field": "trustees_present",
+      "label": "Trustees acting",
+      "type": "trustee_list",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "The record could not establish who held authority to engage a preparer and authorize filing."
+    },
+    {
+      "field": "tax_year",
+      "label": "Tax Year",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent year rendered the bracket placeholder '[Year]' in a signable record."
+    },
+    {
+      "field": "preparer_name",
+      "label": "Tax Preparer/CPA",
+      "type": "text",
+      "mandatory": true,
+      "tier": "A",
+      "closes_defect": "An absent preparer rendered '[Tax Preparer/CPA]' while the record nevertheless authorized that preparer to prepare returns and respond to the IRS."
+    },
+    {
+      "field": "returns_to_file",
+      "label": "Returns to File",
+      "type": "text_list",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "An absent list defaulted to Form 1041 alone, naming a return the trustees may not have discussed."
+    },
+    {
+      "field": "filing_deadline",
+      "label": "Filing Deadline",
+      "type": "text",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "An absent deadline rendered 'April 15' regardless of the tax year recorded."
+    },
+    {
+      "field": "extension_authorized",
+      "label": "Extension Authorized if Needed",
+      "type": "boolean",
+      "mandatory": false,
+      "tier": "B",
+      "closes_defect": "An absent value defaulted to True, so every record stated an extension may be filed whether or not the trustees authorized one."
+    }
+  ],
+  "deferred_facts": [],
+  "required_elements": [
+    {
+      "element": "authority_recital",
+      "source": "meeting_date + trustees_present",
+      "status": "have (shared wrapper)"
+    },
+    {
+      "element": "tax_year",
+      "source": "tax_year",
+      "status": "fix \u2014 was a bracket placeholder; blank now refuses with 422"
+    },
+    {
+      "element": "preparer_engagement",
+      "source": "preparer_name",
+      "status": "fix \u2014 was a bracket placeholder; blank now refuses with 422"
+    },
+    {
+      "element": "returns_authorized",
+      "source": "returns_to_file",
+      "status": "have \u2014 rendered from the recorded list"
+    },
+    {
+      "element": "filing_deadline",
+      "source": "filing_deadline",
+      "status": "gap \u2014 still defaults to 'April 15' when the key is absent; the registry field makes the form send a blank, but a chat prefill or API call without the key still gets the default"
+    },
+    {
+      "element": "extension_authorization",
+      "source": "extension_authorized",
+      "status": "gap \u2014 still defaults to True when the key is absent, so an API call without it states an extension is authorized"
+    },
+    {
+      "element": "vote_recital",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 generator hardcodes 'Vote: Unanimous approval' (minutes.py ~8307); the shared chokepoint rewrites it to the stated absence at enforce time"
+    },
+    {
+      "element": "scope_of_authority",
+      "source": "generated statement, no field",
+      "status": "gap \u2014 asserts authority to file electronically, to pay taxes from Trust funds and to have the preparer answer routine IRS inquiries; no field records any of these"
+    }
+  ],
+  "banned_in_output": [
+    "A vote count, a decision method, or any statement of unanimity that was not recorded.",
+    "A tax year, a tax preparer, or a filing deadline that was not recorded.",
+    "Any bracket placeholder for a tax year or a preparer.",
+    "An extension authorization that the trustees did not record.",
+    "The statement that a return has been prepared, filed, or accepted.",
+    "The statement that the trustees have reviewed or approved the returns."
+  ],
+  "generation_guidance": "Record the trustees' authorization to prepare and file the Trust's tax returns. State the tax year and the preparer by name; if either is not recorded, refuse with 422 naming it. Render the filing deadline and the extension decision only when recorded, and never substitute a default for a value the trustees did not enter."
+}
