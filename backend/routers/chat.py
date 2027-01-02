@@ -2201,6 +2201,28 @@ async def _exec_minutes(mapped_data: dict, trust_id: str, user_id: str) -> dict:
 
     meeting_date = mapped_data.get("meeting_date") or ""
 
+    # ── 1b. Carry the template's own declared fields (2027-01-01, walkthrough) ──
+    # ACTION_EXECUTION_MAP["minutes_preview"].field_map is the generic meeting
+    # shell (meeting_date / participants / decisions / trust_name / minutes_type),
+    # so an extracted `new_trustee_name` or `effective_date` was dropped here and
+    # template_data arrived empty. The draft then rendered "[Trustee Name]" and a
+    # gap list, on a template whose fields the member had just supplied.
+    #
+    # Fields are admitted only when the resolved template declares them, so a
+    # hallucinated or cross-template key cannot reach the generator as content.
+    try:
+        from routers.template_registry import get_template_definition as _get_tpl
+        _tpl = _get_tpl(resolved_type) or {}
+        _declared = {
+            f.get("name") for f in (_tpl.get("fields") or []) if f.get("name")
+        }
+    except Exception:  # noqa: BLE001 — prefill must never raise
+        _declared = set()
+    template_fields = {
+        k: v for k, v in mapped_data.items()
+        if k in _declared and v not in (None, "")
+    }
+
     # ── 2. PREFILL from trust data on file (2026-10-23) ───────────────────
     # "fill out with my information on file" must produce a real draft, not
     # an empty shell. For non-general types we load the trust document and
@@ -2213,6 +2235,7 @@ async def _exec_minutes(mapped_data: dict, trust_id: str, user_id: str) -> dict:
         meeting_date=meeting_date,
         participants_text=participants_text,
         decisions_text=decisions_text,
+        template_fields=template_fields,
     )
     if prefill.get("participants_text"):
         participants_text = prefill["participants_text"]
@@ -2479,6 +2502,7 @@ async def _build_minutes_prefill(
     meeting_date: str = "",
     participants_text: str = "",
     decisions_text: str = "",
+    template_fields: Optional[dict] = None,
 ) -> dict:
     """
     Build a populated draft from the trust's own data ("my information on file").
@@ -2489,6 +2513,11 @@ async def _build_minutes_prefill(
                        trust document via the minutes template engine
       template_data   — the template engine's context dict
       participants_text / meeting_date / decisions_text — resolved values
+
+    ``template_fields`` are the resolved template's own declared fields, already
+    extracted from the member's message and filtered to what that template
+    declares. They are merged over the generic shell so a supplied
+    new_trustee_name or effective_date is rendered instead of a placeholder.
 
     Never raises: any failure degrades to an un-prefilled draft so the
     member still gets a record they can open.
@@ -2566,6 +2595,12 @@ async def _build_minutes_prefill(
     if minutes_type in ("annual", "annual_review"):
         template_data.setdefault("fiscal_year", str(datetime.now(timezone.utc).year - 1))
 
+    # Member-supplied template fields win over anything derived above. Keys were
+    # filtered to the template's declared set by the caller, so this cannot
+    # introduce a field the template does not consume.
+    if template_fields:
+        template_data.update(template_fields)
+
     # --- distribution: state what the record still needs --------------------
     # A distribution record carries facts only the trustee can supply (funding
     # source, solvency confirmation, payee authority, tax status). Prefilling
@@ -2630,10 +2665,29 @@ async def _build_minutes_prefill(
         )
 
     if distribution_gaps:
+        # The gap list is shared by every template, but this copy was written
+        # for distributions only, so an appointment-of-trustee draft told the
+        # member "A distribution record authorizes money to move" (found in
+        # live walkthrough 2027-01-01). Word it per family: a distribution
+        # moves money and needs authorization; every other record needs facts
+        # supplied before it can be signed.
+        _is_distribution = template_type in (
+            "distribution", "distribution_minutes", "hems_distribution",
+        )
+        if _is_distribution:
+            _gap_intro = (
+                "A distribution record authorizes money to move. These facts must be "
+                "supplied by the trustee before it can be generated:"
+            )
+        else:
+            _gap_intro = (
+                "This record cannot be executed until these facts are supplied by "
+                "the trustee:"
+            )
         content = content.rstrip() + (
             "\n\nWHAT THIS DRAFT STILL NEEDS\n\n"
-            "A distribution record authorizes money to move. These facts must be "
-            "supplied by the trustee before it can be generated:\n\n"
+            + _gap_intro
+            + "\n\n"
             + "".join(f"  • {g}\n" for g in distribution_gaps)
             + "\nAsk the member for these, then regenerate."
         )
@@ -4300,6 +4354,22 @@ async def _execute_approved_action(
     for src_key, dst_key in field_map.items():
         if src_key in action_data and action_data[src_key] is not None:
             mapped_data[dst_key] = action_data[src_key]
+
+    # 2027-01-01 (live walkthrough): the minutes field_map is the generic meeting
+    # shell only, so every template-specific field the member supplied —
+    # new_trustee_name, effective_date, situs_state, policy_amount — was dropped
+    # right here, before the minutes handler could see it. The draft then had
+    # nothing to render from and fell back to "[Trustee Name]" plus a gap list on
+    # a record the member had fully specified.
+    #
+    # Carry the rest of the card verbatim for the minutes intents. The handler
+    # filters to the resolved template's declared fields, so an unknown key
+    # cannot become content; it is dropped downstream, not trusted here.
+    if endpoint_type in ("minutes", "distribution_minutes"):
+        for src_key, value in action_data.items():
+            if src_key in field_map or value in (None, ""):
+                continue
+            mapped_data.setdefault(src_key, value)
 
     # 2026-09-22 unification: chat intents execute through the shared action
     # layer (action_layer.call_action) — the same registered handlers other

@@ -289,24 +289,62 @@ For `class_beneficiary_removal` intents, `extracted` MUST use the key `class_nam
 
 When you extract `minutes_type`, output the **lowercase enum id** exactly as written below — never the human wording, never title case, never a synonym you invented. The backend normalizes human wording downstream, but a canonical id is always correct and never produces a substitution caveat.
 
-Canonical `minutes_type` values:
+Canonical `minutes_type` values — the full registry. Every one of these is a real
+template with its own declared fields; the third column lists the fields the card
+must carry so the member is only asked for facts that template actually needs.
 
-| enum id | when to use it |
-|---|---|
-| `annual` | annual meeting, annual review, yearly meeting |
-| `quarterly` | quarterly meeting, quarterly review, Q1–Q4 |
-| `compensation` | trustee compensation approval, compensation review |
-| `distribution` | distribution approval, distribution minutes |
-| `solvency` | solvency certification, solvency review |
-| `general` | a generic meeting with no more specific type |
-| `initial_trustee_meeting` | the FIRST / initial / organizational trustee meeting of a new trust |
-| `appointment_additional_trustee` | minutes appointing an additional trustee |
-| `trustee_resignation` | minutes recording a trustee leaving office — resignation, removal, death, or incapacity |
-| `real_estate_purchase` | minutes approving the purchase of real estate |
+| enum id | when to use it | fields |
+|---|---|---|
+| `acceptance_of_property` | Accept additional property into the trust corpus and update Schedule A | grantor_name, property_description, property_value, conveyance_date, property_identifier, property_location… |
+| `annual_review` | Year-end review of the trustees' actions and the trust's full asset picture — run it once most assets are on S | fiscal_year, fiscal_year_concluded, review_scope, total_assets, total_income, total_expenses… |
+| `appointment_additional_trustee` | Appoint a new trustee to serve alongside existing trustees | new_trustee_name, new_trustee_address, effective_date |
+| `appointment_successor_trustee` | Appoint a replacement trustee due to resignation, death, or removal | departing_trustee_name, departing_reason, new_trustee_name, effective_date |
+| `assignment_of_personal_property` | Assign artwork, antiques, jewelry, or collectibles to the trust | grantor_name, property_description, property_identifier, property_location, property_value, appraiser_name… |
+| `bank_account_authorization` | Authorize opening a bank or investment account for the trust | bank_name, account_type, initial_deposit, authorized_signers, purpose, signature_requirement… |
+| `beneficiary_distribution_notice` | Notify a beneficiary of an approved distribution with formal documentation | beneficiary_name, distribution_amount, distribution_purpose, distribution_date, trustee_name |
+| `beneficiary_loan` | Authorize an intra-family loan to a beneficiary | beneficiary_name, loan_amount, interest_rate, term_months, repayment_terms, loan_purpose… |
+| `beneficiary_periodic_notice` | Write the periodic notice to your beneficiaries as a letter, and record it against the compliance deadline | notice_date, trustee_name, trustee_contact, additional_context |
+| `beneficiary_receipt_release` | Record a beneficiary's written acknowledgment of a distribution received | beneficiary_name, distribution_amount, distribution_date, distribution_form, release_scope |
+| `beneficiary_request_denial` | Record a trustee decision denying a beneficiary's request, with the provision applied and grounds stated | beneficiary_name, request_type, request_amount, request_date, request_as_stated, trust_provision_applied… |
+| `benevolence_approval` | Approve and document a benevolence grant for charitable assistance | beneficiary_name, beneficiary_type, benevolence_purpose, purpose_description, amount, disbursement_date… |
+| `bill_of_sale` | Generate a bill of sale transferring tangible personal property to the trust | grantor_name, property_description, property_identifier, property_location, property_value, conveyance_date… |
+| `business_interest_acquisition` | Authorize purchase of LLC, partnership, or corporate interest | entity_name, entity_type, ownership_percentage, purchase_price, purpose, due_diligence |
+| `change_of_situs` | Change the jurisdiction and principal place of administration | current_situs, new_situs, effective_date, reasons |
+| `conflict_of_interest` | Record a trustee's disclosed conflict of interest and what the trustees decided about it | trustee_name, conflict_type, description, related_matter, disclosure_date, disinterested_trustees_determination… |
+| `designation_of_beneficiaries` | Establish or amend beneficiary designations and units of beneficial interest | beneficiaries, designation_type, total_units |
+| `disposition_of_asset` | Record the sale, transfer, or removal of an asset from Schedule A | disposition_asset_description, disposition_reason, disposition_date, disposition_value, disposition_recipient, disposition_notes… |
+| `distribution_to_beneficiaries` | Authorize a distribution of trust funds to beneficiaries | distribution_total, distribution_items, distribution_date, distribution_purpose, funding_source, available_balance_at… |
+| `emergency_ratification` | Ratify trustee actions taken during an emergency | action_date, emergency_type, trustee_acting, actions_taken, cost_incurred, outcome |
+| `evaluate_distribution` | Structure the facts the trustees should consider when evaluating a distribution request — a record-keeping aid | beneficiary_name, requested_amount, request_purpose, hems_category, beneficiary_financial_situation, beneficiary_other_resources… |
+| `fiscal_year_election` | Document the trust's fiscal year choice for tax purposes | fiscal_year_end, election_type, effective_year, reason |
+| `general_assignment` | Assign intangible assets (notes, IP, business interests, digital assets) to the trust | grantor_name, property_description, property_identifier, property_value, conveyance_date, add_to_schedule_a… |
+| `general_meeting` | Record a general trustee meeting with multiple resolutions | agenda_items, key_decisions, additional_notes |
+| `grantor_trust_election` | Record the trustees' adoption of a tax-election position for the trust (e.g., check-the-box or an S-corp elect | election_type, related_entity, election_reason, tax_advisor |
+| `hems_distribution` | Health, Education, Maintenance, Support distribution with standard compliance | beneficiary_name, hems_category, distribution_amount, specific_purpose, supporting_documentation, recurring… |
+| `initial_trustee_meeting` | Your trust's first organizational meeting — accept trusteeship, open bank accounts, confirm EIN, set fiscal ye | accept_trusteeship, acknowledge_fiduciary_duties, authorize_ein, accept_initial_property, authorize_insurance, designate_record_keeper… |
+| `insurance_authorization` | Approve trust insurance policies and coverage | policy_action, insurance_type, insurer_name, coverage_amount, premium_amount, policy_number… |
+| `investment_policy` | Adopt, amend, or review the trust's investment policy statement | policy_type, risk_tolerance, asset_allocation, investment_restrictions, review_frequency |
+| `loan_authorization` | Authorize the trust to make or receive a loan | loan_direction, borrower_name, lender_name, loan_amount, interest_rate, term_months… |
+| `power_of_attorney` | Grant limited power of attorney to a trustee or agent | agent_name, powers_granted, scope, expiration, purpose |
+| `quarterly_review` | Record the trustees' decisions for the quarter — TrustOffice compiles the draft from your records | quarter, year |
+| `real_estate_lease` | Authorize leasing of trust real property to third parties | property_address, tenant_name, lease_term, monthly_rent, security_deposit, permitted_use |
+| `real_estate_purchase` | Authorize acquisition of real property for the trust | property_address, purchase_price, funding_source, closing_date |
+| `reserve_account_resolution` | Establish or adjust a reserve policy preserving trust corpus against anticipated obligations | reserve_purpose, reserve_amount, reserve_source, review_cadence |
+| `spending_authorization` | Document trustee approval of an expenditure that exceeds the spending threshold | expenditure_amount, expenditure_date, expenditure_purpose, expenditure_vendor, expenditure_source_account |
+| `successor_trustee_acceptance` | Record a successor trustee's formal acceptance of trusteeship and qualification to serve | successor_trustee_name, qualifying_event, acceptance_date, bonding_notes |
+| `tax_filing_authorization` | Authorize preparation and filing of trust tax returns | tax_year, preparer_name, returns_to_file, filing_deadline, extension_authorized |
+| `trust_amendment` | Record an amendment to the trust instrument and where the authority to make it comes from | amendment_authority_source, amendment_type, article_section, current_provision, amended_provision, effective_date… |
+| `trust_termination` | Document trust dissolution and final distribution | termination_date, termination_reason, distribution_plan, outstanding_obligations, final_accounting_date |
+| `trustee_compensation` | Approve trustee fee arrangements and compensation | compensation_decision, compensation_amount, compensation_type, trustee_name, all_trustees, effective_date… |
+| `trustee_direction` | Document trustee direction regarding cryptocurrency custody and storage arrangements | custodian_name, account_or_wallet_id, storage_location, custody_docs_link |
+| `trustee_indemnification_release` | Document the trust's indemnification of a trustee and the scope of any release after a matter closes | affected_trustee_name, matter_summary, indemnification_scope, release_scope |
+| `trustee_resignation` | Record a trustee leaving office — resignation, removal, death, or incapacity — with the basis and effective da | departure_type, departing_trustee_name, effective_date, departure_reason, removal_basis, removal_authority… |
 
 Rules:
 - Use the lowercase enum id; human wording is normalized downstream. Emit `quarterly`, never "Quarterly Review" or "quarterly_review".
+- Pick the MOST SPECIFIC id that fits. There are 44 templates; falling back to `general` when a specific one exists loses that template's fields and produces a generic shell instead of the document the member asked for. Reach for `general` only when nothing in the table fits.
 - If the user's request does not clearly map to one of the values above, use `general` — do not invent an id. A wrong-but-valid id is worse than `general`, because `general` produces a plain record while an invented id produces a record the member did not ask for.
+- When you emit a specific id, also extract that row's fields from the message. Fields you cannot determine are simply absent — never invent a name, date, or amount to fill one.
 
 ## Strong Clarification Rules
 When `missing_required` is non-empty, the `suggested_clarification` MUST be a natural, conversational question, not a technical field request:
