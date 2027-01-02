@@ -113,6 +113,17 @@ crisis message streamed 145 frames into the escalation answer.
 - **`search_trust_document` untested against a real analysed document** — it
   delegates to `retrieve_document_passages`, which is pre-existing, but the
   wrapper's `None` case has no fixture.
+- **Watch window closed without real-user volume (closed 2027-01-02).** The 48h
+  canary ran from 2026-12-28 and was watched for 5 days (10 checks, every 12h):
+  zero hits on all five failure patterns, health 200 on every check, deploy
+  genealogy held through 7 deploys that landed *during* the window. But the
+  demo/QA harness traffic was the only chat traffic for the whole window —
+  **no real member has exercised the tool loop in production yet.** A clean
+  watch with zero traffic proves stability, not correctness under load. The
+  flag stays on; the first real-user turns are the remaining test. Rolling it
+  back stays a one-variable flip (`TA_TOOL_LOOP=0` + redeploy) and the existing
+  error-loop cron + demo canary + health monitor cover the ground this watch
+  covered.
 
 ## Rolling it back
 
