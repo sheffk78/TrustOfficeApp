@@ -267,6 +267,19 @@ def test_article_variants_resolve_without_an_alias_per_sentence():
         assert resolved == expected, f"{phrase!r} -> {resolved!r}"
 
 
+def test_article_stripping_cannot_collide():
+    """The article-insensitive index is a plain dict, so two aliases that
+    differ only by "the"/"a"/"an" would silently overwrite each other and
+    route a document type to the wrong template. Assert that cannot happen."""
+    from minutes_type_normalizer import MINUTES_TYPE_ALIASES, _strip_articles
+
+    seen: dict[str, set[str]] = {}
+    for key, target in MINUTES_TYPE_ALIASES.items():
+        seen.setdefault(_strip_articles(key), set()).add(target)
+    collisions = {k: v for k, v in seen.items() if len(v) > 1}
+    assert not collisions, f"article-stripped alias collision: {collisions}"
+
+
 def test_unrecognized_type_still_refuses_rather_than_downgrading():
     """The alias work must not turn the resolver permissive: gibberish has to
     keep returning None so chat.py can surface the unresolved-type caveat

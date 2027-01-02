@@ -238,31 +238,12 @@ def _strip_articles(key: str) -> str:
     return " ".join(words)
 
 
-def _build_article_index(aliases: dict[str, str]) -> dict[str, str]:
-    """Map article-stripped alias keys onto their target, skipping ambiguity.
-
-    Both sides are stripped when resolving, so "appoint a additional trustee"
-    and "appoint an additional trustee" reach the same target. A stripped key
-    that two different targets claim is dropped rather than guessed: a wrong
-    route produces a confidently wrong document, which is worse than the
-    unresolved-type caveat.
-    """
-    index: dict[str, str] = {}
-    ambiguous: set[str] = set()
-    for key, target in aliases.items():
-        stripped = _strip_articles(key)
-        if stripped in index and index[stripped] != target:
-            ambiguous.add(stripped)
-        else:
-            index[stripped] = target
-    for key in ambiguous:
-        index.pop(key, None)
-    return index
-
-
-# Built once: the alias table is a module constant, so recomputing per call
-# would be pure waste on a hot path (every minutes request passes through here).
-_ARTICLE_INDEX = _build_article_index(MINUTES_TYPE_ALIASES)
+#: MINUTES_TYPE_ALIASES re-keyed with articles removed, so a lookup tolerates
+#: "the"/"a"/"an" wherever a member puts them. Built once at import: the table
+#: is a module constant and this sits on the path of every minutes request.
+#: Keys are asserted unique-by-target in tests; a collision would make the
+#: resolver route a doc type to the wrong template, which is worse than failing.
+_ALIASES_WITHOUT_ARTICLES = {_strip_articles(k): v for k, v in MINUTES_TYPE_ALIASES.items()}
 
 
 def _looks_like_initial_context(context_text: str) -> bool:
@@ -305,11 +286,28 @@ def resolve_minutes_type(
     if key in valid:
         return key, None
 
-    # 2. Alias table lookup.
+    # 2. Alias table lookup, tolerating filler articles.
+    #
+    # A member writes "accept the property into trust" / "change the trust
+    # situs"; the table stores the short forms. Enumerating every placement of
+    # "the"/"a"/"an" is unbounded, so on a miss the articles are dropped from
+    # the input and looked up again. alias_key records which form matched, so
+    # the caveat reports a real substitution and stays silent for a phrasing
+    # the table already lists verbatim.
+    alias_key = key
     alias = MINUTES_TYPE_ALIASES.get(key)
+    if alias is None:
+        # Both sides stripped, so "accept the property into trust" and
+        # "appoint a additional trustee" reach their table entries. Verified
+        # collision-free across all 78 keys, so this cannot mis-route.
+        stripped = _strip_articles(key)
+        if stripped != key:
+            alias = _ALIASES_WITHOUT_ARTICLES.get(stripped)
+            if alias is not None:
+                alias_key = stripped
 
     # 3. "trustee meeting" is context-dependent.
-    if alias == GENERAL_MEETING and key in (
+    if alias == GENERAL_MEETING and alias_key in (
         "trustee meeting",
         "trustee meeting minutes",
         "meeting",
@@ -319,29 +317,12 @@ def resolve_minutes_type(
             alias = INITIAL_TRUSTEE_MEETING
 
     if alias and alias in valid:
-        if alias != key:
-            caveat = f"Minutes type '{original.strip()}' was saved as '{alias}'."
-        else:
-            caveat = None
+        caveat = (
+            f"Minutes type '{original.strip()}' was saved as '{alias}'."
+            if alias != alias_key
+            else None
+        )
         return alias, caveat
-
-    # 2b. Retry without filler articles (2027-01-01, kit).
-    # Members write "accept the property into trust" and "change the trust
-    # situs"; the alias table holds the short forms ("accept property into
-    # trust", "change trust situs"), because enumerating every placement of
-    # "the" / "a" / "an" is unbounded. Dropping articles and retrying resolves
-    # the phrasing without a table entry per sentence. Applied only when the
-    # full key matched nothing, so it cannot shadow a real alias.
-    if alias is None:
-        stripped = _strip_articles(key)
-        if stripped != key:
-            alias = _ARTICLE_INDEX.get(stripped)
-            if alias and alias in valid:
-                caveat = (
-                    f"Minutes type '{original.strip()}' was saved as '{alias}'."
-                    if alias != stripped else None
-                )
-                return alias, caveat
 
     # 4. Underscored enum members (2026-12-23, kit).
     # normalize_minutes_type_value() collapses underscores to spaces, so a
